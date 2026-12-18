@@ -1,0 +1,17 @@
+package com.smartcourse.backend.repository;
+
+import com.smartcourse.backend.entity.TeachingClass;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface TeachingClassRepository extends JpaRepository<TeachingClass, Long> {
+    // 课程目录、资源与图谱都使用该课程中最早建立的教学班 ID。
+    @org.springframework.data.jpa.repository.Query("""
+            select c from TeachingClass c
+            where c.teacherId = ?1 and c.deleted = false order by c.id
+            """)
+    List<TeachingClass> findByTeacherIdAndDeletedFalse(Long teacherId);
+
+    Optional<TeachingClass> findByInviteCodeAndDeletedFalse(String inviteCode);
+}
