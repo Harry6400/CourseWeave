@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "paths": { "@assessment-routes": ["./routes.ts"] },
+    "tsBuildInfoFile": "../node_modules/.tmp/assessment.tsbuildinfo"
+  },
+  "include": ["../src/**/*.ts", "../src/**/*.vue", "./**/*.ts", "./**/*.vue"],
+  "exclude": ["node_modules", "tests"]
+}
