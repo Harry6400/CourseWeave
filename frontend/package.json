@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:assessment": "vite --mode assessment --port 5174",
+    "build:assessment": "vue-tsc -p assessment/tsconfig.json --noEmit && vite build --mode assessment",
+    "test:assessment": "vitest run --mode assessment",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",

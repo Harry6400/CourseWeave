@@ -3,6 +3,7 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["vite/client"],
+    "paths": { "@assessment-routes": ["./src/router/assessment.disabled.ts"] },
 
     /* Linting */
     "noUnusedLocals": true,

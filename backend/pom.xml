@@ -27,6 +27,7 @@
         <url/>
     </scm>
     <properties>
+        <teacher.output>target</teacher.output>
         <java.version>17</java.version>
         <springdoc.version>3.0.0</springdoc.version>
         <jacoco.version>0.8.13</jacoco.version>
@@ -92,7 +93,56 @@
         </dependency>
     </dependencies>
 
+    <!-- Keep optional classes and jars out of the default teaching build, even without clean. -->
+    <profiles>
+        <profile>
+            <id>assessment</id>
+            <properties>
+                <teacher.output>target-assessment</teacher.output>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-websocket</artifactId>
+                </dependency>
+            </dependencies>
+            <build>
+                <resources>
+                    <resource><directory>src/main/resources</directory></resource>
+                    <resource><directory>src/assessment/resources</directory></resource>
+                </resources>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-compile</id>
+                                <configuration>
+                                    <compileSourceRoots>
+                                        <compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
+                                        <compileSourceRoot>${project.basedir}/src/assessment/java</compileSourceRoot>
+                                    </compileSourceRoots>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>default-testCompile</id>
+                                <configuration>
+                                    <compileSourceRoots>
+                                        <compileSourceRoot>${project.basedir}/src/test/java</compileSourceRoot>
+                                        <compileSourceRoot>${project.basedir}/src/assessment/test</compileSourceRoot>
+                                    </compileSourceRoots>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
     <build>
+        <directory>${project.basedir}/${teacher.output}</directory>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

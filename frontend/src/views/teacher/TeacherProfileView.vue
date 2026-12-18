@@ -4,8 +4,8 @@ import { Check, EditPen, Key, Lock, Message, User } from '@element-plus/icons-vu
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../../stores/user'
 import { updateProfile, changePassword, sendVerificationCode } from '../../api/auth'
-import { getClasses, type TeachingClass } from '../../api/classes'
-import { uploadFile } from '../../api/resources'
+import { getClasses, type TeachingClass } from '../../teaching/public'
+import { uploadFile } from '../../teaching/public'
 
 const userStore = useUserStore()
 const saving = ref(false)

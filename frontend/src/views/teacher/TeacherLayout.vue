@@ -3,13 +3,12 @@ import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../../stores/user'
 
+import { menu as teaching } from '../../teaching/routes'
+import { menu as assessment } from '@assessment-routes'
+
 const menuItems = [
-  { label: '工作台', icon: 'desktop', path: '/teacher/workbench' },
-  { label: '课程管理', icon: 'book', path: '/teacher/courses' },
-  { label: '班级管理', icon: 'building', path: '/teacher/classes' },
-  { label: '学生管理', icon: 'users', path: '/teacher/students' },
-  { label: '教学资源', icon: 'folder', path: '/teacher/resources' },
-  { label: '知识图谱', icon: 'nodes', path: '/teacher/knowledge-graph' },
+  ...teaching,
+  ...assessment,
   { label: '个人中心', icon: 'profile', path: '/teacher/profile' },
 ]
 
@@ -134,6 +133,24 @@ const toggleSidebar = () => {
                 <circle cx="18" cy="7" r="3" />
                 <circle cx="12" cy="18" r="3" />
                 <path d="m8.5 9.2 2 5.5M15.5 9.2l-2 5.5M9 7h6" />
+              </svg>
+              <svg v-else-if="item.icon === 'clipboard'" viewBox="0 0 24 24">
+                <rect x="5" y="4" width="14" height="16" rx="2" />
+                <path d="M9 4a3 3 0 0 1 6 0" />
+                <path d="M9 12h6" />
+                <path d="M9 16h4" />
+              </svg>
+              <svg v-else-if="item.icon === 'exam'" viewBox="0 0 24 24">
+                <path d="M6 4h12v16H6z" />
+                <path d="M9 8h6M9 12h6M9 16h3" />
+                <path d="m15 16 1 1 2-2" />
+              </svg>
+              <svg v-else-if="item.icon === 'qa'" viewBox="0 0 24 24">
+                <path d="M5 6.5A3.5 3.5 0 0 1 8.5 3h7A3.5 3.5 0 0 1 19 6.5v4a3.5 3.5 0 0 1-3.5 3.5H11l-4 4v-4.2A3.5 3.5 0 0 1 5 10.5Z" />
+                <path d="M9 7h6M9 10.5h4" />
+              </svg>
+              <svg v-else-if="item.icon === 'chart'" viewBox="0 0 24 24">
+                <path d="M4 19V5M4 19h16M7 15l3-3 3 2 5-7" />
               </svg>
               <svg v-else-if="item.icon === 'profile'" viewBox="0 0 24 24">
                 <circle cx="12" cy="8" r="4" />

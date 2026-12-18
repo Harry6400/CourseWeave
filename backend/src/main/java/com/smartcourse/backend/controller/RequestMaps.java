@@ -7,19 +7,19 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-final class RequestMaps {
+public final class RequestMaps {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private RequestMaps() {
     }
 
-    static String string(Map<String, Object> body, String key) {
+    public static String string(Map<String, Object> body, String key) {
         Object value = body.get(key);
         return value == null ? null : String.valueOf(value);
     }
 
-    static Long longValue(Map<String, Object> body, String key) {
+    public static Long longValue(Map<String, Object> body, String key) {
         Object value = body.get(key);
         if (value == null || String.valueOf(value).isBlank()) {
             return null;
@@ -27,7 +27,7 @@ final class RequestMaps {
         return value instanceof Number number ? number.longValue() : Long.valueOf(String.valueOf(value));
     }
 
-    static Integer intValue(Map<String, Object> body, String key) {
+    public static Integer intValue(Map<String, Object> body, String key) {
         Object value = body.get(key);
         if (value == null || String.valueOf(value).isBlank()) {
             return null;
@@ -35,7 +35,7 @@ final class RequestMaps {
         return value instanceof Number number ? number.intValue() : Integer.valueOf(String.valueOf(value));
     }
 
-    static BigDecimal decimal(Map<String, Object> body, String key) {
+    public static BigDecimal decimal(Map<String, Object> body, String key) {
         Object value = body.get(key);
         if (value == null || String.valueOf(value).isBlank()) {
             return null;
@@ -43,7 +43,7 @@ final class RequestMaps {
         return new BigDecimal(String.valueOf(value));
     }
 
-    static Boolean bool(Map<String, Object> body, String key) {
+    public static Boolean bool(Map<String, Object> body, String key) {
         Object value = body.get(key);
         if (value == null) {
             return null;
@@ -51,21 +51,21 @@ final class RequestMaps {
         return value instanceof Boolean booleanValue ? booleanValue : Boolean.valueOf(String.valueOf(value));
     }
 
-    static LocalDate date(Map<String, Object> body, String key) {
+    public static LocalDate date(Map<String, Object> body, String key) {
         String value = string(body, key);
         return value == null || value.isBlank() ? null : LocalDate.parse(value);
     }
 
-    static LocalDateTime dateTime(Map<String, Object> body, String key) {
+    public static LocalDateTime dateTime(Map<String, Object> body, String key) {
         String value = string(body, key);
         return value == null || value.isBlank() ? null : LocalDateTime.parse(value);
     }
 
-    static String json(Map<String, Object> body, String key) {
+    public static String json(Map<String, Object> body, String key) {
         return json(body.get(key));
     }
 
-    static String json(Object value) {
+    public static String json(Object value) {
         if (value == null) {
             return null;
         }

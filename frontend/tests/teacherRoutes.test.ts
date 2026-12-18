@@ -11,9 +11,11 @@ it('keeps the five teaching modules and the course detail routes', () => {
   }
 })
 
-it('resolves old evaluation and student links only through the fallback', () => {
-  for (const path of ['tasks', 'tasks/1/submissions', 'exams', 'exams/compose/auto', 'grades', 'qa', 'qa/meetings/1', 'ai-assistant']) {
-    expect(router.resolve('/teacher/' + path).matched[0]?.path).toBe(fallbackRoute.path)
+it('registers assessment routes only in the opt-in build', () => {
+  for (const path of ['tasks', 'tasks/1/submissions', 'exams', 'exams/compose/auto', 'grades', 'qa', 'qa/meetings/1']) {
+    const fallback = router.resolve('/teacher/' + path).matched[0]?.path === fallbackRoute.path
+    expect(fallback).toBe(import.meta.env.MODE !== 'assessment')
   }
+  expect(router.resolve('/teacher/ai-assistant').matched[0]?.path).toBe(fallbackRoute.path)
   expect(router.resolve('/student/home').matched[0]?.path).toBe(fallbackRoute.path)
 })

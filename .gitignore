@@ -19,3 +19,6 @@ data/
 *.mp4
 *.pem
 *.key
+
+backend/target-assessment/
+frontend/dist-assessment/
