@@ -1,6 +1,6 @@
 # 评估专家组教师端
 
-本模块配合 [课程大脑与公共框架 fedc5f6](https://github.com/Harry6400/CourseWeave/commit/fedc5f6) 使用。已取得 [两组拆分分支](https://github.com/Harry6400/CourseWeave/tree/refactor/teacher-groups) 的同学直接按[联合版启动步骤](../../docs/教师端分工.md#启动联合版)操作，不需要再次解压。只拿到模块包时，请把两个目录按原路径放入上述干净的宿主工程。
+评估模块已随 [main](https://github.com/Harry6400/CourseWeave/tree/main) 提供。请从最新的 `origin/main` 新建 `assessment/` 功能分支，按[联合版启动步骤](../../docs/教师端分工.md#启动联合版)操作，无需再解压模块包。
 
 | 功能 | 前端入口 | 后端入口 |
 |---|---|---|
