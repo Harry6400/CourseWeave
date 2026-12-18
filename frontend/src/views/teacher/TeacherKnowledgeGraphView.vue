@@ -7,21 +7,22 @@ import {
   createKnowledgeEdge,
   createKnowledgeNode,
   deleteKnowledgeNode,
-  generateKnowledgeGraphDraft,
   getKnowledgeGraph,
   getTeacherCourses,
   updateKnowledgeNode,
-  type AiKnowledgeGraphDraft,
   type KnowledgeEdgeRecord,
   type KnowledgeNodeRecord,
   type TeacherCourse,
 } from '../../api/knowledge'
 import { getResources, type CourseResource } from '../../api/resources'
+import GraphImportDialog from '../../components/teacher/GraphImportDialog.vue'
 import { confirmDanger } from '../../utils/confirm'
 
 interface GraphNode {
   id: string
   rawId: number
+  sourceLocation?: string
+  sourceQuote?: string
   name: string
   code: string
   description: string
@@ -65,7 +66,7 @@ const editForm = ref({
   difficulty: '基础' as GraphNode['difficulty'],
   description: '',
 })
-const aiGenerating = ref(false)
+const importOpen = ref(false)
 const courseGraphs = ref<Record<string, { nodes: GraphNode[]; edges: GraphEdge[] }>>({})
 const nodeForm = ref({
   name: '',
@@ -169,40 +170,6 @@ const detailResources = computed(() => {
   return associationsForNode(activeNode.value.rawId)
     .map((item) => ({ id: item.id, title: item.resourceTitle, meta: item.fileName }))
 })
-const saveAiDraft = async (draft: AiKnowledgeGraphDraft) => {
-  const createdIds = new Map<string, number>()
-  const courseId = courseIdMap.value[selectedCourse.value]
-  const sortedNodes = [...draft.nodes].sort((a, b) => a.level - b.level)
-
-  for (const node of sortedNodes) {
-    const parentId = node.parentCode ? createdIds.get(node.parentCode) : undefined
-    const response = await createKnowledgeNode({
-      courseId,
-      nodeName: node.name,
-      nodeCode: node.code,
-      description: node.description,
-      difficulty: node.difficulty,
-      level: node.level,
-      parentId,
-    })
-    createdIds.set(node.code, response.data.id)
-  }
-
-  for (const edge of draft.edges) {
-    const sourceId = createdIds.get(edge.sourceCode)
-    const targetId = createdIds.get(edge.targetCode)
-    if (!sourceId || !targetId) {
-      continue
-    }
-
-    await createKnowledgeEdge({
-      sourceNodeId: sourceId,
-      targetNodeId: targetId,
-      relationType: edge.relationType,
-      weight: edge.weight ?? 1,
-    })
-  }
-}
 const isCourseReady = (course: string) => Boolean(courseGraphs.value[course]?.nodes.length)
 const saveCourseGraph = () => {
   courseGraphs.value[selectedCourse.value] = {
@@ -247,6 +214,7 @@ const mapApiGraph = (nodes: KnowledgeNodeRecord[], edges: KnowledgeEdgeRecord[])
     const associations = associationsForNode(node.id)
     return {
       id: String(node.id), rawId: node.id, name: node.nodeName,
+      sourceLocation: node.sourceLocation, sourceQuote: node.sourceQuote,
       code: node.nodeCode || `KN-${node.id}`,
       description: node.description || '暂未补充知识点简介。',
       difficulty: (['入门', '基础', '进阶', '综合'].includes(node.difficulty || '') ? node.difficulty : '基础') as GraphNode['difficulty'],
@@ -438,33 +406,6 @@ const saveManualNode = async () => {
     showTeacherToast?.('创建知识点失败，请重试')
   }
 }
-const handleAiGenerate = async () => {
-  if (courseGraphReady.value) {
-    showTeacherToast?.('当前课程已有图谱，暂不重复生成')
-    return
-  }
-  aiGenerating.value = true
-  try {
-    const courseId = courseIdMap.value[selectedCourse.value]
-    if (!courseId) {
-      showTeacherToast?.('请先选择课程')
-      return
-    }
-    const draftResponse = await generateKnowledgeGraphDraft(courseId)
-    await saveAiDraft(draftResponse.data)
-    await loadGraph()
-    showTeacherToast?.('AI 图谱已生成，可继续手动补充和调整')
-  } catch (error: unknown) {
-    // 仅显示一条提示：优先使用后端返回的真实错误信息
-    const backendMessage =
-      (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-      (error as { message?: string })?.message ||
-      'AI 生成图谱失败，请重试'
-    showTeacherToast?.(backendMessage)
-  } finally {
-    aiGenerating.value = false
-  }
-}
 const changeZoom = (delta: number) => {
   graphZoom.value = Math.min(2.5, Math.max(0.45, Number((graphZoom.value + delta).toFixed(2))))
   renderGraph()
@@ -621,7 +562,7 @@ onBeforeUnmount(() => {
           <span><b>{{ graphStats.resources }}</b> 资源</span>
         </div>
         <div class="graph-create-actions">
-          <el-button :icon="MagicStick" :loading="aiGenerating" @click="handleAiGenerate">AI 生成图谱</el-button>
+          <el-button v-if="!courseGraphReady" :icon="MagicStick" :disabled="!courseIdMap[selectedCourse] || loading" @click="importOpen = true">AI 生成图谱</el-button>
           <el-button type="primary" :icon="Plus" @click="openNodeDialog">新增知识点</el-button>
         </div>
         <div v-if="courseGraphReady" class="canvas-actions">
@@ -638,7 +579,7 @@ onBeforeUnmount(() => {
           <strong>知识图谱待创建</strong>
           <span>当前课程尚未生成知识图谱，可由 AI 自动生成草稿，或手动新增第一个知识点。</span>
           <div>
-            <el-button :icon="MagicStick" :loading="aiGenerating" @click="handleAiGenerate">AI 生成图谱</el-button>
+            <el-button :icon="MagicStick" :disabled="!courseIdMap[selectedCourse] || loading" @click="importOpen = true">AI 生成图谱</el-button>
             <el-button type="primary" :icon="Plus" @click="openNodeDialog">手动创建</el-button>
           </div>
         </div>
@@ -658,6 +599,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <GraphImportDialog v-model="importOpen" :course-id="courseIdMap[selectedCourse] ?? 0" @confirmed="loadGraph" />
     <el-dialog v-model="nodeDialogVisible" :title="courseGraphReady ? '新增知识点' : '创建第一个知识点'" width="620px" class="node-form-dialog">
       <el-form label-position="top" class="node-form">
         <div class="node-form-grid">
@@ -705,6 +647,7 @@ onBeforeUnmount(() => {
 
       <template v-if="activeNode">
         <p class="node-description">{{ activeNode.description }}</p>
+        <p v-if="activeNode.sourceQuote" class="node-description">材料原文 · {{ activeNode.sourceLocation }}　{{ activeNode.sourceQuote }}</p>
         <el-tabs v-model="detailTab" class="node-detail-tabs">
           <el-tab-pane name="relations">
             <template #label>知识关系 <em>{{ relatedKnowledge.length }}</em></template>

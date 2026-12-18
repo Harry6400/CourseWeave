@@ -6,6 +6,14 @@ import com.smartcourse.backend.controller.KnowledgeController;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.repository.TeachingClassRepository;
 import org.junit.jupiter.api.Test;
+import com.smartcourse.backend.service.AiChatService;
+import com.smartcourse.backend.service.GraphImportService;
+import com.smartcourse.backend.repository.KnowledgeNodeRepository;
+import com.smartcourse.backend.repository.KnowledgeEdgeRepository;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.contains;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -21,6 +29,45 @@ class TeacherFoundationTest {
     @Autowired KnowledgeController knowledge;
     @Autowired ClassController controller;
     @Autowired RequestMappingHandlerMapping requestMappingHandlerMapping;
+
+    @MockitoBean AiChatService chat;
+    @Autowired GraphImportService imports;
+    @Autowired KnowledgeNodeRepository nodes;
+    @Autowired KnowledgeEdgeRepository edges;
+
+    @Test
+    void onlyOwnerCanConfirmOnceAndTheQuoteSurvives() {
+        TeachingClass course = new TeachingClass();
+        course.setTeacherId(20L);
+        course.setClassName("Demo");
+        course.setSemester("秋季");
+        course.setStatus("OPEN");
+        Long id = classes.saveAndFlush(course).getId();
+        var file = new MockMultipartFile("file", "chapter.md", "text/markdown",
+                "Python variables".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        when(chat.generateKnowledgeGraphDraft(contains("Python variables"))).thenReturn("""
+           {"nodes":[{"name":"Variables","code":"B","level":1,"parentCode":"A","sourceIndex":1,"quote":"variables"},
+                     {"name":"Python","code":"A","level":0,"sourceIndex":1,"quote":"Python"}],
+            "edges":[{"sourceCode":"A","targetCode":"B","relationType":"CONTAINS"}]}
+           """);
+        String owner = "Bearer user-20";
+        var preview = imports.preview(owner, id, file);
+        assertThatThrownBy(() -> imports.confirm("Bearer user-10", id, preview.id())).hasMessageContaining("无权");
+        assertThat(nodes.findByCourseIdAndDeletedFalse(id)).isEmpty();
+        imports.confirm(owner, id, preview.id());
+        assertThatThrownBy(() -> knowledge.graph(null, id)).hasMessageContaining("登录");
+        assertThatThrownBy(() -> knowledge.graph("Bearer user-10", id)).hasMessageContaining("无权");
+        assertThat(knowledge.graph(owner, id).getData()).containsKeys("nodes", "edges");
+        var graph = nodes.findByCourseIdAndDeletedFalse(id);
+        assertThat(graph).hasSize(2);
+        var child = graph.stream().filter(n -> n.getNodeCode().equals("B")).findFirst().orElseThrow();
+        assertThat(child.getSourceQuote()).isEqualTo("variables");
+        assertThat(child.getSourceLocation()).isEqualTo("第1段");
+        assertThat(edges.findByDeletedFalse()).anyMatch(e -> e.getTargetNodeId().equals(child.getId())
+                && e.getSourceNodeId().equals(child.getParentId()));
+        assertThatThrownBy(() -> imports.confirm(owner, id, preview.id())).hasMessageContaining("失效");
+        assertThatThrownBy(() -> imports.preview(owner, id, file)).hasMessageContaining("已有图谱");
+    }
 
     @Test
     void twoClassesShareOneCourseAfterReload() {

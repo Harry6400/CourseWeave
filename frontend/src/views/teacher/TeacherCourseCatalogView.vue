@@ -2,7 +2,7 @@
 import { computed, inject, onMounted, reactive, ref } from 'vue'
 import { COURSE_NAME } from '../../course'
 import { useRoute, useRouter } from 'vue-router'
-import type { UploadFile, UploadUserFile } from 'element-plus'
+import { ElMessageBox, type UploadFile, type UploadUserFile } from 'element-plus'
 import {
   Delete,
   Document,
@@ -503,6 +503,12 @@ const confirmOutlineImport = async () => {
       return
     }
 
+    const approved = await ElMessageBox.confirm(
+      importedNodes.map(node => node.code + ' ' + node.title).join('、'),
+      '核对即将追加的 ' + importedNodes.length + ' 个章节',
+      { confirmButtonText: '确认追加', cancelButtonText: '取消', closeOnClickModal: false },
+    ).then(() => true, () => false)
+    if (!approved) return
     catalogNodes.value.push(...importedNodes)
     selectedNodeId.value = importedNodes[0]?.id ?? null
     await persistCatalogNodes()
@@ -776,28 +782,30 @@ const goCourseHome = () => {
       </el-card>
     </div>
 
-    <el-dialog v-model="outlineImportDialogVisible" title="从大纲导入" width="560px" class="catalog-form-dialog">
+    <el-dialog v-model="outlineImportDialogVisible" title="从大纲导入" :show-close="!outlineImporting" :close-on-click-modal="!outlineImporting" :close-on-press-escape="!outlineImporting" width="min(560px,94vw)" class="catalog-form-dialog">
       <div class="catalog-import-panel">
         <strong>上传课程大纲文件</strong>
-        <p>上传后会调用 AI 识别章节结构，并生成可继续手动调整的课程目录。</p>
+        <p>生成时将正文发送给已配置的模型，请先移除个人信息。核对后再追加到目录。</p>
         <el-upload
           v-model:file-list="outlineFileList"
           drag
           :auto-upload="false"
           :limit="1"
-          accept=".doc,.docx,.pdf,.txt,.md"
+          accept=".pptx,.docx,.pdf,.txt,.md"
+          :disabled="outlineImporting"
+          :on-remove="() => { selectedOutlineFile = null; selectedOutlineFileName = '' }"
           :on-change="handleOutlineFileChange"
         >
           <el-icon class="upload-icon"><Upload /></el-icon>
           <div class="el-upload__text">拖拽文件到此处，或点击选择文件</div>
           <template #tip>
-            <div class="el-upload__tip">支持 doc/docx/pdf/txt/md，识别后会追加到当前课程目录。</div>
+            <div class="el-upload__tip">支持 PPTX、DOCX、文字版 PDF、UTF-8 TXT 和 MD。限 20 MB，正文含标记最多 24,000 字符。</div>
           </template>
         </el-upload>
       </div>
       <template #footer>
-        <el-button @click="outlineImportDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="outlineImporting" @click="confirmOutlineImport">导入</el-button>
+        <el-button :disabled="outlineImporting" @click="outlineImportDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="outlineImporting" @click="confirmOutlineImport">生成预览</el-button>
       </template>
     </el-dialog>
 

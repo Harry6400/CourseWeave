@@ -11,6 +11,8 @@ export interface KnowledgeNodeRecord {
   level: number
   parentId?: number | null
   sourceType?: string
+  sourceLocation?: string
+  sourceQuote?: string
   status?: string
 }
 
@@ -35,6 +37,8 @@ export interface AiKnowledgeGraphDraftNode {
   difficulty: '入门' | '基础' | '进阶' | '综合'
   level: number
   parentCode?: string | null
+  location: string
+  quote: string
 }
 
 export interface AiKnowledgeGraphDraftEdge {
@@ -49,9 +53,9 @@ export interface AiKnowledgeGraphDraft {
   edges: AiKnowledgeGraphDraftEdge[]
 }
 
-export function getKnowledgeGraph(courseId?: number) {
+export function getKnowledgeGraph(courseId: number) {
   return request.get<any, { code: number; data: KnowledgeGraphData }>('/api/knowledge/graph', {
-    params: courseId ? { courseId } : undefined,
+    params: { courseId },
   })
 }
 
@@ -116,10 +120,22 @@ export function getTeacherCourses() {
   return request.get<any, { code: number; data: TeacherCourse[] }>('/api/knowledge/courses')
 }
 
-export function generateKnowledgeGraphDraft(courseId: number) {
-  return request.post<any, { code: number; data: AiKnowledgeGraphDraft }>(
-    '/api/ai/knowledge-graph-draft',
-    { courseId },
-    { skipGlobalErrorMessage: true },
+export interface GraphPreview {
+  id: string
+  draft: AiKnowledgeGraphDraft
+}
+
+export function generateKnowledgeGraphDraft(courseId: number, file: File) {
+  const data = new FormData()
+  data.append('courseId', String(courseId))
+  data.append('file', file)
+  return request.post<any, { code: number; data: GraphPreview }>(
+    '/api/ai/knowledge-graph-draft', data, { timeout: 210000, skipGlobalErrorMessage: true },
   )
+}
+
+export function confirmKnowledgeGraph(id: string, courseId: number) {
+  return request.post('/api/ai/knowledge-graph-draft/' + encodeURIComponent(id) + '/confirm', null, {
+    params: { courseId }, skipGlobalErrorMessage: true,
+  })
 }

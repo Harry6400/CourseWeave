@@ -1,0 +1,27 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { generateKnowledgeGraphDraft, confirmKnowledgeGraph } from '../src/api/knowledge'
+import { generateCourseCatalogDraft } from '../src/api/courses'
+
+const post = vi.hoisted(() => vi.fn())
+vi.mock('../src/api/request', () => ({ default: { post } }))
+beforeEach(() => post.mockReset())
+
+it.each([
+  ['knowledge-graph-draft', generateKnowledgeGraphDraft],
+  ['course-catalog-draft', generateCourseCatalogDraft],
+] as const)('sends course and material together for %s', async (path, generate) => {
+  const source = new File(['Python'], 'course.md')
+  await generate(12, source)
+  expect(post).toHaveBeenCalledOnce()
+  const [url, body, config] = post.mock.calls[0]
+  expect(url).toBe('/api/ai/' + path)
+  expect(body.get('file')).toBe(source)
+  expect(body.get('courseId')).toBe('12')
+  expect(config.timeout).toBeGreaterThan(180000)
+})
+
+it('confirms by preview identifier without resending mutable graph data', async () => {
+  await confirmKnowledgeGraph('preview-1', 12)
+  expect(post).toHaveBeenCalledWith('/api/ai/knowledge-graph-draft/preview-1/confirm', null,
+    expect.objectContaining({ params: { courseId: 12 } }))
+})

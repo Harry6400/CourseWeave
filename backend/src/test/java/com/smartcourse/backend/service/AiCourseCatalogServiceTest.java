@@ -1,6 +1,7 @@
 package com.smartcourse.backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,6 +15,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
 class AiCourseCatalogServiceTest {
+
+    @Test
+    void rejectsGraphPayloadInPlaceOfCatalogAndOnlySendsText() {
+        var chat = mock(AiChatService.class);
+        var classes = mock(TeachingClassRepository.class);
+        var service = new AiCourseCatalogService(chat, classes);
+        var course = new TeachingClass();
+        course.setClassName("Private");
+        when(classes.findById(9L)).thenReturn(Optional.of(course));
+        var file = new MockMultipartFile("file", "private.md", "text/plain", "Python".getBytes(StandardCharsets.UTF_8));
+        when(chat.generateCourseCatalogDraft("[第1段] Python\n")).thenReturn("""
+                {"nodes":[{"code":"K1","name":"Python"}],"edges":[]}
+                """);
+        assertThatThrownBy(() -> service.generateDraft(9L, file)).hasMessageContaining("目录必须提供标题");
+    }
 
     @Test
     void generateDraftParsesAiCatalogJson() {

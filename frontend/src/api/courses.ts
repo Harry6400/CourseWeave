@@ -24,6 +24,7 @@ export function generateCourseCatalogDraft(courseId: number, file: File) {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      timeout: 210000,
       skipGlobalErrorMessage: true,
     },
   )

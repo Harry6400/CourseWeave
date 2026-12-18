@@ -12,7 +12,9 @@ public record AiKnowledgeGraphDraft(
             String description,
             String difficulty,
             Integer level,
-            String parentCode
+            String parentCode,
+            String location,
+            String quote
     ) {
     }
 

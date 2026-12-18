@@ -5,160 +5,107 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.dto.AiKnowledgeGraphDraft;
-import com.smartcourse.backend.entity.CourseResource;
-import com.smartcourse.backend.entity.CourseVideo;
 import com.smartcourse.backend.entity.TeachingClass;
-import com.smartcourse.backend.repository.CourseResourceRepository;
-import com.smartcourse.backend.repository.CourseVideoRepository;
 import com.smartcourse.backend.repository.TeachingClassRepository;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class AiKnowledgeGraphService {
-
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final String DEFAULT_ERROR_MESSAGE = "AI 生成结果解析失败，请重试";
-    private static final int MAX_CONTEXT_ITEMS = 20;
-
+    private static final String DEFAULT_ERROR_MESSAGE = "AI 图谱结构无效，未导入";
     private final AiChatService aiChatService;
     private final TeachingClassRepository teachingClassRepository;
-    private final CourseVideoRepository courseVideoRepository;
-    private final CourseResourceRepository courseResourceRepository;
 
-    public AiKnowledgeGraphService(
-            AiChatService aiChatService,
-            TeachingClassRepository teachingClassRepository,
-            CourseVideoRepository courseVideoRepository,
-            CourseResourceRepository courseResourceRepository
-    ) {
+    public AiKnowledgeGraphService(AiChatService aiChatService, TeachingClassRepository teachingClassRepository) {
         this.aiChatService = aiChatService;
         this.teachingClassRepository = teachingClassRepository;
-        this.courseVideoRepository = courseVideoRepository;
-        this.courseResourceRepository = courseResourceRepository;
     }
 
-    public AiKnowledgeGraphDraft generateDraft(Long courseId) {
-        TeachingClass teachingClass = teachingClassRepository.findById(courseId)
+    public AiKnowledgeGraphDraft generateDraft(Long courseId, MultipartFile file) {
+        TeachingClass course = teachingClassRepository.findById(courseId)
                 .orElseThrow(() -> new BusinessException(404, "课程不存在"));
-
-        String context = buildContext(teachingClass);
-        String raw = aiChatService.generateKnowledgeGraphDraft(context);
-        return parseDraft(raw);
+        MaterialText material = MaterialText.read(file);
+        String context = "课程主题：" + resolveCourseName(course) + "\n材料正文：\n" + material.context();
+        return parseDraft(aiChatService.generateKnowledgeGraphDraft(context), material);
     }
 
-    private String buildContext(TeachingClass teachingClass) {
-        String courseName = resolveCourseName(teachingClass);
-        String className = nullToEmpty(teachingClass.getClassName());
-        String semester = nullToEmpty(teachingClass.getSemester());
-        Long classId = teachingClass.getId();
-        List<CourseVideo> videos = courseVideoRepository.findByClassIdAndDeletedFalseOrderBySortOrderAsc(classId);
-        List<CourseResource> resources = courseResourceRepository.findByClassIdAndDeletedFalse(classId).stream()
-                .sorted(Comparator.comparing((CourseResource item) -> item.getSortOrder() == null ? Integer.MAX_VALUE : item.getSortOrder()))
-                .toList();
-
-        StringBuilder builder = new StringBuilder();
-        builder.append("课程主题：").append(courseName).append('\n');
-        if (!className.isEmpty()) {
-            builder.append("班级：").append(className).append('\n');
+    private void checkPrerequisites(Map<String, List<String>> successors, String code,
+                                    Set<String> visiting, Set<String> checked) {
+        if (checked.contains(code)) return;
+        if (!visiting.add(code)) throw new BusinessException(422, "前置知识形成循环，未导入");
+        for (String next : successors.getOrDefault(code, List.of())) {
+            checkPrerequisites(successors, next, visiting, checked);
         }
-        if (!semester.isEmpty()) {
-            builder.append("学期：").append(semester).append('\n');
-        }
-        builder.append("\n请基于以下真实课程材料生成知识图谱，优先提取课程核心概念、章节结构、前置关系和关联关系。");
-
-        appendVideos(builder, videos);
-        appendResources(builder, resources);
-        return builder.toString();
+        visiting.remove(code);
+        checked.add(code);
     }
 
-    private void appendVideos(StringBuilder builder, List<CourseVideo> videos) {
-        builder.append("\n\n【课程视频】\n");
-        if (videos.isEmpty()) {
-            builder.append("暂无视频材料。\n");
-            return;
-        }
-        videos.stream().limit(MAX_CONTEXT_ITEMS).forEach(video -> {
-            builder.append("- 标题：").append(nullToEmpty(video.getTitle()));
-            appendField(builder, "章节", video.getChapterTitle());
-            appendField(builder, "简介", limitText(video.getDescription()));
-            builder.append('\n');
-        });
-    }
-
-    private void appendResources(StringBuilder builder, List<CourseResource> resources) {
-        builder.append("\n【课程资源】\n");
-        if (resources.isEmpty()) {
-            builder.append("暂无资源材料。\n");
-            return;
-        }
-        resources.stream().limit(MAX_CONTEXT_ITEMS).forEach(resource -> {
-            builder.append("- 标题：").append(nullToEmpty(resource.getResourceTitle()));
-            appendField(builder, "类型", resource.getResourceType());
-            appendField(builder, "文件", resource.getFileName());
-            builder.append('\n');
-        });
-    }
-
-    private void appendField(StringBuilder builder, String label, String value) {
-        String text = trimToEmpty(value);
-        if (!text.isEmpty()) {
-            builder.append("；").append(label).append("：").append(text);
-        }
-    }
-
-    private String limitText(String value) {
-        String text = trimToEmpty(value).replaceAll("\\s+", " ");
-        return text.length() > 160 ? text.substring(0, 160) : text;
-    }
-
-    private AiKnowledgeGraphDraft parseDraft(String raw) {
+    private AiKnowledgeGraphDraft parseDraft(String raw, MaterialText material) {
         try {
             JsonNode root = MAPPER.readTree(stripCodeFence(raw));
             JsonNode nodesNode = root.path("nodes");
             JsonNode edgesNode = root.path("edges");
-            if (!nodesNode.isArray() || nodesNode.isEmpty() || !edgesNode.isArray()) {
+            if (!nodesNode.isArray() || nodesNode.isEmpty() || nodesNode.size() > 150 || !edgesNode.isArray()) {
                 throw new BusinessException(500, DEFAULT_ERROR_MESSAGE);
             }
 
             Map<String, AiKnowledgeGraphDraft.Node> nodesByCode = new LinkedHashMap<>();
             for (JsonNode node : nodesNode) {
                 String code = node.path("code").asText("").trim();
-                if (code.isBlank()) {
+                String name = node.path("name").asText("").strip();
+                if (code.isBlank() || code.length() > 64 || name.isBlank() || name.length() > 128
+                        || nodesByCode.containsKey(code)) {
                     throw new BusinessException(500, DEFAULT_ERROR_MESSAGE);
                 }
 
+                String quote = MaterialText.normalize(node.path("quote").asText(""));
                 String parentCode = trimToNull(node.path("parentCode").asText(""));
                 nodesByCode.put(code, new AiKnowledgeGraphDraft.Node(
-                        defaultIfBlank(node.path("name").asText(""), "未命名知识点"),
+                        name,
                         code,
                         trimToEmpty(node.path("description").asText("")),
                         normalizeDifficulty(node.path("difficulty").asText("基础")),
                         Math.max(0, node.path("level").asInt(0)),
-                        parentCode
+                        parentCode,
+                        material.verify(node.path("sourceIndex").asInt(0), quote),
+                        quote
                 ));
             }
 
+            for (var item : nodesByCode.values()) {
+                if (item.parentCode() == null) continue;
+                var parent = nodesByCode.get(item.parentCode());
+                if (parent == null || parent.level() >= item.level()) {
+                    throw new BusinessException(422, "知识点父级缺失或层级冲突，未导入");
+                }
+            }
+            Map<String, List<String>> successors = new HashMap<>();
             List<AiKnowledgeGraphDraft.Edge> edges = new ArrayList<>();
             for (JsonNode edge : edgesNode) {
                 String sourceCode = edge.path("sourceCode").asText("").trim();
                 String targetCode = edge.path("targetCode").asText("").trim();
-                if (!nodesByCode.containsKey(sourceCode) || !nodesByCode.containsKey(targetCode)) {
-                    continue;
+                String type = edge.path("relationType").asText("");
+                if (sourceCode.equals(targetCode) || !nodesByCode.containsKey(sourceCode)
+                        || !nodesByCode.containsKey(targetCode)
+                        || !Set.of("CONTAINS", "PREREQUISITE", "RELATED").contains(type)) {
+                    throw new BusinessException(422, "知识关系类型或端点无效，未导入");
+                }
+                if ("PREREQUISITE".equals(type)) {
+                    successors.computeIfAbsent(sourceCode, k -> new ArrayList<>()).add(targetCode);
                 }
 
                 edges.add(new AiKnowledgeGraphDraft.Edge(
                         sourceCode,
                         targetCode,
-                        normalizeRelation(edge.path("relationType").asText("RELATED")),
-                        Math.max(1, edge.path("weight").asInt(1))
+                        type,
+                        Math.min(999, Math.max(1, edge.path("weight").asInt(1)))
                 ));
             }
 
+            Set<String> checked = new HashSet<>();
+            for (String code : successors.keySet()) checkPrerequisites(successors, code, new HashSet<>(), checked);
             return new AiKnowledgeGraphDraft(new ArrayList<>(nodesByCode.values()), edges);
         } catch (BusinessException ex) {
             throw ex;
@@ -170,16 +117,16 @@ public class AiKnowledgeGraphService {
     private String resolveCourseName(TeachingClass teachingClass) {
         String courseInfoJson = teachingClass.getCourseInfoJson();
         if (courseInfoJson == null || courseInfoJson.isBlank()) {
-            return nullToEmpty(teachingClass.getClassName());
+            return "未命名课程";
         }
 
         try {
             Map<String, Object> courseInfo = MAPPER.readValue(courseInfoJson, new TypeReference<>() {
             });
             Object courseName = courseInfo.get("courseName");
-            return courseName == null ? nullToEmpty(teachingClass.getClassName()) : String.valueOf(courseName);
+            return courseName == null ? "未命名课程" : String.valueOf(courseName);
         } catch (Exception ex) {
-            return nullToEmpty(teachingClass.getClassName());
+            return "未命名课程";
         }
     }
 
@@ -187,13 +134,6 @@ public class AiKnowledgeGraphService {
         return switch (difficulty) {
             case "入门", "基础", "进阶", "综合" -> difficulty;
             default -> "基础";
-        };
-    }
-
-    private String normalizeRelation(String relationType) {
-        return switch (relationType) {
-            case "CONTAINS", "PREREQUISITE", "RELATED" -> relationType;
-            default -> "RELATED";
         };
     }
 
@@ -216,14 +156,5 @@ public class AiKnowledgeGraphService {
     private String trimToNull(String value) {
         String trimmed = trimToEmpty(value);
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private String defaultIfBlank(String value, String fallback) {
-        String trimmed = trimToEmpty(value);
-        return trimmed.isEmpty() ? fallback : trimmed;
-    }
-
-    private String nullToEmpty(String value) {
-        return value == null ? "" : value;
     }
 }

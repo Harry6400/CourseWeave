@@ -38,6 +38,17 @@ public class KnowledgeNode extends BaseEntity {
     @Column(name = "status", nullable = false, length = 32)
     private String status;
 
+    @Column(name = "source_location")
+    private String sourceLocation;
+
+    @Column(name = "source_quote", columnDefinition = "text")
+    private String sourceQuote;
+
+    public String getSourceLocation() { return sourceLocation; }
+    public void setSourceLocation(String value) { sourceLocation = value; }
+    public String getSourceQuote() { return sourceQuote; }
+    public void setSourceQuote(String value) { sourceQuote = value; }
+
     public Long getCourseId() {
         return courseId;
     }

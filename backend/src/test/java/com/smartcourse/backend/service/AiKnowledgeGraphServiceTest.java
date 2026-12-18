@@ -8,13 +8,9 @@ import static org.mockito.Mockito.when;
 
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.dto.AiKnowledgeGraphDraft;
-import com.smartcourse.backend.entity.CourseResource;
-import com.smartcourse.backend.entity.CourseVideo;
 import com.smartcourse.backend.entity.TeachingClass;
-import com.smartcourse.backend.repository.CourseResourceRepository;
-import com.smartcourse.backend.repository.CourseVideoRepository;
 import com.smartcourse.backend.repository.TeachingClassRepository;
-import java.util.List;
+import org.springframework.mock.web.MockMultipartFile;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +28,7 @@ class AiKnowledgeGraphServiceTest {
                               "code": "KN-01",
                               "description": "Understand variables.",
                               "difficulty": "基础",
-                              "level": 0,
+                              "sourceIndex":1,"quote":"Variables","level":0,
                               "parentCode": null
                             }
                           ],
@@ -40,7 +36,7 @@ class AiKnowledgeGraphServiceTest {
                         }
                         """);
 
-        AiKnowledgeGraphDraft draft = fixture.service.generateDraft(9L);
+        AiKnowledgeGraphDraft draft = fixture.service.generateDraft(9L, material());
 
         assertThat(draft.nodes()).hasSize(1);
         assertThat(draft.nodes().get(0).name()).isEqualTo("Variable");
@@ -49,11 +45,11 @@ class AiKnowledgeGraphServiceTest {
     @Test
     void generateDraftAcceptsValidEnumsAndPlainJsonWhenCourseInfoIsBlank() {
         Fixture fixture = fixture(1L, " ", "Class A");
-        when(fixture.aiChatService.generateKnowledgeGraphDraft(contains("Class A"))).thenReturn("""
+        when(fixture.aiChatService.generateKnowledgeGraphDraft(contains("未命名课程"))).thenReturn("""
                 {
                   "nodes": [
-                    {"name": "Root", "code": "N1", "description": "root", "difficulty": "入门", "level": 0, "parentCode": null},
-                    {"name": "Child", "code": "N2", "description": "child", "difficulty": "基础", "level": 1, "parentCode": "N1"}
+                    {"name": "Root", "code": "N1", "description": "root", "difficulty": "入门", "sourceIndex":1,"quote":"Variables","level":0, "parentCode": null},
+                    {"name": "Child", "code": "N2", "description": "child", "difficulty": "基础", "sourceIndex":1,"quote":"Variables","level":1, "parentCode": "N1"}
                   ],
                   "edges": [
                     {"sourceCode": "N1", "targetCode": "N2", "relationType": "CONTAINS", "weight": 2}
@@ -61,7 +57,7 @@ class AiKnowledgeGraphServiceTest {
                 }
                 """);
 
-        AiKnowledgeGraphDraft draft = fixture.service.generateDraft(1L);
+        AiKnowledgeGraphDraft draft = fixture.service.generateDraft(1L, material());
 
         assertThat(draft.nodes()).hasSize(2);
         assertThat(draft.nodes().get(0).difficulty()).isEqualTo("入门");
@@ -70,11 +66,11 @@ class AiKnowledgeGraphServiceTest {
     }
 
     @Test
-    void generateDraftFallsBackToClassNameWhenCourseInfoJsonIsInvalid() {
+    void generateDraftOmitsClassNameWhenCourseInfoJsonIsInvalid() {
         Fixture fixture = fixture(1L, "{bad-json", "Class A");
-        when(fixture.aiChatService.generateKnowledgeGraphDraft(contains("Class A"))).thenReturn(validDraftJson());
+        when(fixture.aiChatService.generateKnowledgeGraphDraft(contains("未命名课程"))).thenReturn(validDraftJson());
 
-        assertThat(fixture.service.generateDraft(1L).nodes()).hasSize(1);
+        assertThat(fixture.service.generateDraft(1L, material()).nodes()).hasSize(1);
     }
 
     @Test
@@ -82,33 +78,25 @@ class AiKnowledgeGraphServiceTest {
         Fixture emptyNodes = fixture(1L, "{}", "Class A");
         when(emptyNodes.aiChatService.generateKnowledgeGraphDraft(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn("{\"nodes\":[],\"edges\":[]}");
-        assertThatThrownBy(() -> emptyNodes.service.generateDraft(1L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> emptyNodes.service.generateDraft(1L, material())).isInstanceOf(BusinessException.class);
 
         Fixture blankCode = fixture(1L, "{}", "Class A");
         when(blankCode.aiChatService.generateKnowledgeGraphDraft(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn("""
-                        {"nodes":[{"name":"No code","code":" ","description":"","difficulty":"BAD","level":0}],"edges":[]}
+                        {"nodes":[{"name":"No code","code":" ","description":"","difficulty":"BAD","sourceIndex":1,"quote":"Variables","level":0}],"edges":[]}
                         """);
-        assertThatThrownBy(() -> blankCode.service.generateDraft(1L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> blankCode.service.generateDraft(1L, material())).isInstanceOf(BusinessException.class);
 
         Fixture malformed = fixture(1L, "{}", "Class A");
         when(malformed.aiChatService.generateKnowledgeGraphDraft(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn("not-json");
-        assertThatThrownBy(() -> malformed.service.generateDraft(1L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> malformed.service.generateDraft(1L, material())).isInstanceOf(BusinessException.class);
     }
 
     private Fixture fixture(Long classId, String courseInfoJson, String className) {
         AiChatService aiChatService = mock(AiChatService.class);
         TeachingClassRepository classRepository = mock(TeachingClassRepository.class);
-        CourseVideoRepository videoRepository = mock(CourseVideoRepository.class);
-        CourseResourceRepository resourceRepository = mock(CourseResourceRepository.class);
-        AiKnowledgeGraphService service = new AiKnowledgeGraphService(
-                aiChatService,
-                classRepository,
-                videoRepository,
-                resourceRepository
-        );
-
+        var service = new AiKnowledgeGraphService(aiChatService, classRepository);
         TeachingClass teachingClass = new TeachingClass();
         teachingClass.setId(classId);
         teachingClass.setClassName(className);
@@ -116,27 +104,33 @@ class AiKnowledgeGraphServiceTest {
         teachingClass.setCourseInfoJson(courseInfoJson);
         when(classRepository.findById(classId)).thenReturn(Optional.of(teachingClass));
 
-        CourseVideo video = new CourseVideo();
-        video.setChapterTitle("Chapter 1");
-        video.setTitle("Variables");
-        video.setDescription("Basic syntax");
-        video.setSortOrder(1);
-        when(videoRepository.findByClassIdAndDeletedFalseOrderBySortOrderAsc(classId)).thenReturn(List.of(video));
-
-        CourseResource resource = new CourseResource();
-        resource.setResourceType("PDF");
-        resource.setResourceTitle("Functions handout");
-        resource.setFileName("functions.pdf");
-        resource.setSortOrder(1);
-        when(resourceRepository.findByClassIdAndDeletedFalse(classId)).thenReturn(List.of(resource));
-
-
         return new Fixture(service, aiChatService);
+    }
+
+    private MockMultipartFile material() {
+        return new MockMultipartFile("file", "notes.txt", "text/plain",
+                "Variables and basics".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void rejectsInventedQuotesDuplicateCodesAndPrerequisiteCycles() {
+        var f = fixture(1L, "{}", "Class A");
+        String cycle = """
+            {"nodes":[{"name":"A","code":"A","sourceIndex":1,"quote":"Variables"},
+                      {"name":"B","code":"B","sourceIndex":1,"quote":"basics"}],
+             "edges":[{"sourceCode":"A","targetCode":"B","relationType":"PREREQUISITE"},
+                      {"sourceCode":"B","targetCode":"A","relationType":"PREREQUISITE"}]}
+            """;
+        when(f.aiChatService.generateKnowledgeGraphDraft(contains("Variables")))
+                .thenReturn(validDraftJson().replace("Variables", "Invented"), cycle.replace("\"B\"", "\"A\""), cycle);
+        assertThatThrownBy(() -> f.service.generateDraft(1L, material())).hasMessageContaining("原文");
+        assertThatThrownBy(() -> f.service.generateDraft(1L, material())).hasMessageContaining("结构");
+        assertThatThrownBy(() -> f.service.generateDraft(1L, material())).hasMessageContaining("循环");
     }
 
     private String validDraftJson() {
         return """
-                {"nodes":[{"name":"Root","code":"N1","description":"","difficulty":"BAD","level":0}],"edges":[]}
+                {"nodes":[{"name":"Root","code":"N1","description":"","difficulty":"BAD","sourceIndex":1,"quote":"Variables","level":0}],"edges":[]}
                 """;
     }
 

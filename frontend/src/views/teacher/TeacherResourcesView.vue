@@ -29,7 +29,6 @@ import {
   type ResourceTracking,
 } from '../../api/resources'
 import { getClasses, type TeachingClass } from '../../api/classes'
-import { extractResourceKnowledge } from '../../api/ai'
 import { getKnowledgeGraph, createKnowledgeNode } from '../../api/knowledge'
 import { confirmDanger } from '../../utils/confirm'
 import { useUserStore } from '../../stores/user'
@@ -916,18 +915,6 @@ const editKnowledgeTags = computed({
 
 const resourceKnowledgeSuggestions = computed(() => resourceForm.courseId ? knowledgeOptionsByCourse.value[resourceForm.courseId] ?? [] : [])
 const editKnowledgeSuggestions = computed(() => editForm.courseId ? knowledgeOptionsByCourse.value[editForm.courseId] ?? [] : [])
-const makeFallbackKnowledgeCandidates = (form: ResourceForm, resource?: TeachingResource | null) => {
-  const source = [form.title, resource?.fileName, form.description]
-    .filter(Boolean)
-    .join(' ')
-    .replace(/\.[a-z0-9]+$/i, '')
-  const tokens = source
-    .split(/[\s,，、;；：:《》“”"'()（）\[\]【】_-]+/)
-    .map((item) => item.trim())
-    .filter((item) => item.length >= 2 && !/^\d+$/.test(item))
-  return Array.from(new Set(tokens)).slice(0, 5)
-}
-
 const resolveKnowledgeNodeIds = async (form: ResourceForm) => {
   if (!form.courseId) return []
   const items = splitKnowledgeText(form.knowledgeText)
@@ -980,25 +967,20 @@ const recognizeKnowledgeForForm = async (form: ResourceForm, resource?: Teaching
 
   aiRecognizing.value = true
   try {
-    if (resource?.id) await extractResourceKnowledge(resource.id)
     const graphRes = await getKnowledgeGraph(form.courseId)
     const source = [form.title, form.description, resource?.fileName].filter(Boolean).join(' ').toLowerCase()
-    let candidates = graphRes.data.nodes
+    const candidates = graphRes.data.nodes
       .filter((node) => source.includes(node.nodeName.toLowerCase()))
       .map((node) => node.nodeName)
       .slice(0, 6)
 
     if (!candidates.length) {
-      candidates = makeFallbackKnowledgeCandidates(form, resource)
-    }
-
-    if (!candidates.length) {
-      showTeacherToast?.('暂未识别到明确知识点，可手动补充')
+      showTeacherToast?.('暂未匹配到明确知识点，可手动补充')
       return
     }
 
     form.knowledgeText = mergeKnowledgeText(form.knowledgeText, candidates)
-    showTeacherToast?.('已识别知识点，可继续手动调整后保存')
+    showTeacherToast?.('已按关键词匹配，可继续手动调整后保存')
   } catch (e) {
     console.error('匹配知识点失败:', e)
     showTeacherToast?.('匹配失败，可先手动填写知识点')
@@ -1445,7 +1427,7 @@ const resetFilters = () => {
       </el-form>
       <div class="resource-import-panel upload-file-section">
         <strong>上传课程资源文件</strong>
-        <p>课程目录可不选，不选时作为整门课程共享资源；资源提交后可在详情中使用 标题和文件名匹配知识点。</p>
+        <p>未选目录时，整门课程共享该资源。提交后可在详情中按标题、描述和文件名匹配知识点。</p>
         <el-upload
           v-model:file-list="uploadFileList"
           class="resource-uploader"

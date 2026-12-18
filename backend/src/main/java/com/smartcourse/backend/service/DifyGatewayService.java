@@ -70,7 +70,7 @@ public class DifyGatewayService {
         } catch (BusinessException ex) {
             throw ex;
         } catch (IOException e) {
-            throw new BusinessException(500, "Dify 聊天服务连接失败: " + e.getMessage());
+            throw new BusinessException(500, "Dify 聊天服务连接失败");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BusinessException(500, "Dify 聊天服务请求被中断");
@@ -98,7 +98,7 @@ public class DifyGatewayService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                throw new BusinessException(500, "Dify 工作流请求失败: HTTP " + response.statusCode() + "，" + trimResponseBody(response.body()));
+                throw new BusinessException(500, "Dify 工作流请求失败: HTTP " + response.statusCode());
             }
 
             JsonNode root = MAPPER.readTree(response.body());
@@ -110,7 +110,7 @@ public class DifyGatewayService {
         } catch (BusinessException ex) {
             throw ex;
         } catch (IOException e) {
-            throw new BusinessException(500, "Dify 工作流连接失败: " + e.getMessage());
+            throw new BusinessException(500, "Dify 工作流连接失败");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BusinessException(500, "Dify 工作流请求被中断");
@@ -123,14 +123,6 @@ public class DifyGatewayService {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         return normalized;
-    }
-
-    private String trimResponseBody(String body) {
-        String value = body == null ? "" : body.replaceAll("\\s+", " ").trim();
-        if (value.isBlank()) {
-            return "响应体为空";
-        }
-        return value.length() <= 500 ? value : value.substring(0, 500) + "...";
     }
 
     private String sanitizeAnswer(String answer) {
