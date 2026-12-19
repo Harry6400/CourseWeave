@@ -8,7 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
+import com.smartcourse.backend.teaching.service.RosterAccess;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,17 +22,21 @@ public class FoundationController {
 
     private final FoundationDataService foundationDataService;
 
-    public FoundationController(FoundationDataService foundationDataService) {
+    private final RosterAccess access;
+    public FoundationController(FoundationDataService foundationDataService, RosterAccess access) {
+        this.access = access;
         this.foundationDataService = foundationDataService;
     }
 
     @GetMapping("/students")
     public ApiResponse<List<Map<String, Object>>> listStudents(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "") String college,
             @RequestParam(defaultValue = "") String major,
             @RequestParam(defaultValue = "") String className
     ) {
+        access.requireTeacher(authorization);
         return ApiResponse.success(foundationDataService.activeStudents().stream()
                 .filter(student -> matchesStudent(student, keyword, college, major, className))
                 .map(foundationDataService::studentSummary)
@@ -40,8 +45,10 @@ public class FoundationController {
 
     @GetMapping("/classes")
     public ApiResponse<List<Map<String, Object>>> listClasses(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(defaultValue = "") String keyword
     ) {
+        access.requireTeacher(authorization);
         String normalizedKeyword = normalize(keyword);
         return ApiResponse.success(foundationDataService.activeClasses().stream()
                 .filter(item -> normalizedKeyword.isBlank() || haystack(item).contains(normalizedKeyword))
@@ -50,14 +57,19 @@ public class FoundationController {
     }
 
     @GetMapping("/classes/{classId}/students")
-    public ApiResponse<List<Map<String, Object>>> listClassStudents(@PathVariable Long classId) {
+    public ApiResponse<List<Map<String, Object>>> listClassStudents(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable Long classId) {
+        access.requireTeacher(authorization);
         return ApiResponse.success(foundationDataService.studentsInFoundationClass(classId).stream()
                 .map(foundationDataService::studentSummary)
                 .toList());
     }
 
     @GetMapping("/options")
-    public ApiResponse<Map<String, Object>> options() {
+    public ApiResponse<Map<String, Object>> options(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        access.requireTeacher(authorization);
         foundationDataService.ensureSeedData();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("schools", foundationDataService.activeStudents().stream().map(FoundationStudent::getSchool).filter(this::notBlank).distinct().toList());

@@ -18,9 +18,9 @@ import com.smartcourse.backend.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import com.smartcourse.backend.teaching.service.StudentMembershipService;
+import com.smartcourse.backend.teaching.service.RosterAccess;
 
 class TeacherStudentControllerTest {
 
@@ -30,13 +30,14 @@ class TeacherStudentControllerTest {
         ClassStudentRepository classStudentRepository = mock(ClassStudentRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
         StudentProfileRepository studentProfileRepository = mock(StudentProfileRepository.class);
-        PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        RosterAccess access = mock(RosterAccess.class);
+        when(access.requireTeacher("Bearer user-2")).thenReturn(2L);
         TeacherStudentController controller = new TeacherStudentController(
                 teachingClassRepository,
                 classStudentRepository,
                 userRepository,
                 studentProfileRepository,
-                passwordEncoder,
+                mock(StudentMembershipService.class), access,
                 mock(FoundationDataService.class)
         );
 
@@ -69,9 +70,11 @@ class TeacherStudentControllerTest {
         profile.setMajor("软件工程");
 
         when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(classOne));
-        when(classStudentRepository.findByClassIdAndDeletedFalse(10L)).thenReturn(List.of(relation));
-        when(userRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(student));
-        when(studentProfileRepository.findByUserIdAndDeletedFalse(1L)).thenReturn(Optional.of(profile));
+        var member = mock(ClassStudentRepository.RosterMember.class);
+        when(member.getAccount()).thenReturn(student);
+        when(member.getProfile()).thenReturn(profile);
+        when(member.getMembership()).thenReturn(relation);
+        when(classStudentRepository.roster(List.of(10L), null)).thenReturn(List.of(member));
 
         ApiResponse<PageResult<Map<String, Object>>> response = controller.listStudents(
                 "Bearer user-2",

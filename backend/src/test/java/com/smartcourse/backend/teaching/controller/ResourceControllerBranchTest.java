@@ -2,67 +2,74 @@ package com.smartcourse.backend.teaching.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.smartcourse.backend.common.BusinessException;
-import com.smartcourse.backend.teaching.dto.TeachingRequests.FileUploadResponse;
-import com.smartcourse.backend.teaching.dto.TeachingRequests.UpdateResourceRequest;
-import com.smartcourse.backend.entity.CourseResource;
-import com.smartcourse.backend.teaching.repository.CourseResourceRepository;
-import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
+import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.repository.UserRepository;
-import com.smartcourse.backend.teaching.repository.VideoLearningLogRepository;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
+import com.smartcourse.backend.teaching.TeacherFixture;
+import com.smartcourse.backend.teaching.dto.TeachingRequests.UpdateResourceRequest;
+import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:resourceBranch;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
 class ResourceControllerBranchTest {
+    @TempDir static Path folder;
+
+    @DynamicPropertySource
+    static void files(DynamicPropertyRegistry registry) {
+        registry.add("file.upload-dir", () -> folder.toString());
+    }
+
+    @Autowired ResourceController controller;
+    @Autowired UserRepository users;
+    @Autowired TeachingClassRepository classes;
+
+    private Long teacher;
+    private String auth;
+
+    @BeforeEach
+    void registerTeacher() {
+        teacher = TeacherFixture.registered(users).getId();
+        auth = "Bearer user-" + teacher;
+    }
 
     @Test
-    void uploadEndpointsCoverDefaultMetadataAndResourceCreation() throws Exception {
-        Fixture fixture = fixture();
-        Path uploadDir = Files.createTempDirectory("smart-course-resource-branch");
-        ReflectionTestUtils.setField(fixture.controller, "uploadDir", uploadDir.toString());
-        when(fixture.resourceRepository.save(any(CourseResource.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        MockMultipartFile anonymousFile = new MockMultipartFile(
-                "file",
-                null,
-                null,
-                "abc".getBytes(StandardCharsets.UTF_8)
-        );
-        FileUploadResponse upload = fixture.controller.uploadFile(anonymousFile).getData();
+    void uploadEndpointsCoverDefaultMetadataAndResourceCreation() {
+        var anonymousFile = new MockMultipartFile("file", null, null, "abc".getBytes(StandardCharsets.UTF_8));
+        var upload = controller.uploadFile(anonymousFile, auth).getData();
         assertThat(upload.fileUrl()).startsWith("/uploads/");
+        assertThat(folder.resolve(upload.fileUrl().substring("/uploads/".length()))).hasContent("abc");
         assertThat(upload.fileName()).isEmpty();
         assertThat(upload.fileSize()).isEqualTo(3L);
         assertThat(upload.mimeType()).isEqualTo("application/octet-stream");
 
-        MockMultipartFile namedFile = new MockMultipartFile(
-                "file",
-                "lesson.mp4",
-                "video/mp4",
-                "video".getBytes(StandardCharsets.UTF_8)
-        );
-        CourseResource resource = fixture.controller.uploadAndCreateResource(
-                namedFile,
-                10L,
-                null,
-                2L,
-                "Lesson",
-                "VIDEO",
-                null,
-                false
+        var group = new TeachingClass();
+        group.setTeacherId(teacher);
+        group.setClassName("视频示例班");
+        group.setSemester("秋季");
+        group.setStatus("OPEN");
+        Long classId = classes.saveAndFlush(group).getId();
+        var namedFile = new MockMultipartFile("file", "lesson.mp4", "video/mp4", "video".getBytes(StandardCharsets.UTF_8));
+        var saved = controller.uploadAndCreateResource(
+                auth, namedFile, classId, null, teacher, "Lesson", "VIDEO", null, false
         ).getData();
-        assertThat(resource.getClassId()).isEqualTo(10L);
-        assertThat(resource.getUploaderId()).isEqualTo(2L);
+        var resource = controller.getResource(auth, saved.getId()).getData();
+        assertThat(resource.getClassId()).isEqualTo(classId);
+        assertThat(resource.getUploaderId()).isEqualTo(teacher);
         assertThat(resource.getResourceTitle()).isEqualTo("Lesson");
         assertThat(resource.getResourceType()).isEqualTo("VIDEO");
         assertThat(resource.getFileName()).isEqualTo("lesson.mp4");
@@ -73,54 +80,19 @@ class ResourceControllerBranchTest {
     }
 
     @Test
-    void missingResourcesAndFileIoFailuresBecomeBusinessExceptions() throws Exception {
-        Fixture fixture = fixture();
-        when(fixture.resourceRepository.findById(404L)).thenReturn(Optional.empty());
+    void missingResourcesAndFileIoFailuresBecomeBusinessExceptions() {
+        var emptyUpdate = new UpdateResourceRequest(null, null, null, null, null, null, null, null, null, null);
+        assertThatThrownBy(() -> controller.updateResource(auth, 404L, emptyUpdate))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo(404));
+        assertThatThrownBy(() -> controller.deleteResource(auth, 404L))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo(404));
 
-        UpdateResourceRequest emptyUpdate = new UpdateResourceRequest(
-                null, null, null, null, null, null, null, null, null, null
-        );
-        assertThatThrownBy(() -> fixture.controller.updateResource(404L, emptyUpdate))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> fixture.controller.deleteResource(404L))
-                .isInstanceOf(BusinessException.class);
-
-        Path fileInsteadOfDirectory = Files.createTempFile("smart-course-upload-root", ".tmp");
-        ReflectionTestUtils.setField(fixture.controller, "uploadDir", fileInsteadOfDirectory.toString());
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "broken.txt",
-                "text/plain",
-                "content".getBytes(StandardCharsets.UTF_8)
-        );
-
-        PrintStream originalErr = System.err;
-        try {
-            System.setErr(new PrintStream(new ByteArrayOutputStream()));
-            assertThatThrownBy(() -> fixture.controller.uploadFile(file))
-                    .isInstanceOf(BusinessException.class);
-        } finally {
-            System.setErr(originalErr);
-        }
-    }
-
-    private Fixture fixture() {
-        CourseResourceRepository resourceRepository = mock(CourseResourceRepository.class);
-        VideoLearningLogRepository logRepository = mock(VideoLearningLogRepository.class);
-        TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
-        ResourceController controller = new ResourceController(
-                resourceRepository,
-                logRepository,
-                teachingClassRepository,
-                userRepository
-        );
-        return new Fixture(resourceRepository, controller);
-    }
-
-    private record Fixture(
-            CourseResourceRepository resourceRepository,
-            ResourceController controller
-    ) {
+        var broken = new MockMultipartFile("file", "broken.txt", "text/plain", new byte[]{1}) {
+            @Override public InputStream getInputStream() throws IOException {
+                throw new IOException("模拟文件读取失败");
+            }
+        };
+        assertThatThrownBy(() -> controller.uploadFile(broken, auth))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo(500));
     }
 }

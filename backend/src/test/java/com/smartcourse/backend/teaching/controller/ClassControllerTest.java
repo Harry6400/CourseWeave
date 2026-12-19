@@ -1,16 +1,20 @@
 package com.smartcourse.backend.teaching.controller;
 
 import com.smartcourse.backend.service.FoundationDataService;
+import com.smartcourse.backend.teaching.service.KnowledgeLinkService;
+import com.smartcourse.backend.teaching.service.RosterAccess;
+import com.smartcourse.backend.teaching.repository.CourseResourceRepository;
+import com.smartcourse.backend.teaching.repository.CourseVideoRepository;
+import com.smartcourse.backend.teaching.repository.KnowledgeNodeRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.PageResult;
-import com.smartcourse.backend.entity.ClassStudent;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.teaching.repository.ClassStudentRepository;
-import com.smartcourse.backend.repository.StudentProfileRepository;
+import com.smartcourse.backend.teaching.service.StudentMembershipService;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
 import com.smartcourse.backend.repository.UserRepository;
 import java.time.LocalDate;
@@ -26,12 +30,15 @@ class ClassControllerTest {
         TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
         ClassStudentRepository classStudentRepository = mock(ClassStudentRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
-        StudentProfileRepository studentProfileRepository = mock(StudentProfileRepository.class);
+        RosterAccess access = mock(RosterAccess.class);
+        when(access.requireTeacher("Bearer user-2")).thenReturn(2L);
         ClassController controller = new ClassController(
                 teachingClassRepository,
                 classStudentRepository,
                 userRepository,
-                mock(FoundationDataService.class)
+                mock(FoundationDataService.class), access, mock(StudentMembershipService.class),
+                mock(KnowledgeLinkService.class), mock(CourseResourceRepository.class),
+                mock(CourseVideoRepository.class), mock(KnowledgeNodeRepository.class)
         );
 
         TeachingClass classOne = new TeachingClass();
@@ -46,15 +53,11 @@ class ClassControllerTest {
         classOne.setInviteCode("ABC123");
         classOne.setCreatedAt(LocalDateTime.of(2026, 3, 1, 9, 0));
 
-        ClassStudent relationOne = new ClassStudent();
-        relationOne.setClassId(10L);
-        relationOne.setStudentId(101L);
-        ClassStudent relationTwo = new ClassStudent();
-        relationTwo.setClassId(10L);
-        relationTwo.setStudentId(102L);
-
+        var size = mock(ClassStudentRepository.ClassSize.class);
+        when(size.getClassId()).thenReturn(10L);
+        when(size.getStudentCount()).thenReturn(2L);
         when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(classOne));
-        when(classStudentRepository.findByClassIdAndDeletedFalse(10L)).thenReturn(List.of(relationOne, relationTwo));
+        when(classStudentRepository.classSizes(List.of(10L))).thenReturn(List.of(size));
 
         ApiResponse<PageResult<Map<String, Object>>> response = controller.listClasses(
                 "Bearer user-2",

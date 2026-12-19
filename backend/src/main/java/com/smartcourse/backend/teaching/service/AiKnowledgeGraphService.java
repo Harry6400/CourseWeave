@@ -31,17 +31,6 @@ public class AiKnowledgeGraphService {
         return parseDraft(aiChatService.generateKnowledgeGraphDraft(context), material);
     }
 
-    private void checkPrerequisites(Map<String, List<String>> successors, String code,
-                                    Set<String> visiting, Set<String> checked) {
-        if (checked.contains(code)) return;
-        if (!visiting.add(code)) throw new BusinessException(422, "前置知识形成循环，未导入");
-        for (String next : successors.getOrDefault(code, List.of())) {
-            checkPrerequisites(successors, next, visiting, checked);
-        }
-        visiting.remove(code);
-        checked.add(code);
-    }
-
     private AiKnowledgeGraphDraft parseDraft(String raw, MaterialText material) {
         try {
             JsonNode root = MAPPER.readTree(stripCodeFence(raw));
@@ -53,7 +42,7 @@ public class AiKnowledgeGraphService {
 
             Map<String, AiKnowledgeGraphDraft.Node> nodesByCode = new LinkedHashMap<>();
             for (JsonNode node : nodesNode) {
-                String code = node.path("code").asText("").trim();
+                String code = node.path("code").asText("").strip();
                 String name = node.path("name").asText("").strip();
                 if (code.isBlank() || code.length() > 64 || name.isBlank() || name.length() > 128
                         || nodesByCode.containsKey(code)) {
@@ -74,39 +63,34 @@ public class AiKnowledgeGraphService {
                 ));
             }
 
-            for (var item : nodesByCode.values()) {
-                if (item.parentCode() == null) continue;
-                var parent = nodesByCode.get(item.parentCode());
-                if (parent == null || parent.level() >= item.level()) {
-                    throw new BusinessException(422, "知识点父级缺失或层级冲突，未导入");
-                }
-            }
-            Map<String, List<String>> successors = new HashMap<>();
+            var graph = new GraphRules<String>();
             List<AiKnowledgeGraphDraft.Edge> edges = new ArrayList<>();
             for (JsonNode edge : edgesNode) {
-                String sourceCode = edge.path("sourceCode").asText("").trim();
-                String targetCode = edge.path("targetCode").asText("").trim();
-                String type = edge.path("relationType").asText("");
-                if (sourceCode.equals(targetCode) || !nodesByCode.containsKey(sourceCode)
-                        || !nodesByCode.containsKey(targetCode)
-                        || !Set.of("CONTAINS", "PREREQUISITE", "RELATED").contains(type)) {
-                    throw new BusinessException(422, "知识关系类型或端点无效，未导入");
+                String source = edge.path("sourceCode").asText("").strip();
+                String target = edge.path("targetCode").asText("").strip();
+                String type = GraphRules.type(edge.path("relationType").asText(""));
+                if (!nodesByCode.containsKey(source) || !nodesByCode.containsKey(target)) {
+                    throw new BusinessException(422, "知识关系端点无效，未导入");
                 }
-                if ("PREREQUISITE".equals(type)) {
-                    successors.computeIfAbsent(sourceCode, k -> new ArrayList<>()).add(targetCode);
-                }
-
-                edges.add(new AiKnowledgeGraphDraft.Edge(
-                        sourceCode,
-                        targetCode,
-                        type,
-                        Math.min(999, Math.max(1, edge.path("weight").asInt(1)))
-                ));
+                graph.add(source, target, type);
+                edges.add(new AiKnowledgeGraphDraft.Edge(source, target, type,
+                        Math.min(999, Math.max(1, edge.path("weight").asInt(1)))));
             }
-
-            Set<String> checked = new HashSet<>();
-            for (String code : successors.keySet()) checkPrerequisites(successors, code, new HashSet<>(), checked);
-            return new AiKnowledgeGraphDraft(new ArrayList<>(nodesByCode.values()), edges);
+            // Accept parentCode, an explicit containment edge, or both if they agree.
+            // Normalize before preview so the teacher sees precisely what would be imported.
+            for (var item : nodesByCode.values()) {
+                String parent = item.parentCode();
+                if (parent == null || parent.equals(graph.parent(item.code()))) continue;
+                if (!nodesByCode.containsKey(parent) || graph.parent(item.code()) != null) {
+                    throw new BusinessException(422, "知识点父级缺失或与包含关系冲突，未导入");
+                }
+                graph.add(parent, item.code(), GraphRules.CONTAINS);
+                edges.add(new AiKnowledgeGraphDraft.Edge(parent, item.code(), GraphRules.CONTAINS, 1));
+            }
+            var normalized = nodesByCode.values().stream().map(n -> new AiKnowledgeGraphDraft.Node(
+                    n.name(), n.code(), n.description(), n.difficulty(), graph.level(n.code()), graph.parent(n.code()),
+                    n.location(), n.quote())).toList();
+            return new AiKnowledgeGraphDraft(normalized, List.copyOf(edges));
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {

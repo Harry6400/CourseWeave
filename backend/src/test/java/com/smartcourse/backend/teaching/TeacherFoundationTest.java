@@ -4,6 +4,7 @@ import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.teaching.controller.ClassController;
 import com.smartcourse.backend.teaching.controller.KnowledgeController;
 import com.smartcourse.backend.entity.TeachingClass;
+import com.smartcourse.backend.repository.UserRepository;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
 import org.junit.jupiter.api.Test;
 import com.smartcourse.backend.teaching.service.AiChatService;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.*;
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
 class TeacherFoundationTest {
+    @Autowired UserRepository users;
     @Autowired TeachingClassRepository classes;
     @Autowired KnowledgeController knowledge;
     @Autowired ClassController controller;
@@ -38,7 +40,7 @@ class TeacherFoundationTest {
     @Test
     void onlyOwnerCanConfirmOnceAndTheQuoteSurvives() {
         TeachingClass course = new TeachingClass();
-        course.setTeacherId(20L);
+        course.setTeacherId(TeacherFixture.registered(users).getId());
         course.setClassName("Demo");
         course.setSemester("秋季");
         course.setStatus("OPEN");
@@ -50,13 +52,14 @@ class TeacherFoundationTest {
                      {"name":"Python","code":"A","level":0,"sourceIndex":1,"quote":"Python"}],
             "edges":[{"sourceCode":"A","targetCode":"B","relationType":"CONTAINS"}]}
            """);
-        String owner = "Bearer user-20";
+        String owner = "Bearer user-" + course.getTeacherId();
+        String stranger = "Bearer user-" + TeacherFixture.registered(users).getId();
         var preview = imports.preview(owner, id, file);
-        assertThatThrownBy(() -> imports.confirm("Bearer user-10", id, preview.id())).hasMessageContaining("无权");
+        assertThatThrownBy(() -> imports.confirm(stranger, id, preview.id())).hasMessageContaining("无权");
         assertThat(nodes.findByCourseIdAndDeletedFalse(id)).isEmpty();
         imports.confirm(owner, id, preview.id());
         assertThatThrownBy(() -> knowledge.graph(null, id)).hasMessageContaining("登录");
-        assertThatThrownBy(() -> knowledge.graph("Bearer user-10", id)).hasMessageContaining("无权");
+        assertThatThrownBy(() -> knowledge.graph(stranger, id)).hasMessageContaining("无权");
         assertThat(knowledge.graph(owner, id).getData()).containsKeys("nodes", "edges");
         var graph = nodes.findByCourseIdAndDeletedFalse(id);
         assertThat(graph).hasSize(2);
@@ -71,26 +74,58 @@ class TeacherFoundationTest {
 
     @Test
     void twoClassesShareOneCourseAfterReload() {
+        Long teacher = TeacherFixture.registered(users).getId();
+        String owner = "Bearer user-" + teacher;
         String title = "Python编程与数据分析基础";
         String json = "{\"courseName\":\"" + title + "\"}";
         for (String name : new String[]{"一班", "二班"}) {
             TeachingClass item = new TeachingClass();
-            item.setTeacherId(10L);
+            item.setTeacherId(teacher);
             item.setCourseInfoJson(json);
             item.setClassName(name);
             item.setSemester("秋季");
             item.setStatus("OPEN");
             classes.saveAndFlush(item);
         }
-        var rows = classes.findByTeacherIdAndDeletedFalse(10L);
+        var rows = classes.findByTeacherIdAndDeletedFalse(teacher);
         assertThat(rows).hasSize(2).allMatch(row -> json.equals(row.getCourseInfoJson()));
         Long first = rows.get(0).getId();
-        assertThat(knowledge.getTeacherCourses("Bearer user-10").getData()).singleElement()
+        assertThat(knowledge.getTeacherCourses(owner).getData()).singleElement()
                 .satisfies(course -> assertThat(course).containsEntry("id", first).containsEntry("courseName", title));
-        assertThatThrownBy(() -> controller.deleteClass("Bearer user-10", first))
+        assertThatThrownBy(() -> controller.deleteClass(owner, first))
                 .isInstanceOf(BusinessException.class);
-        controller.deleteClass("Bearer user-10", rows.get(1).getId());
-        assertThat(classes.findByTeacherIdAndDeletedFalse(10L)).hasSize(1);
+        controller.deleteClass(owner, rows.get(1).getId());
+        assertThat(classes.findByTeacherIdAndDeletedFalse(teacher)).hasSize(1);
+    }
+
+    @Test
+    void teacherOwnershipCannotSubstituteForAnActiveTeacherAccount() {
+        var account = TeacherFixture.registered(users);
+        var tc = new TeachingClass();
+        tc.setTeacherId(account.getId());
+        tc.setClassName("权限测试班");
+        tc.setSemester("秋季");
+        tc.setStatus("OPEN");
+        Long courseId = classes.saveAndFlush(tc).getId();
+        String owner = "Bearer user-" + account.getId();
+        assertThat(knowledge.getTeacherCourses(owner).getData()).hasSize(1);
+
+        account.setStatus("DISABLED");
+        users.saveAndFlush(account);
+        assertThatThrownBy(() -> knowledge.getTeacherCourses(owner)).hasMessageContaining("账号");
+        assertThatThrownBy(() -> knowledge.graph(owner, courseId)).hasMessageContaining("账号");
+        assertThatThrownBy(() -> imports.preview(owner, courseId, null)).hasMessageContaining("账号");
+        org.mockito.Mockito.verifyNoInteractions(chat);
+
+        account.setStatus("ENABLED");
+        account.setUserType("STUDENT");
+        users.saveAndFlush(account);
+        assertThatThrownBy(() -> knowledge.graph(owner, courseId)).hasMessageContaining("账号");
+
+        account.setUserType("TEACHER");
+        account.setDeleted(true);
+        users.saveAndFlush(account);
+        assertThatThrownBy(() -> knowledge.getTeacherCourses(owner)).hasMessageContaining("账号");
     }
 
     @Test
