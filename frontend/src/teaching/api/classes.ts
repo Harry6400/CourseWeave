@@ -1,6 +1,7 @@
 import request from '../../api/request'
 
 export interface TeachingClass {
+  courseId?: number
   id: number
   teacherId: number
   className: string
@@ -142,4 +143,49 @@ export interface StudentSearchResult {
 
 export function searchAllStudents(keyword?: string) {
   return request.get<any, { code: number; data: StudentSearchResult[] }>('/api/teacher/students/search-all', { params: { keyword: keyword || '' } })
+}
+
+// 这些页面按本地筛选结果分页，必须先取完整数据集。
+export async function collectPages<T extends { id: number }>(load: (page: number) => Promise<{ data: PageResult<T> }>) {
+  const records = new Map<number, T>()
+  for (let page = 1; ; page++) {
+    const { data } = await load(page)
+    const before = records.size
+    for (const item of data.records) records.set(item.id, item)
+    if (records.size - before !== data.records.length || records.size > data.total) {
+      throw new Error('名单已变化，请刷新后重试')
+    }
+    if (records.size === data.total) return [...records.values()]
+    if (records.size === before) throw new Error('名单未加载完整，请刷新后重试')
+  }
+}
+
+export async function getAllClasses() {
+  const classes = await collectPages((page) => getClasses({ page, pageSize: 500 }))
+  // 旧服务端未提供 courseId 时，与后端保持一致，取该教师同课最小班级 ID。
+  const anchors = new Map<string, number>()
+  const key = (item: TeachingClass) => JSON.stringify([item.teacherId, classCourseName(item)])
+  for (const item of classes) {
+    anchors.set(key(item), Math.min(anchors.get(key(item)) ?? item.id, item.id))
+  }
+  return classes.map(item => ({ ...item, courseId: item.courseId ?? anchors.get(key(item)) ?? item.id }))
+    .sort((a, b) => a.id - b.id)
+}
+
+export function classCourseName(item: TeachingClass) {
+  try {
+    const info = item.courseInfo ?? JSON.parse(item.courseInfoJson || '{}')
+    return String(info?.courseName ?? '').trim() || item.className
+  } catch {
+    return item.className
+  }
+}
+
+export function deletionReason(item: { id: number; courseId: number; studentCount: number }) {
+  if (item.id === item.courseId) return '此班级承载课程目录和图谱，可改名'
+  return item.studentCount ? '请先核对并移除班内学生' : ''
+}
+
+export function canDeleteClass(item: Parameters<typeof deletionReason>[0]) {
+  return !deletionReason(item)
 }

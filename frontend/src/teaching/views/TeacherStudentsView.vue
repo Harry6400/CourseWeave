@@ -4,17 +4,21 @@ import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 import {
   deleteTeacherStudent,
-  downloadTeacherStudentImportTemplate,
+  downloadStudentImportTemplate,
+  downloadBlobResponse,
+  importSummary,
+  membershipIds,
+  removalClass,
   exportTeacherStudents,
   getTeacherStudent,
-  getTeacherStudents,
+  getAllTeacherStudents,
   importTeacherStudents,
   searchAllStudents,
   updateTeacherStudent,
 } from '../api/teacherStudents'
 import type { TeacherStudent } from '../api/teacherStudents'
 import { confirmDanger } from '../../utils/confirm'
-import { getClasses, joinFoundationStudent, type TeachingClass } from '../api/classes'
+import { getAllClasses, classCourseName, joinFoundationStudent, type TeachingClass } from '../api/classes'
 import {
   Delete,
   Download,
@@ -31,7 +35,7 @@ const collegeOptions = ['软件学院', '计算机科学与工程学院']
 
 const studentList = ref<StudentItem[]>([])
 const searchKeyword = ref('')
-const selectedClass = ref('全部')
+const selectedClass = ref<number | '全部'>('全部')
 const selectedMajor = ref('全部')
 const currentPage = ref(1)
 const pageSize = ref(10)
@@ -56,10 +60,14 @@ const editForm = reactive({
 
 const showTeacherToast = inject<(message: string) => void>('showTeacherToast')
 
-const classOptions = computed(() => [
-  '全部',
-  ...Array.from(new Set(studentList.value.map((student) => student.className).filter(Boolean))),
-])
+const classOptions = ref<TeachingClass[]>([])
+const classLabel = (item: TeachingClass) => {
+  const sameName = classOptions.value.filter(option => option.className === item.className)
+  return sameName.length > 1 ? `${item.className} · ${classCourseName(item)}` : item.className
+}
+const targetClass = computed(() => classOptions.value.find(item => item.id === selectedClass.value))
+const removalTarget = (student: StudentItem) => removalClass(student, selectedClass.value)
+const canRemove = (student: StudentItem) => removalTarget(student) !== undefined
 
 const majorOptions = computed(() => [
   '全部',
@@ -69,17 +77,19 @@ const majorOptions = computed(() => [
 async function fetchStudents() {
   isLoading.value = true
   try {
-    const res = await getTeacherStudents({
-      page: 1,
-      pageSize: 1000,
-      keyword: searchKeyword.value.trim() || undefined,
-      major: selectedMajor.value === '全部' ? undefined : selectedMajor.value,
-    })
-    studentList.value = res.data.records
+    const [students, classes] = await Promise.all([getAllTeacherStudents(), getAllClasses()])
+    studentList.value = students
+    classOptions.value = classes
+    if (!targetClass.value) selectedClass.value = '全部'
+    if (!majorOptions.value.includes(selectedMajor.value)) selectedMajor.value = '全部'
     const maxPage = Math.max(1, Math.ceil(filteredStudents.value.length / pageSize.value))
     if (currentPage.value > maxPage) {
       currentPage.value = maxPage
     }
+    return true
+  } catch (error) {
+    showTeacherToast?.(error instanceof Error ? error.message : '未能读取学生名单，请重试')
+    return false
   } finally {
     isLoading.value = false
   }
@@ -89,9 +99,10 @@ const filteredStudents = computed(() => {
   const keyword = searchKeyword.value.trim().toLowerCase()
 
   return studentList.value.filter((student) => {
-    const matchesKeyword = !keyword || [student.name, student.studentNo, student.email, student.school, student.college]
-      .some((value) => value.toLowerCase().includes(keyword))
-    const matchesClass = selectedClass.value === '全部' || student.className === selectedClass.value
+    const className = targetClass.value?.className || student.className
+    const matchesKeyword = !keyword || [student.name, student.studentNo, student.email, student.school, student.college, className]
+      .join(' ').toLowerCase().includes(keyword)
+    const matchesClass = selectedClass.value === '全部' || membershipIds(student).includes(selectedClass.value)
     const matchesMajor = selectedMajor.value === '全部' || student.major === selectedMajor.value
 
     return matchesKeyword && matchesClass && matchesMajor
@@ -105,6 +116,7 @@ const pagedStudents = computed(() => {
 
 watch([searchKeyword, selectedClass, selectedMajor], () => {
   currentPage.value = 1
+  selectedStudents.value = []
 })
 
 watch(filteredStudents, (students) => {
@@ -116,8 +128,7 @@ watch(filteredStudents, (students) => {
 
 const handleSearch = async () => {
   currentPage.value = 1
-  await fetchStudents()
-  showTeacherToast?.('搜索条件已更新')
+  if (await fetchStudents()) showTeacherToast?.('搜索条件已更新')
 }
 
 const handleReset = async () => {
@@ -125,8 +136,7 @@ const handleReset = async () => {
   selectedClass.value = '全部'
   selectedMajor.value = '全部'
   currentPage.value = 1
-  await fetchStudents()
-  showTeacherToast?.('筛选条件已重置')
+  if (await fetchStudents()) showTeacherToast?.('筛选条件已重置')
 }
 
 // ── 从学生库添加（替换原来的"新增学生"） ──
@@ -154,13 +164,16 @@ const openAddDialog = async () => {
   try {
     const [studentsRes, classesRes] = await Promise.all([
       searchAllStudents(),
-      getClasses({ pageSize: 100 }),
+      getAllClasses(),
     ])
     allStudents.value = studentsRes.data || []
-    addClassOptions.value = (classesRes.data.records || []).filter(
+    classOptions.value = classesRes
+    addClassOptions.value = classesRes.filter(
       (c: TeachingClass) => c.status === 'OPEN'
     )
-    if (addClassOptions.value.length > 0) {
+    if (addClassOptions.value.some(item => item.id === selectedClass.value)) {
+      addSelectedClassId.value = Number(selectedClass.value)
+    } else if (addClassOptions.value.length === 1) {
       addSelectedClassId.value = addClassOptions.value[0].id
     }
     addDialogVisible.value = true
@@ -183,10 +196,12 @@ const submitAddStudentsToClass = async () => {
     return
   }
   addStudentSubmitting.value = true
+  const classId = addSelectedClassId.value
+  const students = [...addSelectedStudents.value]
   let successCount = 0
-  for (const student of addSelectedStudents.value) {
+  for (const student of students) {
     try {
-      await joinFoundationStudent(addSelectedClassId.value, student.foundationStudentId ?? student.id)
+      await joinFoundationStudent(classId, student.foundationStudentId ?? student.id)
       successCount++
     } catch {
       // 单个失败不影响其他
@@ -194,42 +209,18 @@ const submitAddStudentsToClass = async () => {
   }
   addStudentSubmitting.value = false
   addDialogVisible.value = false
-  showTeacherToast?.(`已将 ${successCount} 名学生加入班级`)
+  showTeacherToast?.(`已将 ${successCount} / ${students.length} 名学生加入班级`)
   if (successCount > 0) await fetchStudents()
-}
-
-const downloadBlobResponse = (response: { data: Blob; headers?: Record<string, string> }, fallbackFilename: string) => {
-  const disposition = response.headers?.['content-disposition'] || response.headers?.['Content-Disposition'] || ''
-  const filenameMatch = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition)
-  const filename = filenameMatch?.[1] ? decodeURIComponent(filenameMatch[1]) : filenameMatch?.[2] || fallbackFilename
-  const url = URL.createObjectURL(response.data)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-const selectedClassIdForExport = () => {
-  if (selectedClass.value === '全部') return undefined
-  return studentList.value.find((student) => student.className === selectedClass.value)?.classId
 }
 
 const exportStudents = async () => {
   const response = await exportTeacherStudents({
     keyword: searchKeyword.value.trim() || undefined,
-    classId: selectedClassIdForExport(),
+    classId: targetClass.value?.id,
     major: selectedMajor.value === '全部' ? undefined : selectedMajor.value,
   })
   downloadBlobResponse(response, 'students.csv')
   showTeacherToast?.('学生列表导出已开始下载')
-}
-
-const downloadStudentImportTemplate = async () => {
-  const response = await downloadTeacherStudentImportTemplate()
-  downloadBlobResponse(response, 'student-import-template.csv')
 }
 
 const openStudentImportDialog = () => {
@@ -240,13 +231,14 @@ const openStudentImportDialog = () => {
 const handleStudentImportFileChange = async (uploadFile: UploadFile) => {
   if (!uploadFile.raw) return
   try {
-    const res = await importTeacherStudents(uploadFile.raw)
-    studentImportDialogVisible.value = false
+    const res = await importTeacherStudents(uploadFile.raw, targetClass.value?.id)
+    showTeacherToast?.(importSummary(res.data))
     studentImportFileList.value = []
-    currentPage.value = 1
-    await fetchStudents()
-    const errors = res.data.errors?.length ? `，跳过 ${res.data.skippedCount} 条：${res.data.errors.slice(0, 3).join('；')}` : ''
-    showTeacherToast?.(`已导入 ${res.data.successCount} 名学生${errors}`)
+    if (res.data.successCount) {
+      studentImportDialogVisible.value = false
+      currentPage.value = 1
+      await fetchStudents()
+    }
   } catch {
     studentImportFileList.value = []
   }
@@ -260,7 +252,7 @@ const openDetail = async (student: StudentItem) => {
   detailDialogVisible.value = true
   try {
     const studentRes = await getTeacherStudent(student.id)
-    selectedStudent.value = studentRes.data
+    if (selectedStudent.value?.id === student.id) selectedStudent.value = studentRes.data
   } catch {
     showTeacherToast?.('学生详情加载失败，请稍后重试')
   }
@@ -295,21 +287,23 @@ const saveEdit = async () => {
   showTeacherToast?.('学生信息已保存')
 }
 
-const handleDelete = async (student: StudentItem) => {
-  await deleteTeacherStudent(student.id)
-  studentList.value = studentList.value.filter((item) => item.id !== student.id)
-  selectedStudents.value = selectedStudents.value.filter((item) => item.id !== student.id)
-  showTeacherToast?.(`${student.name}已从当前列表移除`)
-}
-
-const handleBatchDelete = async () => {
-  if (!selectedStudents.value.length) return
-
-  const ids = new Set(selectedStudents.value.map((student) => student.id))
-  await Promise.all(selectedStudents.value.map((student) => deleteTeacherStudent(student.id)))
-  studentList.value = studentList.value.filter((student) => !ids.has(student.id))
-  showTeacherToast?.(`已批量删除 ${ids.size} 名学生`)
-  selectedStudents.value = []
+const confirmRemove = (students: StudentItem[]) => {
+  const targets = students.map(student => ({ student, classId: removalTarget(student) }))
+  if (!targets.length || targets.some(item => !item.classId)) {
+    showTeacherToast?.('学生加入了多个班级，请先筛选要移出的班级')
+    return
+  }
+  const label = targetClass.value ? classLabel(targetClass.value) : students.length === 1 ? students[0].className : '各自所在班级'
+  const who = students.length === 1 ? `“${students[0].name}”` : `选中的 ${students.length} 名学生`
+  return confirmDanger(`确认将${who}从${label}移除吗？账号和其他班级关系会保留。`, async () => {
+    const results = await Promise.allSettled(
+      targets.map(({ student, classId }) => deleteTeacherStudent(student.id, classId!)),
+    )
+    const removed = results.filter(item => item.status === 'fulfilled').length
+    selectedStudents.value = []
+    await fetchStudents()
+    showTeacherToast?.(`已移除 ${removed} / ${targets.length} 名学生`)
+  }, '移除班级学生')
 }
 
 onMounted(() => {
@@ -335,7 +329,8 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="班级">
           <el-select v-model="selectedClass" class="student-filter">
-            <el-option v-for="option in classOptions" :key="option" :label="option" :value="option" />
+            <el-option label="全部" value="全部" />
+            <el-option v-for="option in classOptions" :key="option.id" :label="classLabel(option)" :value="option.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="专业">
@@ -360,17 +355,13 @@ onMounted(() => {
           type="danger"
           :icon="Delete"
           :disabled="!selectedStudents.length"
-          @click="confirmDanger(
-            `确认移除选中的 ${selectedStudents.length} 名学生吗？`,
-            handleBatchDelete,
-            '批量移除学生',
-          )"
+          @click="confirmRemove(selectedStudents)"
         >
-          批量删除{{ selectedStudents.length ? ` (${selectedStudents.length})` : '' }}
+          批量移除{{ selectedStudents.length ? ` (${selectedStudents.length})` : '' }}
         </el-button>
       </div>
 
-        <el-table
+      <el-table
         class="student-table"
         :data="pagedStudents"
         v-loading="isLoading"
@@ -378,7 +369,7 @@ onMounted(() => {
         empty-text="暂无学生数据"
         @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" width="54" align="center" />
+        <el-table-column type="selection" :selectable="canRemove" width="54" align="center" />
         <el-table-column prop="name" label="姓名" min-width="120" />
         <el-table-column prop="studentNo" label="学号" min-width="140" />
         <el-table-column prop="email" label="邮箱" min-width="220" />
@@ -391,11 +382,9 @@ onMounted(() => {
             <div class="table-actions">
               <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button plain type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button plain type="danger" size="small" @click="confirmDanger(
-                `确认将学生“${row.name}”从当前教师的班级中移除吗？`,
-                () => handleDelete(row),
-                '移除学生',
-              )">删除</el-button>
+              <el-button plain type="danger" size="small" :disabled="!canRemove(row)"
+                :title="canRemove(row) ? '' : '已加入多个班级，请先筛选要移出的班级'"
+                @click="confirmRemove([row])">移除</el-button>
             </div>
           </template>
         </el-table-column>
@@ -421,7 +410,8 @@ onMounted(() => {
         <div class="import-panel-heading">
           <div>
             <strong>使用学生导入模板</strong>
-            <p>导入字段与学生管理列表一致。请保留表头后再填写学生数据。</p>
+            <p v-if="targetClass">导入到「{{ classLabel(targetClass) }}」。班级列可留空，填写时须与目标班级一致。</p>
+            <p v-else>请按模板填写姓名、学号和已开设的班级名称。遇到同名班级，请先筛选目标班级。</p>
           </div>
           <el-button :icon="Download" @click="downloadStudentImportTemplate">下载导入模板</el-button>
         </div>
@@ -434,9 +424,9 @@ onMounted(() => {
           accept=".csv"
         >
           <el-icon class="upload-icon"><Upload /></el-icon>
-          <div class="el-upload__text">拖拽 Excel 文件到此处，或点击选择文件</div>
+          <div class="el-upload__text">拖拽 CSV 文件到此处，或点击选择文件</div>
           <template #tip>
-            <div class="el-upload__tip">支持 csv，字段需与导入模板保持一致。</div>
+            <div class="el-upload__tip">请保留模板表头，以 UTF-8 编码保存。</div>
           </template>
         </el-upload>
       </div>
@@ -451,6 +441,7 @@ onMounted(() => {
           <div class="detail-info-grid">
             <p><span>姓名</span>{{ selectedStudent.name }}</p>
             <p><span>学号</span>{{ selectedStudent.studentNo }}</p>
+            <p v-if="selectedStudent.accountStatus === 'INVITED'"><span>账号</span>等待学生用该学号注册</p>
             <p><span>邮箱</span>{{ selectedStudent.email }}</p>
             <p><span>学校</span>{{ selectedStudent.school }}</p>
             <p><span>学院</span>{{ selectedStudent.college }}</p>
@@ -472,7 +463,7 @@ onMounted(() => {
           <el-input v-model="editForm.name" />
         </el-form-item>
         <el-form-item label="学号">
-          <el-input v-model="editForm.studentNo" />
+          <el-input v-model="editForm.studentNo" disabled />
         </el-form-item>
         <el-form-item label="邮箱">
           <el-input v-model="editForm.email" />
@@ -488,9 +479,7 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="班级">
-          <el-select v-model="editForm.className" class="form-select">
-            <el-option v-for="option in classOptions.slice(1)" :key="option" :label="option" :value="option" />
-          </el-select>
+          <el-input v-model="editForm.className" disabled />
         </el-form-item>
         <el-form-item label="专业">
           <el-select v-model="editForm.major" class="form-select">
@@ -510,7 +499,7 @@ onMounted(() => {
           <div class="picker-class-select">
             <label>目标班级</label>
             <el-select v-model="addSelectedClassId" placeholder="请选择班级" class="class-picker-select">
-              <el-option v-for="cls in addClassOptions" :key="cls.id" :label="cls.className" :value="cls.id" />
+              <el-option v-for="cls in addClassOptions" :key="cls.id" :label="classLabel(cls)" :value="cls.id" />
             </el-select>
           </div>
           <div class="picker-search">

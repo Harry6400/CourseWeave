@@ -39,6 +39,7 @@ export interface ResourceTracking {
   learnerCount: number
   totalWatchedSeconds: number
   averageWatchedSeconds: number
+  coverageAvailable?: boolean
   averageCompletionRate: number
   skippedSegments: ResourceTrackingSegment[]
   repeatedSegments: ResourceTrackingSegment[]
@@ -68,11 +69,47 @@ export interface PageResult<T> {
   total: number
 }
 
-export function getResources(params?: { page?: number; pageSize?: number; classId?: number; resourceType?: string; keyword?: string }) {
+export interface ResourceFilter {
+  courseId?: number
+  classId?: number
+  catalogNodeId?: number
+  resourceType?: string
+  keyword?: string
+}
+
+export function getResources(params?: ResourceFilter & { page?: number; pageSize?: number }) {
   return request.get<any, { code: number; data: PageResult<CourseResource> }>('/api/resources', { params })
 }
 
 
+
+// Consumers that show counts, graph links or export all results must not truncate to page one.
+export async function getAllResources(filter: ResourceFilter = {}): Promise<CourseResource[]> {
+  const records = new Map<number, CourseResource>()
+  for (let page = 1; ; page++) {
+    const { data } = await getResources({ ...filter, page, pageSize: 200 })
+    const before = records.size
+    for (const item of data.records) records.set(item.id, item)
+    if (records.size === data.total) return [...records.values()]
+    if (records.size === before || records.size > data.total || records.size - before !== data.records.length)
+      throw new Error('资源列表已变化，请刷新后重试')
+  }
+}
+
+export interface ResourceMention {
+  nodeId: number
+  name: string
+  quote: string
+  location: string
+  fragmentCount: number
+}
+
+export function findMentions(courseId: number, file: File) {
+  const body = new FormData()
+  body.append('courseId', String(courseId))
+  body.append('file', file)
+  return request.post<any, { data: ResourceMention[] }>('/api/resources/mentions', body, { skipGlobalErrorMessage: true })
+}
 
 export function getResourcePreview(resourceId: number) {
   return request.get<any, { code: number; data: ResourcePreview }>(`/api/resources/${resourceId}/preview`, {
@@ -93,7 +130,8 @@ export function createResource(data: {
   uploaderId: number
   resourceTitle: string
   resourceType: string
-  file: File
+  file?: File
+  linkUrl?: string
   durationSeconds?: number
   knowledgeNodeIds?: number[]
   downloadEnabled?: boolean
@@ -104,7 +142,8 @@ export function createResource(data: {
   formData.append('uploaderId', String(data.uploaderId))
   formData.append('resourceTitle', data.resourceTitle)
   formData.append('resourceType', data.resourceType)
-  formData.append('file', data.file)
+  if (data.file) formData.append('file', data.file)
+  if (data.linkUrl) formData.append('linkUrl', data.linkUrl)
   if (data.durationSeconds !== undefined) {
     formData.append('durationSeconds', String(data.durationSeconds))
   }
@@ -148,6 +187,12 @@ export function updateResource(resourceId: number, data: {
 }) {
   return request.put<any, { code: number; data: CourseResource }>(`/api/resources/${resourceId}`, data, {
     skipGlobalErrorMessage: true,
+  })
+}
+
+export function reuseResource(file: CourseResource, targetClassId: number, knowledgeNodeId: number) {
+  return request.post<any, { code: number; data: CourseResource }>(`/api/resources/${file.id}/reuse`, {
+    targetClassId, knowledgeNodeId, updatedAt: file.updatedAt,
   })
 }
 
