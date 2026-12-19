@@ -25,3 +25,11 @@ it('confirms by preview identifier without resending mutable graph data', async 
   expect(post).toHaveBeenCalledWith('/api/ai/knowledge-graph-draft/preview-1/confirm', null,
     expect.objectContaining({ params: { courseId: 12 } }))
 })
+
+it('opts into append explicitly and sends only selected preview codes on confirmation', async () => {
+  await generateKnowledgeGraphDraft(8, new File(['merge'], 'lesson.md'), true)
+  expect(post.mock.calls[0][1].get('append')).toBe('true')
+  await confirmKnowledgeGraph('preview/2', 8, ['C-2'])
+  expect(post).toHaveBeenLastCalledWith('/api/ai/knowledge-graph-draft/preview%2F2/confirm',
+    { nodeCodes: ['C-2'] }, expect.objectContaining({ params: { courseId: 8 } }))
+})

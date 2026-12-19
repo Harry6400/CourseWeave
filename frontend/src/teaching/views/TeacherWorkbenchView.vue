@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ArrowRight, Collection, FolderOpened, Share, User, School } from '@element-plus/icons-vue'
-import { getClasses, type TeachingClass } from '../api/classes'
+import { getAllClasses, classCourseName, type TeachingClass } from '../api/classes'
 import { getTeacherStudents } from '../api/teacherStudents'
-import { getResources, type CourseResource } from '../api/resources'
+import { getAllResources, type CourseResource } from '../api/resources'
 import { getKnowledgeGraph } from '../api/knowledge'
 import { COURSE_NAME } from '../course'
 
@@ -14,11 +14,13 @@ const students = ref(0)
 const resources = ref<CourseResource[]>([])
 const nodes = ref(0)
 const course = computed(() => classes.value[0])
+const multipleCourses = computed(() => new Set(classes.value.map(item => item.courseId)).size > 1)
 const links = computed(() => [
-  { label: '班级管理', count: classes.value.length, icon: School, path: 'classes' },
-  { label: '学生管理', count: students.value, icon: User, path: 'students' },
-  { label: '教学资源', count: resources.value.length, icon: FolderOpened, path: 'resources' },
-  { label: '知识图谱', count: nodes.value, icon: Share, path: 'knowledge-graph' },
+  { label: '班级管理', detail: '教学班总数', count: classes.value.length, icon: School, path: 'classes' },
+  { label: '学生管理', detail: '跨班去重的学生人数', count: students.value, icon: User, path: 'students' },
+  { label: '教学资源', detail: '全部班级的资源总数', count: resources.value.length, icon: FolderOpened, path: 'resources' },
+  { label: '知识图谱', detail: '按课程汇总的知识点数', count: nodes.value, icon: Share, path: 'knowledge-graph',
+    query: !multipleCourses.value && course.value ? { courseId: course.value.courseId } : undefined },
 ])
 
 async function load() {
@@ -26,12 +28,14 @@ async function load() {
   failed.value = false
   try {
     const [roster, people, files] = await Promise.all([
-      getClasses({ pageSize: 1000 }), getTeacherStudents({ pageSize: 1 }), getResources(),
+      getAllClasses(), getTeacherStudents({ pageSize: 1 }), getAllResources(),
     ])
-    classes.value = roster.data.records
+    classes.value = roster
     students.value = people.data.total
-    resources.value = files.data.records.sort((a, b) => b.id - a.id)
-    nodes.value = course.value ? (await getKnowledgeGraph(course.value.id)).data.nodes.length : 0
+    resources.value = files.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.id - a.id)
+    const courseIds = [...new Set(roster.map(item => item.courseId))]
+    const graphs = await Promise.all(courseIds.map(id => getKnowledgeGraph(id)))
+    nodes.value = graphs.reduce((total, graph) => total + graph.data.nodes.length, 0)
   } catch {
     failed.value = true
   } finally {
@@ -49,15 +53,16 @@ onMounted(load)
     <template v-else-if="!loading">
       <header>
         <div>
-          <span class="term"><el-icon><Collection /></el-icon>{{ course?.semester || '课程大脑' }}</span>
-          <h1>{{ COURSE_NAME }}</h1>
+          <span class="term"><el-icon><Collection /></el-icon>{{ (!multipleCourses && course?.semester) || '课程大脑' }}</span>
+          <h1>{{ multipleCourses ? '全部课程' : course ? classCourseName(course) : COURSE_NAME }}</h1>
         </div>
         <RouterLink class="primary" :to="course ? '/teacher/courses' : '/teacher/courses?action=create'">
           {{ course ? '课程管理' : '开设课程' }} <el-icon><ArrowRight /></el-icon>
         </RouterLink>
       </header>
       <nav aria-label="教学概览">
-        <RouterLink v-for="link in links" :key="link.path" :to="'/teacher/' + link.path">
+        <RouterLink v-for="link in links" :key="link.path" :title="link.detail"
+          :to="{ path: '/teacher/' + link.path, query: link.query }">
           <el-icon><component :is="link.icon" /></el-icon>
           <span>{{ link.label }}<strong>{{ link.count }}</strong></span>
         </RouterLink>
@@ -66,16 +71,19 @@ onMounted(load)
         <section>
           <h2>教学班 <RouterLink to="/teacher/classes">管理班级</RouterLink></h2>
           <p v-if="!classes.length">开设课程后，可在这里查看教学班。</p>
-          <div v-for="item in classes.slice(0, 6)" :key="item.id" class="row">
-            <span>{{ item.className }}</span><small>{{ item.studentCount ?? 0 }} 人</small>
-          </div>
+          <RouterLink v-for="item in classes.slice(0, 6)" :key="item.id" class="row"
+            :to="{ name: 'teacher-classes', query: { classId: item.id } }">
+            <span>{{ multipleCourses ? classCourseName(item) + ' · ' : '' }}{{ item.className }}</span>
+            <small>{{ item.studentCount ?? 0 }} 人</small>
+          </RouterLink>
         </section>
         <section>
           <h2>最近上传 <RouterLink to="/teacher/resources">教学资源</RouterLink></h2>
           <p v-if="!resources.length">还没有上传教学资源。</p>
-          <div v-for="file in resources.slice(0, 6)" :key="file.id" class="row">
+          <RouterLink v-for="file in resources.slice(0, 6)" :key="file.id" class="row"
+            :to="{ name: 'teacher-resources', query: { resourceId: file.id } }">
             <span>{{ file.resourceTitle }}</span><small>{{ file.createdAt?.slice(0, 10) }}</small>
-          </div>
+          </RouterLink>
         </section>
       </div>
     </template>
@@ -98,7 +106,7 @@ nav a:hover { border-color: #68bfb4; text-decoration: none; }
 nav .el-icon { font-size: 22px; color: #147e71; background: #e8f8f4; padding: 12px; box-sizing: content-box; border-radius: 12px; }
 strong { display: block; font-size: 26px; margin-top: 3px; color: #192e36; }
 .panels { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.row { padding: 15px 0; border-top: 1px solid #edf1f3; overflow-wrap: anywhere; }
+.row { color: #192e36; font-weight: 400; padding: 15px 0; border-top: 1px solid #edf1f3; overflow-wrap: anywhere; }
 small, p { color: #607380; font-size: 13px; }
 small { flex-shrink: 0; }
 p { text-align: center; margin: 48px 0; }

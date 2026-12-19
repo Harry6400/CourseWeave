@@ -1,517 +1,238 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import * as echarts from 'echarts'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { MagicStick, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import {
-  createKnowledgeEdge,
-  createKnowledgeNode,
-  deleteKnowledgeNode,
-  getKnowledgeGraph,
-  getTeacherCourses,
-  updateKnowledgeNode,
-  type KnowledgeEdgeRecord,
-  type KnowledgeNodeRecord,
-  type TeacherCourse,
+  createKnowledgeNode, deleteKnowledgeEdge, deleteKnowledgeNode,
+  getKnowledgeGraph, getTeacherCourses, updateKnowledgeNode, type TeacherCourse,
 } from '../api/knowledge'
-import { getResources, type CourseResource } from '../api/resources'
+import { getAllResources } from '../api/resources'
+import GraphCanvas from '../components/GraphCanvas.vue'
 import GraphImportDialog from '../components/GraphImportDialog.vue'
-import { confirmDanger } from '../../utils/confirm'
+import GraphRelationDialog from '../components/GraphRelationDialog.vue'
+import { graphModel, layoutKey, type GraphEdge } from '../graphModel'
+import { confirmDanger, confirmPrimary } from '../../utils/confirm'
+import { useUserStore } from '../../stores/user'
 
-interface GraphNode {
-  id: string
-  rawId: number
-  sourceLocation?: string
-  sourceQuote?: string
-  name: string
-  code: string
-  description: string
-  difficulty: '入门' | '基础' | '进阶' | '综合'
-  chapter: string
-  level: number
-  category: number
-  symbolSize: number
-  prerequisites: string[]
-  resourceCount: number
-}
-
-interface GraphEdge {
-  source: string
-  target: string
-  relation: string
-  value: number
-}
-
-const showTeacherToast = inject<(message: string) => void>('showTeacherToast')
-const router = useRouter()
+const toast = inject<(message: string) => void>('showTeacherToast')
 const route = useRoute()
-const chartRef = ref<HTMLDivElement | null>(null)
-const loading = ref(false)
-const selectedCourse = ref('')
-const selectedChapter = ref('全部章节')
+const user = useUserStore()
+const chart = ref<InstanceType<typeof GraphCanvas>>()
+const courses = ref<TeacherCourse[]>([])
+const courseId = ref<number>()
+const course = computed(() => courses.value.find(c => c.id === courseId.value))
+const layout = computed(() => layoutKey(user.state.user?.id, courseId.value ?? 0))
+const loading = ref(true)
+const saving = ref(false)
+const loadError = ref('')
+const resourcesFailed = ref(false)
+const emptyGraph = () => graphModel({ nodes: [], edges: [] }, [])
+const graph = ref(emptyGraph())
+const hasNodes = computed(() => !!graph.value.nodes.length)
+const selectedLevel = ref(0)
 const keyword = ref('')
-const appliedKeyword = ref('')
-const graphNodes = ref<GraphNode[]>([])
-const graphEdges = ref<GraphEdge[]>([])
-const selectedNodeId = ref('')
-const detailVisible = ref(false)
+const applied = ref('')
+const listView = ref(false)
+const selectedId = ref('')
+const detail = ref(false)
 const detailTab = ref('relations')
-const nodeDialogVisible = ref(false)
-const editDialogVisible = ref(false)
-const editForm = ref({
-  id: 0,
-  name: '',
-  code: '',
-  chapter: '',
-  difficulty: '基础' as GraphNode['difficulty'],
-  description: '',
-})
 const importOpen = ref(false)
-const courseGraphs = ref<Record<string, { nodes: GraphNode[]; edges: GraphEdge[] }>>({})
-const nodeForm = ref({
-  name: '',
-  code: '',
-  chapter: '第1章',
-  difficulty: '基础' as GraphNode['difficulty'],
-  description: '',
-  parentId: '',
+const nodeOpen = ref(false)
+const relationOpen = ref(false)
+const editing = ref<GraphEdge>()
+const formError = ref('')
+const form = ref({ id: 0, name: '', code: '', parent: 0, difficulty: '基础', description: '' })
+
+const levels = computed(() => [...new Set(graph.value.nodes.map(node => node.level))].sort((a, b) => a - b))
+const visible = computed(() => {
+  const query = applied.value.trim().toLowerCase()
+  return graph.value.nodes.filter(node =>
+    (!selectedLevel.value || node.level === selectedLevel.value)
+    && (!query || [node.name, node.code, node.description].some(text => text.toLowerCase().includes(query))))
 })
-const graphZoom = ref(1)
-let chart: echarts.ECharts | null = null
-
-const teacherCourses = ref<TeacherCourse[]>([])
-const courseOptions = computed(() => teacherCourses.value.map((c) => ({ label: c.courseName, value: c.id })))
-const courseIdMap = computed(() => {
-  const map: Record<string, number> = {}
-  teacherCourses.value.forEach((c) => {
-    map[c.courseName] = c.id
-  })
-  return map
+const visibleEdges = computed(() => {
+  const ids = new Set(visible.value.map(n => n.id))
+  return graph.value.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target))
 })
-const categoryColors = ['#2fb8aa', '#4f7ff0', '#f3a11a', '#8b5cf6', '#ef5b79', '#38a3c7']
-const relationMeta: Record<string, string> = {
-  PREREQUISITE: '前置',
-  PRECEDES: '前置',
-  CONTAINS: '包含',
-  RELATED: '关联',
-  APPLIES_TO: '应用',
-}
+const resourceCount = computed(() => resourcesFailed.value ? '—'
+  : new Set(visible.value.flatMap(node => node.resources.map(r => r.id))).size)
+const nodeIndex = computed(() => new Map(graph.value.nodes.map(node => [node.id, node])))
+const active = computed(() => nodeIndex.value.get(selectedId.value))
+const relations = computed(() => graph.value.edges.filter(edge =>
+  edge.source === selectedId.value || edge.target === selectedId.value))
+const others = computed(() => graph.value.nodes.filter(n => n.rawId !== form.value.id))
+const currentParent = computed(() => active.value?.parentId ?? 0)
+const staleParent = computed(() => currentParent.value && !nodeIndex.value.has(String(currentParent.value)))
 
-const loadTeacherCourses = async () => {
-  try {
-    const response = await getTeacherCourses()
-    teacherCourses.value = response.data
-  } catch {
-    showTeacherToast?.('获取课程列表失败')
-  }
-}
-
-const chapterOptions = computed(() => ['全部章节', ...Array.from(new Set(graphNodes.value.map((node) => node.chapter)))])
-const filteredNodes = computed(() => {
-  const query = appliedKeyword.value.trim().toLowerCase()
-  return graphNodes.value.filter((node) => {
-    const chapterMatched = selectedChapter.value === '全部章节' || node.chapter === selectedChapter.value
-    const keywordMatched = !query || [node.name, node.code, node.description].some((value) => value.toLowerCase().includes(query))
-    return chapterMatched && keywordMatched
-  })
-})
-const filteredEdges = computed(() => {
-  const ids = new Set(filteredNodes.value.map((node) => node.id))
-  return graphEdges.value.filter((edge) => ids.has(edge.source) && ids.has(edge.target))
-})
-const graphStats = computed(() => ({
-  nodes: filteredNodes.value.length,
-  edges: filteredEdges.value.length,
-  resources: new Set(filteredNodes.value.flatMap((node) =>
-    associationsForNode(node.rawId).map((resource) => resource.id),
-  )).size,
-}))
-const courseGraphReady = computed(() => graphNodes.value.length > 0)
-const activeNode = computed(() => graphNodes.value.find((node) => node.id === selectedNodeId.value) ?? null)
-const relatedKnowledge = computed(() => {
-  if (!activeNode.value) return []
-  return graphEdges.value
-    .filter((edge) => edge.source === activeNode.value?.id || edge.target === activeNode.value?.id)
-    .map((edge) => {
-      const outgoing = edge.source === activeNode.value?.id
-      const targetId = outgoing ? edge.target : edge.source
-      return {
-        id: targetId,
-        name: graphNodes.value.find((node) => node.id === targetId)?.name ?? '未知知识点',
-        relation: outgoing ? edge.relation : `${edge.relation}来源`,
-      }
-    })
-})
-
-const resourcesByNode = ref(new Map<number, CourseResource[]>())
-const associationsForNode = (id: number) => resourcesByNode.value.get(id) ?? []
-
-function indexResources(resources: CourseResource[]) {
-  const index = new Map<number, CourseResource[]>()
-  for (const resource of resources) {
-    let ids: unknown
-    try {
-      ids = JSON.parse(resource.knowledgeNodeIdsJson || '[]')
-    } catch {
-      continue
-    }
-    if (!Array.isArray(ids)) continue
-    for (const id of new Set(ids.map(Number))) {
-      const linked = index.get(id) ?? []
-      linked.push(resource)
-      index.set(id, linked)
-    }
-  }
-  resourcesByNode.value = index
-}
-
-const detailResources = computed(() => {
-  if (!activeNode.value) return []
-  return associationsForNode(activeNode.value.rawId)
-    .map((item) => ({ id: item.id, title: item.resourceTitle, meta: item.fileName }))
-})
-const isCourseReady = (course: string) => Boolean(courseGraphs.value[course]?.nodes.length)
-const saveCourseGraph = () => {
-  courseGraphs.value[selectedCourse.value] = {
-    nodes: graphNodes.value.map((node) => ({ ...node, prerequisites: [...node.prerequisites] })),
-    edges: graphEdges.value.map((edge) => ({ ...edge })),
-  }
-}
-
-const escapeHtml = (value: string) => value
-  .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  .replaceAll('"', '&quot;').replaceAll("'", '&#039;')
-
-const buildTooltip = (node: GraphNode) => {
-  const prerequisites = node.prerequisites.length ? node.prerequisites.join('、') : '无前置知识'
-  return `
-    <div style="width:300px;padding:4px 3px 2px;font-family:Inter,'PingFang SC','Microsoft YaHei',sans-serif">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px">
-        <div><strong style="display:block;color:#14213d;font-size:16px;line-height:1.35">${escapeHtml(node.name)}</strong>
-        <span style="color:#94a3b8;font-size:11px">${escapeHtml(node.code)} · ${escapeHtml(node.chapter)}</span></div>
-        <span style="flex:none;padding:3px 8px;border-radius:5px;background:#eaf7f5;color:#147c73;font-size:11px;font-weight:700">${escapeHtml(node.difficulty)}</span>
-      </div>
-      <p style="margin:0 0 10px;color:#475569;font-size:12px;line-height:1.65">${escapeHtml(node.description)}</p>
-      <div style="padding:8px 10px;border-radius:6px;background:#f5f8fc;color:#64748b;font-size:12px;line-height:1.5">
-        <b style="color:#14213d">前置知识：</b>${escapeHtml(prerequisites)}
-      </div>
-      <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px;text-align:center">
-        <span style="padding:7px 4px;border-radius:6px;background:#f0fbf9;color:#147c73"><b style="display:block;font-size:15px">${node.resourceCount}</b><i style="font-size:11px;font-style:normal">关联资源</i></span>
-      </div>
-      <div style="margin-top:9px;color:#2b9f94;font-size:11px;text-align:center;font-weight:700">点击节点查看具体关联内容</div>
-    </div>`
-}
-
-const mapApiGraph = (nodes: KnowledgeNodeRecord[], edges: KnowledgeEdgeRecord[]) => {
-  const names = new Map(nodes.map((node) => [node.id, node.nodeName]))
-  const chapters = Array.from(new Set(nodes.map((node) => `第${Math.max(1, node.level)}层知识点`)))
-  graphNodes.value = nodes.map((node) => {
-    const chapter = `第${Math.max(1, node.level)}层知识点`
-    const prerequisites = edges
-      .filter((edge) => edge.targetNodeId === node.id && ['PREREQUISITE', 'PRECEDES'].includes(edge.relationType))
-      .map((edge) => names.get(edge.sourceNodeId))
-      .filter((name): name is string => Boolean(name))
-    const associations = associationsForNode(node.id)
-    return {
-      id: String(node.id), rawId: node.id, name: node.nodeName,
-      sourceLocation: node.sourceLocation, sourceQuote: node.sourceQuote,
-      code: node.nodeCode || `KN-${node.id}`,
-      description: node.description || '暂未补充知识点简介。',
-      difficulty: (['入门', '基础', '进阶', '综合'].includes(node.difficulty || '') ? node.difficulty : '基础') as GraphNode['difficulty'],
-      chapter, level: node.level, category: chapters.indexOf(chapter),
-      symbolSize: node.level <= 1 ? 66 : 50, prerequisites,
-      resourceCount: associations.length,
-    }
-  })
-  graphEdges.value = edges.map((edge) => ({
-    source: String(edge.sourceNodeId),
-    target: String(edge.targetNodeId),
-    relation: relationMeta[edge.relationType] || edge.relationType,
-    value: Number(edge.weight || 1),
-  }))
-}
-
-const renderGraph = () => {
-  if (!chartRef.value) return
-  chart = chart ?? echarts.init(chartRef.value)
-  const chapters = Array.from(new Set(filteredNodes.value.map((node) => node.chapter)))
-  const categories = chapters.map((name, index) => ({
-    name,
-    itemStyle: { color: categoryColors[index % categoryColors.length] },
-  }))
-  const data = filteredNodes.value.map((node) => ({
-    ...node,
-    category: Math.max(0, chapters.indexOf(node.chapter)),
-    draggable: true,
-    itemStyle: selectedNodeId.value === node.id
-      ? { borderColor: '#0f766e', borderWidth: 4, shadowBlur: 18, shadowColor: 'rgba(47,184,170,.35)' }
-      : { borderColor: '#ffffff', borderWidth: 3, shadowBlur: 12, shadowColor: 'rgba(30,64,175,.16)' },
-    label: {
-      show: true, color: '#ffffff', fontSize: node.level === 0 ? 15 : 12, fontWeight: 700,
-      width: Math.max(54, node.symbolSize - 10), overflow: 'break', lineHeight: 15,
-    },
-  }))
-
-  chart.setOption({
-    animationDurationUpdate: 500,
-    tooltip: {
-      trigger: 'item', triggerOn: 'mousemove', enterable: true, confine: true,
-      backgroundColor: '#ffffff', borderColor: '#dce7f1', borderWidth: 1, padding: 12,
-      extraCssText: 'border-radius:8px;box-shadow:0 16px 38px rgba(30,50,80,.16);',
-      formatter: (params: any) => params.dataType === 'node'
-        ? buildTooltip(params.data as GraphNode)
-        : escapeHtml(params.data.relation || '关联'),
-    },
-    legend: {
-      type: 'scroll', bottom: 14, left: 'center', itemWidth: 10, itemHeight: 10,
-      textStyle: { color: '#64748b', fontSize: 12 }, pageTextStyle: { color: '#64748b' },
-    },
-    series: [{
-      type: 'graph', layout: 'force', data,
-      links: filteredEdges.value.map((edge) => ({
-        ...edge,
-        label: { show: true, formatter: edge.relation, color: '#94a3b8', fontSize: 10 },
-      })),
-      categories, roam: true, zoom: graphZoom.value, scaleLimit: { min: 0.45, max: 2.5 },
-      force: { repulsion: 620, gravity: 0.08, edgeLength: [105, 190], friction: 0.65, layoutAnimation: true },
-      edgeSymbol: ['none', 'arrow'], edgeSymbolSize: [0, 7],
-      lineStyle: { color: '#b9c7d8', width: 1.5, opacity: 0.78, curveness: 0.05 },
-      emphasis: { focus: 'adjacency', scale: 1.12, lineStyle: { color: '#2fb8aa', width: 3, opacity: 1 } },
-    }],
-  }, true)
-  chart.off('click')
-  chart.on('click', (params: any) => {
-    if (params.dataType !== 'node') return
-    selectedNodeId.value = String(params.data.id)
-    detailTab.value = 'relations'
-    detailVisible.value = true
-    renderGraph()
-  })
-}
-
-const loadGraph = async () => {
-  if (!selectedCourse.value || !courseIdMap.value[selectedCourse.value]) {
-    graphNodes.value = []
-    graphEdges.value = []
-    loading.value = false
-    return
-  }
-  loading.value = true
-  try {
-    const courseId = courseIdMap.value[selectedCourse.value]
-    const [response, resources] = await Promise.all([
-      getKnowledgeGraph(courseId),
-      getResources({ classId: courseId }).catch(() => null),
-    ])
-    if (courseId !== courseIdMap.value[selectedCourse.value]) return
-    if (!resources) showTeacherToast?.('未能加载关联资源')
-    indexResources(resources?.data.records ?? [])
-    if (response.data.nodes?.length) {
-      mapApiGraph(response.data.nodes, response.data.edges ?? [])
-    } else {
-      graphNodes.value = []
-      graphEdges.value = []
-    }
-  } catch {
-    graphNodes.value = []
-    graphEdges.value = []
-    showTeacherToast?.('获取知识图谱失败，请检查后端服务')
-  } finally {
-    saveCourseGraph()
-    loading.value = false
-    await nextTick()
-    renderGraph()
-  }
-}
-
-const applyFilters = () => {
-  appliedKeyword.value = keyword.value
-  selectedNodeId.value = ''
-  nextTick(renderGraph)
-}
-const resetFilters = () => {
-  selectedChapter.value = '全部章节'
+function resetFilters() {
+  selectedLevel.value = 0
   keyword.value = ''
-  appliedKeyword.value = ''
-  selectedNodeId.value = ''
-  nextTick(renderGraph)
+  applied.value = ''
 }
-const changeCourse = async () => {
-  selectedChapter.value = '全部章节'
-  keyword.value = ''
-  appliedKeyword.value = ''
-  selectedNodeId.value = ''
-  await loadGraph()
-}
-const openNodeDialog = () => {
-  nodeForm.value = {
-    name: '',
-    code: '',
-    chapter: '第1章',
-    difficulty: '基础',
-    description: '',
-    parentId: '',
-  }
-  nodeDialogVisible.value = true
-}
-const saveManualNode = async () => {
-  const name = nodeForm.value.name.trim()
-  if (!name) {
-    showTeacherToast?.('请输入知识点名称')
-    return
-  }
-  const parent = graphNodes.value.find((node) => node.id === nodeForm.value.parentId)
-  try {
-    const response = await createKnowledgeNode({
-      courseId: courseIdMap.value[selectedCourse.value],
-      nodeName: name,
-      nodeCode: nodeForm.value.code.trim() || undefined,
-      description: nodeForm.value.description.trim() || undefined,
-      difficulty: nodeForm.value.difficulty,
-      level: parent ? parent.level + 1 : 0,
-      parentId: parent?.rawId,
-    })
-    const createdNode = response.data
-    const id = String(createdNode.id)
-    const node: GraphNode = {
-      id,
-      rawId: createdNode.id,
-      name: createdNode.nodeName,
-      code: createdNode.nodeCode || `KN-${createdNode.id}`,
-      description: createdNode.description || '暂未补充知识点简介。',
-      difficulty: (['入门', '基础', '进阶', '综合'].includes(createdNode.difficulty || '') ? createdNode.difficulty : '基础') as GraphNode['difficulty'],
-      chapter: nodeForm.value.chapter.trim() || '未分章节',
-      level: createdNode.level,
-      category: 0,
-      symbolSize: parent ? 52 : 76,
-      prerequisites: parent ? [parent.name] : [],
-      resourceCount: 0,
-    }
-    if (parent) {
-      await createKnowledgeEdge({
-        sourceNodeId: parent.rawId,
-        targetNodeId: createdNode.id,
-        relationType: 'CONTAINS',
-        weight: 1,
-      })
-      graphEdges.value.push({ source: parent.id, target: node.id, relation: '包含', value: 1 })
-    }
-    graphNodes.value.push(node)
-    saveCourseGraph()
-    nodeDialogVisible.value = false
-    selectedNodeId.value = id
-    nextTick(renderGraph)
-    showTeacherToast?.(`知识点"${name}"已创建`)
-  } catch {
-    showTeacherToast?.('创建知识点失败，请重试')
-  }
-}
-const changeZoom = (delta: number) => {
-  graphZoom.value = Math.min(2.5, Math.max(0.45, Number((graphZoom.value + delta).toFixed(2))))
-  renderGraph()
-}
-const fitGraph = () => {
-  graphZoom.value = 1
-  selectedNodeId.value = ''
-  renderGraph()
-}
-const selectRelatedNode = (nodeId: string) => {
-  selectedNodeId.value = nodeId
+
+function selectNode(id: string) {
+  selectedId.value = id
   detailTab.value = 'relations'
-  renderGraph()
+  detail.value = true
 }
-const openModule = (path: string) => {
-  detailVisible.value = false
-  router.push(path)
+
+function changeCourse() {
+  detail.value = false
+  selectedId.value = ''
+  resetFilters()
+  graph.value = emptyGraph()
+  loadGraph()
 }
-const handleDeleteNode = async () => {
-  if (!activeNode.value) return
+
+let requestId = 0
+async function loadGraph() {
+  const id = courseId.value
+  if (!id) return
+  const ticket = ++requestId
+  loading.value = true
+  loadError.value = ''
   try {
-    await deleteKnowledgeNode(activeNode.value.rawId)
-    graphNodes.value = graphNodes.value.filter((node) => node.id !== activeNode.value?.id)
-    graphEdges.value = graphEdges.value.filter((edge) => edge.source !== activeNode.value?.id && edge.target !== activeNode.value?.id)
-    selectedNodeId.value = ''
-    detailVisible.value = false
-    saveCourseGraph()
-    nextTick(renderGraph)
-    showTeacherToast?.('知识点已删除')
+    const [response, resources] = await Promise.all([
+      getKnowledgeGraph(id), getAllResources({ courseId: id }).catch(() => null),
+    ])
+    if (ticket !== requestId) return false
+    resourcesFailed.value = !resources
+    graph.value = graphModel(response.data, resources)
+    if (!active.value) detail.value = false
+    if (selectedLevel.value && !levels.value.includes(selectedLevel.value)) resetFilters()
+    return true
   } catch {
-    showTeacherToast?.('删除知识点失败，请重试')
+    if (ticket !== requestId) return
+    detail.value = false
+    loadError.value = '图谱读取失败，请重试后核对已保存的更改。'
+  } finally {
+    if (ticket === requestId) loading.value = false
   }
 }
-const openEditDialog = () => {
-  if (!activeNode.value) return
-  editForm.value = {
-    id: activeNode.value.rawId,
-    name: activeNode.value.name,
-    code: activeNode.value.code,
-    chapter: activeNode.value.chapter,
-    difficulty: activeNode.value.difficulty,
-    description: activeNode.value.description,
-  }
-  editDialogVisible.value = true
-}
-const saveEditNode = async () => {
-  const name = editForm.value.name.trim()
-  if (!name) {
-    showTeacherToast?.('请输入知识点名称')
+
+async function init() {
+  const ticket = ++requestId
+  loading.value = true
+  loadError.value = ''
+  try {
+    const result = await getTeacherCourses()
+    if (ticket !== requestId) return
+    courses.value = result.data
+  } catch {
+    if (ticket !== requestId) return
+    loadError.value = '课程列表读取失败，请重试。'
+    loading.value = false
     return
   }
+  const query = route.query
+  const linked = query.courseId ? courses.value.find(item => item.id === Number(query.courseId))
+    : courses.value.find(item => item.courseName === query.course)
+  courseId.value = linked?.id ?? courses.value[0]?.id
+  if (!courseId.value) {
+    loading.value = false
+    return
+  }
+  if (!await loadGraph()) return
+  if ((query.courseId || query.course) && !linked) {
+    toast?.('未找到指定课程，已切换到可用课程')
+    return
+  }
+  const node = query.nodeId ? nodeIndex.value.get(String(query.nodeId))
+    : graph.value.nodes.find(item => item.name === query.node)
+  if (node) selectNode(node.id)
+  else if (query.nodeId) toast?.('指定知识点已不可用')
+  else if (query.node) keyword.value = applied.value = String(query.node)
+}
+
+onMounted(init)
+onBeforeUnmount(() => requestId++)
+
+function editNode(create = false) {
+  const node = create ? undefined : active.value
+  form.value = {
+    id: node?.rawId ?? 0, name: node?.name ?? '', code: node?.code ?? '', parent: node?.parentId ?? 0,
+    difficulty: node?.difficulty ?? '基础', description: node?.description ?? '',
+  }
+  formError.value = ''
+  nodeOpen.value = true
+}
+
+function message(e: unknown) {
+  const cause = e as { response?: { data?: { message?: string } }; message?: string }
+  return cause.response?.data?.message || cause.message || '未能保存，请重试'
+}
+
+async function saveNode() {
+  const id = courseId.value
+  if (!id || saving.value) return
+  const input = form.value
+  const data = {
+    nodeName: input.name.trim(), nodeCode: input.code.trim(),
+    difficulty: input.difficulty, description: input.description.trim(),
+  }
+  if (!data.nodeName) {
+    formError.value = '请输入知识点名称'
+    return
+  }
+  saving.value = true
+  formError.value = ''
   try {
-    await updateKnowledgeNode(editForm.value.id, {
-      nodeName: name,
-      nodeCode: editForm.value.code.trim() || undefined,
-      description: editForm.value.description.trim() || undefined,
-      difficulty: editForm.value.difficulty,
-    })
-    const nodeIndex = graphNodes.value.findIndex((node) => node.rawId === editForm.value.id)
-    if (nodeIndex !== -1) {
-      graphNodes.value[nodeIndex].name = name
-      graphNodes.value[nodeIndex].code = editForm.value.code.trim() || `KN-${editForm.value.id}`
-      graphNodes.value[nodeIndex].description = editForm.value.description.trim() || '暂未补充知识点简介。'
-      graphNodes.value[nodeIndex].difficulty = editForm.value.difficulty
-      graphNodes.value[nodeIndex].chapter = editForm.value.chapter
+    if (input.id) {
+      await updateKnowledgeNode(input.id, {
+        ...data, parentId: input.parent === currentParent.value ? undefined : input.parent,
+      })
+    } else {
+      const created = await createKnowledgeNode({
+        ...data, courseId: id, parentId: input.parent || undefined,
+        level: (nodeIndex.value.get(String(input.parent))?.level ?? 0) + 1,
+      })
+      selectedId.value = String(created.data.id)
     }
-    editDialogVisible.value = false
-    detailVisible.value = false
-    saveCourseGraph()
-    nextTick(renderGraph)
-    showTeacherToast?.('知识点已更新')
-  } catch {
-    showTeacherToast?.('更新知识点失败，请重试')
+    nodeOpen.value = false
+    resetFilters()
+    await loadGraph()
+    if (!loadError.value) toast?.(input.id ? '知识点已更新' : '知识点已创建')
+  } catch (e) {
+    formError.value = message(e)
+  } finally {
+    saving.value = false
   }
 }
-const handleResize = () => chart?.resize()
 
-watch(selectedChapter, () => nextTick(renderGraph))
-onMounted(async () => {
-  await loadTeacherCourses()
-  const queryCourse = Array.isArray(route.query.course) ? route.query.course[0] : route.query.course
-  if (queryCourse && courseIdMap.value[queryCourse]) {
-    selectedCourse.value = queryCourse
-  } else if (teacherCourses.value.length > 0) {
-    selectedCourse.value = teacherCourses.value[0].courseName
-  }
-  await loadGraph()
-  const queryNode = Array.isArray(route.query.node) ? route.query.node[0] : route.query.node
-  const target = queryNode ? graphNodes.value.find((node) => node.name === queryNode) : undefined
-  if (target) {
-    selectedNodeId.value = target.id
-    detailTab.value = 'relations'
-    detailVisible.value = true
-    nextTick(renderGraph)
-  } else if (queryNode) {
-    keyword.value = queryNode
-    appliedKeyword.value = queryNode
-    nextTick(renderGraph)
-  }
-  window.addEventListener('resize', handleResize)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
-  chart?.dispose()
-  chart = null
-})
+function editRelation(edge?: GraphEdge) {
+  editing.value = edge
+  relationOpen.value = true
+}
+
+async function remove(edge?: GraphEdge) {
+  const node = active.value
+  if (!node || saving.value) return
+  const label = edge ? '关系' : '知识点'
+  const text = edge
+    ? '确认移除「' + nodeIndex.value.get(edge.source)?.name + '」与「' + nodeIndex.value.get(edge.target)?.name + '」之间的' + edge.relation + '关系？'
+    : '删除「' + node.name + '」及其 ' + relations.value.length + ' 条关系？如仍有关联资源或下级知识点，需先解除引用。'
+  await confirmDanger(text, async () => {
+    saving.value = true
+    try {
+      if (edge) await deleteKnowledgeEdge(edge.id)
+      else {
+        await deleteKnowledgeNode(node.rawId)
+        detail.value = false
+        selectedId.value = ''
+      }
+      await loadGraph()
+      if (!loadError.value) toast?.(label + '已删除')
+    } catch (e) {
+      toast?.(message(e))
+    } finally {
+      saving.value = false
+    }
+  }, '删除' + label)
+}
+
+function resetLayout() {
+  confirmPrimary('清除此浏览器中当前课程保存的节点位置？知识点和关系将保留。', () => chart.value?.reset(), '重排', '重排知识图谱')
+}
 </script>
 
 <template>
@@ -519,184 +240,182 @@ onBeforeUnmount(() => {
     <header class="page-heading">
       <div>
         <h1>知识图谱</h1>
-        <p>构建课程知识脉络，悬停节点即可查看知识点及其关联学习内容</p>
+        <p>按课程梳理知识点，核对前置关系与教学材料。</p>
       </div>
     </header>
-
     <section class="filter-panel">
-      <el-form class="filter-form" label-position="top">
+      <el-form class="filter-form" label-position="top" @submit.prevent="applied = keyword">
         <el-form-item label="课程">
-          <el-select v-model="selectedCourse" placeholder="请先选择课程" @change="changeCourse" :disabled="courseOptions.length === 0">
-            <el-option v-for="course in courseOptions" :key="course.value" :label="course.label" :value="course.label">
-              <div class="course-option"><span>{{ course.label }}</span><em>{{ isCourseReady(course.label) ? '已生成' : '未生成' }}</em></div>
-            </el-option>
+          <el-select v-model="courseId" placeholder="请选择课程" :disabled="!courses.length || saving" @change="changeCourse">
+            <el-option v-for="item in courses" :key="item.id" :label="item.courseName" :value="item.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="章节范围">
-          <el-select v-model="selectedChapter">
-            <el-option v-for="chapter in chapterOptions" :key="chapter" :label="chapter" :value="chapter" />
+        <el-form-item label="图谱层级">
+          <el-select v-model="selectedLevel">
+            <el-option label="全部层级" :value="0" />
+            <el-option v-for="level in levels" :key="level" :label="'第 ' + level + ' 层'" :value="level" />
           </el-select>
         </el-form-item>
         <el-form-item label="知识点">
-          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索知识点名称 / 编码" @keyup.enter="applyFilters" />
+          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索名称、编码或简介" @clear="applied = ''" />
         </el-form-item>
         <div class="filter-actions">
-          <el-button type="primary" :icon="Search" @click="applyFilters">搜索</el-button>
+          <el-button type="primary" :icon="Search" native-type="submit">搜索</el-button>
           <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
         </div>
       </el-form>
     </section>
-
-    <section class="graph-panel" v-if="selectedCourse">
+    <section v-if="loadError" class="graph-panel-empty">
+      <div class="empty-state" role="alert">
+        <strong>{{ loadError }}</strong>
+        <el-button @click="courseId ? loadGraph() : init()">重试</el-button>
+      </div>
+    </section>
+    <section v-else-if="course && courseId" class="graph-panel" v-loading="loading">
       <header class="graph-toolbar">
         <div class="graph-title">
           <div class="graph-mark" aria-hidden="true"><span></span><span></span><span></span></div>
           <div>
-            <h2>{{ selectedCourse }}</h2>
-            <p>拖拽节点调整位置，滚轮缩放画布，悬停查看完整信息</p>
+            <h2>{{ course.courseName }}</h2>
+            <p v-if="hasNodes">{{ listView ? '选择知识点，查看关系与资料' : '拖动节点自动保存在本浏览器，点击查看详情' }}</p>
           </div>
         </div>
-        <div class="graph-stats">
-          <span><b>{{ graphStats.nodes }}</b> 知识点</span>
-          <span><b>{{ graphStats.edges }}</b> 关系</span>
-          <span><b>{{ graphStats.resources }}</b> 资源</span>
+        <div class="graph-stats" aria-live="polite">
+          <span><b>{{ visible.length }}</b> 知识点</span>
+          <span><b>{{ visibleEdges.length }}</b> 关系</span>
+          <span><b>{{ resourceCount }}</b> 资源</span>
         </div>
         <div class="graph-create-actions">
-          <el-button v-if="!courseGraphReady" :icon="MagicStick" :disabled="!courseIdMap[selectedCourse] || loading" @click="importOpen = true">AI 生成图谱</el-button>
-          <el-button type="primary" :icon="Plus" @click="openNodeDialog">新增知识点</el-button>
-        </div>
-        <div v-if="courseGraphReady" class="canvas-actions">
-          <button type="button" title="缩小" @click="changeZoom(-0.15)">−</button>
-          <button type="button" class="fit-button" @click="fitGraph">适应画布</button>
-          <button type="button" title="放大" @click="changeZoom(0.15)">＋</button>
+          <el-button :icon="MagicStick" :disabled="loading" @click="importOpen = true">{{ hasNodes ? 'AI 追加知识点' : 'AI 生成图谱' }}</el-button>
+          <el-button type="primary" :icon="Plus" :disabled="loading" @click="editNode(true)">新增知识点</el-button>
         </div>
       </header>
-
-      <div v-loading="loading" class="graph-canvas-wrap">
-        <div v-show="filteredNodes.length" ref="chartRef" class="graph-canvas"></div>
-        <div v-if="!loading && !courseGraphReady" class="empty-state graph-create-empty">
+      <div v-if="hasNodes" class="view-tools">
+        <el-radio-group v-model="listView" aria-label="查看方式" size="small">
+          <el-radio-button :value="false">图谱</el-radio-button>
+          <el-radio-button :value="true">列表</el-radio-button>
+        </el-radio-group>
+        <div v-if="!listView && visible.length" class="canvas-actions">
+          <button type="button" aria-label="缩小" @click="chart?.zoom(0.85)">−</button>
+          <button type="button" class="fit-button" @click="chart?.fit()">适应画布</button>
+          <button type="button" aria-label="放大" @click="chart?.zoom(1.18)">＋</button>
+          <button type="button" class="fit-button" @click="resetLayout">重排布局</button>
+        </div>
+      </div>
+      <el-alert v-if="resourcesFailed" type="warning" :closable="false">
+        资源读取失败，关联数量暂不可用。<el-button link type="primary" @click="loadGraph">重新加载</el-button>
+      </el-alert>
+      <div class="graph-canvas-wrap" :class="{ 'list-view': listView }">
+        <div v-if="!loading && !hasNodes" class="empty-state graph-create-empty">
           <div class="empty-graph-icon" aria-hidden="true"><span></span><span></span><span></span></div>
           <strong>知识图谱待创建</strong>
-          <span>当前课程尚未生成知识图谱，可由 AI 自动生成草稿，或手动新增第一个知识点。</span>
+          <span>从一份可共享的课程材料生成候选知识点，也可先手动创建。</span>
           <div>
-            <el-button :icon="MagicStick" :disabled="!courseIdMap[selectedCourse] || loading" @click="importOpen = true">AI 生成图谱</el-button>
-            <el-button type="primary" :icon="Plus" @click="openNodeDialog">手动创建</el-button>
+            <el-button :icon="MagicStick" @click="importOpen = true">AI 生成图谱</el-button>
+            <el-button type="primary" :icon="Plus" @click="editNode(true)">手动创建</el-button>
           </div>
         </div>
-        <div v-else-if="!loading && !filteredNodes.length" class="empty-state">
-          <strong>没有匹配的知识点</strong>
-          <span>请调整章节或搜索关键词后重试</span>
-          <el-button type="primary" plain @click="resetFilters">清除筛选</el-button>
+        <div v-else-if="!visible.length" class="empty-state">
+          <strong v-if="!loading">没有匹配的知识点</strong>
+          <el-button v-if="!loading" type="primary" plain @click="resetFilters">清除筛选</el-button>
         </div>
-        <div v-if="courseGraphReady" class="hover-hint"><i></i>悬停看摘要，点击查看具体内容</div>
+        <div v-else-if="listView" class="node-list">
+          <button v-for="node in visible" :key="node.id" class="node-row" type="button" @click="selectNode(node.id)">
+            <strong>{{ node.name }}</strong><span>{{ node.code || '#' + node.id }}</span>
+            <span>第 {{ node.level }} 层 · {{ node.difficulty }}</span><span>{{ node.resourceCount }} 项资源</span>
+          </button>
+        </div>
+        <GraphCanvas v-else ref="chart" class="graph-canvas" :nodes="graph.nodes" :visible="visible"
+          :edges="visibleEdges" :storage-key="layout" @select="selectNode" />
+      </div>
+    </section>
+    <section v-else class="graph-panel-empty" v-loading="loading">
+      <div v-if="!loading" class="empty-state">
+        <strong>暂时没有课程</strong>
+        <RouterLink to="/teacher/courses">前往课程管理</RouterLink>
       </div>
     </section>
 
-    <section v-else class="graph-panel-empty">
-      <div class="empty-state">
-        <strong>请先选择课程</strong>
-        <span>在上方下拉框中选择一门课程，即可查看或创建知识图谱</span>
-      </div>
-    </section>
-
-    <GraphImportDialog v-model="importOpen" :course-id="courseIdMap[selectedCourse] ?? 0" @confirmed="loadGraph" />
-    <el-dialog v-model="nodeDialogVisible" :title="courseGraphReady ? '新增知识点' : '创建第一个知识点'" width="620px" class="node-form-dialog">
-      <el-form label-position="top" class="node-form">
-        <div class="node-form-grid">
-          <el-form-item label="知识点名称" required><el-input v-model="nodeForm.name" placeholder="例如：线性表" /></el-form-item>
-          <el-form-item label="知识点编码"><el-input v-model="nodeForm.code" placeholder="留空则自动生成" /></el-form-item>
-          <el-form-item label="所属章节"><el-input v-model="nodeForm.chapter" placeholder="例如：第1章" /></el-form-item>
-          <el-form-item label="难度">
-            <el-select v-model="nodeForm.difficulty">
-              <el-option v-for="item in ['入门', '基础', '进阶', '综合']" :key="item" :label="item" :value="item" />
-            </el-select>
-          </el-form-item>
-        </div>
-        <el-form-item v-if="courseGraphReady" label="上级知识点">
-          <el-select v-model="nodeForm.parentId" clearable placeholder="不选择则创建独立节点">
-            <el-option v-for="node in graphNodes" :key="node.id" :label="node.name" :value="node.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="知识点简介"><el-input v-model="nodeForm.description" type="textarea" :rows="3" placeholder="简要说明学习目标和核心内容" /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="nodeDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveManualNode">确认创建</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="detailVisible" width="760px" class="node-detail-dialog" destroy-on-close>
+    <GraphImportDialog v-model="importOpen" :course-id="courseId ?? 0" :append="hasNodes" @confirmed="resetFilters(); loadGraph()" />
+    <el-dialog v-model="detail" width="min(760px,94vw)" class="node-detail-dialog" destroy-on-close>
       <template #header>
-        <div v-if="activeNode" class="node-dialog-head">
-          <div class="node-dialog-mark">{{ activeNode.name.slice(0, 1) }}</div>
+        <div v-if="active" class="node-dialog-head">
+          <div class="node-dialog-mark">{{ active.name.slice(0, 1) }}</div>
           <div>
-            <h2>{{ activeNode.name }}</h2>
-            <p>{{ activeNode.code }} · {{ activeNode.chapter }}</p>
+            <h2>{{ active.name }}</h2>
+            <p>{{ active.code || '#' + active.id }} · 第 {{ active.level }} 层</p>
           </div>
-          <span>{{ activeNode.difficulty }}</span>
+          <span>{{ active.difficulty }}</span>
         </div>
       </template>
       <template #footer>
-        <el-button type="primary" plain @click="openEditDialog">编辑知识点</el-button>
-        <el-button type="danger" plain @click="confirmDanger(
-          `确认删除知识点“${activeNode?.name ?? '当前知识点'}”吗？相关关系也将受到影响。`,
-          handleDeleteNode,
-          '删除知识点',
-        )">删除知识点</el-button>
+        <el-button type="primary" plain :disabled="saving || loading" @click="editNode()">编辑知识点</el-button>
+        <el-button type="danger" plain :disabled="saving || loading" @click="remove()">删除知识点</el-button>
       </template>
-
-      <template v-if="activeNode">
-        <p class="node-description">{{ activeNode.description }}</p>
-        <p v-if="activeNode.sourceQuote" class="node-description">材料原文 · {{ activeNode.sourceLocation }}　{{ activeNode.sourceQuote }}</p>
+      <div v-if="active" v-loading="loading || saving">
+        <p v-if="active.description" class="node-description">{{ active.description }}</p>
+        <p v-if="active.sourceQuote" class="node-description">材料原文 · {{ active.sourceLocation }}　{{ active.sourceQuote }}</p>
         <el-tabs v-model="detailTab" class="node-detail-tabs">
           <el-tab-pane name="relations">
-            <template #label>知识关系 <em>{{ relatedKnowledge.length }}</em></template>
-            <div v-if="relatedKnowledge.length" class="relation-detail-list">
-              <button v-for="item in relatedKnowledge" :key="item.id + item.relation" type="button" @click="selectRelatedNode(item.id)">
-                <span class="relation-dot"></span>
-                <strong>{{ item.name }}</strong>
-                <em>{{ item.relation }}</em>
-                <i>查看节点 →</i>
-              </button>
+            <template #label>知识关系 <em>{{ relations.length }}</em></template>
+            <el-button type="primary" plain :icon="Plus" :disabled="graph.nodes.length < 2" @click="editRelation()">新增关系</el-button>
+            <div v-if="relations.length" class="relation-detail-list">
+              <div v-for="edge in relations" :key="edge.id" class="relation-line">
+                <button type="button" class="relation-link" @click="selectNode(edge.source === selectedId ? edge.target : edge.source)">
+                  <strong>{{ nodeIndex.get(edge.source)?.name }}</strong>
+                  <em>{{ edge.relation }} {{ edge.relationType === 'RELATED' ? '↔' : '→' }}</em>
+                  <strong>{{ nodeIndex.get(edge.target)?.name }}</strong>
+                </button>
+                <div>
+                  <el-button link type="primary" @click="editRelation(edge)">编辑关系</el-button>
+                  <el-button link type="danger" @click="remove(edge)">移除</el-button>
+                </div>
+              </div>
             </div>
-            <div v-else class="detail-empty">暂无其他关联知识点</div>
+            <div v-else class="detail-empty">{{ graph.nodes.length < 2 ? '创建第二个知识点后即可关联' : '未设置关系' }}</div>
           </el-tab-pane>
-
           <el-tab-pane name="resources">
-            <template #label>关联资源 <em>{{ activeNode.resourceCount }}</em></template>
+            <template #label>关联资源 <em>{{ active.resourceCount }}</em></template>
             <div class="detail-item-list">
-              <article v-for="item in detailResources" :key="item.id">
+              <RouterLink v-for="item in active.resources" :key="item.id"
+                :to="{ path: '/teacher/resources', query: { resourceId: item.id } }">
                 <span class="item-icon resource-icon">资</span>
-                <div><strong>{{ item.title }}</strong><p>{{ item.meta }}</p></div>
-              </article>
-              <div v-if="!detailResources.length" class="detail-empty">暂无关联资源</div>
+                <div><strong>{{ item.resourceTitle }}</strong><p>{{ item.className || '未关联教学班' }} · {{ item.fileName }}</p></div>
+              </RouterLink>
+              <div v-if="!active.resources.length" class="detail-empty">{{ resourcesFailed ? '关联资源暂不可用' : '暂无关联资源' }}</div>
             </div>
-            <button v-if="activeNode.resourceCount" class="view-all-link" type="button" @click="openModule('/teacher/resources')">
-              前往教学资源查看全部 {{ activeNode.resourceCount }} 项
-            </button>
           </el-tab-pane>
-
         </el-tabs>
-      </template>
+      </div>
     </el-dialog>
 
-    <el-dialog v-model="editDialogVisible" title="编辑知识点" width="620px" class="node-form-dialog">
-      <el-form label-position="top" class="node-form">
+    <GraphRelationDialog v-if="active" v-model="relationOpen" :node="active" :nodes="graph.nodes"
+      :edge="editing" @saved="loadGraph" />
+    <el-dialog v-model="nodeOpen" :title="form.id ? '编辑知识点' : '新增知识点'" width="min(620px,94vw)" append-to-body
+      :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving" class="node-form-dialog">
+      <el-form label-position="top" class="node-form" :disabled="saving" @submit.prevent="saveNode">
         <div class="node-form-grid">
-          <el-form-item label="知识点名称" required><el-input v-model="editForm.name" placeholder="例如：线性表" /></el-form-item>
-          <el-form-item label="知识点编码"><el-input v-model="editForm.code" placeholder="留空则自动生成" /></el-form-item>
-          <el-form-item label="所属章节"><el-input v-model="editForm.chapter" placeholder="例如：第1章" /></el-form-item>
+          <el-form-item label="知识点名称" required><el-input v-model="form.name" maxlength="128" placeholder="例如，多键内连接" /></el-form-item>
+          <el-form-item label="知识点编码"><el-input v-model="form.code" maxlength="64" placeholder="选填，课程内唯一" /></el-form-item>
+          <el-form-item label="上级知识点">
+            <el-select v-model="form.parent" filterable>
+              <el-option label="无上级" :value="0" />
+              <el-option v-if="form.id && staleParent" label="原上级已不可用" :value="currentParent" disabled />
+              <el-option v-for="node in others" :key="node.id" :label="node.name" :value="node.rawId" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="难度">
-            <el-select v-model="editForm.difficulty">
+            <el-select v-model="form.difficulty">
               <el-option v-for="item in ['入门', '基础', '进阶', '综合']" :key="item" :label="item" :value="item" />
             </el-select>
           </el-form-item>
         </div>
-        <el-form-item label="知识点简介"><el-input v-model="editForm.description" type="textarea" :rows="3" placeholder="简要说明学习目标和核心内容" /></el-form-item>
+        <el-form-item label="知识点简介"><el-input v-model="form.description" type="textarea" :rows="3" placeholder="简述学习目标和核心内容" /></el-form-item>
+        <el-alert v-if="formError" :title="formError" type="error" :closable="false" />
       </el-form>
       <template #footer>
-        <el-button @click="editDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveEditNode">保存修改</el-button>
+        <el-button :disabled="saving" @click="nodeOpen = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveNode">{{ form.id ? '保存修改' : '确认创建' }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -704,8 +423,12 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .knowledge-page {
+  --el-color-primary: #147c73;
+  --el-color-primary-light-9: #eaf7f5;
+  --el-color-primary-light-3: #2e9085;
+  container-type: inline-size;
   min-height: calc(100vh - 56px);
-  padding: 28px 32px 36px;
+  padding: 22px 28px;
   background: #eef3f9;
   box-sizing: border-box;
 }
@@ -715,7 +438,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .page-heading h1 {
@@ -746,10 +469,10 @@ onBeforeUnmount(() => {
 .graph-create-actions :deep(.el-button--primary),
 .graph-create-empty :deep(.el-button--primary),
 .node-form-dialog :deep(.el-button--primary) {
-  --el-button-bg-color: #2fb8aa;
-  --el-button-border-color: #2fb8aa;
-  --el-button-hover-bg-color: #26a79a;
-  --el-button-hover-border-color: #26a79a;
+  --el-button-bg-color: #147c73;
+  --el-button-border-color: #147c73;
+  --el-button-hover-bg-color: #12665d;
+  --el-button-hover-border-color: #12665d;
 }
 
 .filter-panel,
@@ -761,6 +484,7 @@ onBeforeUnmount(() => {
 }
 
 .graph-panel-empty {
+  position: relative;
   border: 1px solid #e6edf5;
   border-radius: 8px;
   background: #ffffff;
@@ -787,13 +511,13 @@ onBeforeUnmount(() => {
 }
 
 .filter-panel {
-  margin-bottom: 20px;
-  padding: 20px 22px;
+  margin-bottom: 16px;
+  padding: 14px 20px;
 }
 
 .filter-form {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(220px, .8fr) minmax(300px, 1.2fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .75fr) minmax(0, 1.15fr) auto;
   align-items: end;
   gap: 18px 22px;
 }
@@ -819,30 +543,17 @@ onBeforeUnmount(() => {
   min-width: 82px;
 }
 
-.course-option {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.course-option em {
-  color: #94a3b8;
-  font-size: 12px;
-  font-style: normal;
-}
-
 .graph-panel {
   overflow: hidden;
 }
 
 .graph-toolbar {
-  min-height: 78px;
+  min-height: 68px;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 24px;
-  padding: 14px 20px;
+  gap: 14px;
+  padding: 10px 20px;
   border-bottom: 1px solid #eaf0f6;
 }
 
@@ -898,6 +609,8 @@ onBeforeUnmount(() => {
 .graph-mark span:nth-child(1) { left: 6px; top: 17px; }
 .graph-mark span:nth-child(2) { right: 6px; top: 7px; }
 .graph-mark span:nth-child(3) { right: 5px; bottom: 6px; }
+
+.graph-title > div:last-child { min-width: 0; }
 
 .graph-title h2 {
   overflow: hidden;
@@ -983,8 +696,7 @@ onBeforeUnmount(() => {
 
 .graph-canvas-wrap {
   position: relative;
-  height: calc(100vh - 306px);
-  min-height: 560px;
+  height: max(390px, calc(100dvh - 414px));
   background:
     radial-gradient(circle at 1px 1px, rgba(148, 163, 184, .18) 1px, transparent 0) 0 0 / 24px 24px,
     linear-gradient(180deg, #fbfdff 0%, #f7fafc 100%);
@@ -993,30 +705,6 @@ onBeforeUnmount(() => {
 .graph-canvas {
   width: 100%;
   height: 100%;
-}
-
-.hover-hint {
-  position: absolute;
-  right: 18px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, .92);
-  color: #64748b;
-  font-size: 11px;
-  pointer-events: none;
-}
-
-.hover-hint i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #2fb8aa;
-  box-shadow: 0 0 0 4px rgba(47, 184, 170, .12);
 }
 
 .empty-state {
@@ -1029,6 +717,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   background: #fbfdff;
   text-align: center;
+  padding: 12px;
 }
 
 .empty-state strong {
@@ -1228,120 +917,101 @@ onBeforeUnmount(() => {
   font-style: normal;
 }
 
-.relation-detail-list,
-.detail-item-list {
-  display: grid;
-  gap: 9px;
+
+.view-tools, .relation-line, .relation-link, .detail-item-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.relation-detail-list button,
-.detail-item-list article {
-  min-height: 58px;
+.view-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 20px;
+  border-bottom: 1px solid #eaf0f6;
+}
+
+.list-view {
+  background: white;
+  min-height: 240px;
+  overflow-y: auto;
+}
+
+.node-row, .relation-link {
+  border: 0;
+  color: #465a70;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.node-row {
   display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0,.7fr) minmax(0,.6fr);
   align-items: center;
-  gap: 11px;
-  padding: 10px 12px;
+  width: 100%;
+  gap: 10px;
+  padding: 16px 24px;
+  border-bottom: 1px solid #e6edf5;
+}
+
+.node-row:hover, .relation-link:hover, .detail-item-list a:hover { background: #eff9f7; }
+.node-row strong, .relation-link strong, .detail-item-list strong { color: #14213d; }
+.node-row, .node-description, .node-dialog-head, .relation-link, .detail-item-list { overflow-wrap: anywhere; }
+
+.relation-detail-list, .detail-item-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.relation-line, .detail-item-list a {
+  justify-content: space-between;
   border: 1px solid #e6edf5;
   border-radius: 7px;
   background: #fbfdff;
+  min-height: 50px;
+  padding: 8px 12px;
+  box-sizing: border-box;
 }
 
-.relation-detail-list button {
-  grid-template-columns: 10px minmax(0, 1fr) auto auto;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  transition: border-color .18s ease, background .18s ease;
-}
-
-.relation-detail-list button:hover {
-  border-color: #9de0d8;
-  background: #f0fbf9;
-}
-
-.relation-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #2fb8aa;
-}
-
-.relation-detail-list strong,
-.detail-item-list strong {
-  overflow: hidden;
-  color: #14213d;
-  font-size: 13px;
-  text-overflow: ellipsis;
+.relation-link { flex: 1; min-width: 0; padding: 8px 0; border-radius: 5px; }
+.relation-link em {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #e6f3f2;
+  color: #13665d;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
   white-space: nowrap;
 }
 
-.relation-detail-list em {
-  padding: 3px 7px;
-  border-radius: 5px;
-  background: #eef5ff;
-  color: #3b6edc;
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 700;
-}
-
-.relation-detail-list i {
-  color: #2b9f94;
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 700;
-}
-
-.detail-item-list article {
-  grid-template-columns: 38px minmax(0, 1fr);
-}
-
-.detail-item-list p {
-  margin: 5px 0 0;
-  color: #64748b;
-  font-size: 11px;
-}
-
-.item-icon {
+.detail-item-list a { text-decoration: none; justify-content: flex-start; }
+.detail-item-list p { margin: 5px 0 0; color: #64748b; font-size: 12px; }
+.resource-icon {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   border-radius: 7px;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.resource-icon { background: #eaf7f5; color: #147c73; }
-
-.view-all-link {
-  width: 100%;
-  height: 38px;
-  margin-top: 12px;
-  border: 1px solid #bdeee8;
-  border-radius: 6px;
-  background: #f0fbf9;
+  background: #eaf7f5;
   color: #147c73;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.view-all-link:hover {
-  border-color: #2fb8aa;
-  background: #e4f8f5;
 }
 
 .detail-empty {
   min-height: 90px;
   display: grid;
   place-items: center;
-  color: #94a3b8;
+  color: #64748b;
   font-size: 13px;
 }
 
-@media (max-width: 1280px) {
+@container (max-width: 920px) {
   .filter-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1351,7 +1021,7 @@ onBeforeUnmount(() => {
   }
 
   .graph-toolbar {
-    grid-template-columns: minmax(280px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .graph-stats {
@@ -1365,18 +1035,14 @@ onBeforeUnmount(() => {
     grid-row: 1;
   }
 
-  .canvas-actions {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-  }
+
 }
 
 @media (max-width: 800px) {
-  .knowledge-page {
-    padding: 18px;
-  }
+  .knowledge-page { padding: 12px; }
+}
 
+@container (max-width: 610px) {
   .page-heading {
     align-items: stretch;
     flex-direction: column;
@@ -1391,7 +1057,7 @@ onBeforeUnmount(() => {
 
   .filter-form,
   .graph-toolbar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .graph-stats {
@@ -1401,11 +1067,13 @@ onBeforeUnmount(() => {
     padding-left: 0;
   }
 
-  .canvas-actions {
-    grid-column: auto;
-    grid-row: auto;
-    justify-self: start;
-  }
+  .node-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
+  .relation-line { align-items: stretch; flex-direction: column; gap: 4px; }
+  .relation-line > div { text-align: right; }
+  .relation-link { flex-wrap: wrap; }
+  .graph-create-actions, .graph-create-empty > div:last-child { flex-wrap: wrap; }
+  .graph-create-empty > div:last-child { justify-content: center; }
+  .view-tools { padding: 10px; }
 
   .graph-create-actions {
     grid-column: auto;
@@ -1413,12 +1081,21 @@ onBeforeUnmount(() => {
   }
 
   .node-form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .graph-canvas-wrap {
-    height: 620px;
-    min-height: 620px;
+    height: 440px;
   }
+}
+
+@container (max-width: 350px) {
+  .filter-panel, .graph-toolbar { padding: 12px; }
+  .graph-mark { display: none; }
+  .filter-actions, .canvas-actions { flex-wrap: wrap; }
+  .filter-actions :deep(.el-button) { margin: 0; min-width: 0; flex: 1 1 80px; }
+  .graph-create-actions :deep(.el-button) { padding-inline: 4px; }
+  .graph-title h2 { white-space: normal; overflow-wrap: anywhere; }
+  .graph-stats { gap: 8px; }
 }
 </style>

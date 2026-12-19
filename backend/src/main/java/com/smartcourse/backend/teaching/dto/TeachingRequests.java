@@ -12,8 +12,19 @@ public final class TeachingRequests {
     private TeachingRequests() {
     }
 
+    public record TaskKnowledgeSelection(Long courseId, Long classId, List<Long> knowledgeNodeIds) {}
+
+    public record ReuseRequest(Long targetClassId, Long knowledgeNodeId, LocalDateTime updatedAt) {}
+
+    public record GraphSelection(List<String> nodeCodes) {}
+
+    public record VideoEvent(Long studentId, Integer playStartSecond, Integer playEndSecond,
+                             Integer watchedSeconds, String actionType, String clientSessionId) {}
+
+    public record VideoEdit(String title, String description, String chapterTitle, Integer durationSeconds, Integer sortOrder) {}
+
     public record CreateClassRequest(
-            @Schema(description = "教师用户 ID", example = "1") Long teacherId,
+            @Schema(description = "兼容旧客户端的字段，归属由当前登录教师确定", example = "1") Long teacherId,
             @Schema(description = "班级名称", example = "Python 智慧课程 1 班") String className,
             @Schema(description = "学期", example = "2026 春季") String semester,
             @Schema(description = "课程名称", example = "Python 程序设计") String courseName,
@@ -75,7 +86,7 @@ public final class TeachingRequests {
             @Schema(description = "知识点名称", example = "列表") String nodeName,
             @Schema(description = "知识点编码", example = "PY-LIST") String nodeCode,
             @Schema(description = "知识点描述") String description,
-            @Schema(description = "难度：EASY、MEDIUM、HARD", example = "EASY") String difficulty,
+            @Schema(description = "难度：入门、基础、进阶、综合", example = "基础") String difficulty,
             @Schema(description = "层级", example = "1") Integer level,
             @Schema(description = "父知识点 ID") Long parentId
     ) {
@@ -110,8 +121,8 @@ public final class TeachingRequests {
             @Schema(description = "学校", example = "东北大学") String school,
             @Schema(description = "学院", example = "软件学院") String college,
             @Schema(description = "专业", example = "软件工程") String major,
-            @Schema(description = "班级 ID，可选；传入后自动加入班级") Long classId,
-            @Schema(description = "初始密码，可选；默认 123456") String password
+            @Schema(description = "教师本人可管理的目标班级 ID") Long classId,
+            @Schema(description = "可选，仅新建账号可用。省略时由学生注册激活") String password
     ) {
     }
 
@@ -138,7 +149,7 @@ public final class TeachingRequests {
     public record UpdateResourceRequest(
             @Schema(description = "资源标题") String resourceTitle,
             @Schema(description = "资源类型") String resourceType,
-            @Schema(description = "所属课程目录节点 ID，空表示整门课程共享") Long catalogNodeId,
+            @Schema(description = "目录 ID，省略保留原值，传 0 解除目录关联，所属班不变") Long catalogNodeId,
             @Schema(description = "文件访问地址") String fileUrl,
             @Schema(description = "文件名") String fileName,
             @Schema(description = "文件大小") Long fileSize,
@@ -151,20 +162,25 @@ public final class TeachingRequests {
 
     public record UpdateKnowledgeNodeRequest(
             @Schema(description = "所属课程 ID") Long courseId,
-            @Schema(description = "所属课程目录节点 ID") Long catalogNodeId,
+            @Schema(description = "所属课程目录节点 ID，传 0 解除关联") Long catalogNodeId,
             @Schema(description = "知识点名称") String nodeName,
             @Schema(description = "知识点编码") String nodeCode,
             @Schema(description = "描述") String description,
             @Schema(description = "难度") String difficulty,
-            @Schema(description = "层级") Integer level,
-            @Schema(description = "父知识点 ID") Long parentId
+            @Schema(description = "兼容旧请求，实际层级由父子关系计算") Integer level,
+            @Schema(description = "父知识点 ID，传 0 移到根层") Long parentId
     ) {
     }
 
     public record UpdateKnowledgeEdgeRequest(
             @Schema(description = "关系类型") String relationType,
-            @Schema(description = "关系权重") BigDecimal weight
+            @Schema(description = "关系权重") BigDecimal weight,
+            @Schema(description = "新起点，省略则不变") Long sourceNodeId,
+            @Schema(description = "新终点，省略则不变") Long targetNodeId
     ) {
+        public UpdateKnowledgeEdgeRequest(String relationType, BigDecimal weight) {
+            this(relationType, weight, null, null);
+        }
     }
 
     public record FileUploadResponse(

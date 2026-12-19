@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { COURSE_NAME } from '../course'
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 import {
@@ -12,20 +12,22 @@ import {
   Upload,
 } from '@element-plus/icons-vue'
 import {
-  getClasses,
+  getAllClasses,
+  classCourseName,
+  canDeleteClass,
+  deletionReason,
   createClass as apiCreateClass,
   updateClass as apiUpdateClass,
   deleteClass as apiDeleteClass,
-  getClassStudents,
   removeClassStudent,
   type TeachingClass,
 } from '../api/classes'
-import { createTeacherStudent, getTeacherStudents } from '../api/teacherStudents'
-import { useUserStore } from '../../stores/user'
+import { createTeacherStudent, getAllTeacherStudents } from '../api/teacherStudents'
 import { confirmDanger } from '../../utils/confirm'
 
 interface ClassItem {
   id: number
+  courseId: number
   className: string
   courseName: string
   studentCount: number
@@ -41,12 +43,10 @@ interface ClassStudentItem {
   email: string
 }
 
-const userStore = useUserStore()
 const showTeacherToast = inject<(message: string) => void>('showTeacherToast')
 
 const loading = ref(false)
 const classList = ref<ClassItem[]>([])
-const totalCount = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(10)
 
@@ -76,22 +76,13 @@ const addStudentForm = reactive({
 })
 
 // ── 辅助函数 ──
-function parseCourseName(courseInfoJson: string | null): string {
-  if (!courseInfoJson) return '未命名课程'
-  try {
-    const info = JSON.parse(courseInfoJson)
-    return info.courseName || '未命名课程'
-  } catch {
-    return '未命名课程'
-  }
-}
-
 function mapTeachingClass(tc: TeachingClass): ClassItem {
   return {
     id: tc.id,
     className: tc.className,
-    courseName: parseCourseName(tc.courseInfoJson),
-    studentCount: 0,
+    courseName: classCourseName(tc),
+    courseId: tc.courseId ?? tc.id,
+    studentCount: tc.studentCount ?? 0,
     status: tc.status || 'OPEN',
     inviteCode: tc.inviteCode || '-',
     createdAt: tc.createdAt ? tc.createdAt.replace('T', ' ').slice(0, 10) : '',
@@ -102,55 +93,34 @@ function mapTeachingClass(tc: TeachingClass): ClassItem {
 async function loadData() {
   loading.value = true
   try {
-    const res = await getClasses({ page: 1, pageSize: 1000 })
-    const classes = res.data.records || []
-    classList.value = classes.map(mapTeachingClass)
-    totalCount.value = classes.length
-    // 异步加载学生数
-    loadStudentCounts(classes)
-  } catch {
+    classList.value = (await getAllClasses()).map(mapTeachingClass)
+  } catch (error) {
     classList.value = []
-    totalCount.value = 0
+    showTeacherToast?.(error instanceof Error ? error.message : '班级加载失败')
   } finally {
     loading.value = false
   }
 }
 
-async function loadStudentCounts(classes: TeachingClass[]) {
-  const counts = await Promise.allSettled(
-    classes.map(async (cls) => {
-      try {
-        const r = await getClassStudents(cls.id, { pageSize: 1 })
-        return { id: cls.id, count: r.data.total || 0 }
-      } catch {
-        return { id: cls.id, count: 0 }
-      }
-    })
-  )
-  const map: Record<number, number> = {}
-  counts.forEach((r) => {
-    if (r.status === 'fulfilled') map[r.value.id] = r.value.count
-  })
-  classList.value = classList.value.map((item) => ({
-    ...item,
-    studentCount: map[item.id] ?? 0,
-  }))
-}
-
 async function loadClassStudents(classId: number) {
   studentsLoading.value = true
   try {
-    const res = await getTeacherStudents({ classId, page: 1, pageSize: 100 })
-    classStudents.value = (res.data.records || []).map((s: any) => ({
+    const students = await getAllTeacherStudents(classId)
+    if (selectedClass.value?.id !== classId) return
+    selectedClass.value.studentCount = students.length
+    classStudents.value = students.map(s => ({
       id: s.id,
       name: s.name || `学生 #${s.id}`,
       studentNo: s.studentNo || '',
       email: s.email || '',
     }))
-  } catch {
-    classStudents.value = []
+  } catch (error) {
+    if (selectedClass.value?.id === classId) {
+      classStudents.value = []
+      showTeacherToast?.(error instanceof Error ? error.message : '学生名单加载失败')
+    }
   } finally {
-    studentsLoading.value = false
+    if (selectedClass.value?.id === classId) studentsLoading.value = false
   }
 }
 
@@ -259,7 +229,7 @@ const rowsToClasses = (rows: string[][]) => {
     .filter((row) => row.some((cell) => cell.trim()))
     .map((row) => ({
       className: read(row, '班级名称'),
-      courseName: COURSE_NAME,
+      courseName: read(row, '课程名称'),
     }))
     .filter((row) => row.className)
 }
@@ -272,6 +242,10 @@ const downloadClassImportTemplate = () => {
 }
 
 const openClassImportDialog = () => {
+  if (!classList.value.length) {
+    showTeacherToast?.('请先到课程管理开设课程')
+    return
+  }
   classImportFileList.value = []
   classImportDialogVisible.value = true
 }
@@ -284,16 +258,23 @@ const handleClassImportFileChange = (uploadFile: UploadFile) => {
       const rows = rowsToClasses(parseClassTableText(String(reader.result || '')))
       if (!rows.length) {
         showTeacherToast?.('未识别到有效班级，请检查导入模板格式')
+        classImportFileList.value = []
+        return
+      }
+      const courses = [...new Set(classList.value.map(item => item.courseName))]
+      const fallback = courses.length === 1 ? courses[0] : ''
+      if (rows.some(row => !courses.includes(row.courseName || fallback))) {
+        showTeacherToast?.('请填写已开设的课程名称，只有一门课时可留空')
+        classImportFileList.value = []
         return
       }
       let successCount = 0
       for (const row of rows) {
         try {
           await apiCreateClass({
-            teacherId: userStore.state.user?.id ?? 0,
             className: row.className,
             semester: '',
-            courseName: row.courseName,
+            courseName: row.courseName || fallback,
           })
           successCount++
         } catch {
@@ -322,39 +303,31 @@ const openManage = (classItem: ClassItem) => {
   manageForm.className = classItem.className
   resetAddStudentForm()
   resetStudentListState()
+  classStudents.value = []
   manageDialogVisible.value = true
+  void loadClassStudents(classItem.id)
 }
 
 const saveManage = async () => {
-  if (!manageForm.className.trim()) return
+  if (!selectedClass.value || !manageForm.className.trim()) return
   try {
-    if (selectedClass.value) {
-      // 更新已有班级
-      await apiUpdateClass(selectedClass.value.id, { className: manageForm.className.trim() })
-    } else {
-      // 新建班级
-      await apiCreateClass({
-        teacherId: userStore.state.user?.id ?? 0,
-        className: manageForm.className.trim(),
-        semester: '',
-        courseName: COURSE_NAME,
-      })
-    }
+    await apiUpdateClass(selectedClass.value.id, { className: manageForm.className.trim() })
     manageDialogVisible.value = false
-    showTeacherToast?.(selectedClass.value ? '班级名称已更新' : '班级已创建')
+    showTeacherToast?.('班级名称已更新')
     selectedClass.value = null
     await loadData()
-  } catch {
-    showTeacherToast?.('操作失败')
+  } catch (error) {
+    showTeacherToast?.(error instanceof Error ? error.message : '操作失败')
   }
 }
 
 const openClassStudents = async () => {
   if (!selectedClass.value) return
   resetStudentListState()
-  await loadClassStudents(selectedClass.value.id)
+  classStudents.value = []
   detailDialogVisible.value = false
   studentsDialogVisible.value = true
+  await loadClassStudents(selectedClass.value.id)
 }
 
 const addStudentToClass = async () => {
@@ -362,32 +335,34 @@ const addStudentToClass = async () => {
   const name = addStudentForm.name.trim()
   const studentNo = addStudentForm.studentNo.trim()
   const email = addStudentForm.email.trim()
-  if (!name || !studentNo || !email) {
-    showTeacherToast?.('请填写学生姓名、学号和邮箱')
+  if (!name || !studentNo) {
+    showTeacherToast?.('请填写学生姓名和学号')
     return
   }
   try {
+    const classId = selectedClass.value.id
     await createTeacherStudent({
       name,
       studentNo,
       email,
-      classId: selectedClass.value.id,
+      classId,
     })
-    await loadClassStudents(selectedClass.value.id)
-    await loadData()
+    await Promise.all([loadClassStudents(classId), loadData()])
+    if (selectedClass.value?.id !== classId) return
     classStudentPage.value = Math.max(1, Math.ceil(filteredSelectedClassStudents.value.length / classStudentPageSize.value))
     resetAddStudentForm()
     showTeacherToast?.('学生已加入班级')
-  } catch {
-    showTeacherToast?.('新增学生失败，请检查学号或邮箱是否已存在')
+  } catch (error) {
+    showTeacherToast?.(error instanceof Error ? error.message : '新增学生失败，请核对学号与姓名')
   }
 }
 const removeStudentFromClass = async (student: ClassStudentItem) => {
   if (!selectedClass.value) return
   try {
-    await removeClassStudent(selectedClass.value.id, student.id)
-    await loadClassStudents(selectedClass.value.id)
-    await loadData()
+    const classId = selectedClass.value.id
+    await removeClassStudent(classId, student.id)
+    await Promise.all([loadClassStudents(classId), loadData()])
+    if (selectedClass.value?.id !== classId) return
     showTeacherToast?.(`${student.name}已从班级移除`)
   } catch {
     showTeacherToast?.('移除失败，请重试')
@@ -400,8 +375,8 @@ const handleDelete = async (classItem: ClassItem) => {
     selectedClasses.value = selectedClasses.value.filter((item) => item.id !== classItem.id)
     showTeacherToast?.(`${classItem.className}已删除`)
     await loadData()
-  } catch {
-    showTeacherToast?.('删除失败')
+  } catch (error) {
+    showTeacherToast?.(error instanceof Error ? error.message : '删除失败')
   }
 }
 
@@ -411,7 +386,7 @@ const handleBatchDelete = async () => {
   for (const item of selectedClasses.value) {
     try { await apiDeleteClass(item.id); successCount++ } catch { /* ignore */ }
   }
-  showTeacherToast?.(`已删除 ${successCount} 个班级`)
+  showTeacherToast?.(`已删除 ${successCount} / ${selectedClasses.value.length} 个班级`)
   selectedClasses.value = []
   await loadData()
 }
@@ -423,7 +398,23 @@ const resetStudentListState = () => {
   classStudentPageSize.value = 5
 }
 
-onMounted(loadData)
+const route = useRoute()
+const router = useRouter()
+function openLinkedClass() {
+  if (!route.query.classId || loading.value) return
+  const target = classList.value.find(item => item.id === Number(route.query.classId))
+  if (target) openManage(target)
+  else showTeacherToast?.('找不到对应教学班，请刷新后重试')
+  const query = { ...route.query }
+  delete query.classId
+  void router.replace({ path: route.path, query })
+}
+
+watch(() => route.query.classId, openLinkedClass)
+onMounted(async () => {
+  await loadData()
+  openLinkedClass()
+})
 </script>
 
 <template>
@@ -477,7 +468,7 @@ onMounted(loadData)
         empty-text="暂无班级数据"
         @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" :selectable="(row: { id: number }) => row.id !== classList[0]?.id" width="54" align="center" />
+        <el-table-column type="selection" :selectable="canDeleteClass" width="54" align="center" />
         <el-table-column prop="className" label="班级名称" min-width="170" />
         <el-table-column prop="courseName" label="课程名称" min-width="200" />
         <el-table-column prop="inviteCode" label="邀请码" min-width="130" align="center" />
@@ -491,8 +482,8 @@ onMounted(loadData)
             <div class="table-actions">
               <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button plain type="primary" size="small" @click="openManage(row)">管理</el-button>
-              <el-button :disabled="row.id === classList[0]?.id"
-                :title="row.id === classList[0]?.id ? '首个教学班承载课程目录和图谱，可改名' : ''"
+              <el-button :disabled="!canDeleteClass(row)"
+                :title="deletionReason(row)"
                 plain type="danger" size="small" @click="confirmDanger(
                 `确认删除班级“${row.className}”吗？删除后无法恢复。`,
                 () => handleDelete(row),
@@ -506,14 +497,14 @@ onMounted(loadData)
       </el-table>
 
       <div class="class-pagination">
-        <span class="total-text">共 {{ totalCount }} 条</span>
+        <span class="total-text">共 {{ filteredClasses.length }} 条</span>
         <el-config-provider :locale="zhCn">
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
             background
             layout="sizes, prev, pager, next, jumper"
-            :total="totalCount"
+            :total="filteredClasses.length"
             :page-sizes="[5, 10, 20, 50]"
           />
         </el-config-provider>
@@ -525,7 +516,7 @@ onMounted(loadData)
         <div class="import-panel-heading">
           <div>
             <strong>使用班级导入模板</strong>
-            <p>导入字段与班级管理列表一致。请保留表头后再填写班级数据。</p>
+            <p>按模板填写班级和已开设的课程名称。只有一门课时可省略课程名称。</p>
           </div>
           <el-button :icon="Download" @click="downloadClassImportTemplate">下载导入模板</el-button>
         </div>
@@ -538,9 +529,9 @@ onMounted(loadData)
           accept=".xls,.xml,.csv"
         >
           <el-icon class="upload-icon"><Upload /></el-icon>
-          <div class="el-upload__text">拖拽 Excel 文件到此处，或点击选择文件</div>
+          <div class="el-upload__text">拖拽名单文件到此处，或点击选择文件</div>
           <template #tip>
-            <div class="el-upload__tip">支持 xls/xml/csv，字段需与导入模板保持一致。</div>
+            <div class="el-upload__tip">支持本页导出的 XML 工作表或 UTF-8 CSV。</div>
           </template>
         </el-upload>
       </div>
@@ -556,7 +547,7 @@ onMounted(loadData)
             <p><span>班级名称</span>{{ selectedClass.className }}</p>
             <p><span>课程名称</span>{{ selectedClass.courseName }}</p>
             <p><span>学生人数</span>{{ selectedClass.studentCount }} 人</p>
-            <p><span>状态</span>{{ selectedClass.status }}</p>
+            <p><span>状态</span>{{ selectedClass.status === 'OPEN' ? '开放' : '已关闭' }}</p>
             <p><span>邀请码</span>{{ selectedClass.inviteCode }}</p>
             <p><span>创建时间</span>{{ selectedClass.createdAt }}</p>
           </div>
@@ -570,8 +561,8 @@ onMounted(loadData)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="manageDialogVisible" :title="selectedClass ? '管理班级' : '新增班级'" width="720px" class="class-manage-dialog">
-      <div v-if="selectedClass || !manageDialogVisible === false" class="manage-dialog-content">
+    <el-dialog v-model="manageDialogVisible" title="管理班级" width="720px" class="class-manage-dialog">
+      <div v-if="selectedClass" class="manage-dialog-content">
 
         <section class="manage-section compact-section">
           <h3>班级信息</h3>
@@ -587,7 +578,9 @@ onMounted(loadData)
             <h3>班级学生</h3>
             <span>{{ filteredSelectedClassStudents.length }} / {{ selectedClass.studentCount }} 人</span>
           </div>
-          <el-form class="student-add-form" :model="addStudentForm" label-position="top">
+          <p v-if="selectedClass.status === 'OPEN'">已有学号会复用原账号。新学生须用该学号完成注册后登录。</p>
+          <p v-else>教学班已关闭，不能添加新成员。</p>
+          <el-form v-if="selectedClass.status === 'OPEN'" class="student-add-form" :model="addStudentForm" label-position="top">
             <el-form-item label="姓名">
               <el-input v-model="addStudentForm.name" placeholder="输入姓名" />
             </el-form-item>
@@ -595,11 +588,11 @@ onMounted(loadData)
               <el-input v-model="addStudentForm.studentNo" placeholder="输入学号" />
             </el-form-item>
             <el-form-item label="邮箱">
-              <el-input v-model="addStudentForm.email" placeholder="输入邮箱" />
+              <el-input v-model="addStudentForm.email" placeholder="选填" />
             </el-form-item>
             <el-button type="primary" :icon="Plus" @click="addStudentToClass">新增学生</el-button>
           </el-form>
-          <el-table class="member-table" :data="pagedSelectedClassStudents" row-key="id" max-height="260" empty-text="暂无学生">
+          <el-table v-loading="studentsLoading" class="member-table" :data="pagedSelectedClassStudents" row-key="id" max-height="260" empty-text="暂无学生">
             <el-table-column prop="name" label="姓名" min-width="120" />
             <el-table-column prop="studentNo" label="学号" min-width="160" />
             <el-table-column prop="email" label="邮箱" min-width="260" />
@@ -646,7 +639,7 @@ onMounted(loadData)
           />
           <el-button :icon="Refresh" @click="classStudentKeyword = ''; classStudentPage = 1">重置</el-button>
         </div>
-        <el-table class="member-table" :data="pagedSelectedClassStudents" row-key="id" max-height="340" empty-text="暂无学生">
+        <el-table v-loading="studentsLoading" class="member-table" :data="pagedSelectedClassStudents" row-key="id" max-height="340" empty-text="暂无学生">
           <el-table-column prop="name" label="姓名" min-width="130" />
           <el-table-column prop="studentNo" label="学号" min-width="170" />
           <el-table-column prop="email" label="邮箱" min-width="280" />

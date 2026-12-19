@@ -2,285 +2,197 @@ package com.smartcourse.backend.teaching.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.common.PageResult;
 import com.smartcourse.backend.entity.ClassStudent;
 import com.smartcourse.backend.entity.CourseResource;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.entity.User;
-import com.smartcourse.backend.teaching.repository.ClassStudentRepository;
-import com.smartcourse.backend.teaching.repository.CourseResourceRepository;
-import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
 import com.smartcourse.backend.repository.UserRepository;
-import com.smartcourse.backend.teaching.repository.VideoLearningLogRepository;
-import java.nio.file.Files;
+import com.smartcourse.backend.teaching.TeacherFixture;
+import com.smartcourse.backend.teaching.dto.TeachingRequests.CreateKnowledgeNodeRequest;
+import com.smartcourse.backend.teaching.dto.TeachingRequests.UpdateResourceRequest;
+import com.smartcourse.backend.teaching.repository.ClassStudentRepository;
+import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
+import com.smartcourse.backend.teaching.service.KnowledgeGraphService;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:resourceController;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
 class ResourceControllerTest {
+    @TempDir static Path folder;
+
+    @DynamicPropertySource
+    static void files(DynamicPropertyRegistry registry) {
+        registry.add("file.upload-dir", () -> folder.toString());
+    }
+
+    @Autowired ResourceController controller;
+    @Autowired UserRepository users;
+    @Autowired TeachingClassRepository classes;
+    @Autowired ClassStudentRepository memberships;
+    @Autowired KnowledgeGraphService graph;
+
+    private Long teacher;
+    private Long classId;
+    private String auth;
+
+    @BeforeEach
+    void prepareClass() {
+        var account = TeacherFixture.registered(users);
+        account.setRealName("王老师");
+        teacher = users.saveAndFlush(account).getId();
+        auth = token(teacher);
+        classId = group(teacher, "软件2301班");
+    }
+
+    private static String token(Long id) {
+        return "Bearer user-" + id;
+    }
+
+    private Long group(Long owner, String name) {
+        var group = new TeachingClass();
+        group.setTeacherId(owner);
+        group.setClassName(name);
+        group.setSemester("秋季");
+        group.setStatus("OPEN");
+        group.setCourseInfoJson("""
+                {"courseName":"Python","catalogNodes":[{"id":11,"title":"序列","nodeType":"章"}]}
+                """);
+        return classes.saveAndFlush(group).getId();
+    }
+
+    private Long node(String name) {
+        return graph.createNode(auth, new CreateKnowledgeNodeRequest(
+                classId, null, name, null, null, null, null, null)).getId();
+    }
+
+    private MockMultipartFile pdf() {
+        return new MockMultipartFile("file", "python-list.pdf", "application/pdf",
+                "pdf-content".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Long upload(Long owner, Long target, String title) {
+        return controller.createTeachingResource(token(owner), target, null, owner, title, "PDF",
+                null, null, true, null, pdf()).getData().getId();
+    }
+
+    private PageResult<CourseResource> page(String authorization, int page, int size) {
+        return controller.pageResources(authorization, null, null, null, null, null, page, size).getData();
+    }
 
     @Test
-    void createResourceCanReceiveSwaggerFileUpload() throws Exception {
-        CourseResourceRepository courseResourceRepository = mock(CourseResourceRepository.class);
-        VideoLearningLogRepository videoLearningLogRepository = mock(VideoLearningLogRepository.class);
-        TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
-        ResourceController controller = new ResourceController(
-                courseResourceRepository,
-                videoLearningLogRepository,
-                teachingClassRepository,
-                userRepository
-        );
-        Path uploadDir = Files.createTempDirectory("smart-course-resource-test");
-        ReflectionTestUtils.setField(controller, "uploadDir", uploadDir.toString());
-
-        when(courseResourceRepository.save(any(CourseResource.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "python-list.pdf",
-                "application/pdf",
-                "pdf-content".getBytes()
-        );
-
-        ApiResponse<CourseResource> response = controller.createResource(
-                1L,
-                null,
-                2L,
-                "Python 列表基础",
-                "PDF",
-                600,
-                List.of(11L, 12L),
-                true,
-                file
-        );
-
-        CourseResource resource = response.getData();
-        assertThat(resource.getClassId()).isEqualTo(1L);
-        assertThat(resource.getUploaderId()).isEqualTo(2L);
+    void createResourceCanReceiveSwaggerFileUpload() {
+        Long a = node("列表");
+        Long b = node("切片");
+        var saved = controller.createTeachingResource(auth, classId, 11L, teacher, "Python 列表基础", "PDF",
+                600, List.of(a, b), true, null, pdf()).getData();
+        var resource = controller.getResource(auth, saved.getId()).getData();
+        assertThat(resource.getClassId()).isEqualTo(classId);
+        assertThat(resource.getUploaderId()).isEqualTo(teacher);
         assertThat(resource.getResourceTitle()).isEqualTo("Python 列表基础");
         assertThat(resource.getResourceType()).isEqualTo("PDF");
         assertThat(resource.getFileUrl()).startsWith("/uploads/");
+        assertThat(folder.resolve(resource.getFileUrl().substring("/uploads/".length()))).hasContent("pdf-content");
         assertThat(resource.getFileName()).isEqualTo("python-list.pdf");
         assertThat(resource.getFileSize()).isEqualTo(11L);
         assertThat(resource.getMimeType()).isEqualTo("application/pdf");
         assertThat(resource.getDurationSeconds()).isEqualTo(600);
-        assertThat(resource.getKnowledgeNodeIdsJson()).contains("11", "12");
+        assertThat(resource.getKnowledgeNodeIdsJson()).isEqualTo("[" + a + "," + b + "]");
         assertThat(resource.getDownloadEnabled()).isTrue();
+
+        controller.updateResource(auth, saved.getId(),
+                new UpdateResourceRequest("列表基础", null, null, null, null, null, null, null, null, null));
+        assertThat(controller.getResource(auth, saved.getId()).getData().getCatalogNodeId()).isEqualTo(11L);
+        controller.updateResource(auth, saved.getId(),
+                new UpdateResourceRequest(null, null, 0L, null, null, null, null, null, null, null));
+        assertThat(controller.getResource(auth, saved.getId()).getData().getCatalogNodeId()).isNull();
     }
 
     @Test
     void listResourcesReturnsDisplayClassAndUploaderNames() {
-        CourseResourceRepository courseResourceRepository = mock(CourseResourceRepository.class);
-        VideoLearningLogRepository videoLearningLogRepository = mock(VideoLearningLogRepository.class);
-        TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
-        ResourceController controller = new ResourceController(
-                courseResourceRepository,
-                videoLearningLogRepository,
-                teachingClassRepository,
-                userRepository
-        );
-
-        CourseResource resource = new CourseResource();
-        resource.setId(7L);
-        resource.setClassId(4L);
-        resource.setUploaderId(2L);
-        resource.setResourceTitle("平时练习");
-        resource.setResourceType("DOC");
-        resource.setFileName("材料.docx");
-        resource.setFileUrl("/uploads/2026/06/demo.docx");
-        resource.setDownloadEnabled(true);
-
-        TeachingClass teachingClass = new TeachingClass();
-        teachingClass.setId(4L);
-        teachingClass.setClassName("软件2301班");
-
-        User teacher = new User();
-        teacher.setId(2L);
-        teacher.setRealName("王老师");
-
-        when(courseResourceRepository.findAll()).thenReturn(List.of(resource));
-        when(teachingClassRepository.findById(4L)).thenReturn(Optional.of(teachingClass));
-        when(userRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(teacher));
-
-        ApiResponse<PageResult<CourseResource>> response = controller.listResources(null, null, null, 1, 10);
-
-        CourseResource item = response.getData().getRecords().get(0);
-        assertThat(item.getClassName()).isEqualTo("软件2301班");
-        assertThat(item.getUploaderName()).isEqualTo("王老师");
+        var doc = new MockMultipartFile("file", "材料.docx", "application/octet-stream", new byte[]{1});
+        controller.createTeachingResource(auth, classId, null, teacher, "平时练习", "DOC",
+                null, null, true, null, doc);
+        assertThat(page(auth, 1, 10).getRecords()).singleElement().satisfies(item -> {
+            assertThat(item.getClassName()).isEqualTo("软件2301班");
+            assertThat(item.getUploaderName()).isEqualTo("王老师");
+        });
     }
 
     @Test
     void listResourcesOnlyReturnsCurrentTeacherResources() {
-        CourseResourceRepository courseResourceRepository = mock(CourseResourceRepository.class);
-        VideoLearningLogRepository videoLearningLogRepository = mock(VideoLearningLogRepository.class);
-        TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
-        ResourceController controller = new ResourceController(
-                courseResourceRepository,
-                videoLearningLogRepository,
-                teachingClassRepository,
-                userRepository
-        );
-
-        TeachingClass ownClass = new TeachingClass();
-        ownClass.setId(10L);
-        ownClass.setTeacherId(2L);
-        ownClass.setClassType("NORMAL");
-
-        CourseResource ownResource = new CourseResource();
-        ownResource.setId(101L);
-        ownResource.setClassId(10L);
-        ownResource.setUploaderId(2L);
-        ownResource.setResourceTitle("自己的资料");
-        ownResource.setResourceType("PDF");
-        ownResource.setFileName("own.pdf");
-
-        CourseResource otherTeacherResource = new CourseResource();
-        otherTeacherResource.setId(102L);
-        otherTeacherResource.setClassId(20L);
-        otherTeacherResource.setUploaderId(3L);
-        otherTeacherResource.setResourceTitle("其他老师资料");
-        otherTeacherResource.setResourceType("PDF");
-        otherTeacherResource.setFileName("other.pdf");
-
-        when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(ownClass));
-        when(courseResourceRepository.findAll()).thenReturn(List.of(ownResource, otherTeacherResource));
-
-        PageResult<CourseResource> page = controller
-                .listResources("Bearer user-2", null, null, null, 1, 10)
-                .getData();
-
-        assertThat(page.getRecords())
-                .extracting(CourseResource::getId)
-                .containsExactly(101L);
+        Long other = TeacherFixture.registered(users).getId();
+        Long first = upload(teacher, classId, "自己的资料");
+        upload(other, group(other, "软件2301班"), "其他老师资料");
+        Long newest = upload(teacher, group(teacher, "软件2302班"), "二班资料");
+        var firstPage = page(auth, 1, 1);
+        assertThat(firstPage.getTotal()).isEqualTo(2L);
+        assertThat(firstPage.getRecords()).extracting(CourseResource::getId).containsExactly(newest);
+        var secondPage = page(auth, 2, 1);
+        assertThat(secondPage.getPage()).isEqualTo(2);
+        assertThat(secondPage.getPageSize()).isEqualTo(1);
+        assertThat(secondPage.getTotal()).isEqualTo(2L);
+        assertThat(secondPage.getRecords()).extracting(CourseResource::getId).containsExactly(first);
+        assertThat(page(auth, 3, 1).getRecords()).isEmpty();
     }
 
     @Test
     void listResourcesOnlyReturnsCurrentStudentClassResources() {
-        CourseResourceRepository courseResourceRepository = mock(CourseResourceRepository.class);
-        VideoLearningLogRepository videoLearningLogRepository = mock(VideoLearningLogRepository.class);
-        TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
-        ClassStudentRepository classStudentRepository = mock(ClassStudentRepository.class);
-        ResourceController controller = new ResourceController(
-                courseResourceRepository,
-                videoLearningLogRepository,
-                teachingClassRepository,
-                userRepository,
-                classStudentRepository
-        );
-
-        User student = new User();
-        student.setId(8L);
+        var student = new User();
         student.setUserType("STUDENT");
+        student.setUsername(UUID.randomUUID().toString());
+        student.setRealName("示例学生");
+        student.setPasswordHash("unused");
+        student.setStatus("ENABLED");
+        Long studentId = users.saveAndFlush(student).getId();
+        var relation = new ClassStudent();
+        relation.setClassId(classId);
+        relation.setStudentId(studentId);
+        relation.setJoinedAt(LocalDateTime.now());
+        relation.setStatus("ACTIVE");
+        memberships.saveAndFlush(relation);
+        Long own = upload(teacher, classId, "所在班级资料");
+        Long other = upload(teacher, group(teacher, "软件2302班"), "同一课程其他班级资料");
 
-        ClassStudent relation = new ClassStudent();
-        relation.setClassId(10L);
-        relation.setStudentId(8L);
+        String studentAuth = token(studentId);
+        var resources = page(studentAuth, 1, 10);
+        assertThat(resources.getTotal()).isEqualTo(1L);
+        assertThat(resources.getRecords()).extracting(CourseResource::getId).containsExactly(own);
+        assertThat(controller.getResource(studentAuth, own).getData().getId()).isEqualTo(own);
+        assertThatThrownBy(() -> controller.getResource(studentAuth, other)).hasMessageContaining("不存在");
 
-        CourseResource ownClassResource = new CourseResource();
-        ownClassResource.setId(201L);
-        ownClassResource.setClassId(10L);
-        ownClassResource.setUploaderId(2L);
-        ownClassResource.setResourceTitle("所在班级资料");
-        ownClassResource.setResourceType("PDF");
-        ownClassResource.setFileName("student.pdf");
-
-        CourseResource otherClassResource = new CourseResource();
-        otherClassResource.setId(202L);
-        otherClassResource.setClassId(20L);
-        otherClassResource.setUploaderId(3L);
-        otherClassResource.setResourceTitle("其他班级资料");
-        otherClassResource.setResourceType("PDF");
-        otherClassResource.setFileName("other.pdf");
-
-        when(userRepository.findByIdAndDeletedFalse(8L)).thenReturn(Optional.of(student));
-        when(classStudentRepository.findByStudentIdAndDeletedFalse(8L)).thenReturn(List.of(relation));
-        when(courseResourceRepository.findAll()).thenReturn(List.of(ownClassResource, otherClassResource));
-
-        PageResult<CourseResource> page = controller
-                .listResources("Bearer user-8", null, null, null, 1, 10)
-                .getData();
-
-        assertThat(page.getRecords())
-                .extracting(CourseResource::getId)
-                .containsExactly(201L);
+        relation.setStatus("INACTIVE");
+        memberships.saveAndFlush(relation);
+        assertThat(page(studentAuth, 1, 10).getRecords()).isEmpty();
+        assertThatThrownBy(() -> controller.getResource(studentAuth, own)).hasMessageContaining("不存在");
     }
 
     @Test
-    void resourceMutationRequiresCurrentTeacherClass() throws Exception {
-        CourseResourceRepository courseResourceRepository = mock(CourseResourceRepository.class);
-        VideoLearningLogRepository videoLearningLogRepository = mock(VideoLearningLogRepository.class);
-        TeachingClassRepository teachingClassRepository = mock(TeachingClassRepository.class);
-        UserRepository userRepository = mock(UserRepository.class);
-        ResourceController controller = new ResourceController(
-                courseResourceRepository,
-                videoLearningLogRepository,
-                teachingClassRepository,
-                userRepository
-        );
-        Path uploadDir = Files.createTempDirectory("smart-course-resource-auth-test");
-        ReflectionTestUtils.setField(controller, "uploadDir", uploadDir.toString());
-
-        TeachingClass ownClass = new TeachingClass();
-        ownClass.setId(10L);
-        ownClass.setTeacherId(2L);
-        ownClass.setClassType("NORMAL");
-
-        when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(ownClass));
-        when(courseResourceRepository.save(any(CourseResource.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        MockMultipartFile file = new MockMultipartFile(
-                "file",
-                "resource.pdf",
-                "application/pdf",
-                "pdf".getBytes()
-        );
-
-        CourseResource resource = controller.createResource(
-                "Bearer user-2",
-                10L,
-                null,
-                999L,
-                "后端绑定老师",
-                "PDF",
-                null,
-                null,
-                true,
-                file
-        ).getData();
-
-        assertThat(resource.getUploaderId()).isEqualTo(2L);
-
-        MockMultipartFile forbiddenFile = new MockMultipartFile(
-                "file",
-                "forbidden.pdf",
-                "application/pdf",
-                "pdf".getBytes()
-        );
-        assertThatThrownBy(() -> controller.createResource(
-                "Bearer user-2",
-                20L,
-                null,
-                2L,
-                "越权资源",
-                "PDF",
-                null,
-                null,
-                true,
-                forbiddenFile
-        )).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("无权操作该教学班");
+    void resourceMutationRequiresCurrentTeacherClass() {
+        Long other = TeacherFixture.registered(users).getId();
+        Long otherClass = group(other, "其他老师的班级");
+        var resource = controller.createTeachingResource(auth, classId, null, other, "后端绑定老师", "PDF",
+                null, null, true, null, pdf()).getData();
+        assertThat(resource.getUploaderId()).isEqualTo(teacher);
+        assertThatThrownBy(() -> controller.createTeachingResource(auth, otherClass, null, teacher,
+                "越权资源", "PDF", null, null, true, null, pdf()))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("无权");
+        assertThat(page(token(other), 1, 10).getRecords()).isEmpty();
     }
 }

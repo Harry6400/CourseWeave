@@ -99,6 +99,8 @@ export function createKnowledgeEdge(data: {
 }
 
 export function updateKnowledgeEdge(edgeId: number, data: {
+  sourceNodeId?: number
+  targetNodeId?: number
   relationType?: string
   weight?: number
 }) {
@@ -123,19 +125,21 @@ export function getTeacherCourses() {
 export interface GraphPreview {
   id: string
   draft: AiKnowledgeGraphDraft
+  conflicts?: Array<{ code: string; reason: string }>
 }
 
-export function generateKnowledgeGraphDraft(courseId: number, file: File) {
+export function generateKnowledgeGraphDraft(courseId: number, file: File, append = false) {
   const data = new FormData()
   data.append('courseId', String(courseId))
   data.append('file', file)
+  if (append) data.append('append', 'true')
   return request.post<any, { code: number; data: GraphPreview }>(
     '/api/ai/knowledge-graph-draft', data, { timeout: 210000, skipGlobalErrorMessage: true },
   )
 }
 
-export function confirmKnowledgeGraph(id: string, courseId: number) {
-  return request.post('/api/ai/knowledge-graph-draft/' + encodeURIComponent(id) + '/confirm', null, {
+export function confirmKnowledgeGraph(id: string, courseId: number, nodeCodes?: string[]) {
+  return request.post('/api/ai/knowledge-graph-draft/' + encodeURIComponent(id) + '/confirm', nodeCodes ? { nodeCodes } : null, {
     params: { courseId }, skipGlobalErrorMessage: true,
   })
 }

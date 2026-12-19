@@ -14,7 +14,8 @@ import { COURSE_NAME } from '../course'
 import { uploadFile } from '../api/resources'
 import { getFoundationOptions } from '../api/foundation'
 import {
-  getClasses,
+  getAllClasses,
+  classCourseName,
   createClass,
   updateClass,
   type TeachingClass,
@@ -102,10 +103,10 @@ const parseCourseInfo = (courseInfoJson: string): Record<string, unknown> => {
 }
 
 const mapClassToCourse = (tc: TeachingClass): CourseItem => {
-  const info = parseCourseInfo(tc.courseInfoJson)
+  const info = tc.courseInfo ?? parseCourseInfo(tc.courseInfoJson)
   return {
-    id: tc.id,
-    name: String(info.courseName || tc.className),
+    id: tc.courseId ?? tc.id,
+    name: classCourseName(tc),
     code: String(info.courseCode || ''),
     department: String(info.department || '未设置'),
     credit: String(info.credit || ''),
@@ -124,16 +125,15 @@ const mapClassToCourse = (tc: TeachingClass): CourseItem => {
 const loadCourses = async () => {
   loading.value = true
   try {
-    const res = await getClasses({ page: 1, pageSize: 1000 })
-    const courses = res.data.records.map(mapClassToCourse)
-    // 原系统以教学班存储课程信息，同一门课只保留首个教学班作为目录入口。
-    const byName = new Map<string, CourseItem>()
-    for (const course of courses) {
-      const first = byName.get(course.name)
-      if (first) first.classes.push(...course.classes)
-      else byName.set(course.name, course)
+    const classes = await getAllClasses()
+    const grouped = new Map<number, CourseItem>()
+    for (const item of classes) {
+      const course = grouped.get(item.courseId)
+      if (course) course.classes.push(item.className)
+      else grouped.set(item.courseId, mapClassToCourse(item))
     }
-    courseList.value = [...byName.values()]
+    courseList.value = [...grouped.values()]
+    if (selectedCourse.value) selectedCourse.value = grouped.get(selectedCourse.value.id) ?? null
   } catch {
     showTeacherToast?.('加载课程列表失败')
   } finally {
@@ -234,15 +234,11 @@ const handleReset = () => {
   showTeacherToast?.('筛选条件已重置')
 }
 
-const splitClasses = (value: string) => {
-  return value.split(/[、,，]/).map((item) => item.trim()).filter(Boolean)
-}
-
 const patchCourseForm = (target: CourseForm, data: Partial<CourseForm>) => {
   Object.assign(target, {
     ...data,
     credit: data.credit === undefined ? target.credit : String(data.credit),
-    hours: Number(data.hours || target.hours || 0),
+    hours: Number(data.hours ?? target.hours ?? 0),
   })
 }
 
@@ -341,7 +337,7 @@ const openDetail = (course: CourseItem) => {
   patchCourseForm(editForm, {
     name: course.name,
     code: course.code,
-    department: course.department,
+    department: course.department === '未设置' ? '' : course.department,
     credit: course.credit,
     hours: course.hours,
     semester: course.semester,
@@ -382,25 +378,28 @@ const cancelDetailEdit = () => {
   }
 }
 
+const validCourseNumbers = (form: CourseForm) => {
+  if ([form.credit, form.hours].every(value => Number.isInteger(Number(value)) && Number(value) > 0)) return true
+  showTeacherToast?.('学分和学时应为正整数')
+  return false
+}
+
 const saveEdit = async () => {
-  if (!selectedCourse.value) return
+  if (!selectedCourse.value || !validCourseNumbers(editForm)) return
 
   try {
     const coverFile = coverFileList.value[0]?.raw
     const uploadedCover = coverFile ? (await uploadFile(coverFile)).data.fileUrl : editForm.coverUrl
     const request: UpdateClassRequest = {
-      className: splitClasses(editForm.classes)[0] || '默认班级',
       semester: editForm.semester,
       courseName: editForm.name.trim(),
-      courseCode: editForm.code.trim() || undefined,
-      department: editForm.department || undefined,
+      courseCode: editForm.code.trim() || '',
+      department: editForm.department || '',
       credit: Number(editForm.credit) || undefined,
       hours: Number(editForm.hours) || undefined,
       examType: editForm.examType || undefined,
-      teacher: editForm.teacher.trim() || undefined,
-      prerequisite: editForm.prerequisite.trim() || undefined,
-      textbook: editForm.textbook.trim() || undefined,
-      courseDescription: editForm.textbook.trim() || undefined,
+      prerequisite: editForm.prerequisite.trim() || '',
+      textbook: editForm.textbook.trim() || '',
       coverUrl: uploadedCover || undefined,
     }
     await updateClass(selectedCourse.value.id, request)
@@ -408,8 +407,9 @@ const saveEdit = async () => {
     detailDialogVisible.value = true
     showTeacherToast?.('课程信息已保存')
     await loadCourses()
-  } catch {
-    showTeacherToast?.('保存失败，请重试')
+    if (selectedCourse.value) openDetail(selectedCourse.value)
+  } catch (error) {
+    showTeacherToast?.(error instanceof Error ? error.message : '保存失败，请重试')
   }
 }
 
@@ -449,12 +449,10 @@ const saveCreate = async () => {
     return
   }
 
-  const userJson = localStorage.getItem('user')
-  const userId = userJson ? JSON.parse(userJson).id : 1
+  if (!validCourseNumbers(createForm)) return
 
   const request: CreateClassRequest = {
-    teacherId: userId,
-    className: createForm.classes ? splitClasses(createForm.classes)[0] || '默认班级' : '默认班级',
+    className: createForm.classes.trim() || '默认班级',
     semester: createForm.semester,
     courseName: createForm.name.trim(),
     courseCode: createForm.code.trim() || undefined,
@@ -465,7 +463,6 @@ const saveCreate = async () => {
     teacher: createForm.teacher.trim() || undefined,
     prerequisite: createForm.prerequisite.trim() || undefined,
     textbook: createForm.textbook.trim() || undefined,
-    courseDescription: createForm.textbook.trim() || undefined,
   }
 
   try {
@@ -480,8 +477,8 @@ const saveCreate = async () => {
     currentPage.value = 1
     showTeacherToast?.('课程已新增')
     await loadCourses()
-  } catch {
-    showTeacherToast?.('创建课程失败，请重试')
+  } catch (error) {
+    showTeacherToast?.(error instanceof Error ? error.message : '创建课程失败，请重试')
   }
 }
 
@@ -586,7 +583,7 @@ const saveCreate = async () => {
           <el-input v-model="editForm.code" :disabled="!detailEditing" placeholder="请输入课程编号" />
         </el-form-item>
         <el-form-item label="课程教师" required>
-          <el-input v-model="editForm.teacher" :disabled="!detailEditing" placeholder="请输入授课教师" />
+          <el-input v-model="editForm.teacher" disabled placeholder="当前登录教师" />
         </el-form-item>
         <div class="form-inline-row">
           <el-form-item label="选择学期" required>

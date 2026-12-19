@@ -1,5 +1,6 @@
 package com.smartcourse.backend.teaching.controller;
 
+import com.smartcourse.backend.teaching.dto.TeachingRequests.GraphSelection;
 import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.teaching.dto.AiCourseCatalogDraft;
@@ -10,6 +11,7 @@ import com.smartcourse.backend.teaching.repository.AiResultRepository;
 import com.smartcourse.backend.teaching.service.AiCourseCatalogService;
 import com.smartcourse.backend.teaching.service.GraphImportService;
 import com.smartcourse.backend.teaching.service.TeacherCourseAccess;
+import com.smartcourse.backend.teaching.service.RosterAccess;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,17 +28,19 @@ public class AiController {
     private final AiResultRepository aiResultRepository;
     private final GraphImportService graphImport;
     private final TeacherCourseAccess access;
+    private final RosterAccess roster;
     private final AiCourseCatalogService aiCourseCatalogService;
 
     public AiController(
             AiResultRepository aiResultRepository,
             GraphImportService graphImport,
-            TeacherCourseAccess access,
+            TeacherCourseAccess access, RosterAccess roster,
             AiCourseCatalogService aiCourseCatalogService
     ) {
         this.aiResultRepository = aiResultRepository;
         this.graphImport = graphImport;
         this.access = access;
+        this.roster = roster;
         this.aiCourseCatalogService = aiCourseCatalogService;
     }
 
@@ -48,15 +52,20 @@ public class AiController {
     @PostMapping("/knowledge-graph-draft")
     public ApiResponse<GraphImportService.Preview> generateKnowledgeGraphDraft(
             @RequestHeader(value = "Authorization", required = false) String auth,
-            @RequestParam Long courseId, @RequestParam MultipartFile file
+            @RequestParam Long courseId, @RequestParam MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean append
     ) {
-        return ApiResponse.success(graphImport.preview(auth, courseId, file));
+        return ApiResponse.success(graphImport.preview(auth, courseId, file, append));
     }
 
     @PostMapping("/knowledge-graph-draft/{id}/confirm")
     public ApiResponse<Void> confirmGraph(@RequestHeader(value = "Authorization", required = false) String auth,
-                                          @RequestParam Long courseId, @PathVariable String id) {
-        graphImport.confirm(auth, courseId, id);
+                                          @RequestParam Long courseId, @PathVariable String id,
+                                          @RequestBody(required = false) GraphSelection selection) {
+        if (selection != null && selection.nodeCodes() == null) {
+            throw new BusinessException(400, "请选择要导入的知识点");
+        }
+        graphImport.confirm(auth, courseId, id, selection == null ? null : selection.nodeCodes());
         return ApiResponse.success();
     }
 
@@ -70,9 +79,12 @@ public class AiController {
     }
 
     @GetMapping("/results/{resultId}")
-    public ApiResponse<AiResult> getResult(@PathVariable Long resultId) {
-        AiResult result = aiResultRepository.findById(resultId)
-                .orElseThrow(() -> new BusinessException(7001, "AI 结果不存在"));
+    public ApiResponse<AiResult> getResult(@PathVariable Long resultId,
+            @RequestHeader(value = "Authorization", required = false) String auth) {
+        Long teacherId = roster.requireTeacher(auth);
+        AiResult result = aiResultRepository.findById(resultId).filter(r -> r.getClassId() != null)
+                .orElseThrow(() -> new BusinessException(404, "AI 结果不存在或未关联教学班"));
+        roster.ownedClass(teacherId, result.getClassId(), false);
         return ApiResponse.success(result);
     }
 }

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { confirmKnowledgeGraph, generateKnowledgeGraphDraft, type GraphPreview } from '../api/knowledge'
 
 const open = defineModel<boolean>({ required: true })
-const props = defineProps<{ courseId: number }>()
+const props = defineProps<{ courseId: number; append?: boolean }>()
 const emit = defineEmits<{ confirmed: [] }>()
 const file = ref<File>()
 const preview = ref<GraphPreview>()
@@ -11,7 +11,16 @@ const busy = ref(false)
 const error = ref('')
 const labels = { CONTAINS: '包含', PREREQUISITE: '先于', RELATED: '关联' }
 const names = computed(() => new Map(preview.value?.draft.nodes.map(n => [n.code, n.name])))
+const selected = ref<string[]>([])
+const accepted = computed(() => new Set(selected.value))
+const conflicts = computed(() => new Map(preview.value?.conflicts?.map(c => [c.code, c.reason])))
+const keptEdges = computed(() => preview.value?.draft.edges.filter(
+  edge => accepted.value.has(edge.sourceCode) && accepted.value.has(edge.targetCode),
+) ?? [])
+const available = computed(() => preview.value?.draft.nodes
+  .filter(node => !conflicts.value.has(node.code)).map(node => node.code) ?? [])
 function clear() {
+  selected.value = []
   file.value = undefined
   preview.value = undefined
   error.value = ''
@@ -24,15 +33,19 @@ function selectFile(event: Event) {
 }
 async function submit() {
   const course = props.courseId
-  if (busy.value || !file.value || !course) return
+  if (busy.value || !file.value || !course || (preview.value && !selected.value.length)) return
   busy.value = true
   error.value = ''
   try {
     if (!preview.value) {
-      const response = await generateKnowledgeGraphDraft(course, file.value)
-      if (course === props.courseId && open.value) preview.value = response.data
+      const response = await generateKnowledgeGraphDraft(course, file.value, props.append)
+      if (course === props.courseId && open.value) {
+        preview.value = response.data
+        selected.value = [...available.value]
+      }
     } else {
-      await confirmKnowledgeGraph(preview.value.id, course)
+      await confirmKnowledgeGraph(preview.value.id, course, [...selected.value])
+      if (course !== props.courseId) return
       open.value = false
       emit('confirmed')
     }
@@ -46,7 +59,7 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog v-model="open" :title="preview ? '核对知识点与原文' : '从课程材料生成图谱'"
+  <el-dialog v-model="open" :title="preview ? '核对知识点与原文' : append ? '从课程材料追加知识点' : '从课程材料生成图谱'"
     width="min(660px, 94vw)" destroy-on-close :show-close="!busy" :close-on-click-modal="false"
     :close-on-press-escape="!busy" @closed="clear">
     <section class="import-panel">
@@ -55,18 +68,32 @@ async function submit() {
         <input id="material" type="file" accept=".pptx,.docx,.pdf,.txt,.md" :disabled="busy" @change="selectFile">
         <p>支持 PPTX、文字版 PDF、DOCX 和 UTF-8 文本（TXT、MD）。单份不超过 20 MB，正文含定位标记最多 24,000 字符。</p>
         <p>生成时会将课程名称和材料正文发送给已配置的模型。请使用可共享的材料，移除个人信息。确认导入前不会修改图谱。</p>
+        <p v-if="append">保留已有知识点和关系。同名候选会标出，确认前可逐项取舍。</p>
       </template>
       <template v-else>
-        <strong>{{ file?.name }} · {{ preview.draft.nodes.length }} 个知识点 · {{ preview.draft.edges.length }} 条关系</strong>
-        <p>请核对每条引用能否支持对应的知识点。预览有效期 15 分钟，确认后可手动编辑。</p>
+        <strong>{{ file?.name }}</strong>
+        <p>保留能从原文核实的知识点。取消上级后，所选下级将独立导入。仅保留两端均选中的关系，导入后可编辑。预览有效期 15 分钟。</p>
+        <div class="summary">
+          <span aria-live="polite">已选 {{ selected.length }} / {{ preview.draft.nodes.length }} 个知识点</span>
+          <el-button link type="primary" :disabled="busy || !available.length" @click="selected = selected.length === available.length ? [] : [...available]">
+            {{ selected.length === available.length ? '清空选择' : '全选可导入项' }}
+          </el-button>
+        </div>
         <div class="review" tabindex="0" aria-label="候选知识点和关系">
-          <article v-for="node in preview.draft.nodes" :key="node.code">
-            <strong>{{ node.name }}</strong> · {{ node.difficulty }}
-            <span v-if="node.parentCode"> · 上级 {{ names.get(node.parentCode) }}</span>
+          <article v-for="node in preview.draft.nodes" :key="node.code" :class="{ skipped: !accepted.has(node.code) }">
+            <label class="pick">
+              <input v-model="selected" type="checkbox" :value="node.code" :disabled="busy || conflicts.has(node.code)">
+              <strong>{{ node.name }}</strong>
+            </label>
+            <small>{{ node.code }} · {{ node.difficulty }}
+              <template v-if="node.parentCode"> · {{ accepted.has(node.parentCode) ? '上级 ' + names.get(node.parentCode) : '上级未选' }}</template>
+            </small>
+            <p v-if="conflicts.has(node.code)" class="conflict">{{ conflicts.get(node.code) }}</p>
             <p v-if="node.description">{{ node.description }}</p>
             <blockquote>{{ node.location }}　{{ node.quote }}</blockquote>
           </article>
-          <p v-for="(edge, i) in preview.draft.edges" :key="i">
+          <strong v-if="keptEdges.length">所选节点之间的候选关系</strong>
+          <p v-for="(edge, i) in keptEdges" :key="i">
             {{ names.get(edge.sourceCode) }} <b>{{ labels[edge.relationType] }}</b> {{ names.get(edge.targetCode) }}
           </p>
         </div>
@@ -76,8 +103,8 @@ async function submit() {
     <template #footer>
       <el-button :disabled="busy" @click="open = false">取消</el-button>
       <el-button v-if="preview" :disabled="busy" @click="clear">重新选择</el-button>
-      <el-button type="primary" :disabled="!file || !courseId" :loading="busy" @click="submit">
-        {{ preview ? '确认导入' : '生成预览' }}
+      <el-button type="primary" :disabled="!file || !courseId || (!!preview && !selected.length)" :loading="busy" @click="submit">
+        {{ preview ? '确认导入 ' + selected.length + ' 项' : '生成预览' }}
       </el-button>
     </template>
   </el-dialog>
@@ -87,7 +114,13 @@ async function submit() {
 .import-panel { display: grid; gap: 12px; color: #475569; line-height: 1.65; overflow-wrap: anywhere; }
 .import-panel > * { min-width: 0; }
 label, strong { color: #14213d; font-weight: 600; }
-input { padding: 18px; border-radius: 8px; border: 1px dashed #82b9af; background: #f6fcfb; }
+input[type=file] { padding: 18px; border-radius: 8px; border: 1px dashed #82b9af; background: #f6fcfb; }
+.summary, .pick { display: flex; align-items: center; gap: 10px; }
+.summary { flex-wrap: wrap; justify-content: space-between; color: #12645d; }
+.pick input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: #147c73; }
+.conflict { color: #92400e; }
+.skipped blockquote { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+.skipped strong, small { color: #64748b; }
 input::file-selector-button { border: 1px solid #b0dcd5; color: #12645d; background: white; border-radius: 6px; padding: 7px 12px; margin-right: 12px; cursor: pointer; }
 p { margin: 0; }
 .review { max-height: 45vh; overflow: auto; padding-right: 8px; }
