@@ -21,6 +21,7 @@ export interface TeacherStudent {
 }
 
 export interface TeacherStudentQuery {
+  allCourses?: boolean
   page?: number
   pageSize?: number
   keyword?: string
@@ -91,10 +92,11 @@ export function downloadTeacherStudentImportTemplate() {
   }) as Promise<any>
 }
 
-export function importTeacherStudents(file: File, classId?: number) {
+export function importTeacherStudents(file: File, classId?: number, allCourses = false) {
   const formData = new FormData()
   formData.append('file', file)
   if (classId !== undefined) formData.append('classId', String(classId))
+  else if (allCourses) formData.append('allCourses', 'true')
   return request.post<any, { code: number; data: ImportTeacherStudentsResult }>('/api/teacher/students/import', formData)
 }
 

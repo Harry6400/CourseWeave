@@ -1,57 +1,200 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { confirmKnowledgeGraph, generateKnowledgeGraphDraft, type GraphPreview } from '../api/knowledge'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  confirmKnowledgeGraph,
+  extractLocalGraph,
+  getKnowledgeGraph,
+  type GraphPreview,
+  type GraphSelection,
+} from '../api/knowledge'
+import GraphAppendDialog from './GraphAppendDialog.vue'
+import GraphPreviewReview from './GraphPreviewReview.vue'
+import GraphJobStatus from './GraphJobStatus.vue'
+import { useGraphJob } from './useGraphJob'
+import GraphMaterialSource from './GraphMaterialSource.vue'
+import { initialSelection, importCounts } from './graphReview'
+import type { Edition } from '../api/editions'
+import { checkSource, previewEdition } from '../resource/editionGraph'
+import { errorMessage } from '../resource/materialSource'
 
 const open = defineModel<boolean>({ required: true })
-const props = defineProps<{ courseId: number; append?: boolean }>()
+const props = withDefaults(defineProps<{ courseId: number; guidance?: string; source?: Edition; append?: boolean }>(), {
+  append: undefined,
+})
 const emit = defineEmits<{ confirmed: [] }>()
 const file = ref<File>()
+const mode = ref<'local' | 'model'>('local')
+const consent = ref(false)
+const prepared = ref<{ name: string; guidance?: string }>()
 const preview = ref<GraphPreview>()
 const busy = ref(false)
 const error = ref('')
-const labels = { CONTAINS: '包含', PREREQUISITE: '先于', RELATED: '关联' }
-const names = computed(() => new Map(preview.value?.draft.nodes.map(n => [n.code, n.name])))
-const selected = ref<string[]>([])
-const accepted = computed(() => new Set(selected.value))
-const conflicts = computed(() => new Map(preview.value?.conflicts?.map(c => [c.code, c.reason])))
-const keptEdges = computed(() => preview.value?.draft.edges.filter(
-  edge => accepted.value.has(edge.sourceCode) && accepted.value.has(edge.targetCode),
-) ?? [])
-const available = computed(() => preview.value?.draft.nodes
-  .filter(node => !conflicts.value.has(node.code)).map(node => node.code) ?? [])
+const recovery = ref<'verify' | 'blocked' | 'confirmed'>()
+let versionCheck: AbortController | undefined
+onBeforeUnmount(() => {
+  versionCheck?.abort()
+  preview.value = undefined
+})
+const selection = ref<GraphSelection>({ nodeCodes: [], edgeIndexes: [] })
+const counts = computed(() => preview.value && importCounts(preview.value, selection.value))
+function show(result: GraphPreview) {
+  recovery.value = undefined
+  error.value = ''
+  preview.value = result
+  selection.value = initialSelection(result)
+}
+const { job, issue, pending, reset, run } = useGraphJob(() => props.courseId, show)
+const locked = computed(() => busy.value || pending.value)
+const ready = computed(() => {
+  if (!open.value || !props.courseId || locked.value || recovery.value) return false
+  if (counts.value) return counts.value.newNodes + counts.value.newEdges > 0
+  if (job.value) return job.value.phase === 'READY' && !!prepared.value && consent.value && !issue.value
+  return !!file.value || !!props.source
+})
+
+watch(mode, (chosen) => {
+  consent.value = false
+  reset()
+  prepared.value = undefined
+  if (chosen === 'model' && open.value) void run('current')
+})
+watch(
+  open,
+  (visible) => {
+    if (!visible) {
+      versionCheck?.abort()
+      reset()
+    }
+  },
+  { flush: 'sync' },
+)
+const deadline = computed(() =>
+  preview.value?.expiresAt
+    ? new Date(preview.value.expiresAt).toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : '',
+)
+watch([file, mode], () => {
+  error.value = ''
+})
 function clear() {
-  selected.value = []
+  reset()
+  recovery.value = undefined
+  prepared.value = undefined
+  mode.value = 'local'
+  consent.value = false
   file.value = undefined
   preview.value = undefined
+  selection.value = { nodeCodes: [], edgeIndexes: [] }
   error.value = ''
 }
-watch(() => props.courseId, () => { open.value = false })
-function selectFile(event: Event) {
-  file.value = (event.target as HTMLInputElement).files?.[0]
-  error.value = (file.value?.size ?? 0) > 20 * 1024 * 1024 ? '材料超过 20 MB，请拆分后上传。' : ''
-  if (error.value) file.value = undefined
+watch(
+  () => props.courseId,
+  () => {
+    versionCheck?.abort()
+    clear()
+    open.value = false
+  },
+)
+async function abandon() {
+  if (job.value) {
+    await run('cancel')
+    if (issue.value) return
+  }
+  clear()
 }
+
+// A revision change alone cannot identify which teacher or request wrote the graph.
+async function verifyVersion(reason = '') {
+  const course = props.courseId
+  const draft = preview.value
+  if (!draft || !open.value || versionCheck) return
+  const controller = new AbortController()
+  versionCheck = controller
+  busy.value = true
+  recovery.value = 'verify'
+  error.value = '正在核对本课图谱版本，请勿重复导入。'
+  try {
+    const { data } = await getKnowledgeGraph(course, controller.signal)
+    if (controller.signal.aborted || course !== props.courseId || draft !== preview.value) return
+    if (data?.courseId !== course || !Number.isSafeInteger(data.graphVersion) || data.graphVersion < 0)
+      throw Error('无法核对本课图谱版本')
+    const current = data.graphVersion
+    if (!Number.isSafeInteger(draft.graphVersion) || draft.graphVersion < 0) {
+      recovery.value = 'blocked'
+      error.value = `本课图谱当前为 V${current}。预览缺少有效版本，无法确认本次导入是否成功。请先对照图谱。`
+    } else if (current !== draft.graphVersion) {
+      recovery.value = 'blocked'
+      error.value = `本课图谱当前为 V${current}，无法确认本次导入是否成功。请对照图谱，仍需补充时重新生成预览。`
+    } else if (Date.parse(draft.expiresAt) <= Date.now()) {
+      recovery.value = 'blocked'
+      error.value = '预览已到期，请核对图谱后重新生成预览。'
+    } else {
+      recovery.value = undefined
+      error.value = `${reason ? reason + ' ' : ''}本课图谱仍为 V${current}。请核对勾选，再决定是否重试。`
+    }
+  } catch {
+    if (!controller.signal.aborted && course === props.courseId && draft === preview.value)
+      error.value = '暂时无法核对本课图谱。已保留预览和勾选，请重新核对版本。'
+  } finally {
+    versionCheck = undefined
+    busy.value = false
+  }
+}
+
 async function submit() {
   const course = props.courseId
-  if (busy.value || !file.value || !course || (preview.value && !selected.value.length)) return
+  if (!ready.value) return
+  if (!preview.value && mode.value === 'model') {
+    if (job.value) {
+      consent.value = false
+      await run('start')
+    } else if (file.value) {
+      prepared.value = { name: file.value.name, guidance: props.guidance }
+      await run('prepare', file.value, prepared.value.guidance)
+    }
+    return
+  }
   busy.value = true
   error.value = ''
   try {
     if (!preview.value) {
-      const response = await generateKnowledgeGraphDraft(course, file.value, props.append)
-      if (course === props.courseId && open.value) {
-        preview.value = response.data
-        selected.value = [...available.value]
-      }
+      const source = props.source
+      const result = source
+        ? await previewEdition(course, source)
+        : (await extractLocalGraph(course, file.value!)).data
+      if (course === props.courseId && open.value && source === props.source) show(result)
     } else {
-      await confirmKnowledgeGraph(preview.value.id, course, [...selected.value])
-      if (course !== props.courseId) return
+      const draft = preview.value
+      const source = props.source
+      if (source) {
+        await checkSource(course, source)
+        if (course !== props.courseId || !open.value || draft !== preview.value || source !== props.source) return
+      }
+      try {
+        await confirmKnowledgeGraph(draft.id, course, selection.value)
+      } catch (cause) {
+        if (course !== props.courseId || !open.value || draft !== preview.value) return
+        const message = (cause as { response?: { data?: { message?: string } } })?.response?.data?.message
+          || (cause instanceof Error && !('request' in cause) ? cause.message : '')
+        if (/预览已(失效|过期)/.test(message)) {
+          recovery.value = 'blocked'
+          error.value = message + '。请先对照本课图谱，避免重复导入。'
+        } else {
+          await verifyVersion(message)
+        }
+        return
+      }
+      if (course !== props.courseId || !open.value || draft !== preview.value) return
+      recovery.value = 'confirmed'
       open.value = false
       emit('confirmed')
     }
   } catch (e: unknown) {
-    const cause = e as { response?: { data?: { message?: string } }, message?: string }
-    error.value = cause.response?.data?.message || cause.message || '操作失败，请刷新图谱后检查结果。'
+    error.value = errorMessage(e, '操作失败，请刷新图谱后检查结果。')
   } finally {
     busy.value = false
   }
@@ -59,72 +202,178 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog v-model="open" :title="preview ? '核对知识点与原文' : append ? '从课程材料追加知识点' : '从课程材料生成图谱'"
-    width="min(660px, 94vw)" destroy-on-close :show-close="!busy" :close-on-click-modal="false"
-    :close-on-press-escape="!busy" @closed="clear">
+  <GraphAppendDialog v-if="append != null && !source" v-model="open" :course-id="courseId" :append="append" @confirmed="emit('confirmed')" />
+  <el-dialog
+    v-else
+    v-model="open"
+    :append-to-body="!!source"
+    :title="preview ? '核对知识点与关系' : '从课程材料生成图谱'"
+    :width="preview ? 'min(880px, 94vw)' : 'min(660px, 94vw)'"
+    :top="preview ? '4vh' : '6vh'"
+    destroy-on-close
+    :show-close="!locked"
+    :close-on-click-modal="false"
+    :close-on-press-escape="!locked"
+    @closed="clear"
+  >
     <section class="import-panel">
-      <template v-if="!preview">
-        <label for="material">选择一份课程材料</label>
-        <input id="material" type="file" accept=".pptx,.docx,.pdf,.txt,.md" :disabled="busy" @change="selectFile">
-        <p>支持 PPTX、文字版 PDF、DOCX 和 UTF-8 文本（TXT、MD）。单份不超过 20 MB，正文含定位标记最多 24,000 字符。</p>
-        <p>生成时会将课程名称和材料正文发送给已配置的模型。请使用可共享的材料，移除个人信息。确认导入前不会修改图谱。</p>
-        <p v-if="append">保留已有知识点和关系。同名候选会标出，确认前可逐项取舍。</p>
-      </template>
+      <GraphJobStatus
+        v-if="job && !preview"
+        :job="job"
+        :filename="prepared?.name"
+        :guidance="prepared?.guidance"
+        v-model="consent"
+      />
+      <div v-else-if="source && !preview">
+        <strong>{{ source.fileName }} · V{{ source.revision }}</strong>
+        <p>使用已上传原件在本机提取，不执行代码或调用模型。确认导入后将重新匹配这份资料的引文，仍需单独核对保存。</p>
+      </div>
+      <GraphMaterialSource
+        v-else-if="!preview"
+        v-model="file"
+        v-model:mode="mode"
+        :busy="locked"
+        :guidance="guidance"
+      />
       <template v-else>
-        <strong>{{ file?.name }}</strong>
-        <p>保留能从原文核实的知识点。取消上级后，所选下级将独立导入。仅保留两端均选中的关系，导入后可编辑。预览有效期 15 分钟。</p>
-        <div class="summary">
-          <span aria-live="polite">已选 {{ selected.length }} / {{ preview.draft.nodes.length }} 个知识点</span>
-          <el-button link type="primary" :disabled="busy || !available.length" @click="selected = selected.length === available.length ? [] : [...available]">
-            {{ selected.length === available.length ? '清空选择' : '全选可导入项' }}
-          </el-button>
-        </div>
-        <div class="review" tabindex="0" aria-label="候选知识点和关系">
-          <article v-for="node in preview.draft.nodes" :key="node.code" :class="{ skipped: !accepted.has(node.code) }">
-            <label class="pick">
-              <input v-model="selected" type="checkbox" :value="node.code" :disabled="busy || conflicts.has(node.code)">
-              <strong>{{ node.name }}</strong>
-            </label>
-            <small>{{ node.code }} · {{ node.difficulty }}
-              <template v-if="node.parentCode"> · {{ accepted.has(node.parentCode) ? '上级 ' + names.get(node.parentCode) : '上级未选' }}</template>
-            </small>
-            <p v-if="conflicts.has(node.code)" class="conflict">{{ conflicts.get(node.code) }}</p>
-            <p v-if="node.description">{{ node.description }}</p>
-            <blockquote>{{ node.location }}　{{ node.quote }}</blockquote>
-          </article>
-          <strong v-if="keptEdges.length">所选节点之间的候选关系</strong>
-          <p v-for="(edge, i) in keptEdges" :key="i">
-            {{ names.get(edge.sourceCode) }} <b>{{ labels[edge.relationType] }}</b> {{ names.get(edge.targetCode) }}
-          </p>
-        </div>
+        <p class="meta">
+          <b>{{ preview.localReview ? '本地提取' : 'AI 构图' }}</b>
+          <strong v-if="!job || prepared" :title="source?.fileName || file?.name">{{ source?.fileName || file?.name }}</strong>
+          <span v-if="preview.graphVersion != null">图谱 V{{ preview.graphVersion }}</span>
+          <span>{{ deadline ? '预览截至 ' + deadline : '预览有效期 15 分钟' }}</span>
+        </p>
+        <p v-if="preview.localReview?.excluded || preview.omittedSuggestions" class="omissions">
+          <span v-if="preview.localReview?.excluded"
+            >已跳过 {{ preview.localReview.excluded }} 处疑似敏感命中。</span
+          >
+          <span v-if="preview.omittedSuggestions"
+            >已有路径方向不同，已跳过 {{ preview.omittedSuggestions }} 条先修建议。</span
+          >
+        </p>
+        <GraphPreviewReview v-model="selection" :preview="preview" :busy="busy" />
       </template>
-      <el-alert v-if="error" type="error" :closable="false" :title="error" show-icon />
+      <el-alert v-if="issue || error" :type="recovery === 'verify' && busy ? 'info' : 'error'"
+                :closable="false" :title="issue || error" show-icon />
+      <div v-if="recovery === 'verify' || recovery === 'blocked'">
+        <a :href="'/teacher/knowledge-graph?courseId=' + courseId" target="_blank" rel="noopener">
+          在新标签页核对本课图谱
+        </a>
+        <el-button v-if="recovery === 'verify'" text :disabled="locked" @click="verifyVersion()">
+          重新核对版本
+        </el-button>
+      </div>
     </section>
     <template #footer>
-      <el-button :disabled="busy" @click="open = false">取消</el-button>
-      <el-button v-if="preview" :disabled="busy" @click="clear">重新选择</el-button>
-      <el-button type="primary" :disabled="!file || !courseId || (!!preview && !selected.length)" :loading="busy" @click="submit">
-        {{ preview ? '确认导入 ' + selected.length + ' 项' : '生成预览' }}
-      </el-button>
+      <div class="actions">
+        <div v-if="counts" class="summary" aria-live="polite">
+          <strong v-if="counts.newNodes + counts.newEdges">新增 {{ counts.newNodes }} 个知识点 · {{ counts.newEdges }} 条关系</strong>
+          <strong v-else>请选择至少一项新增内容</strong>
+          <span>复用 {{ counts.reusedNodes }} 个知识点 · {{ counts.reusedEdges }} 条关系</span>
+        </div>
+        <div>
+          <el-button :disabled="locked" @click="open = false">
+            {{ job?.phase === 'RUNNING' ? '后台继续' : job?.phase === 'COMPLETE' ? '稍后核对' : '关闭' }}
+          </el-button>
+          <el-button v-if="!source && (preview || job)" :disabled="locked" @click="abandon">
+            {{
+              job?.phase === 'RUNNING' ? '停止后续批次' : job?.phase === 'COMPLETE' ? '丢弃预览' : '更换材料'
+            }}
+          </el-button>
+          <el-button v-if="issue && job" :loading="pending" @click="run('poll')">刷新进度</el-button>
+          <el-button
+            v-else-if="!job || job.phase === 'READY' || preview"
+            type="primary"
+            :disabled="!ready"
+            :loading="locked"
+            @click="submit"
+          >
+            {{ preview ? '确认导入' : job ? '确认发送并构图' : mode === 'model' ? '预检材料' : '生成预览' }}
+          </el-button>
+        </div>
+      </div>
     </template>
   </el-dialog>
 </template>
 
 <style scoped>
-.import-panel { display: grid; gap: 12px; color: #475569; line-height: 1.65; overflow-wrap: anywhere; }
-.import-panel > * { min-width: 0; }
-label, strong { color: #14213d; font-weight: 600; }
-input[type=file] { padding: 18px; border-radius: 8px; border: 1px dashed #82b9af; background: #f6fcfb; }
-.summary, .pick { display: flex; align-items: center; gap: 10px; }
-.summary { flex-wrap: wrap; justify-content: space-between; color: #12645d; }
-.pick input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: #147c73; }
-.conflict { color: #92400e; }
-.skipped blockquote { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
-.skipped strong, small { color: #64748b; }
-input::file-selector-button { border: 1px solid #b0dcd5; color: #12645d; background: white; border-radius: 6px; padding: 7px 12px; margin-right: 12px; cursor: pointer; }
-p { margin: 0; }
-.review { max-height: 45vh; overflow: auto; padding-right: 8px; }
-article { border-top: 1px solid #e4eaf0; padding: 12px 0; }
-blockquote { margin: 6px 0 0; padding: 6px 12px; background: #f2faf8; border-left: 3px solid #49b5a8; color: #17675f; }
-b { color: #17675f; padding: 0 5px; }
+.import-panel {
+  display: grid;
+  gap: 12px;
+  color: #475569;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.import-panel > * {
+  min-width: 0;
+}
+strong {
+  color: #14213d;
+  font-weight: 600;
+}
+.meta b {
+  color: #12695e;
+  background: #e7f5f3;
+  padding: 1px 7px;
+  border-radius: 4px;
+}
+.omissions {
+  color: #865800;
+  font-size: 13px;
+  padding: 4px 10px;
+  background: #fff7e6;
+  border-radius: 5px;
+}
+p {
+  margin: 0;
+}
+.meta,
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: #566c80;
+  font-size: 13px;
+}
+.meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 55%;
+}
+.summary {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}
+.summary strong {
+  color: #096e60;
+  font-size: 14px;
+}
+.actions > div:last-child {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.actions .el-button + .el-button {
+  margin-left: 0;
+}
+.actions .el-button--primary {
+  --el-button-disabled-bg-color: #79afa8;
+  --el-button-disabled-border-color: #79afa8;
+  --el-button-bg-color: #108171;
+  --el-button-border-color: #108171;
+  --el-button-hover-bg-color: #137264;
+  --el-button-hover-border-color: #137264;
+}
+@media (max-width: 450px) {
+  .actions .el-button {
+    padding-inline: 10px;
+  }
+  .meta strong {
+    max-width: 100%;
+  }
+}
 </style>

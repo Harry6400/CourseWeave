@@ -6,6 +6,9 @@ import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.repository.UserRepository;
 import com.smartcourse.backend.teaching.dto.TeachingRequests.*;
 import com.smartcourse.backend.teaching.entity.KnowledgeEdge;
+import com.smartcourse.backend.teaching.knowledge.GraphCommands;
+import com.smartcourse.backend.teaching.knowledge.GraphRemovals;
+import com.smartcourse.backend.teaching.knowledge.GraphRevisions;
 import com.smartcourse.backend.teaching.repository.KnowledgeEdgeRepository;
 import com.smartcourse.backend.teaching.repository.KnowledgeNodeRepository;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
@@ -39,6 +42,9 @@ import static org.mockito.Mockito.when;
 class KnowledgeGraphTest {
     @Autowired MockMvc mvc;
     @Autowired KnowledgeGraphService graph;
+    @Autowired GraphCommands commands;
+    @Autowired GraphRemovals removals;
+    @Autowired GraphRevisions revisions;
     @Autowired TeachingClassRepository classes;
     @Autowired KnowledgeNodeRepository nodes;
     @Autowired KnowledgeEdgeRepository edges;
@@ -83,6 +89,65 @@ class KnowledgeGraphTest {
 
     private KnowledgeEdge connect(Long a, Long b, String type) {
         return graph.createEdge(owner, new CreateKnowledgeEdgeRequest(a, b, type, BigDecimal.ONE));
+    }
+
+    @Test
+    void legacyAndVersionedEditsShareTheLockRevisionAndRestorableHierarchy() {
+        Long a = create("A", null), b = create("B", a), c = create("C", b);
+        long current = revisions.current(course);
+        assertThat(current).isEqualTo(3L);
+        var structural = edges.inCourse(course).stream().filter(e -> e.getTargetNodeId().equals(b))
+                .findFirst().orElseThrow();
+        graph.deleteEdge(owner, structural.getId());
+        assertThat(read(b).getParentId()).isNull();
+        assertThat(read(c).getLevel()).isEqualTo(2);
+        assertThatThrownBy(() -> commands.createEdge(owner, new CreateKnowledgeEdgeRequest(
+                a, b, "APPLIES_TO", BigDecimal.ONE), current)).hasMessageContaining("图谱已更新");
+        var page = removals.page(owner, course, null);
+        assertThat(page.graphVersion()).isEqualTo(current + 1);
+        removals.restore(owner, course, page.items().get(0).id(), current + 1);
+        assertThat(read(b).getParentId()).isEqualTo(a);
+        assertThat(read(c).getLevel()).isEqualTo(3);
+        var edge = commands.createEdge(owner, new CreateKnowledgeEdgeRequest(
+                a, b, "APPLIES_TO", BigDecimal.ONE), current + 2);
+        commands.updateEdge(owner, edge.getId(), new UpdateKnowledgeEdgeRequest(
+                "EXPLAINS", null, null, c), current + 3);
+        var actual = edges.findById(edge.getId()).orElseThrow();
+        assertThat(actual.getTargetNodeId()).isEqualTo(c);
+        assertThat(actual.getRelationType()).isEqualTo("EXPLAINS");
+        assertThat(revisions.current(course)).isEqualTo(current + 4);
+    }
+
+    @Test
+    void omittedAppendOnlyAllowsNodeOnlyConfirmationOnAnEmptyGraph() {
+        when(chat.generateKnowledgeGraphDraft(anyString())).thenReturn(AI, AI.replace("\"parentCode\":\"K1\",", ""));
+        var initial = imports.preview(owner, course, file);
+        imports.confirm(owner, course, initial.id(), List.of("K2"));
+        assertThat(nodes.findByCourseIdAndDeletedFalse(course)).singleElement().satisfies(n -> {
+            assertThat(n.getNodeCode()).isEqualTo("K2");
+            assertThat(n.getParentId()).isNull();
+        });
+        var reuse = imports.preview(owner, course, file);
+        assertThatThrownBy(() -> imports.confirm(owner, course, reuse.id(), List.of("K3")))
+                .hasMessageContaining("明确选择追加");
+        assertThat(revisions.current(course)).isOne();
+    }
+
+    @Test
+    void modelPreviewSupportsApplicationAndExplanationAcrossBothConfirmationPaths() {
+        when(chat.generateKnowledgeGraphDraft(anyString())).thenReturn(
+                AI.replace("RELATED", "APPLIES_TO"), AI.replace("RELATED", "EXPLAINS"));
+        var first = imports.preview(owner, course, file, true);
+        imports.confirm(owner, course, first.id(), List.of("K2", "K3"));
+        assertThat(edges.inCourse(course)).extracting(KnowledgeEdge::getRelationType).containsExactly("APPLIES_TO");
+        var other = course();
+        var second = imports.preview(owner, other, file);
+        imports.confirmSelected(owner, other, second.id(), new com.smartcourse.backend.teaching.dto.GraphSelection(
+                List.of("K1", "K2", "K3"), List.of(0, 1)));
+        assertThat(edges.inCourse(other)).extracting(KnowledgeEdge::getRelationType)
+                .containsExactlyInAnyOrder("EXPLAINS", "CONTAINS");
+        assertThat(revisions.current(course)).isOne();
+        assertThat(revisions.current(other)).isOne();
     }
 
     @Test

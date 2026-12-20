@@ -1,41 +1,99 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ArrowRight, Collection, FolderOpened, Share, User, School } from '@element-plus/icons-vue'
-import { getAllClasses, classCourseName, type TeachingClass } from '../api/classes'
-import { getTeacherStudents } from '../api/teacherStudents'
-import { getAllResources, type CourseResource } from '../api/resources'
-import { getKnowledgeGraph } from '../api/knowledge'
+import { computed, inject, onMounted, ref, shallowRef, watch } from 'vue'
+import { routeLocationKey, routerKey } from 'vue-router'
+import {
+  ArrowRight,
+  Collection,
+  Document,
+  Setting,
+  EditPen,
+  FolderOpened,
+  Refresh,
+  School,
+  Share,
+  User,
+} from '@element-plus/icons-vue'
+import { loadOverview } from '../workbench/loadOverview'
+import type { TeachingOverview } from '../api/overview'
+import ClassBrief from '../workbench/ClassBrief.vue'
+import AllCourses from '../workbench/AllCourses.vue'
+import CourseArt from '../workbench/CourseArt.vue'
+import FeatureIndex from '../navigation/FeatureIndex.vue'
+import FirstLesson from '../workbench/FirstLesson.vue'
 import { COURSE_NAME } from '../course'
+import { useTeachingChanges, type TeachingChange } from '../flow/changes'
 
-const loading = ref(true)
+const changed = ref<TeachingChange[]>([])
+const notebookChange = ref(0)
+const changeLabels = { graph:'图谱', materials:'资料', studio:'备课记录', classes:'班级' }
+useTeachingChanges((updates) => {
+  if (!changed.value.length && !loading.value && room.value && briefGraph.value &&
+      updates.size === 1 && updates.has('studio')) {
+    notebookChange.value++
+    return
+  }
+  changed.value = [...new Set([...changed.value, ...updates])]
+})
+const loading = ref(false)
 const failed = ref(false)
-const classes = ref<TeachingClass[]>([])
-const students = ref(0)
-const resources = ref<CourseResource[]>([])
-const nodes = ref(0)
+const route = inject(routeLocationKey, undefined)
+const router = inject(routerKey, undefined)
+const data = shallowRef<TeachingOverview>()
+const allCourses = ref(false)
+const classes = computed(() => data.value?.rooms ?? [])
+const resources = computed(() => data.value?.recent)
+const graph = computed(() => data.value?.graph)
 const course = computed(() => classes.value[0])
-const multipleCourses = computed(() => new Set(classes.value.map(item => item.courseId)).size > 1)
-const links = computed(() => [
-  { label: '班级管理', detail: '教学班总数', count: classes.value.length, icon: School, path: 'classes' },
-  { label: '学生管理', detail: '跨班去重的学生人数', count: students.value, icon: User, path: 'students' },
-  { label: '教学资源', detail: '全部班级的资源总数', count: resources.value.length, icon: FolderOpened, path: 'resources' },
-  { label: '知识图谱', detail: '按课程汇总的知识点数', count: nodes.value, icon: Share, path: 'knowledge-graph',
-    query: !multipleCourses.value && course.value ? { courseId: course.value.courseId } : undefined },
+const openClasses = computed(() => classes.value.filter((c) => c.status === 'OPEN'))
+const requested = ref(route?.query.classId)
+const current = computed(() => openClasses.value.find((c) => String(c.id) === requested.value))
+const room = computed(() => current.value?.id)
+const graphLink = computed(() => ({
+  path: '/teacher/knowledge-graph',
+  query: { classId: room.value },
+}))
+function select(id: number) {
+  if (!openClasses.value.some((c) => c.id === id)) return
+  requested.value = String(id)
+  if (router && route) void router.replace({ path: route.path, query: { ...route.query, classId: id } })
+}
+watch(
+  () => route?.query.classId,
+  (id) => {
+    requested.value = id === undefined ? openClasses.value[0]?.id.toString() : id
+  },
+)
+const confirmed = computed(() => graph.value?.nodes.filter((n) => n.status === 'CONFIRMED'))
+const complete = computed(() => confirmed.value?.length === data.value?.confirmedCount)
+const briefGraph = computed(() => {
+  const g = graph.value
+  if (!g || !complete.value || !confirmed.value?.length || !Array.isArray(g.edges)) return
+  if (confirmed.value.length > 4000 || g.edges.length > 60000) return
+  if (g.courseId === course.value?.id && Number.isSafeInteger(g.graphVersion) && g.graphVersion >= 0) return g
+})
+const firstLesson = computed(() => !!room.value && data.value?.confirmedCount === 0 && !confirmed.value?.length)
+const unlinked = computed(() => {
+  if (!complete.value || !confirmed.value?.length || !resources.value) return
+  const linked = new Set(data.value?.linked)
+  if (data.value?.partial && !linked.size) return
+  return confirmed.value.filter((n) => !linked.has(n.id))
+})
+const stats = computed(() => [
+  { label: '开放教学班', count: openClasses.value.length, icon: School, path: 'classes' },
+  { label: '我的学生', count: data.value?.studentCount, icon: User, path: 'students' },
+  { label: '课程资源', count: data.value?.resourceCount, icon: FolderOpened, path: 'resources' },
+  { label: '已确认知识点', count: data.value?.confirmedCount, icon: Share, path: 'knowledge-graph' },
 ])
 
 async function load() {
+  if (loading.value) return
+  changed.value=[]
   loading.value = true
   failed.value = false
   try {
-    const [roster, people, files] = await Promise.all([
-      getAllClasses(), getTeacherStudents({ pageSize: 1 }), getAllResources(),
-    ])
-    classes.value = roster
-    students.value = people.data.total
-    resources.value = files.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.id - a.id)
-    const courseIds = [...new Set(roster.map(item => item.courseId))]
-    const graphs = await Promise.all(courseIds.map(id => getKnowledgeGraph(id)))
-    nodes.value = graphs.reduce((total, graph) => total + graph.data.nodes.length, 0)
+    data.value = await loadOverview()
+    // Keep the original id on refresh so an archived class never redirects an upload to another room.
+    if (requested.value === undefined) requested.value = openClasses.value[0]?.id.toString()
   } catch {
     failed.value = true
   } finally {
@@ -46,76 +104,335 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-loading="loading" class="overview">
-    <el-result v-if="failed" icon="warning" title="课程概览加载失败">
+  <main class="overview" :aria-busy="loading">
+    <el-skeleton v-if="loading || (!data && !failed)" :rows="8" animated />
+    <el-result v-else-if="failed" icon="warning" title="课程概览加载失败">
       <template #extra><el-button @click="load">重新加载</el-button></template>
     </el-result>
-    <template v-else-if="!loading">
-      <header>
-        <div>
-          <span class="term"><el-icon><Collection /></el-icon>{{ (!multipleCourses && course?.semester) || '课程大脑' }}</span>
-          <h1>{{ multipleCourses ? '全部课程' : course ? classCourseName(course) : COURSE_NAME }}</h1>
+    <div class="workbench-scopes" v-if="data?.hasOtherCourses && course && !loading && !failed" role="group" aria-label="统计范围">
+      <button type="button" :aria-pressed="!allCourses" @click="allCourses = false">Python 课程</button>
+      <button type="button" :aria-pressed="allCourses" @click="allCourses = true">全部课程</button>
+    </div>
+    <template v-if="data && !loading && !failed">
+    <AllCourses v-if="data.hasOtherCourses && (!course || allCourses)" :legacy-rooms="data.legacyRooms" />
+    <el-empty v-else-if="!course" description="先开设 Python 课程并创建首个教学班，再用示例图谱或自己的讲义备课。">
+      <RouterLink class="primary" to="/teacher/courses?action=create"
+        >开设课程 <el-icon><ArrowRight /></el-icon
+      ></RouterLink>
+    </el-empty>
+    <template v-else>
+      <header v-if="!room || !briefGraph" class="compact">
+        <div class="identity">
+          <div class="term">
+            <el-icon><Collection /></el-icon
+            >{{ current?.semester || '课程概览' }}
+          </div>
+          <h1>{{ COURSE_NAME }}</h1>
+          <div class="actions links">
+            <RouterLink to="/teacher/courses"><el-icon><Setting /></el-icon>课程管理</RouterLink>
+            <RouterLink :to="'/teacher/courses/' + course.id + '/catalog'"><el-icon><Collection /></el-icon>课程目录</RouterLink>
+          </div>
         </div>
-        <RouterLink class="primary" :to="course ? '/teacher/courses' : '/teacher/courses?action=create'">
-          {{ course ? '课程管理' : '开设课程' }} <el-icon><ArrowRight /></el-icon>
-        </RouterLink>
+        <div v-if="room && !briefGraph" class="room-tools">
+          <label>
+            当前教学班
+            <select
+              :value="room"
+              aria-label="切换工作台教学班"
+              @change="select(Number(($event.target as HTMLSelectElement).value))"
+            >
+              <option v-for="c in openClasses" :key="c.id" :value="c.id">#{{ c.id }} · {{ c.className }}</option>
+            </select>
+          </label>
+          <div class="actions links">
+            <RouterLink :to="{ path: '/teacher/resources', query: { action: 'upload', classId: room } }">
+              上传资料
+            </RouterLink>
+            <RouterLink :to="{ path: '/teacher/studio', query: { classId: room, panel: 'library' } }">
+              本班教案库
+            </RouterLink>
+            <button type="button" aria-label="刷新工作台" title="刷新工作台" @click="load">
+              <el-icon><Refresh /></el-icon>
+            </button>
+          </div>
+        </div>
+        <div class="actions shortcuts" v-if="!firstLesson">
+          <RouterLink class="secondary" :to="graphLink"
+            ><el-icon><Share /></el-icon>知识图谱</RouterLink
+          >
+          <RouterLink v-if="room" class="primary" :to="{ path: '/teacher/studio', query: { classId: room } }"
+            ><el-icon><EditPen /></el-icon>教学设计</RouterLink
+          >
+          <RouterLink v-else class="primary" :to="'/teacher/courses/' + course.id + '/classes'"
+            >管理教学班</RouterLink
+          >
+        </div>
       </header>
+      <header v-else class="home">
+        <CourseArt/>
+        <div class="identity">
+          <div class="term"><el-icon><Collection /></el-icon>{{ current?.semester || '教学工作台' }}</div>
+          <h1>{{ COURSE_NAME }}</h1>
+          <label>当前教学班
+            <select :value="room" aria-label="切换工作台教学班" @change="select(Number(($event.target as HTMLSelectElement).value))">
+              <option v-for="c in openClasses" :key="c.id" :value="c.id">{{ c.className }} · #{{ c.id }}</option>
+            </select>
+          </label>
+        </div>
+        <FeatureIndex :scope="{ courseId: course.id, classId: room, overview: data, stale: !!changed.length, requireClass: true }" />
+      </header>
+      <div v-if="changed.length" role="status" class="sync">
+        <span>其他页面更新了{{changed.map(key=>changeLabels[key]).join('、')}}，建议与统计可能已变化。</span>
+        <button @click="load" type="button"><el-icon><Refresh /></el-icon> 重新核对</button>
+      </div>
+      <div v-if="stats.some((item) => item.count == null)" class="warning" role="alert">
+        部分统计暂时无法核对，以「—」表示。
+        <el-button text :icon="Refresh" @click="load">重试</el-button>
+      </div>
+      <div v-if="!openClasses.length" class="warning" role="status">
+        当前没有开放的教学班。请在「管理教学班」中新建教学班，再上传资料或备课。
+      </div>
+      <div v-else-if="!room" class="warning actions" role="alert">
+        原教学班已不可用，请另选一个开放班。
+        <select
+          aria-label="重新选择工作台教学班"
+          @change="select(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option value="">请选择</option>
+          <option v-for="c in openClasses" :key="c.id" :value="c.id">{{ c.className }} · #{{ c.id }}</option>
+        </select>
+      </div>
+      <FirstLesson v-if="firstLesson && room" :room="room" />
+      <div v-else-if="room && !briefGraph && data?.confirmedCount" class="warning" role="status">
+        {{ !graph ? '图谱超出首页分析范围或暂不可用。' : '工作台暂时无法分析完整图谱。' }}
+        请进入知识图谱查看，仍可为本班备课。
+      </div>
+      <FeatureIndex v-if="!briefGraph || !room"
+        :scope="{ courseId: course.id, classId: room, overview: data, stale: !!changed.length, requireClass: true }" />
+      <ClassBrief
+        v-if="room && briefGraph"
+        hide-picker
+        :graph="briefGraph"
+        :stale="changed.length > 0"
+        :notebook-change="notebookChange"
+        :rooms="openClasses"
+        :room="room"
+        @update:room="select"
+        @refresh="load"
+      />
       <nav aria-label="教学概览">
-        <RouterLink v-for="link in links" :key="link.path" :title="link.detail"
-          :to="{ path: '/teacher/' + link.path, query: link.query }">
-          <el-icon><component :is="link.icon" /></el-icon>
-          <span>{{ link.label }}<strong>{{ link.count }}</strong></span>
+        <RouterLink
+          v-for="link in stats"
+          :key="link.path"
+          :to="link.path === 'knowledge-graph' ? graphLink : '/teacher/' + link.path"
+        >
+          <el-icon class="symbol"><component :is="link.icon" /></el-icon>
+          <span
+            >{{ link.label }}<strong>{{ link.count ?? '—' }}</strong></span
+          >
+          <el-icon class="drill"><ArrowRight /></el-icon>
         </RouterLink>
       </nav>
+      <details class="overview-extra">
+        <summary>{{ confirmed && unlinked ? '查看全课资料关联、教学班与最近上传' : '查看教学班与最近上传' }}</summary>
+      <section class="coverage" v-if="confirmed && unlinked">
+        <h2>
+          全课资料关联
+          <RouterLink :to="graphLink"
+            >查看图谱 <el-icon><ArrowRight /></el-icon
+          ></RouterLink>
+        </h2>
+        <div>
+          按课程资源上的关联标记统计，含手工标记。已有标记的知识点
+          <b>
+            {{ data?.partial ? '至少 ' : '' }}{{ confirmed.length - unlinked.length }} / {{ confirmed.length }}
+          </b>
+        </div>
+        <progress
+          :value="confirmed.length - unlinked.length"
+          :max="confirmed.length"
+          aria-label="已关联资料的知识点"
+        ></progress>
+        <p v-if="data?.partial">部分历史标记无法核实，实际关联数可能更多。</p>
+        <div v-else-if="unlinked.length" class="actions">
+          <span>待关联 {{ unlinked.length }} 个</span>
+          <RouterLink
+            v-for="node in unlinked.slice(0, 5)"
+            :key="node.id"
+            :to="{ path: graphLink.path, query: { classId: room, nodeId: node.id, courseId: briefGraph?.courseId, v: briefGraph?.graphVersion } }"
+            >{{ node.nodeName }}</RouterLink
+          >
+        </div>
+      </section>
       <div class="panels">
         <section>
-          <h2>教学班 <RouterLink to="/teacher/classes">管理班级</RouterLink></h2>
-          <p v-if="!classes.length">开设课程后，可在这里查看教学班。</p>
+          <h2>教学班 <RouterLink :to="'/teacher/courses/' + course.id + '/classes'">教学班管理</RouterLink></h2>
           <RouterLink v-for="item in classes.slice(0, 6)" :key="item.id" class="row"
-            :to="{ name: 'teacher-classes', query: { classId: item.id } }">
-            <span>{{ multipleCourses ? classCourseName(item) + ' · ' : '' }}{{ item.className }}</span>
-            <small>{{ item.studentCount ?? 0 }} 人</small>
+            :to="{ path: '/teacher/classes', query: { classId: item.id } }">
+            <span>{{ item.className }} · #{{ item.id }}<small v-if="room === item.id" class="active-room">当前</small></span>
+            <small>{{ item.status === 'OPEN' ? '开放' : '未开放' }} · {{ item.studentCount ?? '—' }} 人</small>
           </RouterLink>
         </section>
         <section>
-          <h2>最近上传 <RouterLink to="/teacher/resources">教学资源</RouterLink></h2>
-          <p v-if="!resources.length">还没有上传教学资源。</p>
-          <RouterLink v-for="file in resources.slice(0, 6)" :key="file.id" class="row"
-            :to="{ name: 'teacher-resources', query: { resourceId: file.id } }">
-            <span>{{ file.resourceTitle }}</span><small>{{ file.createdAt?.slice(0, 10) }}</small>
+          <h2>最近上传 <RouterLink to="/teacher/resources">全部资料</RouterLink></h2>
+          <p v-if="!resources">资源列表暂不可用。</p>
+          <p v-else-if="!resources.length">还没有上传教学资源。</p>
+          <RouterLink
+            v-for="file in resources?.slice(0, 5)"
+            :key="file.id"
+            class="row"
+            :to="{ path: '/teacher/resources', query: { resourceId: file.id } }"
+          >
+            <span class="file-title"><el-icon><Document /></el-icon>{{ file.resourceTitle || file.fileName }}</span
+            ><small>{{ file.createdAt?.slice(0, 10) }}</small>
           </RouterLink>
         </section>
       </div>
+      </details>
     </template>
-  </div>
+    </template>
+  </main>
 </template>
 
 <style scoped>
-.overview { padding: clamp(14px, 2.3vw, 36px); min-height: 300px; color: #192e36; font-size: 14px; }
-header, nav a, section { background: white; border-radius: 12px; padding: 24px; border: 1px solid #e8eeef; }
-header, h2, .row { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
-header { flex-wrap: wrap; padding: 32px 26px; background: linear-gradient(105deg, #fff 38%, #e4f7f3); }
-h1 { text-wrap: balance; font-size: clamp(22px, 2vw, 30px); margin: 10px 0 0; line-height: 1.35; }
-h2 { margin: 0 0 16px; font-size: 17px; }
-a, .term { display: inline-flex; align-items: center; gap: 8px; color: #12776d; text-decoration: none; font-size: 14px; font-weight: 500; }
-a:hover { text-decoration: underline; }
-.primary { padding: 11px 16px; border-radius: 8px; color: white; background: #147e71; }
-nav, .panels { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-top: 18px; }
-nav a { gap: 16px; color: #405560; }
-nav a:hover { border-color: #68bfb4; text-decoration: none; }
-nav .el-icon { font-size: 22px; color: #147e71; background: #e8f8f4; padding: 12px; box-sizing: content-box; border-radius: 12px; }
-strong { display: block; font-size: 26px; margin-top: 3px; color: #192e36; }
-.panels { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.row { color: #192e36; font-weight: 400; padding: 15px 0; border-top: 1px solid #edf1f3; overflow-wrap: anywhere; }
-small, p { color: #607380; font-size: 13px; }
-small { flex-shrink: 0; }
-p { text-align: center; margin: 48px 0; }
-@media (max-width: 1060px) { nav { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 760px) {
-  .panels { grid-template-columns: 1fr; }
-  nav, .panels { gap: 10px; margin-top: 10px; }
-  section, header { padding: 16px; }
-  nav a { padding: 14px; gap: 6px; flex-wrap: wrap; }
-  nav .el-icon { display: none; }
+.workbench-scopes { display:flex; gap:4px; background:#e3efeb; width:fit-content; padding:4px; border-radius:11px; }
+.workbench-scopes button { border:0; background:transparent; color:#365752; border-radius:8px; font:inherit; cursor:pointer; padding:8px 16px; }
+.workbench-scopes button[aria-pressed="true"] { background:white; color:#086c59; font-weight:600; box-shadow:0 2px 6px #174a3710; }
+.overview {
+  --forest:#087568;
+  --line:#dde7e9;
+  --muted:#526976;
+  padding:clamp(16px,1.8vw,32px);
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  max-width:1680px;
+  margin:auto;
+  gap:16px;
+  min-height:100%;
+  color:#132e37;
+  font-size:14px;
+  container-type:inline-size;
+}
+header,nav,section{
+  min-width:0;
+  background:white;
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:22px 25px;
+  box-shadow:0 3px 8px #25494704;
+}
+header{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  padding:19px 28px;
+  background:linear-gradient(112deg,#fff 0%,#f4fcfa 36%,#dbf4ee);
+  border-color:#d5e9e5;
+}
+.home .identity{max-width:65%;margin-bottom:15px}
+.home .course-art{height:180px;width:min(34%,410px);z-index:-1}
+.home label{display:flex;align-items:center;gap:10px;font-size:13px;color:#43635f}
+.home select{min-width:0;max-width:min(68%,320px);padding:6px 7px}
+.home h1{font-size:clamp(22px,2.1vw,29px)}
+.overview-extra{min-width:0}
+.overview-extra summary{cursor:pointer;color:#396461;font-weight:600;padding:10px 3px}
+.overview-extra[open]{display:grid;gap:13px}
+@container (max-width:740px){
+  .home .identity{max-width:100%}
+  .home .course-art{display:none}
+}
+.compact, h2, .row, .warning{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  justify-content:space-between;
+}
+.compact,.actions{flex-wrap:wrap}
+h1{margin:5px 0 8px; font-size:clamp(23px,2.33vw,33px); letter-spacing:-.025em; line-height:1.35}
+h2{font-size:17px; margin:0 0 14px}
+.actions,.term,a,.file-title,.room-tools button{
+  display:inline-flex; align-items:center; gap:7px;
+}
+.actions,.term,a,.room-tools button{font-size:14px;text-decoration:none;font-weight:550;color:#0b7166}
+.term{font-size:13px;color:#187568}
+.term i{font-size:16px}
+.actions{gap:12px}
+.links{gap:22px}
+.links a{color:var(--muted);min-height:28px;font-size:13px}
+.links a:hover,a:hover{color:#075f53;text-decoration:underline}
+.links i,.file-title i{font-size:16px;color:#43847e}
+header:not(.compact) .shortcuts{margin-top:12px}
+.sync{display:flex;gap:8px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#e9f7f4;color:#1b5b51;padding:10px 16px;border-radius:10px}
+.sync button{border:0;cursor:pointer;color:#0b6b60;font:inherit;font-weight:600;background:none;display:flex;align-items:center;gap:6px;padding:4px}
+.room-tools{display:grid;gap:7px;min-width:0;max-width:100%}
+.room-tools label{display:flex;align-items:center;gap:8px;font-weight:600}
+select,.room-tools button{border:1px solid #bed6d3;background:white;color:#294e56;border-radius:8px;padding:8px;max-width:100%;min-width:0;cursor:pointer;font:inherit}
+.room-tools button{color:var(--forest)}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #1f8578;outline-offset:3px}
+.primary,.secondary{border:1px solid #bad7d2;border-radius:9px;background:white; color:#13665d;padding:10px 17px;min-height:40px}
+.primary i,.secondary i{font-size:17px}
+.primary,.primary:hover{background:var(--forest);color:white;border-color:transparent;box-shadow:0 3px 7px #156e6215}
+.primary:hover{background:#075f54;text-decoration:none}
+.secondary:hover{border-color:var(--forest);text-decoration:none}
+.warning{background:#fff5e5;color:#804600;padding:12px 16px;border-radius:9px;line-height:1.6;flex-wrap:wrap}
+nav,.panels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+nav{gap:0;padding:12px 4px}
+nav a{
+  padding:4px clamp(14px,2.3vw,42px);
+  gap:15px;
+  font-weight:500;
+  color:#4d6571;
+  border-right:1px solid #e5ecef;
+}
+nav a:last-child{border-right:0}
+nav a:hover{text-decoration:none}
+.symbol{font-size:21px;background:#e4f6ef;color:#087568;border-radius:13px;padding:12px;box-sizing:content-box;flex-shrink:0}
+nav a:nth-child(2) .symbol{background:#eaf2fe;color:#3066b1}
+nav a:nth-child(3) .symbol{background:#fff4df;color:#996113}
+nav a:nth-child(4) .symbol{background:#f2effd;color:#6f58a1}
+.drill{margin-left:auto;color:#8da1a7}
+a:hover .drill{color:var(--forest)}
+nav strong{display:block;font-weight:650;font-size:26px;color:#142f38;line-height:1.3;margin-top:2px;font-variant-numeric:tabular-nums}
+.panels{grid-template-columns:repeat(2,minmax(0,1fr))}
+.row{padding:14px 0;border-top:1px solid #e9eff1;overflow-wrap:anywhere}
+.row:last-child{padding-bottom:0}
+small,p{font-size:13px;color:var(--muted)}
+small{flex-shrink:0}
+.active-room{font-size:12px;color:#107264;background:#e6f7f1;border-radius:5px;padding:3px 7px;margin-left:8px}
+progress{width:100%;height:10px;accent-color:#128672;display:block;margin:12px 0 18px}
+.coverage .actions a{padding:6px 10px; background:#eef8f6; border-radius:7px;overflow-wrap:anywhere;font-size:13px}
+@container(max-width:920px){
+  nav a{padding-inline:16px;gap:10px}
+  .drill{display:none}
+  header{padding:22px 24px}
+}
+@container(max-width:740px){
+  .links{gap:12px}
+  .course-art{width:44%;right:0}
+  nav a{flex-direction:column;align-items:center;gap:5px;padding:1px 6px;font-size:13px;text-align:center}
+  .symbol{padding:8px;font-size:19px}
+  nav strong{font-size:22px}
+  .panels{grid-template-columns:1fr;gap:12px}
+}
+@media(max-width:760px){.overview{padding:12px;gap:12px}}
+@container(max-width:522px){
+  .course-art{display:none}
+  header:not(.compact) .identity,header:not(.compact) .shortcuts{max-width:100%}
+  nav{grid-template-columns:1fr 1fr;gap:14px 0}
+  nav a{flex-direction:row;text-align:left}
+  nav a:nth-child(2){border:0}
+}
+@container(max-width:430px){
+  header,section{padding:16px}
+  .room-tools label{flex-wrap:wrap}
+  .room-tools,.room-tools select{width:100%}
+  .links{gap:6px 14px}
+  .shortcuts{display:flex}
+  .shortcuts a{flex:1;justify-content:center;padding-inline:6px;min-width:114px}
+  nav a{font-size:13px;padding:2px 12px}
+  nav strong{font-size:22px}
+  .symbol{font-size:17px;padding:8px;border-radius:9px}
+  .row{flex-wrap:wrap;gap:5px}
 }
 </style>

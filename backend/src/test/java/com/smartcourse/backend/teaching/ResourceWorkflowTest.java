@@ -158,7 +158,7 @@ class ResourceWorkflowTest {
         logs.saveAndFlush(unrelated);
         assertThat(resources.getResourceTracking(video, auth).getData()).containsEntry("learnerCount", 1)
                 .containsEntry("coverageAvailable", true).containsEntry("averageCompletionRate", 40)
-                .containsEntry("totalWatchedSeconds", 55);
+                .containsEntry("totalWatchedSeconds", 55L);
     }
 
     @Test void linksRequireHttpAndAreScopedLikeFiles() {

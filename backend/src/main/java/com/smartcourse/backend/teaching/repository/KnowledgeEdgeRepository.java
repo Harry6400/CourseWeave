@@ -21,4 +21,18 @@ public interface KnowledgeEdgeRepository extends JpaRepository<KnowledgeEdge, Lo
     List<KnowledgeEdge> activeInCourse(Long courseId);
 
     List<KnowledgeEdge> findByDeletedFalse();
+
+    @org.springframework.data.jpa.repository.Query("""
+            select e from KnowledgeEdge e, KnowledgeNode s, KnowledgeNode t
+            where e.sourceNodeId = s.id and e.targetNodeId = t.id
+            and s.courseId = ?1 and t.courseId = ?1 and e.deleted = false
+            and s.deleted = false and t.deleted = false order by e.id
+            """)
+    List<KnowledgeEdge> inCourse(Long courseId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select s.courseId from KnowledgeEdge e, KnowledgeNode s
+            where e.id = ?1 and e.sourceNodeId = s.id and e.deleted = false and s.deleted = false
+            """)
+    java.util.Optional<Long> courseOf(Long edgeId);
 }

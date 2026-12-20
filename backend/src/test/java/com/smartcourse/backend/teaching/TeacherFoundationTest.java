@@ -36,6 +36,7 @@ class TeacherFoundationTest {
     @Autowired GraphImportService imports;
     @Autowired KnowledgeNodeRepository nodes;
     @Autowired KnowledgeEdgeRepository edges;
+    @Autowired com.smartcourse.backend.teaching.reference.ReferenceService references;
 
     @Test
     void onlyOwnerCanConfirmOnceAndTheQuoteSurvives() {
@@ -66,10 +67,30 @@ class TeacherFoundationTest {
         var child = graph.stream().filter(n -> n.getNodeCode().equals("B")).findFirst().orElseThrow();
         assertThat(child.getSourceQuote()).isEqualTo("variables");
         assertThat(child.getSourceLocation()).isEqualTo("第1段");
+        assertThat(knowledge.graph(owner, id).getData()).containsEntry("graphVersion", 1L);
+        var receipt = references.confirm(owner, new com.smartcourse.backend.teaching.dto.KnowledgeReferenceRequest(
+                id, id, 1L, java.util.List.of(child.getId())));
+        assertThat(references.get(owner, id, receipt.id()).selection().nodes().get(0).sourceQuote()).isEqualTo("variables");
         assertThat(edges.findByDeletedFalse()).anyMatch(e -> e.getTargetNodeId().equals(child.getId())
                 && e.getSourceNodeId().equals(child.getParentId()));
         assertThatThrownBy(() -> imports.confirm(owner, id, preview.id())).hasMessageContaining("失效");
         assertThatThrownBy(() -> imports.preview(owner, id, file)).hasMessageContaining("已有图谱");
+        var extra = new MockMultipartFile("file", "new.md", "text/markdown",
+                "Python functions".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        when(chat.generateKnowledgeGraphDraft(contains("Python functions"))).thenReturn("""
+           {"nodes":[{"name":"Functions","code":"B","level":1,"parentCode":"X","sourceIndex":1,"quote":"functions"},
+                     {"name":"Python","code":"X","level":0,"sourceIndex":1,"quote":"Python"}],
+            "edges":[{"sourceCode":"X","targetCode":"B","relationType":"CONTAINS"}]}
+           """);
+        var next = imports.preview(owner,id,extra);
+        assertThat(next.reused()).containsExactly("X");
+        var stale = imports.preview(owner,id,extra);
+        imports.confirm(owner,id,next.id());
+        assertThatThrownBy(()->imports.confirm(owner,id,stale.id())).isInstanceOf(BusinessException.class);
+        assertThat(nodes.findByCourseIdAndDeletedFalse(id)).hasSize(3)
+                .extracting(com.smartcourse.backend.entity.KnowledgeNode::getNodeCode).doesNotHaveDuplicates();
+        assertThat(knowledge.graph(owner,id).getData()).containsEntry("graphVersion",2L);
+        assertThatThrownBy(()->imports.preview(owner,id,extra)).hasMessageContaining("已有图谱");
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.smartcourse.backend.teaching.dto.AiKnowledgeGraphDraft;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
 import java.util.*;
+import java.util.function.IntConsumer;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -24,11 +25,47 @@ public class AiKnowledgeGraphService {
     }
 
     public AiKnowledgeGraphDraft generateDraft(Long courseId, MultipartFile file) {
+        return generateDraft(courseId, file, "");
+    }
+
+    public AiKnowledgeGraphDraft generateDraft(Long courseId, MultipartFile file, String guidance) {
+        return generate(prepare(courseId, file, guidance), ignored -> {});
+    }
+
+    record Prepared(String course, String guidance, List<MaterialText> parts, int size) {}
+
+    boolean configured() { return aiChatService.graphModelConfigured(); }
+
+    Prepared prepare(Long courseId, MultipartFile file, String guidance) {
         TeachingClass course = teachingClassRepository.findById(courseId)
                 .orElseThrow(() -> new BusinessException(404, "课程不存在"));
-        MaterialText material = MaterialText.read(file);
-        String context = "课程主题：" + resolveCourseName(course) + "\n材料正文：\n" + material.context();
-        return parseDraft(aiChatService.generateKnowledgeGraphDraft(context), material);
+        String focus = guidance == null ? "" : guidance.strip();
+        if (focus.length() > 500) throw new BusinessException(400, "教学侧重最多 500 字");
+        AiChatService.requireSafe(focus);
+        var source = MaterialText.read(file);
+        String context = source.context();
+        AiChatService.requireSafe(context);
+        return new Prepared(resolveCourseName(course), focus, List.copyOf(source.batches()), context.length());
+    }
+
+    AiKnowledgeGraphDraft generate(Prepared input, IntConsumer checkpoint) {
+        var batches = new GraphBatches();
+        int completed = 0;
+        checkpoint.accept(0);
+        for (var material : input.parts()) {
+            String context = "课程主题：" + input.course() + "\n材料正文：\n" + material.context();
+            String raw = input.guidance().isBlank()
+                    ? aiChatService.generateKnowledgeGraphDraft(context)
+                    : aiChatService.generateKnowledgeGraphDraft(context, input.guidance());
+            var draft = parseDraft(raw, material);
+            if (input.parts().size() == 1) {
+                checkpoint.accept(1);
+                return draft;
+            }
+            batches.add(++completed, draft);
+            checkpoint.accept(completed);
+        }
+        return batches.finish();
     }
 
     private AiKnowledgeGraphDraft parseDraft(String raw, MaterialText material) {
@@ -36,11 +73,13 @@ public class AiKnowledgeGraphService {
             JsonNode root = MAPPER.readTree(stripCodeFence(raw));
             JsonNode nodesNode = root.path("nodes");
             JsonNode edgesNode = root.path("edges");
-            if (!nodesNode.isArray() || nodesNode.isEmpty() || nodesNode.size() > 150 || !edgesNode.isArray()) {
+            if (!nodesNode.isArray() || nodesNode.isEmpty() || nodesNode.size() > 150
+                    || !edgesNode.isArray() || edgesNode.size() > 1800) {
                 throw new BusinessException(500, DEFAULT_ERROR_MESSAGE);
             }
 
             Map<String, AiKnowledgeGraphDraft.Node> nodesByCode = new LinkedHashMap<>();
+            Set<String> explicitLevels = new HashSet<>();
             for (JsonNode node : nodesNode) {
                 String code = node.path("code").asText("").strip();
                 String name = node.path("name").asText("").strip();
@@ -49,6 +88,7 @@ public class AiKnowledgeGraphService {
                     throw new BusinessException(500, DEFAULT_ERROR_MESSAGE);
                 }
 
+                if (node.hasNonNull("level")) explicitLevels.add(code);
                 String quote = MaterialText.normalize(node.path("quote").asText(""));
                 String parentCode = trimToNull(node.path("parentCode").asText(""));
                 nodesByCode.put(code, new AiKnowledgeGraphDraft.Node(
@@ -87,8 +127,18 @@ public class AiKnowledgeGraphService {
                 graph.add(parent, item.code(), GraphRules.CONTAINS);
                 edges.add(new AiKnowledgeGraphDraft.Edge(parent, item.code(), GraphRules.CONTAINS, 1));
             }
+            Map<String, Integer> levels = new HashMap<>();
+            nodesByCode.keySet().stream().sorted(Comparator.comparingInt(graph::level)).forEach(code -> {
+                String parent = graph.parent(code);
+                long minimum = parent == null ? 0L : (long) levels.get(parent) + 1;
+                long level = explicitLevels.contains(code) ? nodesByCode.get(code).level() : minimum;
+                if (level < minimum || level > Integer.MAX_VALUE) {
+                    throw new BusinessException(422, "知识点父级与层级冲突，未导入");
+                }
+                levels.put(code, (int) level);
+            });
             var normalized = nodesByCode.values().stream().map(n -> new AiKnowledgeGraphDraft.Node(
-                    n.name(), n.code(), n.description(), n.difficulty(), graph.level(n.code()), graph.parent(n.code()),
+                    n.name(), n.code(), n.description(), n.difficulty(), levels.get(n.code()), graph.parent(n.code()),
                     n.location(), n.quote())).toList();
             return new AiKnowledgeGraphDraft(normalized, List.copyOf(edges));
         } catch (BusinessException ex) {

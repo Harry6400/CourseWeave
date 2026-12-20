@@ -31,7 +31,6 @@ class ClassControllerTest {
         ClassStudentRepository classStudentRepository = mock(ClassStudentRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
         RosterAccess access = mock(RosterAccess.class);
-        when(access.requireTeacher("Bearer user-2")).thenReturn(2L);
         ClassController controller = new ClassController(
                 teachingClassRepository,
                 classStudentRepository,
@@ -53,11 +52,11 @@ class ClassControllerTest {
         classOne.setInviteCode("ABC123");
         classOne.setCreatedAt(LocalDateTime.of(2026, 3, 1, 9, 0));
 
-        var size = mock(ClassStudentRepository.ClassSize.class);
-        when(size.getClassId()).thenReturn(10L);
-        when(size.getStudentCount()).thenReturn(2L);
-        when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(classOne));
-        when(classStudentRepository.classSizes(List.of(10L))).thenReturn(List.of(size));
+        var count = mock(ClassStudentRepository.Size.class);
+        when(count.getGroupId()).thenReturn(10L);
+        when(count.getAmount()).thenReturn(2L);
+        when(access.visibleClasses("Bearer user-2")).thenReturn(List.of(classOne));
+        when(classStudentRepository.studentCounts(List.of(10L))).thenReturn(List.of(count));
 
         ApiResponse<PageResult<Map<String, Object>>> response = controller.listClasses(
                 "Bearer user-2",
@@ -70,6 +69,7 @@ class ClassControllerTest {
         assertThat(page.getRecords()).hasSize(1);
         assertThat(page.getRecords().get(0))
                 .containsEntry("id", 10L)
+                .containsEntry("courseId", 10L)
                 .containsEntry("teacherId", 2L)
                 .containsEntry("className", "软件2301班")
                 .containsEntry("semester", "2026 春季")

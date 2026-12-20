@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="brand-caption">
-              <h1>课脉</h1>
+              <h1>文枢</h1>
               <p>课程学习与教学管理入口</p>
             </div>
           </div>

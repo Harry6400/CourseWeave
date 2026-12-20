@@ -37,8 +37,19 @@ public class AiCourseCatalogService {
         teachingClassRepository.findById(courseId)
                 .orElseThrow(() -> new BusinessException(404, "课程不存在"));
 
-        String outlineText = MaterialText.read(file).context();
-        return parseDraft(aiChatService.generateCourseCatalogDraft(outlineText));
+        var material = MaterialText.read(file);
+        AiChatService.requireSafe(material.context());
+        var parts = material.batches();
+        var nodes = new ArrayList<AiCourseCatalogDraft.Node>();
+        int i = 0;
+        for (var part : parts) {
+            var draft = parseDraft(aiChatService.generateCourseCatalogDraft(part.context()));
+            if (parts.size() == 1) return draft;
+            String prefix = (++i) + "-";
+            for (var n : draft.nodes()) nodes.add(new AiCourseCatalogDraft.Node(n.title(), n.nodeType(),
+                    prefix + n.code(), n.parentCode() == null ? null : prefix + n.parentCode(), n.knowledgePoints()));
+        }
+        return new AiCourseCatalogDraft(nodes);
     }
 
     private AiCourseCatalogDraft parseDraft(String raw) {

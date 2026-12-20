@@ -43,6 +43,7 @@ class ResourceControllerTest {
     }
 
     @Autowired ResourceController controller;
+    @Autowired EditionController editions;
     @Autowired UserRepository users;
     @Autowired TeachingClassRepository classes;
     @Autowired ClassStudentRepository memberships;
@@ -181,6 +182,50 @@ class ResourceControllerTest {
         memberships.saveAndFlush(relation);
         assertThat(page(studentAuth, 1, 10).getRecords()).isEmpty();
         assertThatThrownBy(() -> controller.getResource(studentAuth, own)).hasMessageContaining("不存在");
+    }
+
+    @Test
+    void legacyClassNameMatchingCourseTitleDoesNotCrossCourseBoundary() {
+        var oldGroup = classes.findById(group(teacher, "Python")).orElseThrow();
+        oldGroup.setCourseInfoJson("{}");
+        classes.saveAndFlush(oldGroup);
+        Long own = upload(teacher, classId, "本课");
+        Long other = upload(teacher, oldGroup.getId(), "同名旧班");
+        assertThat(controller.pageResources(auth, null, classId, null, null, null, 1, 20)
+                .getData().getRecords()).extracting(CourseResource::getId).containsExactly(own);
+        assertThat(controller.pageResources(auth, null, oldGroup.getId(), null, null, null, 1, 20)
+                .getData().getRecords()).extracting(CourseResource::getId).containsExactly(other);
+    }
+
+    @Test
+    void paginationCountsAuthorizedFilesOnlyAndEditionsCannotBypassAudienceRules() {
+        Long second = group(teacher, "软件2302班");
+        User student = TeacherFixture.registered(users);
+        student.setUserType("STUDENT");
+        Long studentId = users.saveAndFlush(student).getId();
+        var relation = new ClassStudent();
+        relation.setClassId(second);
+        relation.setStudentId(studentId);
+        relation.setJoinedAt(LocalDateTime.now());
+        relation.setStatus("ACTIVE");
+        memberships.saveAndFlush(relation);
+        String studentAuth = token(studentId);
+
+        Long legacy = upload(teacher, second, "班级文件");
+        Long shared = editions.upload(auth, classId, "已发布文件", "PDF", null, null, List.of(second),
+                List.of(), null, true, false, false, pdf(), null).getData().id();
+        Long draft = editions.upload(auth, classId, "教师文件", "PDF", null, null, null, true, null,
+                List.of(), null, true, false, false, pdf(), null).getData().id();
+        var visible = controller.pageResources(studentAuth, second, null, null, "PDF", "文件", 1, 1).getData();
+        assertThat(visible.getTotal()).isEqualTo(2);
+        assertThat(visible.getRecords()).extracting(CourseResource::getId).containsExactly(shared);
+        assertThat(page(studentAuth, 2, 1).getRecords()).extracting(CourseResource::getId).containsExactly(legacy);
+        assertThat(page(auth, 1, 10).getTotal()).isEqualTo(3);
+        assertThatThrownBy(() -> controller.getResource(studentAuth, draft)).hasMessageContaining("不存在");
+        assertThatThrownBy(() -> controller.previewResource(draft, studentAuth)).hasMessageContaining("不存在");
+        assertThatThrownBy(() -> controller.updateResource(auth, shared,
+                new UpdateResourceRequest("绕过版本编辑", null, null, null, null, null, null, null, null, null)))
+                .hasMessageContaining("核对版本");
     }
 
     @Test

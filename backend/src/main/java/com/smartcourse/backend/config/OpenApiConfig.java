@@ -17,7 +17,7 @@ public class OpenApiConfig {
     public OpenAPI smartCourseOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("课脉教师端接口")
+                        .title("文枢教师端接口")
                         .version("v1")
                         .description("Python 智慧课程平台后端接口"))
                 .components(new Components()

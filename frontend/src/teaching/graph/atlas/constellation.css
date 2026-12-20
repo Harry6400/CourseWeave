@@ -1,0 +1,441 @@
+.graph-surface.stars {
+  background:
+    radial-gradient(ellipse at 39% 52%, #b5f3e643, transparent 58%),
+    radial-gradient(ellipse at 94% 9%, #c6d7ff4a, transparent 52%),
+    radial-gradient(#a9c7ce55 0.78px, transparent 1px) 0 0 / 18px 18px,
+    #f7fbfd;
+  --beat-time: 820ms;
+}
+.modes {
+  left: 14px;
+  top: 14px;
+}
+.modes button.view {
+  width: auto;
+  padding: 0 10px;
+  display: flex;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.modes button.view .el-icon {
+  font-size: 15px;
+}
+.replay {
+  position: absolute;
+  bottom: 15px;
+  right: 15px;
+  background: #ffffffeb;
+  border: 1px solid #cde6e1;
+  box-shadow: 0 2px 6px #22404d09;
+  color: #126d66;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  border-radius: 18px;
+  padding: 7px 12px;
+}
+.replay .el-icon {
+  font-size: 16px;
+}
+.replay:hover {
+  background: #e1f8f4;
+}
+.graph-surface .mini ~ .replay {
+  right: 158px;
+}
+@container (max-width:470px) {
+  .graph-surface .mini ~ .replay {
+    right: 96px;
+    padding: 7px;
+  }
+  .graph-surface .mini ~ .replay span {
+    display: none;
+  }
+  .graph-surface .mini ~ .replay .el-icon {
+    display: flex;
+  }
+}
+@container (max-width:270px) {
+  .graph-surface .mini ~ .replay {
+    bottom: 68px;
+    right: 14px;
+  }
+}
+.stars .point,
+.stars .point:hover,
+.stars .point:focus-visible,
+.stars .point.current.measured {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  pointer-events: none;
+  color: #163746;
+}
+.stars .point > span,
+.stars.compact .point.measured > span {
+  pointer-events: auto;
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  background: linear-gradient(148deg, #fff 5%, var(--soft));
+  color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, var(--ink) 63%, white);
+  box-shadow:
+    inset 0 0 0 2px white,
+    0 3px 8px #1535431a,
+    0 0 0 4px color-mix(in srgb, var(--soft) 58%, transparent);
+}
+.stars .point svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+.stars .point.current > span,
+.stars.compact .point.current > span {
+  background: linear-gradient(148deg, #18a590, #006457);
+  border-color: #fff;
+  color: white;
+  width: 46px;
+  height: 46px;
+  box-shadow:
+    0 0 0 4px #27aa9940,
+    0 0 0 5px #118f8190,
+    0 0 0 12px #2be0b91f,
+    0 6px 16px #1575694d;
+}
+.stars .point.current svg {
+  width: 23px;
+  height: 23px;
+}
+.stars .point > div {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(50% + 23px);
+  border-radius: 8px;
+  text-align: center;
+  padding: 1px 6px;
+  background: #f7fbfded;
+  max-width: 100%;
+}
+.stars .point.current div {
+  top: calc(50% + 29px);
+  color: #075c54;
+  background: #fff;
+  box-shadow: 0 2px 8px #176f661c;
+  border: 1px solid #bae6df;
+}
+.stars .point b {
+  font-size: 15px;
+}
+.stars .point b.long {
+  font-size: 12px;
+}
+.stars .point:not(.measured) small {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.stars .point.measured small {
+  font-size: 12px;
+  margin: 0;
+}
+.stars .point:hover > span,
+.stars .point:focus-visible > span {
+  scale: 1.12;
+}
+.stars .dragging .point > * {
+  pointer-events: none;
+}
+.stars .point.reached {
+  outline: none;
+}
+.stars .point.reached > span {
+  box-shadow:
+    0 0 0 4px #49c9be69,
+    0 0 0 8px #2be0b91f;
+}
+.stars:not(.still) .point > span {
+  transition:
+    scale 0.27s cubic-bezier(0.17, 0.9, 0.24, 1.4),
+    box-shadow 0.28s;
+}
+.stars:not(.still) .links > g {
+  transition: opacity 0.18s;
+}
+.stars:not(.still) .links {
+  animation: connect 0.46s ease-out;
+}
+.stars .signal {
+  pointer-events: none;
+}
+.signal path,
+.signal g {
+  animation: trail var(--beat-time) ease-in-out calc(var(--beat) * var(--beat-time)) both;
+}
+.signal g {
+  animation-name: signal;
+}
+.landing {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid #149c88;
+  animation: land 0.6s ease-out calc(var(--beat) * var(--beat-time) - 85ms) both;
+}
+.still .point {
+  transition: none;
+}
+@keyframes connect {
+  from {
+    opacity: 0.48;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes signal {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  14%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+@keyframes trail {
+  0% {
+    stroke-dashoffset: 16;
+    opacity: 0;
+  }
+  20%,
+  76% {
+    opacity: 0.46;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
+@keyframes land {
+  0% {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.86;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@container (max-width:485px) {
+  .modes {
+    left: 9px;
+    top: 9px;
+  }
+  .modes button.view {
+    padding: 0 6px;
+  }
+  .modes .el-icon:first-child:not(:only-child) {
+    display: none;
+  }
+  .graph-surface .tools {
+    top: 9px;
+    right: 9px;
+  }
+  .graph-surface .tools button {
+    width: 24px;
+  }
+  .tools .orientation span {
+    display: none;
+  }
+  .tools button.orientation {
+    width: 24px;
+  }
+}
+@container (max-width:350px) {
+  .modes {
+    left: 5px;
+    top: 6px;
+  }
+  .modes button.view {
+    padding: 0 4px;
+  }
+  .modes button.view .el-icon,
+  .modes i:not(.el-icon),
+  .tools i:not(.el-icon) {
+    display: none;
+  }
+  .modes button:not(.view) {
+    width: 22px;
+  }
+  .graph-surface .tools {
+    right: 5px;
+    top: 6px;
+    gap: 0;
+  }
+  .graph-surface .tools button {
+    width: 22px;
+  }
+}
+
+.stars .point.current::before {
+  content: '';
+  position: absolute;
+  width: 67px;
+  height: 67px;
+  border-radius: 50%;
+  border: 1px solid #2aaf9a7a;
+  border-block-color: transparent;
+  transform: rotate(-19deg);
+}
+.stars:not(.still) .point.current::before {
+  animation: lock 0.72s cubic-bezier(0.2, 0.8, 0.29, 1);
+}
+@keyframes lock {
+  from {
+    transform: rotate(-134deg) scale(1.4);
+    opacity: 0;
+  }
+}
+.graph-surface.night {
+  background:
+    radial-gradient(ellipse at 30% 47%, #0f574b94, transparent 64%),
+    radial-gradient(ellipse at 89% 78%, #0c455552, transparent 58%),
+    radial-gradient(#7fafa532 0.7px, transparent 1px) 0 0 / 21px 21px,
+    #061b22;
+}
+.night .float,
+.night .replay {
+  background: #172f40f5;
+  border-color: #47707c8a;
+}
+.night .float button,
+.night .replay,
+.night .hint {
+  color: #d8e9ee;
+}
+.night .float button[aria-pressed='true'],
+.night .float button:not(:disabled):hover,
+.night .replay:hover {
+  color: #8cf7e5;
+  background: #24524f;
+}
+.night .point > div {
+  background: #112b39e8;
+  color: #eef9ff;
+}
+.stars .point > div b.long {
+  font-size: 14px;
+}
+.night .links > g[data-relation='CONTAINS'] > path:first-child {
+  stroke: #8bbcd9;
+}
+.night .point.measured small {
+  color: color-mix(in srgb, var(--ink) 28%, white);
+}
+.night .point.current div {
+  background: #104744;
+  color: #bdfff5;
+  border-color: #28978a;
+}
+.night .point:not(.current) > span {
+  color: color-mix(in srgb, var(--ink) 35%, white);
+  background: radial-gradient(circle at 30% 10%, var(--ink), #112c41 85%);
+  border-color: color-mix(in srgb, var(--ink) 48%, white);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--ink) 24%, transparent),
+    0 0 20px color-mix(in srgb, var(--ink) 42%, transparent);
+}
+.night .point.current > span {
+  box-shadow:
+    0 0 0 5px #53efc66b,
+    0 0 28px 8px #30ccaf65;
+}
+.night .point.current::before {
+  border-inline-color: #86fee1;
+}
+.stars .links > g > path.lit {
+  stroke: #118e82;
+}
+.night .links > g[data-relation='PREREQUISITE'] > path:first-child {
+  stroke: #88dcd1;
+}
+.night .links > g[data-relation='PREREQUISITE'] > path.lit:first-child {
+  stroke: #64f3d6;
+}
+.night .links > g[data-relation='RELATED'] > path:first-child {
+  stroke: #d0c0fe;
+}
+.night .signal circle {
+  fill: #69ffe5;
+}
+.night .signal path {
+  stroke: #93ffed;
+}
+.night .landing {
+  border-color: #8dffe9;
+}
+@media (max-width: 680px) {
+  .graph-surface.stars:not(.expanded) {
+    min-height: max(425px, calc(130px + var(--rows) * 92px));
+  }
+}
+@container (max-width:325px) {
+  .modes button.view {
+    font-size: 11px;
+  }
+  .modes,
+  .graph-surface .tools {
+    padding: 2px;
+    gap: 0;
+  }
+  .graph-surface .tools button {
+    width: 21px;
+  }
+  .modes button:not(.view) {
+    width: 20px;
+  }
+  .graph-surface .zoom button:not(.percent) {
+    width: 24px;
+  }
+  .graph-surface .replay {
+    right: 7px;
+    bottom: 10px;
+    padding: 7px;
+  }
+}
+@container (max-width:284px) {
+  .modes .view {
+    font-size: 10px;
+    padding: 0 2px;
+  }
+  .modes ~ .tools button[disabled] {
+    display: none;
+  }
+  .modes ~ .tools button {
+    width: 19px;
+  }
+  .graph-surface .replay {
+    font-size: 11px;
+    gap: 1px;
+  }
+  .graph-surface .replay .el-icon {
+    display: none;
+  }
+}

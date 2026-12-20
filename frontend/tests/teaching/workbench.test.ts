@@ -1,45 +1,128 @@
-import { expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
-import { routes } from '../../src/teaching/routes'
+import { enableAutoUnmount, mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
 import Workbench from '../../src/teaching/views/TeacherWorkbenchView.vue'
+import { getClasses } from '../../src/teaching/api/classes'
+import { getResources } from '../../src/teaching/api/resources'
+import { COURSE_NAME } from '../../src/teaching/course'
 
-const request = vi.hoisted(() => ({ get: vi.fn() }))
-vi.mock('../../src/api/request', () => ({ default: request }))
+enableAutoUnmount(afterEach)
 
-it('shows unique students and course graphs, with links to the actual class and resource', async () => {
-  const classes = [
-    { id: 10, courseId: 10, className: '甲', courseInfo: { courseName: 'Python' }, studentCount: 5 },
-    { id: 17, courseId: 10, className: '乙', courseInfo: { courseName: 'Python' }, studentCount: 6 },
-    { id: 20, courseId: 20, className: '甲', courseInfo: { courseName: 'Java' }, studentCount: 2 },
-  ]
-  request.get.mockImplementation(async (path, { params }) => {
-    if (path === '/api/classes') return { data: { records: classes, total: 3 } }
-    if (path === '/api/teacher/students') return { data: { total: 9 } }
-    if (path === '/api/resources') {
-      const file = params.page === 1
-        ? { id: 42, resourceTitle: '旧版', createdAt: '2026-12-10' }
-        : { id: 41, resourceTitle: '新版', createdAt: '2026-12-17' }
-      return { data: { records: [file], total: 2 } }
-    }
-    if (path === '/api/knowledge/graph') return { data: { nodes: Array(params.courseId === 10 ? 3 : 4) } }
-    throw new Error(path)
+vi.mock('../../src/teaching/api/overview', () => ({
+  getOverview: vi.fn().mockRejectedValue({ response: { status: 404 } }),
+}))
+vi.mock('../../src/teaching/api/classes', () => ({ getClasses: vi.fn() }))
+vi.mock('../../src/teaching/api/resources', () => ({ getResources: vi.fn() }))
+vi.mock('../../src/teaching/api/teacherStudents', () => ({
+  getTeacherStudents: async () => ({ data: { total: 12 } }),
+}))
+vi.mock('../../src/teaching/api/knowledge', () => ({
+  getKnowledgeGraph: async () => ({
+    data: {
+      nodes: [
+        { id: 1, status: 'CONFIRMED', nodeName: '函数' },
+        { id: 2, status: 'CONFIRMED', nodeName: '列表' },
+        { id: 3, status: 'DRAFT', nodeName: '未确认' },
+      ],
+    },
+  }),
+}))
+const courses = {
+  data: { records: [{ id: 10, className: '甲班', status: 'OPEN', courseInfo: { courseName: COURSE_NAME } }] },
+}
+const render = () =>
+  mount(Workbench, {
+    global: {
+      stubs: {
+        RouterLink: RouterLinkStub,
+        ElIcon: true,
+        ElSkeleton: true,
+        ElResult: true,
+        ElButton: { template: '<button><slot/></button>' },
+        ElEmpty: { template: '<div><slot/></div>' },
+      },
+    },
   })
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [{ path: '/teacher', children: routes }],
-  })
-  await router.push('/teacher/workbench')
-  const view = mount(Workbench, { global: {
-    plugins: [router], stubs: { ElIcon: true }, directives: { loading: {} },
-  } })
+it('retains the roster on partial failure and recomputes distinct confirmed coverage after retry', async () => {
+  vi.mocked(getClasses).mockResolvedValue(courses as Awaited<ReturnType<typeof getClasses>>)
+  vi.mocked(getResources)
+    .mockRejectedValueOnce(Error())
+    .mockResolvedValue({
+      data: {
+        records: [
+          { id: 7, classId: 10, knowledgeNodeIdsJson: '[1,1]', resourceTitle: '讲义' },
+          { id: 8, classId: 11, knowledgeNodeIdsJson: '[2]', resourceTitle: '其他课程' },
+        ],
+      },
+    } as Awaited<ReturnType<typeof getResources>>)
+  const wrapper = render()
   await flushPromises()
-  expect(view.findAll('nav strong').map(label => label.text())).toEqual(['3', '9', '2', '7'])
-  expect(request.get.mock.calls.filter(([path]) => path === '/api/knowledge/graph')
-    .map(([, config]) => config.params.courseId)).toEqual([10, 20])
-  const classLinks = view.findAll('section:first-child a.row')
-  expect(classLinks[1].attributes('href')).toBe('/teacher/classes?classId=17')
-  expect(classLinks[2].text()).toContain('Java · 甲')
-  expect(view.get('section:last-child a.row').attributes('href')).toBe('/teacher/resources?resourceId=41')
-  view.unmount()
+  expect(wrapper.text()).toContain('甲班')
+  expect(wrapper.find('progress').exists()).toBe(false)
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('1 / 2')
+  expect(wrapper.text()).not.toContain('其他课程')
+  const links = wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))
+  expect(links).toContainEqual({
+    path: '/teacher/knowledge-graph',
+    query: { classId: 10, nodeId: 2 },
+  })
+  expect(links).toContainEqual({ path: '/teacher/resources', query: { resourceId: 7 } })
+})
+it('offers setup only when there is no course', async () => {
+  vi.mocked(getClasses).mockResolvedValueOnce({
+    code: 200,
+    data: { records: [], total: 0, page: 1, pageSize: 10 },
+  })
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/teacher/courses?action=create')
+})
+
+it('reads missing legacy pages before counting Python rooms and their resource links', async () => {
+  const classroom = courses.data.records[0]
+  vi.mocked(getClasses).mockImplementation(async ({ page = 1 } = {}) => ({
+    data: { page, total: 2, pageSize: 1, records: [{ ...classroom, id: page === 1 ? 11 : 10 }] },
+  }) as Awaited<ReturnType<typeof getClasses>>)
+  vi.mocked(getResources).mockImplementation(async ({ page = 1 } = {}) => ({
+    data: {
+      page, total: 2, pageSize: 1,
+      records: [{ id: page, classId: 10, resourceTitle: '讲义' + page, knowledgeNodeIdsJson: '[' + page + ']' }],
+    },
+  }) as Awaited<ReturnType<typeof getResources>>)
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.get('nav').text()).toContain('开放教学班2')
+  expect(wrapper.get('nav').text()).toContain('课程资源2')
+  expect(wrapper.text()).toContain('2 / 2')
+  expect(wrapper.text()).toContain('讲义2')
+  expect(wrapper.text()).not.toContain('待关联')
+})
+
+it('marks mixed valid and malformed ids as partial without coercing booleans or arrays', async () => {
+  vi.mocked(getClasses).mockResolvedValue(courses as Awaited<ReturnType<typeof getClasses>>)
+  vi.mocked(getResources).mockResolvedValue({
+    data: { records: [{ id: 7, classId: 10, knowledgeNodeIdsJson: '[true,[1],"2","2"]' }] },
+  } as Awaited<ReturnType<typeof getResources>>)
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.text()).toContain('至少 1 / 2')
+  expect(wrapper.text()).not.toContain('待关联')
+})
+
+it('keeps class tools and omits exact totals when a resource page repeats and student scope is ambiguous', async () => {
+  const classroom = courses.data.records[0]
+  vi.mocked(getClasses).mockResolvedValue({
+    data: { records: [classroom, { ...classroom, id: 11 }, { ...classroom, id: 12, courseInfo: { courseName: '其他课程' } }] },
+  } as Awaited<ReturnType<typeof getClasses>>)
+  vi.mocked(getResources).mockResolvedValue({
+    data: { page: 1, pageSize: 1, total: 2, records: [{ id: 7, classId: 10, knowledgeNodeIdsJson: '[1]' }] },
+  } as Awaited<ReturnType<typeof getResources>>)
+  const wrapper = render()
+  await flushPromises()
+  expect(wrapper.get('nav').text()).toContain('我的学生—')
+  expect(wrapper.get('nav').text()).toContain('课程资源—')
+  expect(wrapper.find('progress').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('还没有上传')
+  expect(wrapper.findAll('select option')).toHaveLength(2)
 })

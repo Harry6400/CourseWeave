@@ -3,7 +3,7 @@ import type { CourseResource } from './api/resources'
 import { linkedIds } from './materialCoverage'
 
 export const relationLabels: Record<string, string> = {
-  PREREQUISITE: '前置', PRECEDES: '前置', CONTAINS: '包含', RELATED: '关联', APPLIES_TO: '应用',
+  PREREQUISITE: '前置', PRECEDES: '前置', CONTAINS: '包含', RELATED: '关联', APPLIES_TO: '应用', EXPLAINS: '解释',
 }
 
 // Longest completed prerequisite path. Containment depth is a different concept.
@@ -34,7 +34,7 @@ function prerequisiteStages(ids: number[], prerequisites: Map<number, number[]>)
   return stages
 }
 
-export function graphModel(graph: KnowledgeGraphData, resources: CourseResource[] | null) {
+export function graphModel(graph: Pick<KnowledgeGraphData, 'nodes' | 'edges'>, resources: CourseResource[] | null) {
   const byNode = new Map<number, CourseResource[]>()
   for (const resource of resources ?? []) {
     for (const id of linkedIds(resource.knowledgeNodeIdsJson) ?? []) {

@@ -1,4 +1,5 @@
 import request from '../../api/request'
+import { COURSE_NAME, isPython } from '../course'
 
 export interface TeachingClass {
   courseId?: number
@@ -153,8 +154,10 @@ export async function collectPages<T extends { id: number }>(load: (page: number
     const before = records.size
     for (const item of data.records) records.set(item.id, item)
     if (records.size - before !== data.records.length || records.size > data.total) {
-      throw new Error('名单已变化，请刷新后重试')
+      throw new Error('列表不完整或名单已变化，请刷新后重试')
     }
+    if (data.total == null && page === 1) return [...records.values()]
+    if (!Number.isSafeInteger(data.total) || data.total < 0) throw new Error('列表总数无效，请刷新')
     if (records.size === data.total) return [...records.values()]
     if (records.size === before) throw new Error('名单未加载完整，请刷新后重试')
   }
@@ -164,7 +167,7 @@ export async function getAllClasses() {
   const classes = await collectPages((page) => getClasses({ page, pageSize: 500 }))
   // 旧服务端未提供 courseId 时，与后端保持一致，取该教师同课最小班级 ID。
   const anchors = new Map<string, number>()
-  const key = (item: TeachingClass) => JSON.stringify([item.teacherId, classCourseName(item)])
+  const key = (item: TeachingClass) => JSON.stringify([item.teacherId, courseTitle(item) || item.id])
   for (const item of classes) {
     anchors.set(key(item), Math.min(anchors.get(key(item)) ?? item.id, item.id))
   }
@@ -172,17 +175,23 @@ export async function getAllClasses() {
     .sort((a, b) => a.id - b.id)
 }
 
-export function classCourseName(item: TeachingClass) {
+function courseTitle(item: TeachingClass) {
   try {
     const info = item.courseInfo ?? JSON.parse(item.courseInfoJson || '{}')
-    return String(info?.courseName ?? '').trim() || item.className
+    const name = typeof info?.courseName === 'string' ? info.courseName.trim() : ''
+    return isPython(name) ? COURSE_NAME : name
   } catch {
-    return item.className
+    return ''
   }
 }
 
-export function deletionReason(item: { id: number; courseId: number; studentCount: number }) {
+export function classCourseName(item: TeachingClass) {
+  return courseTitle(item) || item.className
+}
+
+export function deletionReason(item: { id: number; courseId: number; studentCount?: number }) {
   if (item.id === item.courseId) return '此班级承载课程目录和图谱，可改名'
+  if (item.studentCount == null) return '请先核实学生人数'
   return item.studentCount ? '请先核对并移除班内学生' : ''
 }
 

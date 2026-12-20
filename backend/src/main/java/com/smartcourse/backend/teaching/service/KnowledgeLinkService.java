@@ -90,13 +90,13 @@ public class KnowledgeLinkService {
         return List.copyOf(selected);
     }
 
-    private List<CourseResource> courseFiles(Long courseId) {
+    private List<Long> courseRooms(Long courseId) {
         var root = course(courseId);
-        var classIds = classes.findByTeacherIdAndDeletedFalse(root.getTeacherId()).stream()
-                .filter(c -> !"IMPORTED".equals(c.getClassType()))
-                .filter(c -> Objects.equals(TeachingClassRepository.courseNameOf(c), TeachingClassRepository.courseNameOf(root)))
-                .map(TeachingClass::getId).toList();
-        return resources.findByClassIdInAndDeletedFalse(classIds);
+        var classIds = TeacherCourseAccess.group(classes.findByTeacherIdAndDeletedFalse(root.getTeacherId())).stream()
+                .filter(c -> courseId.equals(c.id()))
+                .flatMap(c -> c.members().stream()).map(TeachingClass::getId).toList();
+        if (classIds.isEmpty()) throw new BusinessException(400, "请使用课程 ID 核对资料");
+        return classIds;
     }
 
     public void validateCatalogUpdate(Long courseId, List<Map<String, Object>> catalogNodes) {
@@ -131,7 +131,8 @@ public class KnowledgeLinkService {
         if (removed.isEmpty()) return;
         if (nodes.findByCourseIdAndDeletedFalse(courseId).stream().map(KnowledgeNode::getCatalogNodeId).anyMatch(removed::contains))
             throw new BusinessException(409, "章节下仍有知识点，请先解除关联");
-        if (courseFiles(courseId).stream().anyMatch(r -> removed.contains(r.getCatalogNodeId())))
+        if (resources.findByClassIdInAndDeletedFalse(courseRooms(courseId)).stream()
+                .anyMatch(r -> removed.contains(r.getCatalogNodeId())))
             throw new BusinessException(409, "章节下仍有资源，请先调整资源所属目录");
     }
 
@@ -147,7 +148,7 @@ public class KnowledgeLinkService {
         }
         if (nodes.findById(nodeId).map(KnowledgeNode::getCatalogNodeId).isPresent())
             throw new BusinessException(409, "知识点仍属于课程目录，请先在目录解除关联");
-        for (var file : courseFiles(courseId)) {
+        for (var file : resources.legacyLinkedFiles(courseRooms(courseId))) {
             if (ids(read(file.getKnowledgeNodeIdsJson())).contains(nodeId))
                 throw new BusinessException(409, "请先在资源「" + file.getResourceTitle() + "」中解除这个知识点");
         }

@@ -90,9 +90,12 @@ export async function getAllResources(filter: ResourceFilter = {}): Promise<Cour
     const { data } = await getResources({ ...filter, page, pageSize: 200 })
     const before = records.size
     for (const item of data.records) records.set(item.id, item)
-    if (records.size === data.total) return [...records.values()]
-    if (records.size === before || records.size > data.total || records.size - before !== data.records.length)
+    if (!(page === 1 && data.total == null) && (!Number.isSafeInteger(data.total) || data.total < 0))
+      throw new Error('资源总数无效，请刷新')
+    if (records.size > data.total || records.size - before !== data.records.length)
       throw new Error('资源列表已变化，请刷新后重试')
+    if (records.size === data.total || (page === 1 && data.total == null)) return [...records.values()]
+    if (records.size === before) throw new Error('资源列表已变化，请刷新后重试')
   }
 }
 

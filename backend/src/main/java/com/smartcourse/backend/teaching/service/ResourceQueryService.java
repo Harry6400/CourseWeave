@@ -4,6 +4,7 @@ import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.common.PageResult;
 import com.smartcourse.backend.entity.CourseResource;
 import com.smartcourse.backend.entity.TeachingClass;
+import com.smartcourse.backend.teaching.material.MaterialEdition;
 import com.smartcourse.backend.teaching.repository.CourseResourceRepository;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -22,20 +23,20 @@ public class ResourceQueryService {
         this.classes = classes;
     }
 
-    public PageResult<CourseResource> page(Long userId, Set<Long> allowed, Long courseId, Long classId,
+    public PageResult<CourseResource> page(Long userId, Set<Long> allowed, boolean student, Set<Long> published,
+                                            Long courseId, Long classId,
                                             Long catalogNodeId, String type, String keyword, int page, int size) {
         if (page < 1 || size < 1 || size > 1000 || (long)(page - 1) * size > Integer.MAX_VALUE)
             throw new BusinessException(400, "页码或每页条数无效");
         var scoped = new HashSet<>(allowed);
         if (courseId != null) {
+            if (student) throw new BusinessException(403, "学生请按教学班查看资料");
             var root = classes.findById(courseId).filter(c -> !c.getDeleted() && userId.equals(c.getTeacherId()))
                     .orElseThrow(() -> new BusinessException(403, "无权查看该课程"));
-            if ("IMPORTED".equals(root.getClassType()) || !courseId.equals(classes.courseIdOf(root)))
-                throw new BusinessException(400, "请使用课程 ID");
-            var name = TeachingClassRepository.courseNameOf(root);
-            scoped.retainAll(classes.findByTeacherIdAndDeletedFalse(userId).stream()
-                    .filter(c -> name.equals(TeachingClassRepository.courseNameOf(c)))
-                    .map(TeachingClass::getId).collect(Collectors.toSet()));
+            var course = TeacherCourseAccess.group(classes.findByTeacherIdAndDeletedFalse(root.getTeacherId()))
+                    .stream().filter(group -> courseId.equals(group.id())).findFirst()
+                    .orElseThrow(() -> new BusinessException(400, "请使用课程 ID"));
+            scoped.retainAll(course.members().stream().map(TeachingClass::getId).collect(Collectors.toSet()));
         }
         if (classId != null) scoped.retainAll(Set.of(classId));
         var result = files.findAll((root, query, cb) -> {
@@ -43,6 +44,15 @@ public class ResourceQueryService {
             var visible = scoped.isEmpty() ? cb.disjunction() : root.get("classId").in(scoped);
             if (classId == null && courseId == null)
                 visible = cb.or(visible, cb.and(cb.isNull(root.get("classId")), cb.equal(root.get("uploaderId"), userId)));
+            if (student) {
+                // Private editions are stored against the course anchor. Only the published audience grants
+                // access, including for members of the anchor. Apply this before counting and pagination.
+                var edition = query.subquery(Long.class);
+                var row = edition.from(MaterialEdition.class);
+                edition.select(row.get("id")).where(cb.equal(row.get("id"), root.get("id")));
+                visible = cb.and(visible, cb.not(cb.exists(edition)));
+                if (!published.isEmpty()) visible = cb.or(visible, root.get("id").in(published));
+            }
             filters.add(visible);
             filters.add(cb.isFalse(root.get("deleted")));
             if (catalogNodeId != null) filters.add(cb.equal(root.get("catalogNodeId"), catalogNodeId));

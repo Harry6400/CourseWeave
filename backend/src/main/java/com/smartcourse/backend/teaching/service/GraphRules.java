@@ -17,7 +17,8 @@ final class GraphRules<K> {
 
     static String type(String type) {
         if ("PRECEDES".equals(type)) return PREREQUISITE;
-        if (!CONTAINS.equals(type) && !PREREQUISITE.equals(type) && !RELATED.equals(type)) {
+        if (!CONTAINS.equals(type) && !PREREQUISITE.equals(type) && !RELATED.equals(type)
+                && !"EXPLAINS".equals(type) && !"APPLIES_TO".equals(type)) {
             throw new BusinessException(422, "不支持的知识关系类型");
         }
         return type;

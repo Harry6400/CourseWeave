@@ -4,7 +4,7 @@ import { createKnowledgeEdge, updateKnowledgeEdge } from '../api/knowledge'
 import { relationLabels, type GraphNode, type GraphEdge } from '../graphModel'
 
 const open = defineModel<boolean>({ required: true })
-const props = defineProps<{ node: GraphNode; nodes: GraphNode[]; edge?: GraphEdge }>()
+const props = defineProps<{ node: GraphNode; nodes: GraphNode[]; edge?: GraphEdge; version: number }>()
 const emit = defineEmits<{ saved: [] }>()
 const otherId = ref('')
 const type = ref('PREREQUISITE')
@@ -16,7 +16,7 @@ const other = computed(() => otherNodes.value.find(n => n.id === otherId.value))
 const reverseDirection = computed(() => reversed.value && type.value !== 'RELATED')
 const from = computed(() => reverseDirection.value ? other.value : props.node)
 const to = computed(() => reverseDirection.value ? props.node : other.value)
-const types = ['PREREQUISITE', 'CONTAINS', 'RELATED']
+const types = ['PREREQUISITE', 'CONTAINS', 'RELATED', 'EXPLAINS', 'APPLIES_TO']
 const verb = computed(() => type.value === 'PREREQUISITE' ? '是以下知识点的前置知识' : relationLabels[type.value] ?? type.value)
 
 watch(open, value => {
@@ -35,8 +35,8 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    if (props.edge) await updateKnowledgeEdge(props.edge.id, data)
-    else await createKnowledgeEdge(data)
+    if (props.edge) await updateKnowledgeEdge(props.edge.id, data, props.version, true)
+    else await createKnowledgeEdge(data, props.version, true)
     open.value = false
     emit('saved')
   } catch (e) {

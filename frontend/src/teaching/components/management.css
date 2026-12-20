@@ -1,0 +1,242 @@
+/* Only the teaching management lists share these controls. */
+div.teaching-page[class] {
+  --el-color-primary: #11766c;
+  --el-color-primary-light-3: #308d83;
+  --el-color-primary-light-5: #86c2bb;
+  --el-color-primary-light-7: #b2dad6;
+  --el-color-primary-light-9: #ecf8f5;
+  --el-color-primary-dark-2: #0e6159;
+  min-width: 0;
+  padding: clamp(14px, 2.3vw, 36px);
+  background: #f5f8fa;
+}
+.teaching-page > .el-card,
+.teaching-page .catalog-workspace > .el-card {
+  border: 1px solid #dfe8eb;
+  box-shadow: 0 3px 10px rgb(26 62 72 / 3%);
+  border-radius: 14px;
+}
+.teaching-page > .filter-card { margin-bottom: 16px }
+.teaching-page > .filter-card > .el-card__body { padding: 18px 22px }
+.teaching-page .filter-form.el-form { gap: 14px }
+.teaching-page .filter-form .el-form-item { min-width: 0 }
+.teaching-page .filter-form .el-form-item .el-form-item__label { color: #425966; font-weight: 500 }
+.teaching-page .filter-form .el-form-item :is(.el-input__wrapper,.el-select__wrapper) {
+  min-height: 38px;
+  border-radius: 8px;
+}
+.teaching-page .filter-form :is(.el-input__wrapper.is-focus,.el-select__wrapper.is-focused) {
+  outline: 2px solid #448f87;
+}
+.teaching-page .table-card .table-toolbar { flex-wrap: wrap;gap: 10px;padding: 18px 22px }
+.teaching-page .el-card :is(.table-toolbar,.filter-actions,.catalog-toolbar) .el-button {
+  height: 38px;
+  border-radius: 8px;
+  margin-left: 0;
+  font-weight: 500;
+  padding-inline: 16px;
+}
+.teaching-page .el-card :is(.table-toolbar,.filter-actions,.catalog-toolbar) .el-button--primary,
+.teaching-page .el-pagination.is-background .el-pager li.is-active {
+  background: #11766c;
+  border-color: #11766c;
+}
+.teaching-page .el-card .el-button--primary:not(.is-plain):not(:disabled):hover { background: #0e6159 }
+.teaching-page .el-card .el-button--primary:disabled { opacity: .55 }
+.teaching-page .table-card .el-table .el-table__header th {
+  background: #f7fafb;
+  color: #435967;
+  font-weight: 600;
+  font-size: 14px;
+  height: 48px;
+}
+.teaching-page .table-card .el-table .el-table__row { height: 58px }
+.teaching-page .el-table__empty-block { min-height: 140px }
+.teaching-page .el-table__empty-text { color: #526879; line-height: 1.7 }
+.teaching-page .table-card [class$="-pagination"]:has(> .total-text) { padding: 18px 22px; flex-wrap: wrap }
+.teaching-page .table-card .el-pagination { flex-wrap: wrap; row-gap: 10px }
+.teaching-page .table-card .table-actions { flex-wrap: wrap }
+.teaching-page .table-card .table-actions .el-button--primary.is-plain { color:#106e64;border-color:#c5e3df;background:#f2faf9 }
+.teaching-page .table-card .table-actions .el-button--primary.is-plain:hover { background:#ddf3ef }
+.teaching-page .el-dialog { max-width: 94vw }
+@media (max-width: 1460px) {
+  .teaching-page .filter-card .filter-form.el-form { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .teaching-page .filter-form .filter-actions { align-self: end; justify-content:flex-start }
+}
+@media (max-width: 960px) {
+  .teaching-page .table-card .el-table :is(td,th).is-fixed-right { position: static }
+  .teaching-page .table-card .el-table .is-fixed-right::before { display: none }
+  .teaching-page .filter-card .filter-form.el-form { grid-template-columns: minmax(0,1fr) }
+  .teaching-page .table-card .table-toolbar,
+  .teaching-page .filter-form .filter-actions { flex-direction: row; gap: 8px }
+  .teaching-page .el-card :is(.table-toolbar,.filter-actions,.catalog-toolbar) .el-button {
+    width: auto;
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+  .teaching-page .table-card .table-toolbar,
+  .teaching-page .filter-card > .el-card__body,
+  .teaching-page .table-card [class$="-pagination"]:has(> .total-text) { padding: 14px }
+  .teaching-page .table-card .el-pagination__jump { display: none }
+  .teaching-page .table-card .el-pagination__sizes { flex-basis: 100% }
+  .teaching-page .el-pagination.is-background .el-pager li { min-width: 26px;margin: 1px }
+}
+
+/* These five pages share the roster controls. Resource management keeps its own styles. */
+div.teaching-page.manage-view {
+  container: management / inline-size;
+  --el-color-primary: #087568;
+  --el-color-primary-dark-2: #075f55;
+  --el-color-primary-light-9: #e9f7f3;
+  --el-text-color-primary: #132e37;
+  --el-text-color-regular: #35525b;
+  --el-border-color: #cededd;
+  --el-border-radius-base: 8px;
+  --el-input-height: 38px;
+  color: #132e37;
+  background: #f4f7f8;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: clamp(16px, 2.1vw, 32px);
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.manage-view .management-header { margin-bottom: 22px }
+.manage-view .management-header h1 { font-size: clamp(25px, 2vw, 28px); color: #132e37; font-weight: 650 }
+.manage-view .management-header nav { gap: 10px }
+.manage-view :is(h2,h3,p) { margin: 0 }
+.manage-view h2 { font-size: 18px; font-weight: 650; line-height: 1.4 }
+.manage-view h3 { font-size: 15px; font-weight: 600 }
+.manage-view :is(button,summary,a) { cursor: pointer }
+.manage-view button:disabled { cursor: not-allowed }
+.manage-view :is(a,button,summary,input[type="checkbox"]):focus-visible {
+  outline: 3px solid #43aea1; outline-offset: 3px; border-radius: 6px;
+}
+.manage-view a { color: #087568; text-decoration: none }
+.manage-view a:hover { text-decoration: underline }
+.manage-view .el-button + .el-button { margin-left: 0 }
+.manage-view .el-button:not(.is-text,.is-link,.el-button--small) { height: 38px; border-radius: 8px }
+.manage-view .el-button.is-link { min-height: 32px }
+.manage-view :is(.el-input__wrapper,.el-select__wrapper) { min-height: 38px; border-radius: 8px; box-sizing: border-box }
+.manage-view .el-select__wrapper.is-focused, .manage-view .el-input__wrapper.is-focus { outline: 2px solid #55aa9d; outline-offset: 1px }
+.manage-view .el-input__inner::placeholder, .manage-view .el-select__placeholder.is-transparent { color: #73858c }
+.manage-view :is(.row-actions,.button-row,.filter-strip,.panel-heading,.selection-bar,.panel-actions) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.manage-view .row-actions { gap: 6px 12px }
+.manage-view .panel-heading, .manage-view .selection-bar { justify-content: space-between }
+.manage-view .panel-heading { padding: 20px 22px 16px }
+.manage-view .panel-actions { justify-content: flex-end }
+.manage-view .filter-strip { padding: 0 22px 18px; gap: 12px }
+.manage-view .filter-strip > .el-input { flex: 1 1 230px; max-width: 450px }
+.manage-view .filter-strip > .el-select { flex: 1 1 160px; max-width: 270px }
+.manage-view .selection-bar { background: #e9f7f3; color: #075e55; padding: 10px 22px; font-weight: 600 }
+.manage-view .surface {
+  min-width: 0; background: white; border: 1px solid #dfe8ea;
+  box-shadow: 0 2px 5px rgb(26 62 72 / 3%); border-radius: 15px;
+}
+.manage-view .subtext { display: block; color: #567079; font-size: 13px; font-weight: 400; overflow-wrap: anywhere }
+.manage-view :is(.quiet-link, a.route-link, .management-header nav a.route-link) {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center; box-sizing: border-box;
+  font: inherit; font-size: 14px; font-weight: 500; color: #087568; text-decoration: none;
+}
+.manage-view .quiet-link { padding: 0; border: none; background: none; text-align: left }
+.manage-view .quiet-link:hover { text-decoration: underline }
+.manage-view :is(a.route-link, .management-header nav a.route-link) {
+  height: 38px; padding: 0 14px; background: white; border: 1px solid #cededd; border-radius: 8px;
+}
+.manage-view a.route-link:hover { background: #effaf7; border-color: #87bfb8 }
+.manage-view :is(a.route-link.primary, .management-header nav a.route-link.primary) {
+  color: white; background: #087568; border-color: #087568;
+}
+.manage-view a.route-link.primary:hover { background: #075f55 }
+.manage-view .pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: #f0f4f5; color: #49616c; border-radius: 6px; padding: 3px 8px; font-size: 13px; white-space: nowrap;
+}
+.manage-view .pill.good { background: #e9f7f3; color: #07685e }
+.manage-view .pill.info { background: #edf4fb; color: #38638f }
+.manage-view .pill.attention { background: #fff5e3; color: #8c5708 }
+.manage-view .empty-state { display: grid; justify-items: center; text-align: center; gap: 12px; padding: clamp(32px,5vw,70px) 16px }
+.manage-view .empty-state p { color: #58717a; max-width: 34em }
+.manage-view .empty-state > .el-icon { background: #e9f7f3; color: #087568; padding: 15px; border-radius: 16px; font-size: 28px; box-sizing: content-box }
+.manage-view .inline-notice { background: #e9f7f3; color: #07685e; padding: 11px 15px; border-radius: 10px; margin-bottom: 15px; overflow-wrap: anywhere }
+.manage-view .inline-notice[role=alert] { background: #fff5e3; color: #804600 }
+.manage-view .el-table {
+  --el-table-header-bg-color: #f5f8f9; --el-table-header-text-color: #49616c; --el-table-text-color: #24444f;
+  --el-table-border-color: #e8eff0; --el-table-row-hover-bg-color: #f3fbfa; font-size: 14px;
+}
+.manage-view .el-table th.el-table__cell { font-size: 13px; height: 44px; font-weight: 600 }
+.manage-view .el-table td.el-table__cell { padding: 11px 0 }
+.manage-view .el-table .cell { line-height: 1.55; overflow-wrap: anywhere; word-break: normal }
+.manage-view .el-table .el-table__row:has(.el-checkbox.is-checked) { --el-table-tr-bg-color: #eef9f6 }
+.manage-view .el-table .el-table__row:has(.el-checkbox.is-checked) > td { background-color: #eef9f6 }
+.manage-view .el-table__empty-text { width: 100% }
+.manage-view .el-dialog { padding: 22px; border-radius: 16px; margin-top: max(3vh, 20px) }
+.manage-view .el-dialog__header { padding-bottom: 16px }
+.manage-view .el-dialog__title { font-size: 19px; font-weight: 600; color: #132e37 }
+.manage-view .el-dialog__footer { padding-top: 18px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px }
+.manage-view .el-dialog .el-form-item { margin-bottom: 14px; min-width: 0 }
+.manage-view .el-dialog .el-form-item__label { color: #35525b; font-weight: 500; margin: 0 0 6px }
+.manage-view .el-dialog .el-select { width: 100% }
+.manage-view .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px }
+.manage-view .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 0 }
+.manage-view .detail-grid dt { color: #567079; font-size: 13px; margin-bottom: 4px }
+.manage-view .detail-grid dd { margin: 0; color: #132e37; overflow-wrap: anywhere }
+.manage-view .detail-grid .full { grid-column: 1 / -1 }
+.manage-view .upload-panel { margin-top: 16px }
+.manage-view .upload-panel .el-upload-dragger { background: #f6fbfa; border-color: #96c5bd; padding: 24px 12px }
+.manage-view .upload-panel .el-upload-dragger > .el-icon { color: #087568; font-size: 27px; margin-bottom: 6px }
+@media (max-width: 760px) {
+  .manage-view .panel-heading { padding: 16px }
+  .manage-view .filter-strip { padding: 0 16px 14px }
+  .manage-view .filter-strip > :is(.el-input,.el-select) { max-width: none; flex-basis: 100% }
+  .manage-view .selection-bar { padding: 10px 14px }
+  .manage-view .el-dialog { padding: 16px }
+  .manage-view :is(.field-grid,.detail-grid) { grid-template-columns: minmax(0, 1fr) }
+  .manage-view .detail-grid { gap: 10px }
+  .manage-view .el-table :is(td,th).is-fixed-right { position: static }
+  .manage-view .el-table .is-fixed-right::before { display: none }
+}
+
+@container management (max-width: 830px) {
+  .manage-view .management-header { gap: 14px; margin-bottom: 16px }
+  .manage-view .panel-heading { padding: 16px }
+  .manage-view .filter-strip { padding: 0 16px 14px }
+  .manage-view .filter-strip > :is(.el-input,.el-select) { max-width: none; flex: 1 1 170px }
+  .manage-view .selection-bar { padding: 10px 14px }
+  .manage-view .el-table :is(td,th).is-fixed-right { position: static }
+  .manage-view .el-table .is-fixed-right::before { display: none }
+  .manage-view .course-columns { grid-template-columns: minmax(0,1fr) }
+  .manage-view .room-grid { grid-template-columns: minmax(0,1fr) }
+  .manage-view .room-filters .picks { width: 100% }
+}
+@container management (max-width: 560px) {
+  .manage-view .course-summary { padding: 16px }
+  .manage-view .course-mark { display: none }
+  .manage-view .filter-strip > :is(.el-input,.el-select) { flex-basis: 100% }
+  .manage-view .management-header nav { max-width: 100%; gap: 8px }
+  .manage-view .panel-heading { gap: 12px; padding: 14px }
+  .manage-view .row-actions { gap: 6px 10px }
+  .manage-view .course-columns .detail-grid { grid-template-columns: minmax(0,1fr) }
+  .manage-view .empty-state { padding-inline: 12px }
+  .manage-view .filter-strip .picks button { padding: 6px }
+  .manage-view .course-columns .cohort-row { flex-wrap: wrap; gap: 8px }
+  .manage-view .course-columns .cohort-row > div { flex-basis: 100% }
+}
+@container management (max-width: 380px) {
+  .manage-view .filter-strip { padding-inline: 12px }
+  .manage-view .panel-heading .button-row { flex-direction: column; align-items: stretch; width: 100% }
+  .manage-view .room .roster { gap: 8px; flex-wrap: wrap }
+  .manage-view .room .code { padding-left: 10px }
+  .manage-view .room { padding: 12px }
+  .manage-view .room-head { flex-wrap: wrap }
+  .manage-view .room .row-actions .el-button--danger { margin-left: 0 }
+  .manage-view .el-table .cell { padding-inline: 8px }
+}
+.manage-view .mobile-list article { padding: 12px 16px; border-block-start: 1px solid #e7eeef; overflow-wrap: anywhere }
+.manage-view .mobile-list article.selected { background: #e9f7f3 }
+.manage-view .mobile-list article .el-checkbox { margin: 0 }
+.manage-view .mobile-list .quiet-link { word-break: break-word; min-height: 30px }
+.manage-view .mobile-list .row-actions { gap: 15px; margin-top: 4px }
+.manage-view .mobile-list .button-row { gap: 6px 10px }

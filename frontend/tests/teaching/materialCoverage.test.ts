@@ -5,6 +5,16 @@ import request from '../../src/api/request'
 vi.mock('../../src/api/request', () => ({ default: { get: vi.fn() } }))
 
 describe('按班核对资料', () => {
+  it('课程首班存储的草稿和其他班版本不计作首班材料，也不通过旧接口复制', () => {
+    const classes = [{ id: 2, className: '一班' }, { id: 5, className: '二班' }]
+    const points = [{ id: 8, nodeName: '合并' }]
+    const files = [1, 2, 3].map(id => ({ id, classId: 2, resourceType: 'PDF',
+      fileUrl: '/uploads/' + id, updatedAt: '2026-01-02', knowledgeNodeIdsJson: '[8]' } as import('../../src/teaching/api/resources').CourseResource))
+    const editions = ['DRAFT', ',5,', '*'].map((audience, i) => ({ id: i + 1, version: 1, revision: 1, audience }))
+    const result = materialCoverage(classes, points, files, editions)
+    expect(result.map(group => group.rows[0]?.files.map(f => f.id))).toEqual([[3], [2, 3]])
+    expect(reusableFiles(files, 5, 8, editions)).toEqual([])
+  })
   it('按 ID 匹配，区分同名、未关联和无法读取', () => {
     const classes = [{ id: 2, className: '一班' }, { id: 5, className: '二班' }]
     const points = [{ id: 1, nodeName: '合并' }, { id: 2, nodeName: '合并' }]

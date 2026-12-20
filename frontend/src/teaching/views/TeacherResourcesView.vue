@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { ElMessageBox } from 'element-plus'
-import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import TeachingPageHeader from '../components/TeachingPageHeader.vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import VideoTrackingPanel from '../resource/VideoTrackingPanel.vue'
+import { isPython } from '../course'
 import { linkedIds } from '../materialCoverage'
-import * as echarts from 'echarts'
+import ResourceMentions from '../resource/ResourceMentions.vue'
+import { ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import KnowledgeTagInput from '../../components/teacher/KnowledgeTagInput.vue'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 import {
   Delete,
   Document,
+  FolderOpened,
+  MoreFilled,
+  SortDown,
+  SortUp,
   Download,
   Edit,
   Plus,
@@ -18,23 +26,58 @@ import {
   VideoPlay,
 } from '@element-plus/icons-vue'
 import {
-  getResources, getAllResources, getResourceDetail, findMentions,
-  type CourseResource, type ResourceFilter, type ResourceMention,
+  getAllResources,
+  getResourceDetail,
   createResource as apiCreateResource,
-  uploadAndCreateResource as apiUploadAndCreateResource,
+  type CourseResource,
   updateResource as apiUpdateResource,
   deleteResource as apiDeleteResource,
-  getResourceTracking,
   getResourcePreview,
   type ResourcePreview,
-  type ResourceTracking,
 } from '../api/resources'
-import { getAllClasses, type TeachingClass } from '../api/classes'
+import { classCourseName, getAllClasses } from '../api/classes'
+import ResourceAudience from '../resource/ResourceAudience.vue'
+import ResourceMark from '../resource/ResourceMark.vue'
+import MaterialPath from '../resource/MaterialPath.vue'
+import MaterialImpact from '../resource/MaterialImpact.vue'
+import ReplacementImpact from '../resource/ReplacementImpact.vue'
+import MaterialSuggestions from '../resource/MaterialSuggestions.vue'
+import { materialIndex, materialTarget, reviewedIds, visibleIn, type MaterialIndex } from '../resource/materialPath'
+import { publishTeachingChange } from '../flow/changes'
+import { roomLabel, isDraft, readScope, scopeLabel, publication, type Room, type Scope } from '../resource/scope'
+import { downloadMaterial, resolveResourceUrl, useMaterialSource, errorMessage } from '../resource/materialSource'
+import { isManagedContent } from '../api/materialContent'
 import { getKnowledgeGraph } from '../api/knowledge'
-import { confirmDanger } from '../../utils/confirm'
+import { confirmDanger, confirmPrimary } from '../../utils/confirm'
 import { useUserStore } from '../../stores/user'
 
+import MaterialReview from '../components/MaterialReview.vue'
+import CitationReader from '../resource/CitationReader.vue'
+import { citationRequest } from '../resource/citation'
+import { canBuildFrom } from '../resource/editionGraph'
+import { uploadEdition, editEdition, editions, edition, type Edition, type EditionSummary } from '../api/editions'
+
+const latest = ref<Record<number, EditionSummary>>({})
+const review = ref<Edition>()
+const analyze = ref(true)
+const subtitle = ref<File>()
+const transcribe = ref(false)
+const reviewLoading = ref<number>()
+function selectSubtitle(e: Event) {
+  subtitle.value = (e.target as HTMLInputElement).files?.[0]
+  if (subtitle.value) transcribe.value = false
+}
+async function openReview(id: number) {
+  if (!currentCourse.value || reviewLoading.value) return
+  reviewLoading.value = id
+  try {
+    review.value = (await edition(currentCourse.value.id, id)).data
+  } catch (e) {
+    showTeacherToast?.(errorMessage(e, '读取资料版本失败，请刷新重试'))
+  } finally { reviewLoading.value = undefined }
+}
 type ResourceType = 'PDF' | 'PPT' | 'WORD' | 'VIDEO' | 'IMAGE' | 'LINK' | 'CODE'
+type ResourceStatus = 'published' | 'draft'
 type PreviewMode = 'document' | 'video' | 'link' | 'image' | 'code'
 
 interface CatalogOption {
@@ -47,8 +90,7 @@ interface CatalogOption {
 interface CourseOption {
   id: number
   name: string
-  classIds: number[]
-  classes: { id: number; name: string; open: boolean }[]
+  rooms: Room[]
   catalogNodes: CatalogOption[]
 }
 
@@ -65,17 +107,19 @@ interface TeachingResource {
   catalogId: number | null
   catalogName: string
   visibleScope: string
+  scope: Scope
+  edition?: EditionSummary
   uploader: string
   fileSize: string
   duration: string
+  knowledgeIds: number[]
   knowledgePoints: string[]
   invalidTags: boolean
-  knowledgeIds: number[]
+  status: ResourceStatus
   previewMode: PreviewMode
   previewStatus: 'READY' | 'PROCESSING' | 'FAILED'
   downloadEnabled: boolean
   uploadTime: string
-
 }
 
 interface KnowledgeTagOption {
@@ -89,10 +133,9 @@ interface ResourceForm {
   catalogId: number | null
   title: string
   type: ResourceType
-  classId: number | null
+  visibleScope: Scope
   downloadEnabled: boolean
-  knowledgeIds: number[]
-  linkUrl: string
+  knowledgeText: string
 }
 
 const showTeacherToast = inject<(message: string) => void>('showTeacherToast')
@@ -101,12 +144,30 @@ const router = useRouter()
 const route = useRoute()
 
 // ── 对接后端 API：状态 ──
-const loading = ref(false)
+const loading = ref(true)
+const loadError = ref('')
 const resources = ref<TeachingResource[]>([])
-const courses = ref<CourseOption[]>([])
-const totalCount = ref(0)
+const courseOptions = ref<CourseOption[]>([])
+const selectedCourse = ref<number>()
+const currentCourse = computed(() => courseOptions.value.find(course => course.id === selectedCourse.value))
+const rooms = computed(() => currentCourse.value?.rooms ?? [])
+const openRooms = computed(() => rooms.value.filter(r => r.status === 'OPEN'))
+const canUpload = computed(() => openRooms.value.length > 0)
 const knowledgeNodeNameMap = ref<Record<number, string>>({})
 const knowledgeOptionsByCourse = ref<Record<number, KnowledgeTagOption[]>>({})
+const topicIndex = shallowRef<MaterialIndex>()
+const partial = ref(false)
+const target = computed(() => materialTarget(route.query, topicIndex.value, openRooms.value.map(room => room.id)))
+const topic = computed(() => target.value.node)
+const citation = computed(() => {
+  const action = route.query.action
+  if (loading.value || !(Array.isArray(action) ? action.includes('locate') : action === 'locate')) return
+  try {
+    return { request: citationRequest(route.query, topicIndex.value, openRooms.value.map(r => r.id), latest.value) }
+  } catch (e) {
+    return { error: errorMessage(e, '当前引文不可用，请重新选择。') }
+  }
+})
 
 // 后端 CourseResource → 前端 TeachingResource 映射
 function parseCourseInfo(courseInfoJson: string | null, courseInfo?: Record<string, unknown>) {
@@ -119,9 +180,7 @@ function parseCourseInfo(courseInfoJson: string | null, courseInfo?: Record<stri
   }
 }
 
-function resolveCourseName(cls: TeachingClass, info = parseCourseInfo(cls.courseInfoJson, cls.courseInfo)) {
-  return String(info.courseName || cls.className || '未命名课程')
-}
+
 
 function readCatalogOptions(info: Record<string, unknown>, courseId: number): CatalogOption[] {
   const nodes = Array.isArray(info.catalogNodes) ? info.catalogNodes : []
@@ -136,13 +195,16 @@ function readCatalogOptions(info: Record<string, unknown>, courseId: number): Ca
   }).filter((node) => Number.isFinite(node.id))
 }
 
-function mapCourseResource(item: CourseResource, classMap: Record<number, CourseOption>): TeachingResource {
+function mapCourseResource(item: CourseResource, course: CourseOption): TeachingResource {
   const type = normalizeResourceType(item.resourceType, item.fileName, item.mimeType)
   const dateStr = item.createdAt ? item.createdAt.substring(0, 16).replace('T', ' ') : ''
-  const readIds = linkedIds(item.knowledgeNodeIdsJson)
-  const knowledgeIds = readIds ?? []
+  const linked = linkedIds(item.knowledgeNodeIdsJson)
+  const knowledgeIds = linked ?? []
   const knowledgePoints = knowledgeIds.map(id => knowledgeNodeNameMap.value[id] || `知识点 #${id}`)
-  const course = classMap[item.classId]
+  const record = latest.value[item.id]
+  if (isManagedContent(item.fileUrl) && !record) throw new Error('资料版本已变化，请刷新后重试')
+  const scope = readScope(record, item.classId)
+  const draft = isDraft(record)
   const catalog = course?.catalogNodes.find((node) => node.id === item.catalogNodeId)
   return {
     id: item.id,
@@ -152,31 +214,37 @@ function mapCourseResource(item: CourseResource, classMap: Record<number, Course
     mimeType: item.mimeType || '',
     type,
     classId: item.classId ?? 0,
-    courseId: course?.id ?? item.classId ?? 0,
-    courseName: course?.name || item.className || `班级 #${item.classId}`,
+    courseId: course.id,
+    courseName: course.name,
     catalogId: item.catalogNodeId ?? null,
-    catalogName: catalog?.label || (item.catalogNodeId ? '目录已失效' : '未关联目录'),
-    visibleScope: item.className || course?.classes.find(c => c.id === item.classId)?.name || '未关联教学班',
+    catalogName: catalog?.label || (item.catalogNodeId ? '原目录已移除' : '未关联目录'),
+    edition: record,
+    scope,
+    visibleScope: draft ? '草稿 · 仅教师可见' : scopeLabel(scope, course.rooms),
     uploader: item.uploaderName || `用户 #${item.uploaderId}`,
     fileSize: formatSizeFromBytes(item.fileSize),
     duration: item.durationSeconds ? formatDuration(item.durationSeconds) : '',
-    knowledgePoints, knowledgeIds, invalidTags: readIds === null,
+    knowledgeIds,
+    invalidTags: linked === null,
+    knowledgePoints,
+    status: draft ? 'draft' : 'published',
     previewMode: previewModeByType(type),
-    previewStatus: item.previewStatus === 'FAILED' || item.previewStatus === 'PROCESSING' ? item.previewStatus : 'READY',
+    previewStatus: item.previewStatus === 'PROCESSING' || item.previewStatus === 'FAILED' ? item.previewStatus : 'READY',
     downloadEnabled: item.downloadEnabled !== false,
     uploadTime: dateStr,
   }
 }
 
 function normalizeResourceType(backendType: string, fileName = '', mimeType = ''): ResourceType {
+  const lowerName = (fileName || '').toLowerCase()
+  const lowerMime = (mimeType || '').toLowerCase()
   if (backendType === 'LINK') return 'LINK'
-  const lowerName = fileName.toLowerCase()
-  const lowerMime = mimeType.toLowerCase()
   if (lowerMime === 'application/pdf' || lowerName.endsWith('.pdf')) return 'PDF'
   if (lowerName.endsWith('.ppt') || lowerName.endsWith('.pptx')) return 'PPT'
   if (lowerName.endsWith('.doc') || lowerName.endsWith('.docx')) return 'WORD'
   if (lowerMime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(fileName)) return 'IMAGE'
-  if (lowerMime.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(fileName)) return 'VIDEO'
+  if (lowerMime.startsWith('video/') || /\.(mp4|m4v|mov|webm|ogv|ogg)$/i.test(fileName)) return 'VIDEO'
+  if (/\.(ipynb|py|csv|txt|md|json|xlsx?|parquet|zip)$/i.test(fileName)) return 'CODE'
   const map: Record<string, ResourceType> = {
     VIDEO: 'VIDEO', PDF: 'PDF', PPT: 'PPT', DOC: 'WORD', WORD: 'WORD',
     LINK: 'LINK', IMAGE: 'IMAGE', CODE: 'CODE',
@@ -192,117 +260,121 @@ function formatDuration(seconds: number): string {
 }
 
 // ── 加载课程列表 ──
-const metadataError = ref('')
 async function loadClasses() {
   try {
-    const res = await getAllClasses()
+    const records = await getAllClasses()
     const grouped = new Map<number, CourseOption>()
-    for (const cls of res) {
-      const id = cls.courseId ?? cls.id
-      const course: CourseOption = grouped.get(id) ?? { id, name: resolveCourseName(cls), classIds: [], classes: [], catalogNodes: [] }
-      course.classes.push({ id: cls.id, name: cls.className, open: cls.status === 'OPEN' })
-      course.classIds.push(cls.id)
-      if (id === cls.id) course.catalogNodes = readCatalogOptions(parseCourseInfo(cls.courseInfoJson, cls.courseInfo), id)
-      grouped.set(id, course)
+    for (const room of records) {
+      const { id, status, className, courseId } = room
+      if (courseId === id) {
+        grouped.set(id, {
+          id, name: classCourseName(room), rooms: [],
+          catalogNodes: readCatalogOptions(parseCourseInfo(room.courseInfoJson, room.courseInfo), id),
+        })
+      }
+      grouped.get(courseId)?.rooms.push({ id, status, className })
     }
-    courses.value = Array.from(grouped.values())
-    catalogOptions.value = courses.value.flatMap((course) => course.catalogNodes)
+    courseOptions.value = [...grouped.values()]
+    const requested = route.query.courseId
+    let preferred = courseOptions.value.find(course => String(course.id) === requested)
+    const file = route.query.resourceId
+    if (!requested && typeof file === 'string' && /^[1-9]\d*$/.test(file) && courseOptions.value.length > 1) {
+      try {
+        const { data } = await getResourceDetail(Number(file))
+        preferred = courseOptions.value.find(course => course.rooms.some(room => room.id === data.classId))
+      } catch { /* The ordinary detail loader will display a stale or unavailable link. */ }
+    }
+    selectedCourse.value = preferred?.id ?? courseOptions.value.find(course => isPython(course.name))?.id ?? courseOptions.value[0]?.id
+    catalogOptions.value = currentCourse.value?.catalogNodes ?? []
   } catch {
-    courses.value = []
+    loadError.value = '课程信息加载失败。'
+    courseOptions.value = []
     catalogOptions.value = []
-    metadataError.value = '课程加载失败，请刷新后再上传或编辑资料。'
   }
 }
 
-
-const rememberKnowledgeNode = (courseId: number, node: { id: number; nodeName: string; catalogNodeId?: number | null }) => {
-  knowledgeNodeNameMap.value[node.id] = node.nodeName
-  const catalog = catalogOptions.value.find((item) => item.courseId === courseId && item.id === node.catalogNodeId)
-  const option = { id: node.id, name: node.nodeName, chapter: catalog?.label }
-  const existing = knowledgeOptionsByCourse.value[courseId] ?? []
-  knowledgeOptionsByCourse.value[courseId] = existing.some((item) => item.id === node.id)
-    ? existing.map((item) => item.id === node.id ? option : item)
-    : [...existing, option]
-}
 
 async function loadKnowledgeOptions() {
+  topicIndex.value = undefined
   knowledgeNodeNameMap.value = {}
   knowledgeOptionsByCourse.value = {}
-  await Promise.all(courses.value.map(async (course) => {
-    try {
-      const graph = await getKnowledgeGraph(course.id)
-      graph.data.nodes.filter(n => n.status === 'CONFIRMED').forEach((node) => rememberKnowledgeNode(course.id, node))
-    } catch {
-      metadataError.value = '部分课程的知识点暂时无法读取，已有编号会保留，请刷新后核对。'
-      knowledgeOptionsByCourse.value[course.id] = knowledgeOptionsByCourse.value[course.id] ?? []
-    }
-  }))
-}
-const classMap = computed(() => Object.fromEntries(courses.value.flatMap(course =>
-  course.classIds.map(id => [id, course] as const))))
-const listError = ref('')
-const saving = ref(false)
-const batchClassId = ref<number | null>(null)
-const mentions = ref<ResourceMention[]>([])
-const mentionHint = ref('')
-let requestNumber = 0
-let matchNumber = 0
-function currentFilter(): ResourceFilter {
-  return {
-    courseId: selectedCourseId.value === '全部课程' ? undefined : selectedCourseId.value,
-    catalogNodeId: selectedCatalogId.value === '全部目录' ? undefined : selectedCatalogId.value,
-    resourceType: selectedType.value === '全部类型' ? undefined : selectedType.value,
-    keyword: keyword.value.trim() || undefined,
-  }
-}
-
-async function loadResources(): Promise<void> {
-  const token = ++requestNumber
-  loading.value = true
-  listError.value = ''
+  const course = currentCourse.value
+  if (!course) return
   try {
-    const { data } = await getResources({ ...currentFilter(), page: currentPage.value, pageSize: pageSize.value })
-    if (token !== requestNumber) return
-    const max = Math.max(1, Math.ceil(data.total / pageSize.value))
-    if (currentPage.value > max) {
-      currentPage.value = max
-      return loadResources()
-    }
-    resources.value = data.records.map(item => mapCourseResource(item, classMap.value))
-    totalCount.value = data.total
+    const graph = await getKnowledgeGraph(course.id)
+    const confirmed = graph.data.nodes.filter(node => node.status === 'CONFIRMED' && (node.courseId == null || node.courseId === course.id))
+    topicIndex.value = materialIndex(graph.data, course.id)
+    knowledgeOptionsByCourse.value[course.id] = confirmed.map(node => {
+      knowledgeNodeNameMap.value[node.id] = node.nodeName
+      const chapter = course.catalogNodes.find(item => item.id === node.catalogNodeId)?.label
+      return { id: node.id, name: node.nodeName, chapter }
+    })
   } catch {
-    if (token !== requestNumber) return
-    resources.value = []
-    totalCount.value = 0
-    listError.value = '资源加载失败，请重新搜索'
-  } finally {
-    if (token === requestNumber) loading.value = false
+    loadError.value = '知识图谱加载失败，请刷新后再新增知识点关联。'
   }
+}
+// ── 加载资源列表 ──
+let loadSequence = 0
+async function loadResources() {
+  const token = ++loadSequence
+  loading.value = true
+  try {
+    const course = currentCourse.value
+    if (!course) return
+    const ids = new Set(course.rooms.map(room => room.id))
+    const [records, meta] = await Promise.all([getAllResources({ courseId: course.id }), editions(course.id)])
+    if (token !== loadSequence) return
+    latest.value = Object.fromEntries((meta?.data ?? []).map(item => [item.id, item]))
+    resources.value = records.filter(r => ids.has(r.classId))
+      .map(item => mapCourseResource(item, course))
+      .sort((a,b) => b.uploadTime.localeCompare(a.uploadTime) || b.id - a.id)
+    partial.value = resources.value.some(file => file.invalidTags)
+    currentPage.value = Math.min(currentPage.value, Math.max(1, Math.ceil(totalCount.value / pageSize.value)))
+  } catch {
+    if (token !== loadSequence) return
+    resources.value = []
+    loadError.value = '资源或版本列表加载失败。'
+  } finally {
+    if (token === loadSequence) loading.value = false
+  }
+}
+function materialsChanged() {
+  publishTeachingChange('materials')
+  return loadResources()
 }
 
-const ready = ref(false)
-async function openLinkedResource() {
-  const id = Number(route.query.resourceId)
-  if (!ready.value || !id) return
-  try {
-    const { data } = await getResourceDetail(id)
-    if (Number(route.query.resourceId) === id) openDetailDialog(mapCourseResource(data, classMap.value))
-  } catch { showTeacherToast?.('资源已失效或不可访问') }
-  if (Number(route.query.resourceId) === id) {
-    const query = { ...route.query }
-    delete query.resourceId
-    void router.replace({ path: route.path, query })
-  }
-}
-watch(() => route.query.resourceId, openLinkedResource)
-onMounted(async () => {
+// ── 初始化 ──
+async function initialize() {
+  loadError.value = ''
+  loading.value = true
   await loadClasses()
+  if (currentCourse.value) {
+    await loadKnowledgeOptions()
+    await loadResources()
+  } else {
+    resources.value = []
+    loading.value = false
+  }
+  openInitialResourceAction()
+}
+onMounted(initialize)
+
+async function changeCourse(id: number) {
+  if (loading.value || saving.value || id === selectedCourse.value || !courseOptions.value.some(course => course.id === id)) return
+  loading.value = true
+  actionNotice.value = ''
+  loadError.value = ''
+  resources.value = []
+  latest.value = {}
+  selectedRows.value = []
+  selectedCourse.value = id
+  catalogOptions.value = currentCourse.value?.catalogNodes ?? []
+  await router.replace({ path: route.path, query: { courseId: String(id) } })
+  resetFilters()
+  matchOpen.value = false
   await loadKnowledgeOptions()
   await loadResources()
-  ready.value = true
-  openInitialResourceAction()
-  await openLinkedResource()
-})
+}
 
 const catalogOptions = ref<CatalogOption[]>([])
 
@@ -314,13 +386,16 @@ const typeOptions: Array<{ label: string; value: ResourceType | '全部类型' }
   { label: '课程视频', value: 'VIDEO' },
   { label: '图片素材', value: 'IMAGE' },
   { label: '链接资源', value: 'LINK' },
-  { label: '代码及其他附件', value: 'CODE' },
+  { label: '代码与数据附件', value: 'CODE' },
 ]
 
 // resources 数据由 API 加载，见 loadResources()
 
 const keyword = ref('')
-const selectedCourseId = ref<number | '全部课程'>('全部课程')
+type Group = 'all' | ResourceStatus | 'unlinked'
+const selectedGroup = ref<Group>('all')
+const selectedRoom = ref<number | 'all'>('all')
+const oldestFirst = ref(false)
 const selectedCatalogId = ref<number | '全部目录'>('全部目录')
 const selectedType = ref<ResourceType | '全部类型'>('全部类型')
 const currentPage = ref(1)
@@ -332,165 +407,231 @@ const detailEditing = ref(false)
 const previewDrawerVisible = ref(false)
 const videoTrackingVisible = ref(false)
 const videoPreviewError = ref('')
-const videoTrackingLoading = ref(false)
-const videoTrackingError = ref('')
+const videoElement = ref<HTMLVideoElement>()
+const imageLoadError = ref(false)
+function seek(seconds: number) {
+  if (!videoElement.value || !Number.isFinite(seconds) || seconds < 0) return
+  videoElement.value.currentTime = seconds
+  videoElement.value.focus()
+}
+async function retryActivePreview() {
+  const resource = activeResource.value
+  if (!resource) return
+  activeResource.value = null
+  await nextTick()
+  activeResource.value = resource
+  imageLoadError.value = false
+  videoPreviewError.value = ''
+}
+function openPreviewDetails() {
+  previewDrawerVisible.value = false
+  if (activeResource.value) openDetailDialog(activeResource.value)
+}
 const officePreviewLoading = ref(false)
 const officePreview = ref<ResourcePreview | null>(null)
 const officePreviewError = ref('')
-const rawVideoTracking = ref<ResourceTracking | null>(null)
 const activeResource = ref<TeachingResource | null>(null)
 const uploadFileList = ref<UploadUserFile[]>([])
-const aiRecognizing = ref(false)
 const editUploadFileList = ref<UploadUserFile[]>([])
 const batchFileList = ref<UploadUserFile[]>([])
 const batchDialogVisible = ref(false)
-type ChartInstance = ReturnType<typeof echarts.init>
-const videoHeatmapChartRef = ref<HTMLDivElement | null>(null)
-let videoHeatmapChart: ChartInstance | null = null
-
-const renderVideoHeatmapChart = () => {
-  const detail = videoTrackingDetail.value
-  if (!detail || !videoTrackingVisible.value || !videoHeatmapChartRef.value) return
-  videoHeatmapChart ??= echarts.init(videoHeatmapChartRef.value)
-  const timeLabels = detail.heatmap.map((item) => item.label)
-  const metricLabels = ['观看热度', '重复观看', '跳过强度']
-  const matrixData = detail.heatmap.flatMap((item, index) => [
-    [index, 0, item.watchIntensity],
-    [index, 1, item.replayIntensity],
-    [index, 2, item.skipIntensity],
-  ])
-
-  videoHeatmapChart.setOption({
-    grid: { top: 24, right: 88, bottom: 48, left: 72 },
-    tooltip: {
-      position: 'top',
-      formatter: (params: any) => {
-        const value = Array.isArray(params.data) ? params.data : params.data?.value
-        const timeIndex = value?.[0] ?? 0
-        const metricIndex = value?.[1] ?? 0
-        const heatValue = value?.[2] ?? 0
-        return `${timeLabels[timeIndex]}<br/>${metricLabels[metricIndex]}：${heatValue}%`
-      },
-    },
-    xAxis: {
-      type: 'category',
-      data: timeLabels,
-      splitArea: { show: true },
-      axisTick: { show: false },
-      axisLine: { lineStyle: { color: '#d9e2ef' } },
-      axisLabel: { color: '#64748b', fontSize: 11 },
-    },
-    yAxis: {
-      type: 'category',
-      data: metricLabels,
-      splitArea: { show: true },
-      axisTick: { show: false },
-      axisLine: { lineStyle: { color: '#d9e2ef' } },
-      axisLabel: { color: '#475569', fontSize: 12 },
-    },
-    visualMap: {
-      min: 0,
-      max: 100,
-      calculable: true,
-      orient: 'vertical',
-      right: 12,
-      top: 'middle',
-      itemWidth: 12,
-      itemHeight: 120,
-      text: ['高', '低'],
-      textGap: 8,
-      textStyle: { color: '#64748b', fontSize: 12 },
-      inRange: { color: ['#ffffcc', '#ffeda0', '#fed976', '#feb24c', '#fd8d3c', '#f03b20', '#bd0026'] },
-    },
-    series: [{
-      name: '学习热度',
-      type: 'heatmap',
-      data: matrixData,
-      itemStyle: {
-        borderColor: '#ffffff',
-        borderWidth: 2,
-      },
-      emphasis: {
-        itemStyle: {
-          borderColor: '#334155',
-          borderWidth: 1,
-          shadowBlur: 8,
-          shadowColor: 'rgba(15, 23, 42, 0.18)',
-        },
-      },
-    }],
-  }, true)
+const batchScope = ref<Scope>([])
+const batchDownload = ref(true)
+const warnFileLimit = () => { formError.value = '每次只能选择一份文件，请先移除已选文件或改用批量上传。' }
+const batchFailures = ref(new Map<UploadUserFile['uid'], string>())
+const pendingErrors = computed(() => batchFileList.value.flatMap(file => {
+  const reason = batchFailures.value.get(file.uid)
+  return reason ? [{ uid: file.uid, name: file.name, reason }] : []
+}))
+const actionNotice = ref('')
+const formError = ref('')
+const savingAction = ref<'draft' | 'publish' | 'withdraw' | ''>('')
+const saving = computed(() => !!savingAction.value)
+const progress = ref('')
+const downloading = ref<number>()
+const draftCount = computed(() => resources.value.filter(item => item.status === 'draft').length)
+const groups = computed<{ value: Group; label: string; count: number }[]>(() => [
+  { value: 'all', label: '全部资源', count: resources.value.length },
+  { value: 'published', label: '已发布', count: resources.value.length - draftCount.value },
+  { value: 'draft', label: '草稿', count: draftCount.value },
+  { value: 'unlinked', label: '未关联知识点', count: resources.value.filter(item => !item.knowledgePoints.length).length },
+])
+const roomStats = computed(() => openRooms.value.map(room => ({
+  ...room, count: resources.value.filter(row => visibleIn(row, room.id)).length,
+})))
+const filterRoom = computed(() => openRooms.value.find(room => room.id === selectedRoom.value))
+const matchOpen = ref(route.query.tool === 'match' || (route.query.nodeId !== undefined && route.query.action !== 'upload'))
+watch(() => route.query.nodeId, id => { if (id !== undefined) matchOpen.value = true })
+function resourceTool(id: string) {
+  if (loading.value || saving.value || loadError.value) return
+  if (id === 'upload' && canUpload.value) openUploadDialog()
+  if (id === 'batch' && canUpload.value) openBatchDialog()
+  if (id === 'match' || id === 'resources') {
+    if (selectedGroup.value === 'draft' || selectedGroup.value === 'unlinked') changeGroup('all')
+    matchOpen.value = id === 'match'
+  }
 }
-const scheduleVideoHeatmapRender = () => nextTick(() => {
-  renderVideoHeatmapChart()
-  resizeVideoHeatmapChart()
-})
-const resizeVideoHeatmapChart = () => videoHeatmapChart?.resize()
-const disposeVideoHeatmapChart = () => {
-  videoHeatmapChart?.dispose()
-  videoHeatmapChart = null
+const filtered = computed(() => route.query.nodeId !== undefined || selectedGroup.value !== 'all' || selectedRoom.value !== 'all' ||
+  !!keyword.value.trim() || selectedType.value !== '全部类型' || selectedCatalogId.value !== '全部目录')
+function changeGroup(group: Group) {
+  selectedGroup.value = group
+  if (group === 'draft' || group === 'unlinked') matchOpen.value = false
+  if (group === 'draft') changeRoom('all')
 }
-
+function changeRoom(value: number | 'all') {
+  if (value !== 'all' && !openRooms.value.some(room => room.id === value)) return
+  selectedRoom.value = value
+  if (value !== 'all' && selectedGroup.value === 'draft') selectedGroup.value = 'all'
+  if (topic.value) setTopic(topic.value.id, false)
+  else if (route.query.classId !== undefined && route.query.nodeId === undefined &&
+      route.query.resourceId === undefined && route.query.action === undefined) {
+    const query = { ...route.query }
+    if (value === 'all') delete query.classId
+    else query.classId = String(value)
+    void router.replace({ path: route.path, query })
+  }
+}
+function planForRoom(id:number, nodeId:number) {
+  if (!openRooms.value.some(room => room.id === id)) return
+  selectedRoom.value = id
+  setTopic(nodeId)
+}
+function setTopic(id?: number, reset = true) {
+  const query = {...route.query}
+  delete query.tool
+  // Discard incompatible one-shot actions, even when clearing a malformed topic link.
+  delete query.resourceId
+  delete query.action
+  delete query.fragment
+  delete query.edition
+  delete query.lesson
+  if (id != null) {
+    const index = topicIndex.value
+    if (!index?.graph.byId.has(id)) return
+    query.courseId = String(index.courseId)
+    query.v = String(index.version)
+    query.nodeId = String(id)
+    if (selectedRoom.value === 'all') delete query.classId
+    else query.classId = String(selectedRoom.value)
+    if (reset) {
+      keyword.value = ''
+      selectedGroup.value = 'all'
+      selectedCatalogId.value = '全部目录'
+      selectedType.value = '全部类型'
+    }
+  } else if (query.nodeId !== undefined) {
+    delete query.courseId
+    delete query.v
+    delete query.nodeId
+    delete query.classId
+  } else return
+  void router.replace({path:route.path,query})
+}
+function detailById(id: number) {
+  const row = resources.value.find(item => item.id === id)
+  if (row) openDetailDialog(row)
+}
+function uploadForTopic(id: number) {
+  const point = topicIndex.value?.graph.byId.get(id)
+  if (!point || !filterRoom.value || partial.value) return
+  openUploadDialog(filterRoom.value)
+  resourceForm.knowledgeText = tagFor(point.id)
+}
+function tagFor(id: number) {
+  const name = knowledgeNodeNameMap.value[id]
+  if (name && !/[、,，;；\n]/.test(name) && !/^知识点\s*#\s*\d+$/.test(name)
+    && Object.values(knowledgeNodeNameMap.value).filter(value => value === name).length === 1) return name
+  return '知识点 #' + id
+}
+function toggleMention(id: number) {
+  if (!knowledgeNodeNameMap.value[id]) {
+    formError.value = '知识点已变更，请刷新后重试。'
+    return
+  }
+  const tags = resourceKnowledgeTags.value
+  const selected = newIds.value?.includes(id)
+  resourceKnowledgeTags.value = selected ? tags.filter(tag => tag !== tagFor(id) && tag !== '知识点 #' + id)
+    : [...tags, tagFor(id)]
+}
+const canReplace = computed(() => activeResource.value?.courseId === activeResource.value?.classId)
+const separateFile = ref(false)
+const canEditScope = computed(() => !!activeResource.value?.edition || !!editUploadFileList.value.length)
+const isEditingDraft = computed(() => activeResource.value?.status === 'draft')
 const createEmptyForm = (): ResourceForm => ({
   courseId: null,
   catalogId: null,
   title: '',
   type: 'PDF',
-  classId: null,
+  visibleScope: [],
   downloadEnabled: true,
-  knowledgeIds: [],
-  linkUrl: '',
+  knowledgeText: '',
 })
 
 const resourceForm = reactive<ResourceForm>(createEmptyForm())
 const editForm = reactive<ResourceForm>(createEmptyForm())
 
-const filteredCatalogOptions = computed(() => {
-  if (!resourceForm.courseId) return []
-  return catalogOptions.value.filter((item) => item.courseId === resourceForm.courseId)
-})
-
-const filteredEditCatalogOptions = computed(() => {
-  if (!editForm.courseId) return []
-  return catalogOptions.value.filter((item) => item.courseId === editForm.courseId)
-})
-
-const courseClassOptions = computed(() => courses.value.find(item => item.id === resourceForm.courseId)?.classes.filter(cls => cls.open) ?? [])
-const batchClasses = computed(() => courses.value.filter(course =>
-  selectedCourseId.value === '全部课程' || course.id === selectedCourseId.value).flatMap(course =>
-    course.classes.filter(cls => cls.open).map(cls => ({ id: cls.id, label: course.name + ' · ' + cls.name }))))
-
-const catalogFilterOptions = computed(() => {
-  if (selectedCourseId.value === '全部课程') return []
-  return catalogOptions.value.filter((item) => item.courseId === selectedCourseId.value)
-})
-
-const pagedResources = computed(() => {
-  return resources.value
-})
-
-watch([keyword, selectedCourseId, selectedCatalogId, selectedType], () => {
-  currentPage.value = 1
-  loadResources()
-})
-
-watch(selectedCourseId, () => {
-  selectedCatalogId.value = '全部目录'
-})
-
-function resetMentions() {
-  matchNumber++
-  mentions.value = []
-  mentionHint.value = ''
-  aiRecognizing.value = false
+const canPublish = (scope: Scope) => canUpload.value && (scope === '*' || scope.length > 0)
+const uploadTypes = typeOptions.slice(1).filter(item => item.value !== 'LINK')
+const linkAddress = ref('')
+const uploadingLink = computed(() => resourceForm.type === 'LINK')
+function toggleLink() {
+  if (uploadFileList.value.length || saving.value) return
+  resourceForm.type = uploadingLink.value ? 'PDF' : 'LINK'
+  if (resourceForm.visibleScope === '*' || resourceForm.visibleScope.length > 1) resourceForm.visibleScope = []
+  formError.value = ''
 }
-watch(() => resourceForm.courseId, () => {
-  resetMentions()
-  resourceForm.catalogId = null
-  resourceForm.classId = courseClassOptions.value.length === 1 ? courseClassOptions.value[0]?.id ?? null : null
-  resourceForm.knowledgeIds = []
-}, { flush: 'sync' })
+const mentionFile = computed(() => {
+  const file = getSelectedRawFile(uploadFileList.value)
+  return file && /\.(pdf|pptx|docx|md|txt|csv|py)$/i.test(file.name) ? file : undefined
+})
 
+const filteredResources = computed(() => {
+  if (target.value.error) return []
+  const id = topic.value?.id
+  const query = keyword.value.trim().toLowerCase()
+  const group = selectedGroup.value
+  const room = selectedRoom.value
+  const matches = resources.value.filter(item =>
+    (id == null || item.knowledgeIds.includes(id)) &&
+    (room === 'all' || visibleIn(item, room)) &&
+    (group === 'all' || group === item.status || (group === 'unlinked' && !item.knowledgePoints.length)) &&
+    (selectedCatalogId.value === '全部目录' || item.catalogId === selectedCatalogId.value) &&
+    (selectedType.value === '全部类型' || item.type === selectedType.value) &&
+    (!query || [item.title, item.fileName, item.uploader, item.catalogName, ...item.knowledgePoints]
+      .some(value => value.toLowerCase().includes(query))))
+  return oldestFirst.value ? matches.reverse() : matches
+})
+const totalCount = computed(() => filteredResources.value.length)
+const pagedResources = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  return filteredResources.value.slice(start, start + pageSize.value)
+})
+
+watch([keyword, selectedRoom, selectedGroup, selectedCatalogId, selectedType, oldestFirst, pageSize, topic], () => {
+  currentPage.value = 1
+})
+watch(pagedResources, () => { selectedRows.value = [] })
+const allChecked = computed(() => !!pagedResources.value.length && selectedRows.value.length === pagedResources.value.length)
+const toggleAll = () => { selectedRows.value = allChecked.value ? [] : [...pagedResources.value] }
+function toggleSelection(row: TeachingResource) {
+  if (selectedRows.value.includes(row)) selectedRows.value = selectedRows.value.filter(item => item !== row)
+  else selectedRows.value.push(row)
+}
+
+const emptyTitle = computed(() => {
+  if (loadError.value) return '资料暂不可用'
+  if (!currentCourse.value) return '先开设 Python 课程'
+  if (resources.value.length && filtered.value) return '没有符合当前筛选条件的资料'
+  if (!canUpload.value) return '当前没有开放的教学班'
+  return '添加第一份课程资料'
+})
+const emptyHint = computed(() => {
+  if (loadError.value) return '重新加载后再查看资料。'
+  if (!currentCourse.value) return '开课后，可以为各教学班准备和发布不同资料。'
+  if (resources.value.length && filtered.value) return '试试其他关键词、教学班或文件类型。'
+  if (!canUpload.value) return '开放教学班后，可上传资料和保存草稿。'
+  return '可以先保存讲义、Notebook 或课程视频，核对知识点后再按班发布。'
+})
 const typeMeta: Record<ResourceType, { label: string; className: string }> = {
   PDF: { label: 'PDF', className: 'type-doc' },
   PPT: { label: 'PPT', className: 'type-ppt' },
@@ -498,197 +639,66 @@ const typeMeta: Record<ResourceType, { label: string; className: string }> = {
   VIDEO: { label: '视频', className: 'type-video' },
   IMAGE: { label: '图片', className: 'type-image' },
   LINK: { label: '链接', className: 'type-link' },
-  CODE: { label: '附件', className: 'type-code' },
+  CODE: { label: '代码', className: 'type-code' },
 }
 
 
 const getTypeMeta = (type: ResourceType) => typeMeta[type]
-const resetForm = (target: ResourceForm) => {
-  Object.assign(target, createEmptyForm())
-}
-
 const hasResourceFile = (resource: TeachingResource | null) => !!resource && resource.fileName !== '未上传文件'
-const resolveResourceUrl = (url?: string) => {
-  if (!url) return ''
-  const apiBase = import.meta.env.VITE_API_BASE_URL || ''
-  const withApiBase = (path: string) => apiBase ? `${apiBase.replace(/\/$/, '')}${path}` : path
-  const withCurrentOrigin = (path: string) => `${window.location.origin}${path}`
-  const withBackendOrigin = (path: string) => apiBase ? withApiBase(path) : withCurrentOrigin(path)
-  if (/^(blob:|data:|javascript:|\/\/)/i.test(url)) return ''
-  if (/^https?:\/\//i.test(url)) {
-    try {
-      const parsed = new URL(url)
-      if (parsed.pathname.startsWith('/uploads/')) return withBackendOrigin(`${parsed.pathname}${parsed.search}${parsed.hash}`)
-    } catch {
-      return url
-    }
-    return url
+const rawResourceUrl = (resource: TeachingResource) =>
+  resource.fileUrl || (resource.type === 'LINK' && /^https?:\/\//i.test(resource.fileName) ? resource.fileName : '')
+const canAccessActiveResource = computed(() => {
+  const raw = activeResource.value && rawResourceUrl(activeResource.value)
+  return !!raw && (isManagedContent(raw) || !!resolveResourceUrl(raw))
+})
+const isPdfResource = (resource: TeachingResource) => /\.pdf$/i.test(resource.fileName)
+const isOfficeResource = (resource: TeachingResource) => ['PPT', 'WORD'].includes(resource.type)
+const isTextResource = (resource: TeachingResource) => /\.(py|txt|md|csv|ipynb|srt|vtt)$/i.test(resource.fileName)
+const { url: activeResourceUrl, error: sourceError, loading: sourceLoading } = useMaterialSource(() => {
+  const resource = activeResource.value
+  if (!previewDrawerVisible.value || !resource || resource.previewStatus !== 'READY') return
+  if (resource.type === 'LINK' || isOfficeResource(resource)) return
+  if (['IMAGE', 'VIDEO'].includes(resource.type) || isPdfResource(resource) || isTextResource(resource)) {
+    return resource.fileUrl
   }
-  const normalizedUrl = url.startsWith('/') ? url : `/${url}`
-  if (normalizedUrl.startsWith('/uploads/')) return withBackendOrigin(normalizedUrl)
-  return withApiBase(normalizedUrl)
-}
-
-const activeResourceUrl = computed(() => {
-  const resource = activeResource.value
-  if (!resource) return ''
-  const rawUrl = resource.type === 'LINK' ? resource.fileUrl || (/^https?:\/\//i.test(resource.fileName) ? resource.fileName : '') : resource.fileUrl
-  if (resource.type === 'LINK') return /^https?:\/\//i.test(rawUrl ?? '') ? rawUrl : ''
-  return resolveResourceUrl(rawUrl)
 })
-
-const canAccessActiveResource = computed(() => !!activeResourceUrl.value && hasResourceFile(activeResource.value))
-const canRenderActiveVideo = computed(() => {
-  const resource = activeResource.value
-  return !!resource && resource.previewMode === 'video' && canAccessActiveResource.value && resource.previewStatus === 'READY' && !videoPreviewError.value
-})
-const isPdfResource = (resource?: TeachingResource | null) => !!resource && (resource.type === 'PDF' || resource.mimeType === 'application/pdf' || /\.pdf$/i.test(resource.fileName))
-const canRenderPdfFrame = computed(() => {
-  const resource = activeResource.value
-  return !!resource && isPdfResource(resource) && !!activeResourceUrl.value && resource.previewStatus === 'READY'
-})
-
-const canRenderDocumentFrame = computed(() => {
-  const resource = activeResource.value
-  if (!resource || !activeResourceUrl.value || resource.previewStatus !== 'READY') return false
-  return resource.type === 'CODE' && /\.(txt|md|py|java|csv|json)$/i.test(resource.fileName)
-})
-const isOfficeResource = (resource?: TeachingResource | null) => !!resource && ['PPT', 'WORD'].includes(resource.type) && !isPdfResource(resource)
+const canRenderActiveVideo = computed(() => activeResource.value?.type === 'VIDEO' && !!activeResourceUrl.value && !videoPreviewError.value)
 const canRenderOfficePreview = computed(() => {
   const preview = officePreview.value
   return !!preview && (preview.previewType === 'DOCX' || preview.previewType === 'PPTX')
 })
 const previewFallbackMessage = computed(() => {
   const resource = activeResource.value
+  if (sourceLoading.value) return '正在获取原件…'
+  if (sourceError.value) return sourceError.value
+  if (imageLoadError.value) return '图片加载失败，请核对文件后重试'
   if (videoPreviewError.value) return videoPreviewError.value
   if (!resource || !hasResourceFile(resource)) return '该资源暂未上传文件'
   if (resource.previewStatus === 'PROCESSING') return '正在生成预览'
-  if (!activeResourceUrl.value) return '该资源只有文件名，缺少可访问文件地址，请在详情中上传或替换文件'
+  if (!canAccessActiveResource.value) return '只有资料信息，暂时没有可访问的原件。请在详情中核对或替换文件。'
+  if (resource.type === 'LINK') return '请在新窗口中打开外部链接'
   if (officePreviewLoading.value) return '正在生成 Office 在线预览'
   if (officePreviewError.value) return officePreviewError.value
   if (isOfficeResource(resource)) return officePreview.value?.message || '当前 Office 文件暂无可渲染内容，可下载查看'
-  return '当前文件类型暂不支持在线预览，可下载查看'
+  return resource.downloadEnabled ? '当前文件类型暂不支持在线预览，可下载查看' : '当前文件类型暂不支持预览，且已禁用下载'
 })
 
-const formatTrackingDuration = (seconds: number) => {
-  if (!seconds || seconds <= 0) return '-'
-  const hour = Math.floor(seconds / 3600)
-  const minute = Math.floor((seconds % 3600) / 60)
-  const sec = seconds % 60
-  if (hour > 0) return `${hour}小时${minute.toString().padStart(2, '0')}分`
-  return `${minute}:${sec.toString().padStart(2, '0')}`
-}
-
-const segmentLabel = (segment: { label?: string; intensity?: number }) => {
-  const label = segment.label || '未知片段'
-  return segment.intensity ? `${label} · ${segment.intensity} 次` : label
-}
-const normalizeTrackingHeatmap = (tracking: ResourceTracking) =>
-  (tracking.heatmap ?? []).map(item => ({
-    label: item.label,
-    watchIntensity: item.watchIntensity || 0,
-    replayIntensity: item.replayIntensity || 0,
-    skipIntensity: item.skipIntensity || 0,
-  }))
-
-const videoTrackingHint = computed(() => {
-  const tracking = rawVideoTracking.value
-  if (videoTrackingLoading.value) return '正在同步学习统计数据...'
-  if (videoTrackingError.value) return videoTrackingError.value
-  if (!tracking || tracking.learnerCount === 0) return '暂无可用的学习统计数据。'
-  return `来自 ${tracking.learnerCount} 名有播放记录的学生，重复区间只计一次覆盖。`
-})
-
-const videoTrackingDetail = computed(() => {
-  const resource = activeResource.value
-  if (!resource || resource.type !== 'VIDEO') {
-    return {
-      totalDuration: '-',
-      avgDuration: '-',
-      completionRate: 0,
-      skippedSegments: ['暂无明显跳过片段'],
-      repeatedSegments: ['暂无明显重复观看片段'],
-      heatmap: [],
-    }
-  }
-  const tracking = rawVideoTracking.value
-  if (!tracking || !tracking.learnerCount) {
-    return {
-      totalDuration: '-',
-      avgDuration: '-',
-      completionRate: 0,
-      skippedSegments: ['暂无明显跳过片段'],
-      repeatedSegments: ['暂无明显重复观看片段'],
-      heatmap: [],
-    }
-  }
-  return {
-    totalDuration: formatTrackingDuration(tracking.totalWatchedSeconds),
-    avgDuration: formatTrackingDuration(tracking.averageWatchedSeconds),
-    completionRate: tracking.averageCompletionRate || 0,
-    skippedSegments: tracking.skippedSegments?.length ? tracking.skippedSegments.map(segmentLabel) : ['暂无明显跳过片段'],
-    repeatedSegments: tracking.repeatedSegments?.length ? tracking.repeatedSegments.map(segmentLabel) : ['暂无明显重复观看片段'],
-    heatmap: normalizeTrackingHeatmap(tracking),
-  }
-})
-
-async function loadVideoTracking(resource = activeResource.value) {
-  if (!resource || resource.type !== 'VIDEO') {
-    rawVideoTracking.value = null
-    return
-  }
-  videoTrackingLoading.value = true
-  videoTrackingError.value = ''
-  try {
-    const res = await getResourceTracking(resource.id)
-    if (activeResource.value?.id !== resource.id) return
-    rawVideoTracking.value = res.data
-  } catch {
-    if (activeResource.value?.id !== resource.id) return
-    rawVideoTracking.value = null
-    videoTrackingError.value = '学习追踪数据暂不可用，请确认后端已重启到最新代码。'
-  } finally {
-    if (activeResource.value?.id === resource.id) videoTrackingLoading.value = false
-  }
-}
-
-
-async function loadOfficePreview(resource = activeResource.value) {
+watch(() => previewDrawerVisible.value && activeResource.value, async (resource, _, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
   officePreview.value = null
   officePreviewError.value = ''
-  if (!resource || !isOfficeResource(resource)) return
+  officePreviewLoading.value = false
+  if (!resource || !isOfficeResource(resource) || !resource.fileUrl) return
   officePreviewLoading.value = true
   try {
     const res = await getResourcePreview(resource.id)
-    if (activeResource.value?.id !== resource.id) return
-    officePreview.value = res.data
-    if (!['DOCX', 'PPTX'].includes(res.data.previewType)) {
-      officePreviewError.value = res.data.message || '当前 Office 文件暂无可渲染内容，可下载查看'
-    }
+    if (!stale) officePreview.value = res.data
   } catch {
-    if (activeResource.value?.id !== resource.id) return
-    officePreviewError.value = 'Office 在线预览生成失败，请下载查看'
+    if (!stale) officePreviewError.value = 'Office 在线预览生成失败，请稍后重试'
   } finally {
-    officePreviewLoading.value = false
+    if (!stale) officePreviewLoading.value = false
   }
-}
-const toggleVideoTracking = async () => {
-  videoTrackingVisible.value = !videoTrackingVisible.value
-  if (videoTrackingVisible.value) {
-    await loadVideoTracking()
-    scheduleVideoHeatmapRender()
-  }
-}
-watch([previewDrawerVisible, videoTrackingVisible, activeResource], () => {
-  if (previewDrawerVisible.value && videoTrackingVisible.value && activeResource.value?.type === 'VIDEO') {
-    scheduleVideoHeatmapRender()
-  } else {
-    disposeVideoHeatmapChart()
-  }
-})
-
-watch(videoTrackingDetail, () => {
-  scheduleVideoHeatmapRender()
 })
 const handleVideoPreviewLoaded = () => {
   videoPreviewError.value = ''
@@ -699,24 +709,23 @@ const handleVideoPreviewError = () => {
 }
 
 onUnmounted(() => {
-  disposeVideoHeatmapChart()
+  loadSequence++
 })
 
 const formatSizeFromBytes = (size: number) => {
-  if (!size) return '0 KB'
+  if (!size) return '大小未知'
+  if (size < 1024) return size + ' B'
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
 const inferTypeByFile = (fileName: string): ResourceType => {
   const lower = fileName.toLowerCase()
-  if (lower.endsWith('.mp4') || lower.endsWith('.mov') || lower.endsWith('.webm')) return 'VIDEO'
+  if (/\.(mp4|m4v|mov|webm|ogv|ogg)$/.test(lower)) return 'VIDEO'
   if (lower.endsWith('.ppt') || lower.endsWith('.pptx')) return 'PPT'
   if (lower.endsWith('.doc') || lower.endsWith('.docx')) return 'WORD'
-  if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.gif')) return 'IMAGE'
-  if (lower.endsWith('.pdf')) return 'PDF'
-  if (lower.endsWith('.zip') || lower.endsWith('.py') || lower.endsWith('.java')) return 'CODE'
-  return 'CODE'
+  if (/\.(png|jpe?g|gif|webp|bmp)$/.test(lower)) return 'IMAGE'
+  return lower.endsWith('.pdf') ? 'PDF' : 'CODE'
 }
 
 const previewModeByType = (type: ResourceType): PreviewMode => {
@@ -726,358 +735,431 @@ const previewModeByType = (type: ResourceType): PreviewMode => {
   if (type === 'CODE') return 'code'
   return 'document'
 }
-const openUploadDialog = () => {
-  resetForm(resourceForm)
-  resetMentions()
-  resourceForm.courseId = selectedCourseId.value === '全部课程' ? (courses.value.length === 1 ? courses.value[0]?.id ?? null : null) : selectedCourseId.value
-  resourceForm.catalogId = selectedCatalogId.value === '全部目录' ? null : selectedCatalogId.value
+const resetUpload = () => {
+  linkAddress.value = ''
+  subtitle.value = undefined
+  transcribe.value = false
+  analyze.value = true
+  formError.value = ''
+  actionNotice.value = ''
+}
+const openUploadDialog = (room: Room | undefined = filterRoom.value) => {
+  resetUpload()
+  Object.assign(resourceForm, createEmptyForm(), {
+    courseId: currentCourse.value?.id ?? null,
+    visibleScope: room ? [room.id] : [],
+    catalogId: selectedCatalogId.value === '全部目录' ? null : selectedCatalogId.value,
+  })
   uploadFileList.value = []
   uploadDialogVisible.value = true
 }
-
 const clearActionQuery = () => {
   const nextQuery = { ...route.query }
-  for (const key of ['action', 'courseId', 'classId', 'catalogNodeId', 'nodeId']) delete nextQuery[key]
+  // An audience hint belongs to the one-shot request. Never replay it as a list filter.
+  if (nextQuery.action === 'upload' || (nextQuery.resourceId != null && nextQuery.nodeId === undefined)) {
+    delete nextQuery.classId
+  }
+  if (nextQuery.action === 'upload') {
+    delete nextQuery.nodeId
+    delete nextQuery.catalogNodeId
+    delete nextQuery.v
+  }
+  delete nextQuery.action
+  delete nextQuery.resourceId
+  delete nextQuery.fragment
+  delete nextQuery.edition
   void router.replace({ path: route.path, query: nextQuery })
 }
 
 const openInitialResourceAction = () => {
-  if (route.query.action !== 'upload') return
-  openUploadDialog()
-  const course = courses.value.find(item => item.id === Number(route.query.courseId))
-  if (!course && route.query.courseId) {
-    uploadDialogVisible.value = false
-    showTeacherToast?.('原课程已不可用，请刷新课程目录')
+  if (loading.value || (loadError.value && !currentCourse.value) || saving.value) return
+  if (citation.value) {
+    if (citation.value.request) selectedRoom.value = citation.value.request.classId
+    return
   }
-  if (course) {
-    resourceForm.courseId = course.id
-    const cls = Number(route.query.classId)
-    if (courseClassOptions.value.some(item => item.id === cls)) resourceForm.classId = cls
-    else if (route.query.classId) resourceForm.classId = null
-    const chapter = Number(route.query.catalogNodeId)
-    if (course.catalogNodes.some(n => n.id === chapter)) resourceForm.catalogId = chapter
-    const point = Number(route.query.nodeId)
-    if (resourceKnowledgeSuggestions.value.some(n => n.id === point)) resourceForm.knowledgeIds = [point]
-    if ((route.query.classId && resourceForm.classId !== cls)
-      || (route.query.catalogNodeId && resourceForm.catalogId !== chapter)
-      || (route.query.nodeId && !resourceForm.knowledgeIds.includes(point))) {
-      uploadDialogVisible.value = false
-      showTeacherToast?.('教学班、章节或知识点已变化，请返回目录刷新核对')
+  // An upload coming from the chapter editor names a chapter/point but carries no graph version.
+  // Versioned graph links always follow the stricter graph navigation branch below.
+  if (route.query.action === 'upload' && route.query.v === undefined && route.query.resourceId === undefined) {
+    const { courseId, classId, catalogNodeId, nodeId } = route.query
+    const room = openRooms.value.find(item => String(item.id) === classId)
+    const catalog = catalogOptions.value.find(option => String(option.id) === catalogNodeId)
+    const point = currentCourse.value && knowledgeOptionsByCourse.value[currentCourse.value.id]?.find(item => String(item.id) === nodeId)
+    if (classId !== undefined && !room) actionNotice.value = '原教学班已不可用，请重新选择上传范围。'
+    else if (!canUpload.value) actionNotice.value = '请先开放一个教学班。'
+    else if ((courseId !== undefined && courseId !== String(currentCourse.value?.id))
+      || (catalogNodeId !== undefined && !catalog)
+      || (nodeId !== undefined && (!point || !courseId))) {
+      actionNotice.value = '课程、章节或知识点已变化，请返回目录刷新核对。'
+    } else {
+      openUploadDialog(room)
+      if (catalog) resourceForm.catalogId = catalog.id
+      if (point) resourceForm.knowledgeText = tagFor(point.id)
     }
+    clearActionQuery()
+    return
   }
+  if (route.query.nodeId !== undefined) {
+    if (topic.value) {
+      selectedRoom.value = openRooms.value.find(room => String(room.id) === route.query.classId)?.id ?? 'all'
+    }
+    return
+  }
+  if (route.query.resourceId != null) {
+    const id = route.query.resourceId
+    const item = resources.value.find(r => String(r.id) === id)
+    const hint = route.query.classId
+    const room = openRooms.value.find(r => String(r.id) === hint)
+    if (!item && loadError.value) return
+    if (!item || (route.query.courseId !== undefined && route.query.courseId !== String(item.courseId))) {
+      actionNotice.value = '资料已移除或不属于当前课程，请重新选择。'
+    } else if (hint !== undefined && (!room || !visibleIn(item, room.id))) {
+      actionNotice.value = '原教学班已不可用或该班无法查看此资料，请重新选班。'
+    } else {
+      if (room) changeRoom(room.id)
+      openDetailDialog(item)
+    }
+  } else if (route.query.action === 'upload') {
+    actionNotice.value = '请重新选择需要上传的章节和班级。'
+  } else if (route.query.classId !== undefined || route.query.tool === 'batch') {
+    const requested = openRooms.value.find(r => String(r.id) === route.query.classId)
+    if (route.query.classId !== undefined && !requested) {
+      actionNotice.value = '指定的教学班已不可用，请重新选择可见班级。'
+      return
+    }
+    if (requested) selectedRoom.value = requested.id
+    if (route.query.tool !== 'batch') return
+    resourceTool('batch')
+    const { tool, ...rest } = route.query
+    void router.replace({ path: route.path, query: rest })
+    return
+  } else return
   clearActionQuery()
 }
-
-watch(() => route.query.action, () => {
-  openInitialResourceAction()
-})
+watch(() => route.query, openInitialResourceAction)
 
 const openBatchDialog = () => {
+  resetUpload()
+  batchScope.value = filterRoom.value ? [filterRoom.value.id] : []
+  batchDownload.value = true
+  batchFailures.value.clear()
   batchFileList.value = []
-  batchClassId.value = batchClasses.value.length === 1 ? batchClasses.value[0]?.id ?? null : null
   batchDialogVisible.value = true
 }
-
 const handleUploadFileChange = (file: UploadFile) => {
-  resetMentions()
+  formError.value = ''
   uploadFileList.value = file ? [file] : []
   if (!resourceForm.title && file.name) resourceForm.title = file.name.replace(/\.[^.]+$/, '')
   resourceForm.type = inferTypeByFile(file.name || '')
 }
 
-const handleUploadFileRemove = () => {
-  resetMentions()
+const handleUploadFileRemove = (file: UploadFile) => {
+  if (resourceForm.title === file.name.replace(/\.[^.]+$/, '')) resourceForm.title = ''
   uploadFileList.value = []
+  formError.value = ''
+  subtitle.value = undefined
+  transcribe.value = false
 }
 
 
 const handleEditFileChange = (file: UploadFile) => {
+  formError.value = ''
   editUploadFileList.value = file ? [file] : []
   if (!editForm.title && file.name) editForm.title = file.name.replace(/\.[^.]+$/, '')
   editForm.type = inferTypeByFile(file.name || '')
 }
 
 const handleEditFileRemove = () => {
+  formError.value = ''
   editUploadFileList.value = []
   if (activeResource.value) editForm.type = activeResource.value.type
+  subtitle.value = undefined
+  transcribe.value = false
 }
-
 const getSelectedRawFile = (files: UploadUserFile[]) => {
   const raw = files[0]?.raw
   return raw instanceof File ? raw : null
 }
 
-const readVideoDurationSeconds = (file: File): Promise<number | undefined> => new Promise((resolve) => {
-  const video = document.createElement('video')
-  const objectUrl = URL.createObjectURL(file)
-  const cleanup = () => {
-    URL.revokeObjectURL(objectUrl)
-    video.removeAttribute('src')
-    video.load()
-  }
-  video.preload = 'metadata'
-  video.onloadedmetadata = () => {
-    const duration = Number.isFinite(video.duration) ? Math.ceil(video.duration) : undefined
-    cleanup()
-    resolve(duration && duration > 0 ? duration : undefined)
-  }
-  video.onerror = () => {
-    cleanup()
-    resolve(undefined)
-  }
-  video.src = objectUrl
+function getVideoDurationSeconds(file: File, type: ResourceType) {
+  if (type !== 'VIDEO' || !URL.createObjectURL) return
+  return new Promise<number | undefined>((resolve) => {
+    const video = document.createElement('video')
+    const objectUrl = URL.createObjectURL(file)
+    const timeout = window.setTimeout(() => finish(), 5000)
+    function finish(duration?: number) {
+      window.clearTimeout(timeout)
+      video.onloadedmetadata = null
+      video.onerror = null
+      video.removeAttribute('src')
+      URL.revokeObjectURL(objectUrl)
+      resolve(duration && Number.isFinite(duration) && duration > 0 ? Math.ceil(duration) : undefined)
+    }
+    video.preload = 'metadata'
+    video.onloadedmetadata = () => finish(video.duration)
+    video.onerror = () => finish()
+    video.src = objectUrl
+  })
+}
+const splitKnowledgeText = (text: string) => text
+  .split(/[、,，;；\n]/)
+  .map((item) => item.trim())
+  .filter(Boolean)
+
+const resourceKnowledgeTags = computed({
+  get: () => splitKnowledgeText(resourceForm.knowledgeText),
+  set: (tags: string[]) => { resourceForm.knowledgeText = tags.join('，') },
 })
 
-const getVideoDurationSeconds = async (file: File, type: ResourceType) => {
-  if (type !== 'VIDEO') return undefined
-  return readVideoDurationSeconds(file)
-}
-
-const getRequestErrorMessage = (error: unknown, fallback: string) => {
-  const responseMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
-  if (responseMessage) return responseMessage
-  const errorMessage = error instanceof Error ? error.message : ''
-  return errorMessage || fallback
-}
+const editKnowledgeTags = computed({
+  get: () => splitKnowledgeText(editForm.knowledgeText),
+  set: (tags: string[]) => { editForm.knowledgeText = tags.join('，') },
+})
 
 const resourceKnowledgeSuggestions = computed(() => resourceForm.courseId ? knowledgeOptionsByCourse.value[resourceForm.courseId] ?? [] : [])
 const editKnowledgeSuggestions = computed(() => editForm.courseId ? knowledgeOptionsByCourse.value[editForm.courseId] ?? [] : [])
-
-async function checkMentions() {
-  const file = getSelectedRawFile(uploadFileList.value)
-  if (!file || !resourceForm.courseId) return
-  const token = ++matchNumber
-  aiRecognizing.value = true
+function resolveKnowledgeNodeIds(form: ResourceForm) {
+  const options = knowledgeOptionsByCourse.value[form.courseId!] ?? []
+  const ids = splitKnowledgeText(form.knowledgeText).map(tag => {
+    const saved = tag.match(/^知识点\s*#\s*(\d+)$/)
+    if (saved && options.some(node => node.id === Number(saved[1]))) return Number(saved[1])
+    const matches = options.filter(node => node.name === tag)
+    if (matches.length !== 1) throw new Error(`请在知识图谱核对“${tag}”，只可关联本课已确认的知识点。`)
+    return matches[0]!.id
+  })
+  return [...new Set(ids)]
+}
+function previewTags(form: ResourceForm) {
   try {
-    const { data } = await findMentions(resourceForm.courseId, file)
-    if (token !== matchNumber) return
-    mentions.value = data
-    mentionHint.value = data.length ? '原文提到了以下知识点，勾选后才会关联。' : '正文没有命中已有知识点名称，可手动选择。'
-  } catch (e) {
-    if (token === matchNumber) mentionHint.value = getRequestErrorMessage(e, '正文读取失败，可手动关联')
-  } finally {
-    if (token === matchNumber) aiRecognizing.value = false
+    return resolveKnowledgeNodeIds(form)
+  } catch {
+    return undefined
   }
 }
-const saveResource = async () => {
+const newIds = computed(() => previewTags(resourceForm))
+const editedIds = computed(() => previewTags(editForm))
+const reviewedFile = computed(() => resources.value.find(row => row.id === review.value?.id))
+type Action = Exclude<typeof savingAction.value, ''>
+async function submit(action: Action, save: () => Promise<void>) {
   if (saving.value) return
-  if (!resourceForm.courseId || !resourceForm.classId || !resourceForm.title.trim()) {
-    showTeacherToast?.('请选择课程、教学班并填写标题')
-    return
-  }
-  const file = getSelectedRawFile(uploadFileList.value)
-  const isLink = resourceForm.type === 'LINK'
-  if (isLink ? !resourceForm.linkUrl.trim() : !file?.size) {
-    showTeacherToast?.(isLink ? '请填写外部链接' : '请选择非空文件')
-    return
-  }
-  saving.value = true
+  savingAction.value = action
+  formError.value = ''
+  progress.value = action === 'draft' ? '正在保存草稿…' : '正在保存资料…'
   try {
-    const userId = userStore.state.user?.id ?? 0
-    if (!userId) {
-      showTeacherToast?.('请先登录')
-      return
-    }
-    const knowledgeNodeIds = [...resourceForm.knowledgeIds]
-    const resourceType = resourceForm.type === 'WORD' ? 'DOC' : resourceForm.type
-    const durationSeconds = file ? await getVideoDurationSeconds(file, resourceForm.type) : undefined
+    if (!userStore.state.user?.id) throw new Error('请先登录教师账号')
+    if (!canUpload.value) throw new Error('请先开放一个教学班')
+    await save()
+  } catch (e) {
+    formError.value = errorMessage(e, '保存失败，已保留填写内容，请重试')
+  } finally {
+    savingAction.value = ''
+    progress.value = ''
+  }
+}
+
+function metadataFor(form: ResourceForm) {
+  const title = form.title.trim()
+  if (!title || title.length > 160) throw new Error('请填写 1 至 160 字的资源标题')
+  return {
+    resourceTitle: title,
+    resourceType: form.type === 'WORD' ? 'DOC' : form.type,
+    catalogNodeId: form.catalogId,
+    knowledgeNodeIds: resolveKnowledgeNodeIds(form),
+    downloadEnabled: form.downloadEnabled,
+  }
+}
+
+async function uploadFile(file: File, form: ResourceForm, draft: boolean, previous?: TeachingResource) {
+  if (!form.courseId || !file.size) throw new Error('请确认课程并选择非空文件')
+  if (previous?.edition && previous.edition.version == null) throw new Error('未能核对版本，请刷新资源列表')
+  const useCaption = analyze.value && form.type === 'VIDEO'
+  const input = {
+    ...publication(form.visibleScope, rooms.value, draft),
+    ...metadataFor(form),
+    file,
+    classId: form.courseId,
+    uploaderId: userStore.state.user!.id,
+    previousId: previous?.id,
+    previousVersion: previous?.edition?.version,
+    analyze: analyze.value,
+    subtitle: useCaption ? subtitle.value : undefined,
+    transcribe: useCaption && !subtitle.value && transcribe.value,
+  }
+  const durationSeconds = await getVideoDurationSeconds(file, form.type)
+  return (await uploadEdition({ ...input, durationSeconds })).data
+}
+
+const saveResource = (publishNow: boolean) => submit(publishNow ? 'publish' : 'draft', async () => {
+  if (uploadingLink.value) {
+    const selected = resourceForm.visibleScope
+    if (!publishNow || selected === '*' || selected.length !== 1) throw new Error('请选择一个班级发布外部链接。')
+    const room = openRooms.value.find(item => item.id === selected[0])
+    if (!room) throw new Error('请选择开放的教学班。')
+    const linkUrl = linkAddress.value.trim()
+    if (!/^https?:\/\//i.test(linkUrl)) throw new Error('请填写有效的 HTTP 或 HTTPS 链接。')
     await apiCreateResource({
-      file: isLink ? undefined : file ?? undefined,
-      linkUrl: isLink ? resourceForm.linkUrl.trim() : undefined,
-      classId: resourceForm.classId,
-      catalogNodeId: resourceForm.catalogId,
-      uploaderId: userId,
-      resourceTitle: resourceForm.title.trim(),
-      resourceType,
-      durationSeconds,
-      knowledgeNodeIds,
-      downloadEnabled: resourceForm.downloadEnabled,
+      ...metadataFor(resourceForm), classId: room.id, uploaderId: userStore.state.user!.id, linkUrl,
     })
     uploadDialogVisible.value = false
-    showTeacherToast?.('资源已保存')
-    currentPage.value = 1
-    await loadResources()
-  } catch (e) {
-    console.error('资源上传失败:', e)
-    showTeacherToast?.(getRequestErrorMessage(e, '资源上传失败，请重试'))
-  } finally { saving.value = false }
-}
-
-const saveBatchResources = async () => {
-  if (saving.value) return
-  if (!batchClassId.value) return showTeacherToast?.('请选择教学班')
-  if (batchFileList.value.length === 0) {
-    showTeacherToast?.('请先选择要批量上传的文件')
+    showTeacherToast?.('链接已保存至' + roomLabel(room))
+    await materialsChanged()
     return
   }
-  const classId = batchClassId.value
-  saving.value = true
-  const failed: UploadUserFile[] = []
-  let successCount = 0
-  for (const file of batchFileList.value) {
+  const file = getSelectedRawFile(uploadFileList.value)
+  if (!file) throw new Error('请先选择要上传的文件')
+  const created = await uploadFile(file, resourceForm, !publishNow)
+  uploadDialogVisible.value = false
+  const message = publishNow ? '已发布至' + scopeLabel(resourceForm.visibleScope, rooms.value) : '已保存草稿，仅教师可见'
+  if (created.hits?.length || (analyze.value && !topicIndex.value && canBuildFrom(created))) review.value = created
+  showTeacherToast?.(message + (created.hits?.length ? '，请核对推荐片段' : ''))
+  await materialsChanged()
+})
+
+const saveBatchResources = (publishNow: boolean) => submit(publishNow ? 'publish' : 'draft', async () => {
+  const course = currentCourse.value
+  if (!course) throw new Error('请先开设 Python 课程')
+  const batch = [...batchFileList.value]
+  if (!batch.length) throw new Error('请先选择要批量上传的文件')
+  publication(batchScope.value, course.rooms, !publishNow)
+  batchFailures.value.clear()
+  for (const [index, file] of batch.entries()) {
+    progress.value = `正在上传 ${index + 1} / ${batch.length} · ${file.name}`
     try {
-      const type = inferTypeByFile(file.name || '')
-      const raw = file.raw instanceof File ? file.raw : null
-      if (raw && raw.size > 0) {
-        const resourceType = type === 'WORD' ? 'DOC' : type
-        const durationSeconds = await getVideoDurationSeconds(raw, type)
-        await apiUploadAndCreateResource({
-          file: raw,
-          classId,
-          uploaderId: userStore.state.user?.id ?? 0,
-          resourceTitle: (file.name || '未命名资源').replace(/\.[^.]+$/, ''),
-          resourceType,
-          durationSeconds,
-          downloadEnabled: true,
-        })
-        successCount++
-      } else failed.push(file)
-    } catch {
-      failed.push(file)
+      if (!(file.raw instanceof File) || !file.raw.size) throw new Error('文件为空，请移除后重新选择')
+      await uploadFile(file.raw, {
+        ...createEmptyForm(),
+        title: file.name.replace(/\.[^.]+$/, '') || file.name,
+        type: inferTypeByFile(file.name),
+        courseId: course.id,
+        visibleScope: batchScope.value,
+        downloadEnabled: batchDownload.value,
+      }, !publishNow)
+      batchFileList.value = batchFileList.value.filter(item => item.uid !== file.uid)
+    } catch (e) {
+      batchFailures.value.set(file.uid, errorMessage(e, '上传失败，请重试'))
     }
   }
-  saving.value = false
-  batchFileList.value = failed
-  batchDialogVisible.value = failed.length > 0
-  showTeacherToast?.('成功上传 ' + successCount + ' 份' + (failed.length ? '，剩余 ' + failed.length + ' 份请重试' : ''))
-  await loadResources()
-}
-
+  const done = batch.length - batchFileList.value.length
+  if (done) {
+    const impact = publishNow ? '发布至' + scopeLabel(batchScope.value, rooms.value) : '保存为草稿'
+    showTeacherToast?.(`${done} 份资料已${impact}`)
+    await materialsChanged()
+  }
+  if (!batchFileList.value.length) batchDialogVisible.value = false
+  else formError.value = `已完成 ${done} 份，剩余 ${batchFileList.value.length} 份。重试只会处理下列待上传文件。`
+})
 const openPreview = (resource: TeachingResource) => {
   activeResource.value = resource
   videoTrackingVisible.value = false
-  rawVideoTracking.value = null
-  videoTrackingError.value = ''
+  imageLoadError.value = false
   videoPreviewError.value = ''
-  officePreview.value = null
-  officePreviewError.value = ''
   previewDrawerVisible.value = true
-  void loadOfficePreview(resource)
 }
 
 const fillEditForm = (resource: TeachingResource) => {
+  const scope = resource.scope
+  separateFile.value = !resource.edition
   Object.assign(editForm, {
     courseId: resource.courseId,
     catalogId: resource.catalogId,
     title: resource.title,
     type: resource.type,
-    classId: resource.classId,
+    visibleScope: scope === '*' ? '*' : scope.filter(id => openRooms.value.some(room => room.id === id)),
     downloadEnabled: resource.downloadEnabled,
-    knowledgeIds: [...resource.knowledgeIds],
-    linkUrl: resource.type === 'LINK' ? resource.fileName : '',
+    knowledgeText: resource.knowledgeIds.map(tagFor).join('，'),
   })
 }
 
-const openDetailDialog = (resource: TeachingResource) => {
+const openDetailDialog = (resource: TeachingResource, editing = false) => {
   activeResource.value = resource
+  resetUpload()
   fillEditForm(resource)
   editUploadFileList.value = []
-  detailEditing.value = false
+  detailEditing.value = editing && canUpload.value
   editDialogVisible.value = true
 }
 
-const saveEditResource = async () => {
-  if (!activeResource.value || !editForm.courseId || !editForm.title.trim()) return
-  if (saving.value) return
-  saving.value = true
-  try {
-    const knowledgeNodeIds = [...editForm.knowledgeIds]
-    if (activeResource.value.invalidTags) {
-      const confirmed = await ElMessageBox.confirm('原有知识点记录无法读取。保存会用当前选择的知识点替换原记录，请先核对。', '核对旧资料', { confirmButtonText: '确认使用当前选择' }).catch(() => false)
-      if (!confirmed) return
-    }
-    // 如果有新文件，使用 createResource 重新上传并创建；否则仅更新信息
-    const file = getSelectedRawFile(editUploadFileList.value)
-    if (file) {
-      if (file.size <= 0) {
-        showTeacherToast?.('文件不能为空')
-        return
-      }
-      const resourceType = editForm.type === 'WORD' ? 'DOC' : editForm.type
-      const durationSeconds = await getVideoDurationSeconds(file, editForm.type)
-      await apiCreateResource({
-        file,
-        classId: activeResource.value.classId,
-        catalogNodeId: editForm.catalogId,
-        uploaderId: userStore.state.user?.id ?? 0,
-        resourceTitle: editForm.title.trim(),
-        resourceType,
-        durationSeconds,
-        knowledgeNodeIds,
-        downloadEnabled: editForm.downloadEnabled,
-      })
-    } else {
-      // 仅更新资源元信息（PUT /api/resources/{id}）
-      await apiUpdateResource(activeResource.value.id, {
-        resourceTitle: editForm.title.trim(),
-        catalogNodeId: editForm.catalogId ?? 0,
-        knowledgeNodeIds,
-        downloadEnabled: editForm.downloadEnabled,
-      })
-    }
-    editUploadFileList.value = []
-    detailEditing.value = false
-    editDialogVisible.value = false
-    showTeacherToast?.(file ? '已另存为新资源，原资源及引用保留' : '资源信息已更新')
-    await loadResources()
-  } catch (e) {
-    showTeacherToast?.(getRequestErrorMessage(e, '更新资源失败，请重试'))
-  } finally { saving.value = false }
+const scopeChanged = computed(() => {
+  const old = activeResource.value?.scope
+  const next = editForm.visibleScope
+  if (!old || isEditingDraft.value) return false
+  if (old === '*' || next === '*') return old !== next
+  return old.length !== next.length || old.some(id => !next.includes(id))
+})
+const saveEditLabel = computed(() => {
+  if (editUploadFileList.value.length && separateFile.value) return '另存并发布'
+  if (isEditingDraft.value) return editUploadFileList.value.length ? '发布新版' : '发布草稿'
+  if (scopeChanged.value && canEditScope.value) return '保存并更新范围'
+  return editUploadFileList.value.length ? '按原范围发布新版' : '保存'
+})
+const legacyPublicFile = computed(() => !!activeResource.value?.fileUrl?.startsWith('/uploads/'))
+const notebookWarning = '自动打标只读取源码和 Markdown。发布会共享整个原件，请先清空输出并检查隐私。'
+const hasNotebook = (files: UploadUserFile[]) => files.some(file => /\.ipynb$/i.test(file.name))
+const editingNotebook = computed(() => editUploadFileList.value.length
+  ? hasNotebook(editUploadFileList.value)
+  : /\.ipynb$/i.test(activeResource.value?.fileName || ''))
+
+const saveEditResource = (action: Action) => submit(action, async () => {
+  const row = activeResource.value
+  if (!row || !editForm.courseId) throw new Error('请重新打开资源详情')
+  const file = getSelectedRawFile(editUploadFileList.value)
+  const current = row.edition
+  const draft = action !== 'publish'
+  if (editUploadFileList.value.length && !file) throw new Error('请重新选择要替换的文件')
+  if (row.invalidTags) {
+    const confirmed = await ElMessageBox.confirm('原有知识点记录无法读取，继续将使用当前选择的知识点。', '核对旧资料',
+      { confirmButtonText: '确认使用当前选择' }).catch(() => false)
+    if (!confirmed) return
+  }
+  if (file) {
+    if (!separateFile.value && !canReplace.value) throw new Error('该旧文件仅能另存为新资料')
+    const created = await uploadFile(file, editForm, draft, separateFile.value ? undefined : row)
+    if (created.hits?.length || created.changes?.length) review.value = created
+  } else if (current) {
+    if (current.version == null) throw new Error('未能核对版本，请刷新资源列表')
+    const { audience } = publication(editForm.visibleScope, rooms.value, draft)
+    await editEdition(editForm.courseId, row.id, current.version, audience, metadataFor(editForm), draft)
+  } else {
+    await apiUpdateResource(row.id, { ...metadataFor(editForm), resourceType: undefined, catalogNodeId: editForm.catalogId ?? 0 })
+  }
+  editDialogVisible.value = false
+  showTeacherToast?.(draft ? '已保存草稿，仅教师可见' : '资源已更新，可见范围为' +
+    (canEditScope.value ? scopeLabel(editForm.visibleScope, rooms.value) : row.visibleScope))
+  await materialsChanged()
+})
+
+function withdrawPublication() {
+  const row = activeResource.value
+  if (!row?.edition || saving.value || isEditingDraft.value) return
+  const warning = legacyPublicFile.value ? '旧版已知公开链接仍可能访问，无法通过撤回作废。' : ''
+  void confirmPrimary(`“${row.title}”将从${row.visibleScope}撤回，学生不能再从课程查看，后续交接也无法选用。${warning}`,
+    () => saveEditResource('withdraw'), '确认撤回', '撤回为教师草稿')
 }
+
 const cancelDetailEditing = () => {
+  resetUpload()
   if (activeResource.value) fillEditForm(activeResource.value)
   editUploadFileList.value = []
   detailEditing.value = false
 }
 
-const closeDetailDialog = () => {
-  editDialogVisible.value = false
-  editUploadFileList.value = []
-  detailEditing.value = false
+const downloadResource = async (resource: TeachingResource) => {
+  if (downloading.value) return
+  if (!resource.downloadEnabled && resource.type !== 'LINK') return showTeacherToast?.('该资源仅允许在线查看')
+  downloading.value = resource.id
+  try {
+    await downloadMaterial(rawResourceUrl(resource), resource.type === 'LINK' ? undefined : resource.fileName)
+  } catch (e) {
+    showTeacherToast?.(errorMessage(e, '获取文件失败，请稍后重试'))
+  } finally { downloading.value = undefined }
 }
-
-const downloadActiveResource = () => {
-  const resource = activeResource.value
-  if (!hasResourceFile(resource)) {
-    showTeacherToast?.('该资源暂未上传文件')
-    return
-  }
-  if (!resource?.downloadEnabled) {
-    showTeacherToast?.('此资料未开启下载按钮')
-    return
-  }
-  if (!activeResourceUrl.value) {
-    showTeacherToast?.('该资源缺少可访问文件地址')
-    return
-  }
-
-  const link = document.createElement('a')
-  link.href = activeResourceUrl.value
-  link.target = '_blank'
-  link.rel = 'noopener noreferrer'
-  if (resource.type !== 'LINK') link.download = resource.fileName
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-}
-
-const downloadResource = (resource: TeachingResource) => {
-  videoTrackingVisible.value = false
-  rawVideoTracking.value = null
-  videoTrackingError.value = ''
-  videoPreviewError.value = ''
-  activeResource.value = resource
-  downloadActiveResource()
-}
-
 const deleteResource = async (resource: TeachingResource) => {
   try {
     await apiDeleteResource(resource.id)
     selectedRows.value = selectedRows.value.filter((item) => item.id !== resource.id)
     showTeacherToast?.('资源已删除')
-    await loadResources()
+    await materialsChanged()
   } catch (e) {
-    showTeacherToast?.(getRequestErrorMessage(e, '删除资源失败'))
+    showTeacherToast?.(errorMessage(e, '删除资源失败'))
   }
 }
 
@@ -1086,26 +1168,25 @@ const batchDelete = async () => {
     showTeacherToast?.('请先选择资源')
     return
   }
-  let successCount = 0
-  const targets = [...selectedRows.value]
-  for (const item of targets) {
+  const chosen = [...selectedRows.value]
+  const failed: string[] = []
+  for (const item of chosen) {
     try {
       await apiDeleteResource(item.id)
-      successCount++
-    } catch {
-      // 单个失败不影响其他
+    } catch (e) {
+      failed.push(item.title + ' · ' + errorMessage(e, '删除失败'))
     }
   }
   selectedRows.value = []
-  showTeacherToast?.(`已删除 ${successCount} 个资源${successCount < targets.length ? `，${targets.length - successCount} 个失败` : ''}`)
+  actionNotice.value = failed.length ? `${failed.length} 份未删除。 ${failed.join('、')}` : ''
+  showTeacherToast?.(`已删除 ${chosen.length - failed.length} 份资源`)
+  if (chosen.length > failed.length) publishTeachingChange('materials')
   await loadResources()
 }
-const exportResources = async () => {
-  const result = await getAllResources(currentFilter()).catch(() => null)
-  if (!result) return showTeacherToast?.('导出失败，请刷新重试')
-  const filtered = result.map(item => mapCourseResource(item, classMap.value))
-  const headers = ['资源名称', '文件名', '类型', '所属课程', '关联目录', '所属教学班', '知识点', '允许下载', '上传者', '上传时间']
-  const rows = filtered.map((item) => [
+const exportResources = () => {
+  const headers = ['资源名称', '文件名', '类型', '所属课程', '关联目录', '可见范围', '知识点', '允许下载', '上传者', '上传时间']
+  const exporting = selectedRows.value.length ? selectedRows.value : filteredResources.value
+  const rows = exporting.map((item) => [
     item.title,
     item.fileName,
     typeMeta[item.type].label,
@@ -1117,8 +1198,11 @@ const exportResources = async () => {
     item.uploader,
     item.uploadTime,
   ])
-  const safeCell = (cell: string) => /^[\s]*[=+@-]/.test(cell) ? "'" + cell : cell
-  const csv = [headers, ...rows].map((row) => row.map((cell) => `"${safeCell(String(cell)).replace(/"/g, '""')}"`).join(',')).join('\n')
+  const csvCell = (cell: string) => {
+    const text = /^[\s]*[=+@-]/.test(cell) ? "'" + cell : cell
+    return '"' + text.replace(/"/g, '""') + '"'
+  }
+  const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\n')
   const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -1130,302 +1214,447 @@ const exportResources = async () => {
 }
 
 const resetFilters = () => {
+  if (route.query.nodeId !== undefined) setTopic()
+  else changeRoom('all')
   keyword.value = ''
-  selectedCourseId.value = '全部课程'
+  selectedGroup.value = 'all'
+  selectedRoom.value = 'all'
   selectedCatalogId.value = '全部目录'
   selectedType.value = '全部类型'
 }
 </script>
 <template>
-  <div class="resource-page">
-    <h1 class="page-title">教学资源</h1>
-    <el-alert v-if="metadataError" :title="metadataError" type="warning" :closable="false" />
+  <div class="resource-page teaching-page">
+    <TeachingPageHeader title="教学资源" :course-id="currentCourse?.id" :class-id="filterRoom?.id" @local="resourceTool"
+      description="查找或上传课程资料，按知识点检查各班能看到的内容。"
+      :loading="loading" :error="loadError" @retry="initialize">
+      <template v-if="currentCourse">
+        <select v-if="courseOptions.length > 1" class="course-picker" aria-label="切换资源课程" :value="selectedCourse"
+          :disabled="loading || saving || !!reviewLoading" @change="changeCourse(Number(($event.target as HTMLSelectElement).value))">
+          <option v-for="course in courseOptions" :key="course.id" :value="course.id">{{ course.name }} #{{ course.id }}</option>
+        </select>
+        <RouterLink v-if="!canUpload" :to="'/teacher/courses/'+currentCourse.id+'/classes'">管理教学班</RouterLink>
+        <button v-if="canUpload && topicIndex" type="button" class="match-toggle" :aria-expanded="matchOpen"
+          @click="resourceTool(matchOpen ? 'resources' : 'match')">{{ matchOpen ? '收起选材' : '按知识点选材' }}</button>
+      </template>
+      <RouterLink v-else-if="!loading && !loadError" to="/teacher/courses?action=create">开设课程</RouterLink>
+    </TeachingPageHeader>
 
 
-    <el-card class="filter-card" shadow="never">
-      <el-form class="filter-form" label-position="top">
-        <el-form-item label="资源信息">
-          <el-input v-model="keyword" class="resource-search" placeholder="搜索资源名称 / 文件名" clearable>
-            <template #prefix><el-icon><Search /></el-icon></template>
-          </el-input>
-        </el-form-item>
-        <el-form-item label="所属课程">
-          <el-select v-model="selectedCourseId" class="resource-filter">
-            <el-option label="全部课程" value="全部课程" />
-            <el-option v-for="course in courses" :key="course.id" :label="course.name" :value="course.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="课程目录">
-          <el-select v-model="selectedCatalogId" :disabled="selectedCourseId === '全部课程'" class="resource-filter">
-            <el-option label="全部目录" value="全部目录" />
-            <el-option v-for="node in catalogFilterOptions" :key="node.id" :label="node.label" :value="node.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="资源类型">
-          <el-select v-model="selectedType" class="resource-filter">
-            <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-        <div class="filter-actions">
-          <el-button type="primary" :icon="Search" @click="loadResources">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
+    <div v-if="actionNotice" class="action-notice" role="alert">
+      <span>{{ actionNotice }}</span>
+      <el-button v-if="canUpload && actionNotice.includes('上传范围')" @click="openUploadDialog()">重新选择上传范围</el-button>
+      <el-button link @click="actionNotice = ''">关闭提示</el-button>
+    </div>
+    <div v-if="citation?.error" class="action-notice" role="alert">
+      {{ citation.error }} <el-button link @click="clearActionQuery">关闭定位提示</el-button>
+    </div>
+    <CitationReader v-if="citation?.request" :request="citation.request" @close="clearActionQuery" />
+    <MaterialReview v-if="review && currentCourse" :course-id="currentCourse.id" :record="review" :readonly="!canUpload"
+      @close="review = undefined" @updated="materialsChanged" @graph="loadKnowledgeOptions">
+      <template #impact="{ item, positions }">
+        <MaterialImpact v-if="topicIndex && reviewedFile && reviewedFile.edition?.version === item.version && !loading"
+          :index="topicIndex" :rooms="openRooms" :files="resources" :partial="partial"
+          :ids="reviewedIds(reviewedFile, item, positions)" :scope="reviewedFile.scope"
+          :previous-id="item.id" :mode="isDraft(item) ? 'draft' : 'review'" />
+      </template>
+    </MaterialReview>
+    <section class="library" aria-label="课程资源列表" :aria-busy="loading">
+      <div class="library-top">
+        <div class="resource-groups" role="group" aria-label="按资料状态查看">
+          <button v-for="group in groups" :key="group.value" type="button" :aria-pressed="group.value === selectedGroup"
+            @click="changeGroup(group.value)">
+            {{ group.label }} <span>{{ group.count }}</span>
+          </button>
         </div>
-      </el-form>
-    </el-card>
+        <div class="add-actions">
+          <el-button :icon="Upload" @click="openBatchDialog" :disabled="loading || !canUpload">批量上传</el-button>
+          <el-button type="primary" :icon="Plus" @click="openUploadDialog()" :disabled="loading || !canUpload">上传资源</el-button>
+        </div>
+      </div>
+      <form class="resource-filters" aria-label="筛选课程资源" @submit.prevent>
+        <el-input v-model="keyword" type="search" aria-label="搜索资源" placeholder="搜索标题、文件名或知识点" clearable>
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-select :model-value="selectedRoom" class="room-filter" aria-label="按可见班级筛选" @change="changeRoom">
+          <el-option label="全部班级" value="all"/>
+          <el-option v-for="room in roomStats" :key="room.id" :label="roomLabel(room)" :value="room.id">
+            <div class="room-option">
+              <span>{{ roomLabel(room) }}</span>
+              <span class="room-meter" aria-hidden="true">
+                <i :style="{ width: (room.count / Math.max(1, resources.length - draftCount) * 100) + '%' }" />
+              </span>
+              <span>{{ room.count }} 份可见</span>
+            </div>
+          </el-option>
+        </el-select>
+        <el-select v-model="selectedCatalogId" aria-label="按课程目录筛选">
+          <el-option label="全部目录" value="全部目录" />
+          <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
+        </el-select>
+        <el-select v-model="selectedType" aria-label="按资源类型筛选">
+          <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+        <div class="filter-tools">
+          <el-button v-if="filtered" class="clear-filters" link type="primary" @click="resetFilters">清除筛选</el-button>
+          <el-button :icon="Refresh" :loading="loading" aria-label="刷新资源" title="刷新资源" @click="initialize" />
+          <el-button :icon="Download" :disabled="!totalCount || loading" @click="exportResources">
+            {{ selectedRows.length ? '导出所选' : '导出清单' }}
+          </el-button>
+        </div>
+      </form>
 
-    <el-card class="table-card" shadow="never">
-      <div class="table-toolbar">
-        <el-button type="primary" :icon="Plus" @click="openUploadDialog" :disabled="loading">上传资源</el-button>
-        <el-button :icon="Upload" @click="openBatchDialog" :disabled="loading">批量上传</el-button>
-        <el-button :icon="Download" @click="exportResources">导出</el-button>
-        <el-button
-          plain
-          type="danger"
-          :icon="Delete"
-          :disabled="!selectedRows.length || loading"
-          @click="confirmDanger(
-            `确认删除选中的 ${selectedRows.length} 个资源吗？删除后无法恢复。`,
-            batchDelete,
-            '批量删除资源',
-          )"
-        >
-          批量删除{{ selectedRows.length ? ` (${selectedRows.length})` : '' }}
+      <div v-if="target.error && !loading" class="library-notice" role="alert">
+        {{target.error}} <button type="button" class="text-action" @click="resetFilters">清除失效选点</button>
+      </div>
+      <MaterialPath v-else-if="matchOpen && topicIndex && !loading && !loadError && openRooms.length && selectedGroup !== 'draft' && selectedGroup !== 'unlinked'"
+        :index="topicIndex" :resources="resources" :rooms="openRooms" :room="filterRoom" :partial="partial"
+        :selected="topic?.id" :lesson="route.query.lesson"
+        @focus="setTopic" @room="planForRoom" @upload="uploadForTopic" @detail="detailById" />
+      <div v-if="selectedRows.length" class="library-notice selected-info" role="status">
+        <b>本页已选 {{ selectedRows.length }} 份</b>
+        <button class="text-action" @click="selectedRows = []">取消选择</button>
+        <el-button v-if="canUpload" plain type="danger" :icon="Delete" :disabled="loading"
+          @click="confirmDanger(`确认删除选中的 ${selectedRows.length} 份资料吗？删除后无法恢复。`, batchDelete, '批量删除资源')">
+          批量删除
         </el-button>
       </div>
-
-      <el-table
-        class="resource-table"
-        :data="pagedResources"
-        row-key="id"
-        v-loading="loading"
-        element-loading-text="正在加载资源..."
-        :empty-text="listError || '暂无资源数据'"
-        @selection-change="selectedRows = $event"
-      >
-        <el-table-column type="selection" width="54" align="center" />
-        <el-table-column label="资源名称" min-width="220">
-          <template #default="{ row }">
-            <div class="resource-title-cell">
-              <strong>{{ row.title }}</strong>
-              <p>{{ row.fileName }}</p>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="类型" width="92">
-          <template #default="{ row }">
-            <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="courseName" label="所属课程" min-width="190" />
-        <el-table-column label="关联目录" min-width="190">
-          <template #default="{ row }">
-            <span :class="{ muted: row.catalogName === '未关联目录' }">{{ row.catalogName }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="visibleScope" label="教学班" width="120" />
-        <el-table-column label="知识点" min-width="170">
-          <template #default="{ row }">
-            <div class="knowledge-mini-list">
-              <span v-for="point in row.knowledgePoints.slice(0, 2)" :key="point">{{ point }}</span>
-              <span v-if="row.knowledgePoints.length > 2">+{{ row.knowledgePoints.length - 2 }}</span>
-              <span v-if="!row.knowledgePoints.length" class="muted">未关联</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="uploadTime" label="上传时间" width="150" />
-        <el-table-column label="操作" min-width="260" align="center" fixed="right">
-          <template #default="{ row }">
-            <div class="table-actions">
-              <el-button plain type="primary" size="small" @click="openPreview(row)">预览</el-button>
-              <el-button plain type="primary" size="small" @click="openDetailDialog(row)">详情</el-button>
-              <el-button plain type="primary" size="small" @click="downloadResource(row)">下载</el-button>
-              <el-button plain type="danger" size="small" @click="confirmDanger(
-                `确认删除资源“${row.title}”吗？删除后无法恢复。`,
-                () => deleteResource(row),
-                '删除资源',
-              )">删除</el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="resource-pagination">
-        <span class="total-text">共 {{ totalCount }} 条</span>
+      <div v-else-if="filtered && !loading" class="library-notice" role="status">
+        <span v-if="filterRoom">{{ roomLabel(filterRoom) }} 可见 · </span>
+        <span v-if="topic">{{ topic.nodeName }} · </span>
+        <span v-if="selectedGroup === 'draft'">草稿仅教师可见 · </span>
+        <span>共找到 {{ totalCount }} 份资料</span>
+      </div>
+      <div v-else-if="!loading && !canUpload && resources.length" class="library-notice" role="status">
+        教学班已归档，资料仅供查看。开放教学班后可编辑和发布。
+      </div>
+      <div v-if="loading" class="loading-library" role="status">
+        <el-skeleton :rows="5" animated/>
+        <span>正在加载资源…</span>
+      </div>
+      <table v-else-if="pagedResources.length" class="library-table">
+        <caption class="sr-only">课程资料及发布范围</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="selection-cell">
+              <input type="checkbox" aria-label="选择本页全部资源" :checked="allChecked"
+                :indeterminate="selectedRows.length > 0 && !allChecked" @change="toggleAll" />
+            </th>
+            <th scope="col" class="file-cell">资源名称</th>
+            <th scope="col" class="association-cell">目录与知识点</th>
+            <th scope="col" class="audience-cell">发布范围</th>
+            <th scope="col" class="date-cell" :aria-sort="oldestFirst ? 'ascending' : 'descending'">
+              <button type="button" class="date-sort" @click="oldestFirst = !oldestFirst">
+                上传时间 <el-icon><SortUp v-if="oldestFirst"/><SortDown v-else/></el-icon>
+              </button>
+            </th>
+            <th scope="col" class="operation-cell">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in pagedResources" :key="row.id" :class="{ checked: selectedRows.includes(row) }">
+            <td class="selection-cell">
+              <input type="checkbox" :aria-label="'选择资源 ' + row.title" :checked="selectedRows.includes(row)" @change="toggleSelection(row)" />
+            </td>
+            <td class="file-cell">
+              <div class="file-summary">
+                <ResourceMark :type="row.type" :name="row.fileName"/>
+                <div>
+                  <button type="button" class="resource-title" :title="row.title + ' · ' + row.fileName" @click="openDetailDialog(row)">
+                    {{ row.title }}
+                  </button>
+                  <div class="file-facts">
+                    <span>{{ /\.ipynb$/i.test(row.fileName) ? 'Notebook' : getTypeMeta(row.type).label }}</span>
+                    <span v-if="row.type !== 'LINK'">{{ row.fileSize }}</span>
+                    <span v-if="row.duration">{{ row.duration }}</span>
+                    <span v-if="row.edition">V{{ row.edition.revision }}</span>
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td class="association-cell">
+              <span class="clamp" :title="row.catalogName">{{ row.catalogName }}</span>
+              <button v-if="topicIndex?.graph.byId.has(row.knowledgeIds[0])" class="knowledge jump" type="button"
+                :title="row.knowledgePoints.join('、')" :aria-label="'查看'+row.knowledgePoints[0]+'的配套资料'"
+                @click="setTopic(row.knowledgeIds[0])">
+                <span>{{row.knowledgePoints[0]}}</span>
+                <span v-if="row.knowledgePoints.length > 1">+{{row.knowledgePoints.length-1}}</span>
+              </button>
+              <span v-else-if="row.knowledgePoints.length" class="knowledge" :title="row.knowledgePoints.join('、')">
+                <span>{{ row.knowledgePoints[0] }}</span>
+                <span v-if="row.knowledgePoints.length > 1">+{{ row.knowledgePoints.length - 1 }}</span>
+              </span>
+              <span v-else class="secondary">未关联知识点</span>
+            </td>
+            <td class="audience-cell">
+              <span class="publish-state" :class="{ draft: row.status === 'draft' }">
+                {{ row.status === 'draft' ? '草稿' : '已发布' }}
+              </span>
+              <span class="secondary clamp" :title="row.visibleScope">{{ row.status === 'draft' ? '仅教师可见' : row.visibleScope }}</span>
+            </td>
+            <td class="date-cell">
+              <time v-if="row.uploadTime" :datetime="row.uploadTime.replace(' ', 'T')">{{ row.uploadTime.slice(0, 10) }}</time>
+              <span class="secondary">{{ row.uploadTime.slice(11) || '时间未知' }}</span>
+            </td>
+            <td class="operation-cell">
+              <div class="row-actions">
+                <button type="button" class="text-action" @click="openPreview(row)">预览</button>
+                <button v-if="row.edition" type="button" class="text-action" :disabled="!!reviewLoading" @click="openReview(row.id)">
+                  {{ reviewLoading === row.id ? '读取中' : '引用' }}
+                </button>
+                <button v-if="row.status === 'draft' && canUpload" type="button" class="text-action" @click="openDetailDialog(row, true)">发布</button>
+                <button v-else type="button" class="text-action" @click="openDetailDialog(row)">详情</button>
+                <el-dropdown trigger="click" placement="bottom-end" :aria-label="row.title + '的更多操作'">
+                  <button type="button" class="more-actions" :aria-label="row.title + '的更多操作'"><el-icon><MoreFilled /></el-icon></button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-if="canUpload" :icon="Edit" @click="openDetailDialog(row, true)">编辑与换版</el-dropdown-item>
+                      <el-dropdown-item :icon="Download" :disabled="!!downloading || (!row.downloadEnabled && row.type !== 'LINK')" @click="downloadResource(row)">
+                        {{ row.type === 'LINK' ? '打开资源' : row.downloadEnabled ? '下载文件' : '仅可预览' }}
+                      </el-dropdown-item>
+                      <el-dropdown-item v-if="canUpload" divided :icon="Delete" class="resource-delete"
+                        @click="confirmDanger(`确认删除资源“${row.title}”吗？删除后无法恢复。`, () => deleteResource(row), '删除资源')">
+                        删除资源
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-else class="resource-empty">
+        <el-icon><FolderOpened /></el-icon>
+        <h2>{{ emptyTitle }}</h2>
+        <p>{{ emptyHint }}</p>
+        <el-button v-if="loadError" @click="initialize">重试</el-button>
+        <el-button v-else-if="filtered && resources.length" @click="resetFilters">显示全部资源</el-button>
+        <el-button v-else-if="canUpload" type="primary" :icon="Plus" @click="openUploadDialog()">上传第一份资源</el-button>
+      </div>
+      <div v-if="totalCount && !loading" class="resource-pagination">
+        <span>共 {{ totalCount }} 份资料</span>
         <el-config-provider :locale="zhCn">
-          <el-pagination
-            v-model:current-page="currentPage"
-            v-model:page-size="pageSize"
-            background
-            layout="sizes, prev, pager, next, jumper"
-            :total="totalCount"
-            :page-sizes="[5, 10, 20, 50]"
-            @current-change="loadResources"
-            @size-change="loadResources"
-          />
+          <el-pagination v-model:current-page="currentPage" v-model:page-size="pageSize" background
+            layout="sizes, prev, pager, next" :total="totalCount" :pager-count="5" :page-sizes="[5, 10, 20, 50]" />
         </el-config-provider>
       </div>
-    </el-card>
-
-    <el-dialog v-model="uploadDialogVisible" title="上传资源" width="min(760px, 94vw)" class="resource-dialog">
-      <el-form class="resource-form" label-width="106px">
-        <el-form-item label="所属课程" required>
-          <el-select v-model="resourceForm.courseId" placeholder="请选择课程">
-            <el-option v-for="course in courses" :key="course.id" :label="course.name" :value="course.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="课程目录">
-          <el-select v-model="resourceForm.catalogId" placeholder="可不关联目录" clearable>
-            <el-option v-for="node in filteredCatalogOptions" :key="node.id" :label="node.label" :value="node.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="资源标题" required><el-input v-model="resourceForm.title" placeholder="请输入资源标题" /></el-form-item>
-        <el-form-item label="资源类型">
-          <el-select v-model="resourceForm.type" :disabled="uploadFileList.length > 0">
-            <el-option v-for="item in typeOptions.slice(1)" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="resourceForm.type === 'LINK'" label="资源链接"><el-input v-model="resourceForm.linkUrl" placeholder="请输入外部链接地址" /></el-form-item>
-        <el-form-item label="教学班" required>
-          <el-select v-model="resourceForm.classId" placeholder="选择接收资料的教学班">
-            <el-option v-for="cls in courseClassOptions" :key="cls.id" :label="cls.name" :value="cls.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="知识点" class="form-full-row">
-          <el-select v-model="resourceForm.knowledgeIds" multiple filterable placeholder="选择已确认知识点，可稍后补充">
-            <el-option v-for="item in resourceKnowledgeSuggestions" :key="item.id" :value="item.id" :label="item.name + ' · #' + item.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="允许下载"><el-switch v-model="resourceForm.downloadEnabled" active-text="显示下载按钮" inactive-text="隐藏下载按钮" /></el-form-item>
-      </el-form>
-      <div v-if="resourceForm.type !== 'LINK'" class="resource-import-panel upload-file-section">
-        <strong>上传课程资源文件</strong>
-        <p>目录用于整理资料。保存后资源归入所选教学班。</p>
-        <el-upload
-          v-model:file-list="uploadFileList"
-          class="resource-uploader"
-          drag
-          :auto-upload="false"
-          :limit="1"
-          :on-change="handleUploadFileChange"
-          :on-remove="handleUploadFileRemove"
-        >
+    </section>
+    <el-dialog v-model="uploadDialogVisible" title="上传资源" width="min(720px, 94vw)" class="resource-dialog"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" destroy-on-close>
+      <el-button v-if="!uploadFileList.length" type="primary" link :disabled="saving" class="source-switch" @click="toggleLink">
+        {{ uploadingLink ? '改为上传文件' : '添加外部链接' }}
+      </el-button>
+      <div v-if="!uploadingLink" class="resource-import-panel">
+        <el-upload v-model:file-list="uploadFileList" class="resource-uploader compact" drag :auto-upload="false"
+          :limit="1" :disabled="saving" :on-change="handleUploadFileChange" :on-remove="handleUploadFileRemove"
+          :on-exceed="warnFileLimit">
           <el-icon class="upload-icon"><Upload /></el-icon>
           <div>拖拽文件到此处，或点击选择文件</div>
-          <template #tip><p class="upload-tip">文字 PDF、PPTX、DOCX、UTF-8 TXT 和 MD 可在本机查找原文。</p></template>
+          <template #tip><p class="upload-tip">支持 PDF、课件、视频、图片、Python 源码、Notebook 和数据附件。</p></template>
         </el-upload>
-        <div v-if="uploadFileList.length && resourceForm.courseId" class="mention-panel">
-          <el-button v-if="/\.(pdf|pptx|docx|txt|md)$/i.test(uploadFileList[0]?.name ?? '')"
-            :loading="aiRecognizing" :disabled="saving" @click="checkMentions">查找正文中的知识点</el-button>
-          <p role="status">{{ mentionHint }}</p>
-          <el-checkbox-group v-model="resourceForm.knowledgeIds">
-            <el-checkbox v-for="mention in mentions" :key="mention.nodeId" :value="mention.nodeId">
-              <b>{{ mention.name }}</b> · {{ mention.location }} · 共 {{ mention.fragmentCount }} 处
-              <span>{{ mention.quote }}</span>
-            </el-checkbox>
-          </el-checkbox-group>
-        </div>
       </div>
+      <el-form class="resource-form" label-width="86px" :disabled="saving" @submit.prevent>
+        <el-form-item label="所属课程">
+          <span>{{ currentCourse?.name }}</span>
+        </el-form-item>
+        <el-form-item label="课程目录">
+          <el-select v-model="resourceForm.catalogId" placeholder="不关联目录" clearable>
+            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="资源标题" required>
+          <el-input v-model="resourceForm.title" placeholder="请输入资源标题" :maxlength="160" />
+        </el-form-item>
+        <el-form-item v-if="uploadingLink" label="资源链接" required>
+          <el-input v-model="linkAddress" maxlength="500" placeholder="请输入 HTTP 或 HTTPS 链接" />
+        </el-form-item>
+        <el-form-item v-else label="资源类型">
+          <el-select v-model="resourceForm.type">
+            <el-option v-for="item in uploadTypes" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <fieldset v-if="uploadingLink" class="form-full-row link-classes" :disabled="saving">
+          <legend>选择一个教学班发布链接</legend>
+          <label v-for="room in openRooms" :key="room.id">
+            <input type="radio" name="linkClass" :value="room.id" :checked="resourceForm.visibleScope[0] === room.id"
+              @change="resourceForm.visibleScope = [room.id]">
+            {{ roomLabel(room) }}
+          </label>
+        </fieldset>
+        <ResourceAudience v-else v-model="resourceForm.visibleScope" :rooms="rooms" :disabled="saving" class="form-full-row" allow-draft />
+        <el-form-item label="知识点" class="form-full-row">
+          <KnowledgeTagInput v-model="resourceKnowledgeTags" :suggestions="resourceKnowledgeSuggestions" :disabled="saving"
+            placeholder="输入本课已确认的知识点后回车" hint="可留空，上传后再核对正文或字幕中的知识点。" />
+        </el-form-item>
+      </el-form>
+      <ResourceMentions v-if="mentionFile && resourceForm.courseId" :course-id="resourceForm.courseId"
+        :file="mentionFile" :selected="newIds ?? []" :disabled="saving" @toggle="toggleMention" />
+      <MaterialSuggestions v-if="topicIndex" v-model="resourceKnowledgeTags" :index="topicIndex"
+        :title="resourceForm.title" :file="uploadFileList[0]?.name || ''" :disabled="saving"/>
+      <MaterialImpact v-if="topicIndex && newIds?.length" :index="topicIndex" :files="resources" :partial="partial"
+        :ids="newIds" :scope="resourceForm.visibleScope" :rooms="openRooms" mode="publish" />
+      <div v-if="!uploadingLink" class="file-settings">
+        <el-checkbox v-model="resourceForm.downloadEnabled" :disabled="saving">允许学生下载</el-checkbox>
+        <el-checkbox v-model="analyze" :disabled="saving">自动分析正文或字幕</el-checkbox>
+      </div>
+      <div v-if="resourceForm.type === 'VIDEO' && analyze" class="file-settings">
+        <label>配套字幕 <input type="file" accept=".vtt,.srt" :disabled="saving" @change="selectSubtitle"/></label>
+        <el-checkbox v-model="transcribe" :disabled="saving || !!subtitle">本地 Whisper 转写（需配置）</el-checkbox>
+      </div>
+      <p v-if="hasNotebook(uploadFileList)" class="impact-note">{{ notebookWarning }}</p>
       <template #footer>
-        <el-button @click="uploadDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveResource">保存资源</el-button>
+        <p v-if="formError" class="save-error" role="alert">{{ formError }}</p>
+        <p v-if="saving" class="save-progress" role="status">{{ progress }}</p>
+        <el-button :disabled="saving" @click="uploadDialogVisible = false">取消</el-button>
+        <el-button v-if="!uploadingLink" :disabled="saving" :loading="savingAction === 'draft'" @click="saveResource(false)">保存草稿</el-button>
+        <el-button type="primary" :disabled="saving || !canPublish(resourceForm.visibleScope)"
+          :loading="savingAction === 'publish'" @click="saveResource(true)">{{ uploadingLink ? '发布链接' : '上传并发布' }}</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="batchDialogVisible" title="批量上传资源" width="min(620px, 94vw)" class="resource-dialog">
+
+    <el-dialog v-model="batchDialogVisible" title="批量上传资源" width="min(660px, 94vw)" class="resource-dialog"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" destroy-on-close>
       <div class="resource-import-panel">
-        <strong>批量上传课程资源</strong>
-        <p>所有文件将保存至选定教学班。上传失败时只保留待重试的文件。</p>
-        <el-select v-model="batchClassId" aria-label="选择教学班" placeholder="请选择教学班" :disabled="saving">
-          <el-option v-for="cls in batchClasses" :key="cls.id" :value="cls.id" :label="cls.label" />
-        </el-select>
-        <el-upload v-model:file-list="batchFileList" drag multiple :auto-upload="false">
+        <strong>{{ currentCourse?.name }}</strong>
+        <p>所有文件使用同一发布范围。每份资料以文件名命名，上传后可在列表中逐份核对引用。</p>
+        <el-upload v-model:file-list="batchFileList" class="resource-uploader compact" drag multiple
+          :auto-upload="false" :disabled="saving">
           <el-icon class="upload-icon"><Upload /></el-icon>
           <div>拖拽多个文件到此处，或点击选择文件</div>
         </el-upload>
       </div>
+      <div class="file-settings">
+        <el-checkbox v-model="batchDownload" :disabled="saving">允许学生下载</el-checkbox>
+        <el-checkbox v-model="analyze" :disabled="saving">自动分析正文</el-checkbox>
+      </div>
+      <p v-if="hasNotebook(batchFileList)" class="impact-note">{{ notebookWarning }}</p>
+      <ResourceAudience v-model="batchScope" :rooms="rooms" :disabled="saving" allow-draft />
       <template #footer>
-        <el-button @click="batchDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveBatchResources" :loading="saving">导入</el-button>
+        <div v-if="formError" class="save-error" role="alert">
+          {{ formError }}
+          <ul v-if="pendingErrors.length">
+            <li v-for="file in pendingErrors" :key="file.uid">{{ file.name }} · {{ file.reason }}</li>
+          </ul>
+        </div>
+        <p v-if="saving" class="save-progress" role="status">{{ progress }}</p>
+        <el-button :disabled="saving" @click="batchDialogVisible = false">取消</el-button>
+        <el-button :disabled="saving" :loading="savingAction === 'draft'" @click="saveBatchResources(false)">
+          {{ pendingErrors.length ? '重试保存草稿' : '批量保存草稿' }}
+        </el-button>
+        <el-button type="primary" :disabled="saving || !canPublish(batchScope)" :loading="savingAction === 'publish'" @click="saveBatchResources(true)">
+          {{ pendingErrors.length ? '重试发布' : '批量上传并发布' }}
+        </el-button>
       </template>
     </el-dialog>
-
-    <el-dialog
-      v-model="editDialogVisible"
-      :title="detailEditing ? '编辑资源' : '资源详情'"
-      width="min(760px, 94vw)"
-      class="resource-dialog"
-      @closed="detailEditing = false"
-    >
-      <el-form class="resource-form" label-width="106px">
-        <el-form-item label="所属课程" required>
-          <el-select v-model="editForm.courseId" disabled>
-            <el-option v-for="course in courses" :key="course.id" :label="course.name" :value="course.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="课程目录">
-          <el-select v-model="editForm.catalogId" placeholder="可不关联目录" clearable :disabled="!detailEditing">
-            <el-option v-for="node in filteredEditCatalogOptions" :key="node.id" :label="node.label" :value="node.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="资源标题" required><el-input v-model="editForm.title" :readonly="!detailEditing" /></el-form-item>
-        <el-form-item label="资源类型">
-          <el-select v-model="editForm.type" disabled>
-            <el-option v-for="item in typeOptions.slice(1)" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="教学班">{{ activeResource?.visibleScope }}</el-form-item>
-        <el-form-item label="知识点" class="form-full-row">
-          <el-select v-model="editForm.knowledgeIds" multiple filterable :disabled="!detailEditing" placeholder="尚未关联知识点">
-            <el-option v-for="item in editKnowledgeSuggestions" :key="item.id" :value="item.id" :label="item.name + ' · #' + item.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="允许下载"><el-switch v-model="editForm.downloadEnabled" active-text="显示下载按钮" inactive-text="隐藏下载按钮" :disabled="!detailEditing" /></el-form-item>
-      </el-form>
-
-      <div v-if="activeResource" class="resource-file-summary detail-file-section">
-        <div class="detail-file-header">
-          <strong>资源文件</strong>
+    <el-dialog v-model="editDialogVisible" :title="detailEditing ? '编辑资源' : '资源详情'"
+      width="min(720px, 94vw)" class="resource-dialog" :close-on-click-modal="false"
+      :close-on-press-escape="!saving" :show-close="!saving" destroy-on-close>
+      <template v-if="activeResource">
+        <div class="current-scope">
+          <b>{{ activeResource.edition ? 'V' + activeResource.edition.revision : '旧版资料' }}</b>
+          <span>{{ activeResource.visibleScope }}</span>
         </div>
-        <div class="current-file-line">
-          <template v-if="hasResourceFile(activeResource)">
+        <el-form class="resource-form" label-width="86px" :disabled="saving || !detailEditing" @submit.prevent>
+          <el-form-item label="所属课程"><span>{{ currentCourse?.name }}</span></el-form-item>
+          <el-form-item label="课程目录">
+            <el-select v-model="editForm.catalogId" placeholder="未关联目录" clearable>
+              <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="资源标题" required><el-input v-model="editForm.title" :maxlength="160" /></el-form-item>
+          <el-form-item label="资源类型">
+            <el-select v-model="editForm.type" :disabled="editForm.type === 'LINK' || (!activeResource.edition && !editUploadFileList.length)">
+              <el-option v-for="item in typeOptions.slice(1)" :key="item.value" :label="item.label" :value="item.value" :disabled="item.value === 'LINK'" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="知识点" class="form-full-row">
+            <KnowledgeTagInput v-model="editKnowledgeTags" :suggestions="editKnowledgeSuggestions"
+              :disabled="!detailEditing || saving" placeholder="输入本课已确认的知识点后回车" />
+          </el-form-item>
+          <el-form-item label="允许下载" class="form-full-row">
+            <el-switch v-model="editForm.downloadEnabled" active-text="允许" inactive-text="仅预览" />
+          </el-form-item>
+        </el-form>
+
+        <MaterialSuggestions v-if="detailEditing && topicIndex" v-model="editKnowledgeTags" :index="topicIndex"
+          :title="editForm.title" :file="editUploadFileList[0]?.name || activeResource.fileName" :disabled="saving"/>
+        <div class="resource-file-summary">
+          <div class="current-file-line">
             <span>{{ activeResource.fileName }} · {{ getTypeMeta(activeResource.type).label }} · {{ activeResource.fileSize }}</span>
-
-          </template>
-          <span v-else class="muted">暂未上传文件</span>
-          <el-button v-if="!detailEditing" :icon="Download" :disabled="!canAccessActiveResource || !activeResource.downloadEnabled" @click="downloadActiveResource">{{ activeResource.type === 'LINK' ? '打开链接' : '下载文件' }}</el-button>
+            <el-button v-if="!detailEditing" :icon="Download" :loading="downloading === activeResource.id"
+              :disabled="!canAccessActiveResource || (!activeResource.downloadEnabled && activeResource.type !== 'LINK')"
+              @click="downloadResource(activeResource)">{{ activeResource.type === 'LINK' ? '打开资源' : '下载文件' }}</el-button>
+          </div>
+          <p v-if="detailEditing && activeResource.invalidTags" class="impact-note">原有知识点记录无法读取，请核对关联后保存。</p>
+          <el-upload v-if="detailEditing && activeResource.type !== 'LINK'" v-model:file-list="editUploadFileList"
+            class="resource-uploader compact" drag :auto-upload="false" :limit="1" :disabled="saving"
+            :on-change="handleEditFileChange" :on-remove="handleEditFileRemove" :on-exceed="warnFileLimit">
+            <div>{{ canReplace ? '拖拽或点击替换文件' : '选择新文件另存' }}</div>
+            <template #tip><p class="upload-tip">{{ canReplace ? '换版会保留历史文件，新版引用需重新核对。' : '新文件将另存为独立资源，原资源及引用保留。' }}不选文件只保存资料信息。</p></template>
+          </el-upload>
+          <el-checkbox v-if="detailEditing && canReplace && editUploadFileList.length" v-model="separateFile" :disabled="saving">
+            另存为独立资源，保留原资源及引用
+          </el-checkbox>
+          <p v-if="detailEditing && !canEditScope" class="upload-tip">
+            旧版资料保留原班级范围。{{ canReplace ? '替换文件后可选择发布班级。' : '可单独上传新的课程资料。' }}
+          </p>
         </div>
-        <el-upload
-          v-if="detailEditing && activeResource.type !== 'LINK'"
-          v-model:file-list="editUploadFileList"
-          class="resource-uploader detail-uploader"
-          drag
-          :auto-upload="false"
-          :limit="1"
-          :on-change="handleEditFileChange"
-          :on-remove="handleEditFileRemove"
-        >
-          <el-icon class="upload-icon"><Upload /></el-icon>
-          <div>{{ hasResourceFile(activeResource) ? '选择文件并另存为新资源' : '拖拽或点击提交文件' }}</div>
-          <template #tip><p class="upload-tip">选择新文件会创建独立资源，保留原文件和已有引用。</p></template>
-        </el-upload>
-      </div>
-
+        <ReplacementImpact v-if="detailEditing && editUploadFileList.length && !separateFile" class="impact-note"
+          :resource="activeResource" :rooms="openRooms" :class-id="filterRoom?.id" :disabled="saving" />
+        <div v-if="detailEditing && editUploadFileList.length" class="file-settings">
+          <el-checkbox v-model="analyze" :disabled="saving">分析新版正文或字幕</el-checkbox>
+          <template v-if="editForm.type === 'VIDEO' && analyze">
+            <label>配套字幕 <input type="file" accept=".vtt,.srt" :disabled="saving" @change="selectSubtitle"/></label>
+            <el-checkbox v-model="transcribe" :disabled="saving || !!subtitle">本地转写</el-checkbox>
+          </template>
+        </div>
+        <p v-if="legacyPublicFile" class="impact-note">旧版已知公开链接不受班级授权保护。撤回、替换或修改范围都无法使已分享的链接作废。</p>
+        <p v-if="detailEditing && editingNotebook" class="impact-note">{{ notebookWarning }}</p>
+        <template v-if="detailEditing && canEditScope">
+          <ResourceAudience v-model="editForm.visibleScope" :rooms="rooms" :disabled="saving" :allow-draft="isEditingDraft" />
+          <MaterialImpact v-if="topicIndex && editedIds" :index="topicIndex" :files="resources" :partial="partial"
+            :scope="editForm.visibleScope" :ids="editedIds" :previous-id="editUploadFileList.length && separateFile ? undefined : activeResource.id" :rooms="openRooms" mode="publish"/>
+          <p v-if="scopeChanged" class="impact-note" role="status">
+            当前范围为{{ activeResource.visibleScope }}。
+            {{ canPublish(editForm.visibleScope) ? '保存后仅对' + scopeLabel(editForm.visibleScope, rooms) + '可见。' : '请重新选择有效班级。' }}
+          </p>
+        </template>
+      </template>
       <template #footer>
+        <p v-if="formError" class="save-error" role="alert">{{ formError }}</p>
+        <p v-if="saving" class="save-progress" role="status">{{ progress }}</p>
         <template v-if="detailEditing">
-          <el-button @click="cancelDetailEditing">取消</el-button>
-          <el-button type="primary" @click="saveEditResource" :loading="saving">{{ editUploadFileList.length ? '另存为新资源' : '保存' }}</el-button>
+          <el-button :disabled="saving" @click="cancelDetailEditing">取消</el-button>
+          <el-button v-if="isEditingDraft" :disabled="saving" :loading="savingAction === 'draft'"
+            @click="saveEditResource('draft')">保存草稿</el-button>
+          <el-button type="primary" :loading="savingAction === 'publish'"
+            :disabled="saving || (canEditScope && !canPublish(editForm.visibleScope))"
+            @click="saveEditResource('publish')">{{ saveEditLabel }}</el-button>
         </template>
         <template v-else>
-          <el-button @click="closeDetailDialog">关闭</el-button>
-          <el-button v-if="activeResource && canAccessActiveResource" @click="openPreview(activeResource)">预览资料</el-button>
-          <el-button type="primary" :icon="Edit" @click="detailEditing = true">编辑</el-button>
+          <el-button v-if="activeResource?.edition && !isEditingDraft && canUpload" class="withdraw-button" type="danger" plain
+            :loading="savingAction === 'withdraw'" @click="withdrawPublication">撤回为草稿</el-button>
+          <el-button :disabled="saving" @click="editDialogVisible = false">关闭</el-button>
+          <el-button v-if="canUpload" type="primary" :disabled="saving" :icon="Edit" @click="detailEditing = true">
+            {{ isEditingDraft ? '编辑与发布' : '编辑' }}
+          </el-button>
         </template>
       </template>
     </el-dialog>
-    <el-dialog v-model="previewDrawerVisible" append-to-body title="查看资源" :width="activeResource?.type === 'VIDEO' && videoTrackingVisible ? 'min(1500px, 96vw)' : 'min(960px, 96vw)'" class="resource-preview-dialog">
+    <el-dialog v-model="previewDrawerVisible" :title="activeResource?.title || '查看资源'" destroy-on-close
+      :width="activeResource?.type === 'VIDEO' && videoTrackingVisible ? 'min(1310px, 96vw)' : 'min(960px, 96vw)'" class="resource-preview-dialog">
+      <div v-if="activeResource" class="preview-info">
+        <span>{{ activeResource.fileName }}</span>
+        <span v-if="activeResource.edition">V{{ activeResource.edition.revision }}</span>
+        <span v-if="activeResource.type !== 'LINK'">{{ activeResource.fileSize }}</span>
+        <strong>{{ activeResource.visibleScope }}</strong>
+      </div>
       <div v-if="activeResource" class="preview-layout" :class="{ 'with-tracking': activeResource.type === 'VIDEO' && videoTrackingVisible }">
         <section class="preview-stage" :class="activeResource.previewMode">
           <video
             v-if="canRenderActiveVideo"
+            ref="videoElement"
             class="resource-video-preview"
             :key="activeResourceUrl"
             :src="activeResourceUrl"
@@ -1436,14 +1665,12 @@ const resetFilters = () => {
             @error="handleVideoPreviewError"
           />
           <img
-            v-else-if="activeResource.previewMode === 'image' && canAccessActiveResource && activeResource.previewStatus === 'READY'"
+            v-else-if="activeResource.previewMode === 'image' && activeResourceUrl && !imageLoadError"
+            @error="imageLoadError = true"
             class="resource-image-preview"
             :src="activeResourceUrl"
             :alt="activeResource.title"
           />
-          <div v-else-if="activeResource.previewMode === 'link' && canAccessActiveResource" class="doc-placeholder">
-            <a :href="activeResourceUrl" target="_blank" rel="noopener noreferrer">{{ activeResourceUrl }}</a>
-          </div>
           <div v-else-if="officePreviewLoading" class="doc-placeholder">
             <el-icon><Document /></el-icon>
             <strong>{{ activeResource.fileName }}</strong>
@@ -1464,80 +1691,33 @@ const resetFilters = () => {
               </article>
             </div>
           </div>
-          <object
-            v-else-if="canRenderPdfFrame"
-            :key="activeResourceUrl"
-            class="resource-frame resource-pdf-preview"
-            :data="activeResourceUrl"
-            type="application/pdf"
-            :aria-label="activeResource.title"
-          >
-            <iframe
-              class="resource-frame"
-              :src="activeResourceUrl"
-              :title="activeResource.title"
-            />
+          <object v-else-if="activeResourceUrl && isPdfResource(activeResource)"
+            :key="activeResourceUrl" class="resource-frame resource-pdf-preview" :data="activeResourceUrl"
+            type="application/pdf" :aria-label="activeResource.title">
+            <span>当前浏览器不支持内嵌 PDF 预览。</span>
           </object>
-          <iframe
-            v-else-if="canRenderDocumentFrame" sandbox=""
-            :key="activeResourceUrl"
-            class="resource-frame"
-            :src="activeResourceUrl"
-            :title="activeResource.title"
-          />
+          <iframe v-else-if="activeResourceUrl && isTextResource(activeResource)" sandbox=""
+            :key="activeResourceUrl" class="resource-frame" :src="activeResourceUrl" :title="activeResource.title" />
           <div v-else class="doc-placeholder">
             <el-icon><component :is="activeResource.previewMode === 'video' ? VideoPlay : Document" /></el-icon>
             <strong>{{ activeResource.fileName }}</strong>
-            <span>{{ previewFallbackMessage }}</span>
+            <span role="status">{{ previewFallbackMessage }}</span>
+            <el-button v-if="imageLoadError || sourceError || officePreviewError || videoPreviewError"
+              :icon="Refresh" @click="retryActivePreview">重新预览</el-button>
+            <el-button v-else-if="!canAccessActiveResource" @click="openPreviewDetails">查看资料详情</el-button>
           </div>
         </section>
-        <section v-if="activeResource.type === 'VIDEO' && videoTrackingVisible" class="video-tracking-panel">
-          <div class="tracking-panel-head">
-            <div>
-              <h3>视频学习追踪</h3>
-              <p>{{ videoTrackingHint }}</p>
-            </div>
-            <span v-if="rawVideoTracking?.coverageAvailable">{{ videoTrackingDetail.completionRate }}%</span>
-          </div>
-          <div v-if="rawVideoTracking?.learnerCount" class="tracking-metrics">
-            <div>
-              <span>播放总时长</span>
-              <strong>{{ videoTrackingDetail.totalDuration }}</strong>
-            </div>
-            <div>
-              <span>平均播放时长</span>
-              <strong>{{ videoTrackingDetail.avgDuration }}</strong>
-            </div>
-            <div>
-              <span>人均播放区间覆盖率</span>
-              <strong>{{ rawVideoTracking?.coverageAvailable ? videoTrackingDetail.completionRate + '%' : '时长未知' }}</strong>
-            </div>
-          </div>
-          <div v-if="rawVideoTracking?.learnerCount" class="tracking-detail-grid">
-            <div class="tracking-segment-card">
-              <h4>跳过片段</h4>
-              <p v-for="segment in videoTrackingDetail.skippedSegments" :key="segment">{{ segment }}</p>
-            </div>
-            <div class="tracking-segment-card">
-              <h4>重复观看片段</h4>
-              <p v-for="segment in videoTrackingDetail.repeatedSegments" :key="segment">{{ segment }}</p>
-            </div>
-          </div>
-          <div v-if="rawVideoTracking?.learnerCount && videoTrackingDetail.heatmap.length" class="tracking-heatmap">
-            <div class="heatmap-title">
-              <h4>学习热力图</h4>
-              <span>横轴为视频时间片，颜色表示行为热度强弱</span>
-            </div>
-            <div ref="videoHeatmapChartRef" class="video-heatmap-chart" aria-label="视频时间轴学习热力图"></div>
-          </div>
-        </section>
+        <VideoTrackingPanel v-if="activeResource.type === 'VIDEO' && videoTrackingVisible" :id="activeResource.id"
+          :can-seek="canRenderActiveVideo" @seek="seek" />
       </div>
       <template #footer>
-        <el-button v-if="activeResource?.type === 'VIDEO'" @click="toggleVideoTracking">
+        <el-button v-if="activeResource?.type === 'VIDEO'" :aria-expanded="videoTrackingVisible"
+          @click="videoTrackingVisible = !videoTrackingVisible">
           {{ videoTrackingVisible ? '隐藏学习追踪' : '学习追踪' }}
         </el-button>
         <el-button @click="previewDrawerVisible = false">关闭</el-button>
-        <el-button type="primary" :icon="Download" :disabled="!canAccessActiveResource || !activeResource?.downloadEnabled" @click="downloadActiveResource">
+        <el-button v-if="activeResource" type="primary" :icon="Download" :loading="downloading === activeResource.id"
+          :disabled="!canAccessActiveResource || (!activeResource.downloadEnabled && activeResource.type !== 'LINK')" @click="downloadResource(activeResource)">
           {{ activeResource?.type === 'LINK' ? '打开资源' : '下载资源' }}
         </el-button>
       </template>
@@ -1545,640 +1725,451 @@ const resetFilters = () => {
   </div>
 </template>
 <style scoped>
-.mention-panel { margin-top: 12px; max-height: 280px; overflow: auto; }
-.mention-panel :deep(.el-checkbox) { display: flex; height: auto; align-items: baseline; padding: 6px 2px; margin: 0; }
-.mention-panel :deep(.el-checkbox__label) { white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
-.mention-panel .el-checkbox span { display: block; color: #465668; }
-
+.course-picker { max-width: min(45vw, 260px); border: 1px solid #cce1db; color: #20473e; padding: 7px 9px; border-radius: 8px; background: white }
+.source-switch { margin-bottom: 10px }
+.link-classes { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid #cfe2df; border-radius: 9px; padding: 10px; margin: 0 0 16px; color: #345953 }
+.link-classes input { accent-color: #116c5e }
+.match-toggle{background:white;border:1px solid #b6d9cf;border-radius:8px;padding:9px 14px;font:inherit;font-size:14px;color:#116e60;cursor:pointer}
+.match-toggle[aria-expanded=true]{background:#e4f5ef}
 .resource-page {
   min-height: calc(100vh - 56px);
-  padding: 24px 28px 28px;
-  background: #f2f6fb;
   box-sizing: border-box;
-  color: #14213d;
-}
-
-.page-title {
-  margin: 0 0 20px;
-  color: #14213d;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0;
-}
-
-.filter-card,
-.table-card {
-  border: 1px solid #e9eef6;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
-}
-
-.filter-card {
-  margin-bottom: 22px;
-}
-
-.filter-card :deep(.el-card__body) {
-  padding: 26px 28px;
-}
-
-.filter-form {
-  display: grid;
-  grid-template-columns: minmax(260px, 1.2fr) minmax(200px, 0.9fr) minmax(220px, 0.9fr) minmax(180px, 0.8fr) auto;
-  align-items: end;
-  gap: 18px 24px;
-}
-
-.filter-form :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-
-.filter-form :deep(.el-form-item__label) {
-  color: #14213d;
   font-size: 14px;
-  font-weight: 700;
+  color: #132e37;
 }
-
-.filter-form :deep(.el-input__wrapper),
-.filter-form :deep(.el-select__wrapper),
-.resource-form :deep(.el-input__wrapper),
-.resource-form :deep(.el-select__wrapper),
-.resource-form :deep(.el-textarea__inner) {
-  min-height: 44px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #dce4f0 inset;
+.library {
+  --el-color-primary: #087568;
+  --muted: #617780;
+  --rule: #e3ebee;
+  --space: clamp(16px, 1.75vw, 28px);
+  background: white;
+  border: 1px solid #dce6e9;
+  border-radius: 16px;
+  box-shadow: 0 2px 6px rgb(18 45 53 / 3%);
+  container: library / inline-size;
 }
-
-.resource-search,
-.resource-filter {
-  width: 100%;
-}
-
-.filter-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.filter-actions :deep(.el-button),
-.table-toolbar :deep(.el-button) {
-  height: 44px;
-  border-radius: 5px;
-  font-weight: 700;
-}
-
-.filter-actions :deep(.el-button) {
-  width: 86px;
-}
-
-.filter-actions :deep(.el-button--primary),
-.table-toolbar :deep(.el-button--primary),
-.resource-dialog :deep(.el-button--primary),
-.preview-actions :deep(.el-button--primary) {
-  --el-button-bg-color: #2fb8aa;
-  --el-button-border-color: #2fb8aa;
-  --el-button-hover-bg-color: #26a79a;
-  --el-button-hover-border-color: #26a79a;
-  background-color: #2fb8aa;
-  border-color: #2fb8aa;
-}
-
-.table-card {
-  overflow: hidden;
-}
-
-.table-card :deep(.el-card__body) {
+.library button:not(.el-button) {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
   padding: 0;
-  overflow-x: auto;
+  cursor: pointer;
 }
-
-.table-toolbar {
+.resource-page :is(button, a, input):focus-visible,
+.resource-uploader :deep(.el-upload:focus-visible) {
+  outline: 3px solid #278e80;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.library-top, .add-actions, .resource-groups, .resource-groups button, .library-notice,
+.filter-tools, .row-actions, .file-summary, .file-facts, .room-option, .resource-pagination {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 22px 24px;
-  border-bottom: 1px solid #edf1f7;
 }
-
-.table-toolbar :deep(.el-button) {
-  padding: 0 20px;
+.library-top {
+  padding: 0 var(--space);
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
 }
-
-.resource-table {
-  width: 100%;
-  min-width: 1280px;
-}
-
-.resource-table :deep(.el-table__header th) {
-  height: 56px;
-  color: #14213d;
-  background: #fbfcff;
-  font-weight: 700;
-}
-
-.resource-table :deep(.el-table__row) {
-  height: 64px;
-}
-
-.resource-title-cell strong {
-  display: block;
-  color: #14213d;
-  font-weight: 700;
-}
-
-.resource-title-cell p {
-  margin: 4px 0 0;
-  color: #64748b;
-  font-size: 12px;
-}
-.type-chip,
-.status-chip,
-.preview-status,
-.knowledge-mini-list span,
-.knowledge-list span,
-.empty-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
+.resource-groups { gap: clamp(16px, 2vw, 30px) }
+.library .resource-groups button {
+  gap: 7px;
+  min-height: 72px;
+  color: #526974;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
   white-space: nowrap;
 }
-
-.type-doc { color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe; }
-.type-ppt { color: #d97706; background: #fff7ed; border: 1px solid #fed7aa; }
-.type-video { color: #7c3aed; background: #f5f3ff; border: 1px solid #ddd6fe; }
-.type-image { color: #0f766e; background: #ecfdf5; border: 1px solid #bbf7d0; }
-.type-link { color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; }
-.type-code { color: #475569; background: #f8fafc; border: 1px solid #dbe3ee; }
-.knowledge-mini-list,
-.knowledge-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.resource-groups span {
+  background: #f0f4f6;
+  color: #586d77;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
 }
-
-.knowledge-mini-list span,
-.knowledge-list span {
-  color: #0f8f7f;
-  background: #f0fdfa;
-  border: 1px solid #bdeee6;
-}
-
-.empty-tag,
-.muted {
-  color: #94a3b8 !important;
-}
-
-.table-actions {
-  display: flex;
+.library .resource-groups button[aria-pressed=true] { border-color: #087568; font-weight: 650; color: #087568 }
+.library .resource-groups button:is(:hover, [aria-pressed=true]) span { color: #08695e; background: #e3f5ef }
+.library .resource-groups button:hover { color: #087568 }
+.library :deep(.el-button) { min-height: 37px; padding: 0 14px; border-radius: 8px }
+.library .add-actions :deep(.el-button) { height: 39px }
+.resource-filters {
+  display: grid;
+  grid-template-columns: minmax(215px, 2fr) repeat(3, minmax(115px, 1fr)) auto;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.resource-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 24px 26px 26px;
-  border-top: 1px solid #edf1f7;
-}
-
-.total-text {
-  flex-shrink: 0;
-  color: #14213d;
-  font-size: 15px;
-}
-
-.resource-pagination :deep(.el-pagination) {
-  --el-pagination-font-size: 14px;
-  --el-pagination-button-width: 36px;
-  --el-pagination-button-height: 36px;
-  --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: #2fb8aa;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.resource-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-pagination-bg-color: #2fb8aa;
-  background-color: #2fb8aa;
-}
-
-.resource-pagination :deep(.el-select__wrapper),
-.resource-pagination :deep(.el-input__wrapper) {
-  height: 36px;
-  min-height: 36px;
-}
-
-.resource-import-panel {
-  padding: 2px 0 18px;
-}
-
-.resource-import-panel strong {
-  display: block;
-  margin-bottom: 8px;
-  color: #14213d;
-  font-size: 16px;
-}
-
-.resource-import-panel p,
-.upload-tip {
-  margin: 0 0 14px;
-  color: #64748b;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-
-.upload-file-section {
-  margin-top: 4px;
-  padding-top: 18px;
-  border-top: 1px solid #edf1f7;
-}
-
-.resource-file-summary {
-  display: flex;
-  flex-direction: column;
+  padding: 17px var(--space);
   gap: 12px;
-  margin: 2px 0 0;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
+}
+.resource-filters > * { min-width: 0 }
+.resource-filters :deep(.el-input__wrapper),
+.resource-filters :deep(.el-select__wrapper) {
+  min-height: 38px;
   border-radius: 8px;
-  background: #f8fbff;
+  --el-border-color: #d6e1e6;
+  --el-text-color-placeholder: #72858e;
 }
-
-.detail-file-header strong,
-.resource-file-summary strong {
-  display: block;
-  color: #14213d;
-  font-size: 16px;
-}
-
-.current-file-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 34px;
-  color: #64748b;
+.library .filter-tools { gap: 8px; justify-content: flex-end }
+.library .filter-tools :deep(.el-button) { margin: 0; padding: 0 10px }
+.library .filter-tools :deep(.clear-filters) { padding-inline: 3px }
+.room-option { gap: 10px; justify-content: space-between }
+.room-option > span:last-child { font-size: 12px; color: #526975 }
+.room-meter { width: 52px; height: 5px; background: #e4edef; border-radius: 5px; margin-left: auto }
+.room-meter i { display: block; height: 100%; background: #128779; border-radius: inherit }
+.library-notice {
+  color: #536c77;
   font-size: 13px;
+  padding: 0 var(--space) 14px;
+  flex-wrap: wrap;
 }
-
-.file-remove-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: #94a3b8;
+.library-notice.selected-info {
+  gap: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0b6059;
+  background: #edf9f5;
+  padding: 10px var(--space);
 }
-
-.detail-uploader {
+.selected-info .el-button { margin-left: auto; min-height: 32px }
+.loading-library { padding: 24px var(--space); color: var(--muted) }
+.library-table {
   width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 14px;
+  text-align: left;
+  line-height: 1.5;
 }
-
-.detail-uploader :deep(.el-upload),
-.detail-uploader :deep(.el-upload-dragger) {
-  width: 100%;
-}
-
-.resource-uploader.compact :deep(.el-upload-dragger) {
-  padding: 22px 16px;
-}
-.resource-import-panel :deep(.el-upload-dragger) {
-  border-radius: 8px;
-  background: #f8fbff;
-}
-
-.upload-icon {
-  margin-bottom: 8px;
-  color: #2fb8aa;
-  font-size: 32px;
-}
-
-.resource-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 16px;
-}
-
-.resource-form :deep(.el-form-item) {
-  margin-bottom: 18px;
-}
-
-.resource-form :deep(.el-form-item:nth-last-child(-n + 3)),
-.resource-form :deep(.form-full-row) {
-  grid-column: 1 / -1;
-}
-
-.knowledge-input-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-  width: 100%;
-}
-
-.knowledge-input-row :deep(.el-button) {
-  height: 44px;
-}
-.preview-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  color: #14213d;
-}
-
-
-.preview-layout.with-tracking {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-}
-
-.preview-layout.with-tracking .preview-stage,
-.preview-layout.with-tracking .resource-frame,
-.preview-layout.with-tracking .resource-video-preview,
-.preview-layout.with-tracking .resource-image-preview,
-.preview-layout.with-tracking .doc-placeholder {
-  min-height: 520px;
-  height: 520px;
-}
-
-.preview-layout.with-tracking .video-tracking-panel {
-  box-sizing: border-box;
-  height: 520px;
-  max-height: 520px;
-  overflow-y: auto;
-}
-
-.preview-stage {
-  min-height: 520px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #f8fbff;
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.library-table :is(td, th) { padding: 14px 10px; border-block: 1px solid var(--rule); box-sizing: border-box }
+.library-table th { background: #f5f8f9; font-weight: 550; color: #4b616c; padding-block: 11px; text-align: left }
+.library-table tr:hover { background: #f8fbfa }
+.library-table tr.checked { background: #eef9f6 }
+.library-table .selection-cell { text-align: center; width: 48px; padding-right: 0 }
+.selection-cell input { width: 16px; height: 16px; accent-color: #087568; cursor: pointer; vertical-align: middle }
+.library-table .association-cell { width: 21% }
+.library-table .audience-cell { width: 18% }
+.library-table .date-cell { width: 114px; font-variant-numeric: tabular-nums }
+.library-table .operation-cell { width: 204px; padding-right: var(--space); text-align: right }
+.library .date-sort { display: inline-flex; gap: 4px; align-items: center }
+.library .date-sort:hover { color: #087568 }
+.file-summary { gap: 13px }
+.file-summary > div { min-width: 0 }
+.library .file-summary .resource-title {
+  color: #132e37;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
-
-.resource-frame,
-.resource-video-preview,
-.resource-image-preview {
-  display: block;
-  width: 100%;
-  height: min(70vh, 620px);
-  min-height: 520px;
-  border: 0;
-  background: #ffffff;
+.library .file-summary .resource-title:hover { color: #087568; text-decoration: underline; text-underline-offset: 3px }
+.file-facts { flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 3px }
+.file-facts span + span::before { content: '·'; margin: 0 6px; color: #6d848b }
+.secondary, .knowledge { display: block; color: var(--muted); font-size: 13px; margin-top: 4px }
+.clamp, .knowledge > span:first-child { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.knowledge { display: flex; gap: 5px; color: #146a63 }
+.knowledge > span + span { flex: none }
+.library button.knowledge.jump {max-width:100%;color:#09685f;font-size:13px}
+.library button.knowledge.jump:hover {text-decoration:underline}
+.publish-state, .current-scope b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 22px;
+  font-weight: 550;
+  padding: 0 8px;
+  color: #086958;
+  background: #e9f7f3;
 }
-
-.resource-video-preview {
-  background: #0f172a;
-  object-fit: contain;
-}
-
-.resource-image-preview {
-  padding: 16px;
-  box-sizing: border-box;
-  object-fit: contain;
-}
-.video-placeholder,
-.doc-placeholder {
-  height: 520px;
-  display: flex;
-  flex-direction: column;
+.publish-state::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50% }
+.publish-state.draft { color: #90530c; background: #fff4de }
+.row-actions { justify-content: flex-end; gap: 9px; white-space: nowrap }
+.library .row-actions button, .library .selected-info .text-action {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  color: #64748b;
+  padding-inline: 3px;
+  min-height: 32px;
+  color: #087568;
+  border-radius: 5px;
+  font-weight: 500;
 }
-
-.video-placeholder {
-  color: #e2e8f0;
-  background: linear-gradient(135deg, #14213d, #1f3a5f);
-}
-
-.video-placeholder .el-icon,
-.doc-placeholder .el-icon {
-  font-size: 46px;
-}
-
-.video-placeholder strong,
-.doc-placeholder strong {
-  color: inherit;
-  font-size: 18px;
-}
-
-.video-tracking-panel {
-  padding: 18px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.tracking-panel-head,
-.heatmap-title {
-  display: flex;
-  align-items: flex-start;
+.library .row-actions .more-actions { font-size: 16px; width: 30px; color: #486671 }
+.library .row-actions button:hover { background: #e9f7f3 }
+.library .row-actions button:disabled { cursor: wait; opacity: .65 }
+:global(.el-dropdown-menu__item.resource-delete) { color: #b04435 }
+.resource-empty { text-align: center; border-top: 1px solid var(--rule); padding: 50px 20px 60px }
+.resource-empty .el-icon { color: #087568; font-size: 34px; background: #e9f7f3; border-radius: 18px; padding: 15px }
+.resource-empty h2 { margin: 14px 0 6px; font-size: 18px }
+.resource-empty p { color: #526975; margin: 0 0 18px; line-height: 1.7 }
+.resource-pagination {
+  padding: 16px var(--space);
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #536b77;
 }
-
-.tracking-panel-head h3,
-.tracking-segment-card h4,
-.heatmap-title h4 {
+.resource-pagination :deep(.el-pagination) { flex-wrap: wrap; row-gap: 8px }
+@container library (max-width: 960px) {
+  .resource-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .resource-filters > .el-input { grid-column: span 2 }
+  .resource-filters > .filter-tools { grid-area: 1 / 3 }
+  .resource-filters:has(.clear-filters) { grid-template-columns: 1fr 1fr minmax(230px,1fr) }
+  .library-table .date-cell { width: 105px; padding-inline: 4px }
+  .library-table .operation-cell { width: 180px }
+  .row-actions { gap: 5px }
+}
+@container library (max-width: 810px) {
+  .library-top { flex-direction: column-reverse; align-items: stretch; padding-top: 15px; gap: 8px }
+  .resource-groups { justify-content: space-between; flex-wrap: wrap; gap: 4px 10px }
+  .library .resource-groups button { min-height: 46px; gap: 4px }
+  .add-actions { justify-content: flex-end }
+  .library-table, .library-table thead, .library-table tbody { display: block }
+  .library-table tr {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1.4fr) minmax(125px, 1fr) auto;
+    row-gap: 10px;
+    align-items: center;
+    padding: 14px var(--space);
+    border-block-start: 1px solid var(--rule);
+  }
+  .library-table thead tr { background: #f5f8f9; padding-block: 8px }
+  .library-table tr :is(td, th) { border: 0; padding: 0; width: auto; text-align: left; min-width: 0 }
+  .library-table th:is(.association-cell, .audience-cell, .operation-cell) { display: none }
+  .library-table .date-cell { grid-column: 4; grid-row: 1; text-align: right }
+  .library-table .file-cell { grid-column: 2 / 4; grid-row: 1 }
+  .library-table td.association-cell { grid-column: 2 }
+  .library-table td.association-cell > * { max-width: calc(100% - 12px) }
+  .library-table td.operation-cell { grid-column: 4 }
+  .library-table td.audience-cell { padding-right: 8px }
+  .row-actions { gap: 9px }
+  .resource-pagination { border-top: 1px solid var(--rule) }
+}
+@container library (max-width: 510px) {
+  .library .resource-filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px }
+  .library .resource-filters > .filter-tools { grid-area: auto; grid-column: span 2 }
+  .library .resource-filters > .room-filter { grid-column: span 2 }
+  .resource-groups { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 4px 12px }
+  .library .resource-groups button { min-height: 40px }
+  .add-actions .el-button { flex: 1; padding: 0 6px }
+}
+@container library (max-width: 610px) {
+  .library-table tr { grid-template-columns: 28px minmax(0, 1fr) minmax(100px, .8fr); row-gap: 12px }
+  .library-table td.file-cell { grid-column: 2 / -1 }
+  .library-table th.file-cell { grid-column: 2 }
+  .library-table th.date-cell { grid-column: 3 }
+  .library-table td.date-cell { grid-row: 3; grid-column: 2; text-align: left; font-size: 12px; color: var(--muted) }
+  .library-table td.date-cell .secondary { display: none }
+  .library-table td.operation-cell { grid-row: 3; grid-column: 2 / -1; justify-self: end }
+  .library-table td.audience-cell { text-align: right; padding-right: 0 }
+  .row-actions { gap: 5px }
+  .file-summary { gap: 10px }
+  .resource-pagination :deep(.el-pagination__sizes) { display: none }
+  .resource-pagination :deep(.el-pager li) { min-width: 25px; margin-inline: 1px }
+}
+@container library (max-width: 385px) {
+  .library-top, .resource-filters, .library-table tr, .resource-pagination { padding-inline: 11px }
+  .library .resource-groups button { font-size: 13px }
+  .library .resource-groups span { padding-inline: 5px }
+  .library .filter-tools { flex-wrap: wrap; gap: 5px }
+  .library .add-actions :deep(.el-button) { min-width: 0; margin-left: 0; padding-inline: 5px }
+  .add-actions { gap: 6px }
+  .library-table td.date-cell { grid-row: 3; grid-column: 2 / -1 }
+  .library-table td.operation-cell { grid-row: 4; grid-column: 2 / -1; justify-self: stretch }
+  .row-actions { justify-content: space-between }
+  .resource-pagination :deep(.el-pagination) { min-width: 0 }
+  .resource-pagination :deep(.el-pagination .el-pager li) { min-width: 20px; margin-inline: 0 }
+}
+.action-notice, .impact-note, .save-error, .save-progress {
+  border-radius: 10px;
+  line-height: 1.6;
+  font-size: 14px;
+  background: #fff6e5;
+  color: #7e490a;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.action-notice, .current-scope, .file-settings, .current-file-line, .preview-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 16px;
+}
+.current-scope { color: #26464e; padding-bottom: 14px; border-bottom: 1px solid #e2ebed; overflow-wrap: anywhere }
+.current-scope b { font-size: 13px; line-height: 25px }
+:global(.el-dialog.resource-dialog), :global(.el-dialog.resource-preview-dialog) {
+  --el-color-primary: #087568;
+  --el-text-color-primary: #132e37;
+  --el-text-color-regular: #3f5964;
+  --el-dialog-title-font-size: 19px;
+  --el-dialog-margin-top: 5vh;
+  --el-dialog-padding-primary: 0;
+  --el-dialog-border-radius: 16px;
+  --el-border-radius-base: 8px;
+  display: flex;
+  flex-direction: column;
+  max-width: 96vw;
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin-bottom: 5vh;
+  overflow: hidden;
+}
+:global(.resource-dialog .el-dialog__header), :global(.resource-preview-dialog .el-dialog__header) {
+  flex: none;
+  padding: 19px 48px 16px 22px;
+  line-height: 1.4;
+  border-bottom: 1px solid #e0eaed;
+  color: #132e37;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+:global(.resource-dialog .el-dialog__headerbtn), :global(.resource-preview-dialog .el-dialog__headerbtn) {
+  top: 10px;
+  right: 10px;
+  width: 38px;
+  height: 38px;
+}
+:global(.resource-dialog .el-dialog__body), :global(.resource-preview-dialog .el-dialog__body) {
+  min-height: 0;
+  padding: 18px 22px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+:global(.resource-dialog .el-dialog__footer), :global(.resource-preview-dialog .el-dialog__footer) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex: none;
+  padding: 14px 22px 18px;
+  border-top: 1px solid #e0eaed;
+}
+:global(.resource-dialog .el-dialog__footer .el-button), :global(.resource-preview-dialog .el-dialog__footer .el-button) {
+  min-height: 38px;
   margin: 0;
-  color: #14213d;
-  font-size: 16px;
 }
-
-.tracking-panel-head p,
-.heatmap-title span,
-.tracking-segment-card p {
-  margin: 6px 0 0;
-  color: #64748b;
+:global(.resource-dialog .el-dialog__footer .withdraw-button) { margin-right: auto }
+.save-error, .save-progress {
+  flex: 1 1 100%;
+  max-height: 18vh;
+  overflow-y: auto;
+  margin: 0;
+  color: #a0372b;
+  background: #fff1ed;
+}
+.save-error ul { margin-block: 6px 0; padding-left: 22px }
+.save-progress { color: #0b665d; background: #e9f7f3 }
+.resource-import-panel { padding-bottom: 12px }
+.resource-import-panel strong { font-size: 16px; color: #132e37; font-weight: 650 }
+.resource-import-panel p, .upload-tip, .file-settings, .current-file-line {
+  color: #526975;
   font-size: 13px;
   line-height: 1.6;
 }
-
-.tracking-panel-head > span {
-  min-width: 64px;
-  color: #2fb8aa;
-  font-size: 26px;
-  font-weight: 800;
-  text-align: right;
-}
-
-.tracking-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.tracking-metrics div,
-.tracking-segment-card {
-  padding: 14px;
-  border-radius: 8px;
-  background: #f8fbff;
-}
-
-.tracking-metrics span {
-  display: block;
-  color: #64748b;
-  font-size: 12px;
-}
-
-.tracking-metrics strong {
-  display: block;
-  margin-top: 8px;
-  color: #14213d;
-  font-size: 22px;
-}
-
-.tracking-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
-}
-
-
-.video-heatmap-chart {
-  width: 100%;
-  height: 240px;
-  margin-top: 10px;
-}
-.tracking-heatmap {
-  margin-top: 12px;
-  padding: 14px;
-  border-radius: 8px;
-  background: #f8fbff;
-}
-
-.timeline-heatmap {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 16px;
-  padding: 8px;
-  border-radius: 8px;
-  background: #edf4f8;
-}
-
-.timeline-segment {
-  position: relative;
-  height: 34px;
-  border-radius: 5px;
-  background: color-mix(in srgb, #2fb8aa var(--heat), #dbeafe);
-  cursor: help;
-}
-
-.timeline-segment.is-repeated {
-  outline: 2px solid #147c73;
-  outline-offset: -2px;
-}
-
-.timeline-segment.is-skipped {
-  background: repeating-linear-gradient(135deg, #d9e7ef 0 6px, #edf4f8 6px 12px);
-}
-
-.timeline-labels,
-.timeline-legend {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 8px;
-  color: #64748b;
-  font-size: 11px;
-  text-align: center;
-}
-
-.timeline-legend {
-  display: flex;
-  justify-content: flex-end;
-  gap: 14px;
-  margin-top: 12px;
-  font-size: 12px;
-}
-
-.timeline-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.timeline-legend i {
-  width: 20px;
-  height: 10px;
-  border-radius: 3px;
-}
-
-.legend-normal { background: #2fb8aa; }
-.legend-repeated { background: #2fb8aa; outline: 2px solid #147c73; }
-.legend-skipped { background: repeating-linear-gradient(135deg, #d9e7ef 0 4px, #edf4f8 4px 8px); }
-.learning-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin: 14px 0;
-}
-
-.learning-stats div {
+.upload-tip, .resource-import-panel p { margin: 6px 0 10px }
+.resource-file-summary { margin: 0 0 16px }
+.current-file-line { overflow-wrap: anywhere; justify-content: space-between }
+.resource-uploader :deep(.el-upload-dragger) {
   padding: 16px;
-  border-radius: 8px;
-  background: #f8fafc;
+  border-radius: 12px;
+  background: #f4faf8;
+  color: #15685e;
+  border-color: #91beb6;
 }
-
-.learning-stats span {
+.resource-uploader :deep(.el-upload-dragger:hover), .resource-uploader :deep(.el-upload-dragger.is-dragover) {
+  background: #e9f7f3;
+  border-color: #087568;
+}
+.resource-uploader :deep(.el-upload-list) { max-height: 190px; overflow-y: auto; margin: 8px 0 0 }
+.resource-uploader :deep(.el-upload-list__item) { line-height: 1.5; padding-block: 5px; margin: 0 }
+.resource-uploader :deep(.el-upload-list__item-name) { color: #135d54 }
+.upload-icon { display: block; margin: 0 auto 6px; color: #087568; font-size: 28px }
+.resource-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px }
+.resource-form :deep(.el-form-item) { margin-bottom: 14px }
+.resource-form :deep(.el-form-item__label) { align-items: center; font-weight: 500 }
+.resource-form :deep(.form-full-row) { grid-column: 1 / -1 }
+.resource-form :deep(.el-input__wrapper),
+.resource-form :deep(.el-select__wrapper) { min-height: 37px }
+.resource-form :deep(.is-disabled .el-input__inner) { -webkit-text-fill-color: #3f5964 }
+.resource-form :deep(.el-select__wrapper.is-disabled .el-select__selected-item) { color: #3f5964 }
+.resource-form :deep(.knowledge-tag-box) { min-height: 38px; border-radius: 8px }
+.file-settings :deep(.el-checkbox) { margin-right: 6px }
+.file-settings label, .file-settings input { min-width: 0; max-width: 100% }
+.preview-info { color: #536975; font-size: 13px; overflow-wrap: anywhere; line-height: 1.5 }
+.preview-info strong { margin-left: auto; color: #0a6f62; font-weight: 500 }
+.preview-layout.with-tracking { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(370px, 1fr); gap: 24px }
+.preview-stage {
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid #deeaec;
+  background: #f5f8fa;
+  overflow: hidden;
+  --height: clamp(280px, 60vh, 650px);
+}
+.preview-layout.with-tracking .preview-stage { --height: clamp(280px, 50vh, 520px); align-self: start }
+.resource-frame, .resource-video-preview, .resource-image-preview, .doc-placeholder, .office-preview {
   display: block;
-  color: #64748b;
-  font-size: 13px;
+  width: 100%;
+  height: var(--height);
+  border: 0;
+  background: white;
+  box-sizing: border-box;
 }
-
-.learning-stats strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 24px;
-}
-
-.preview-actions {
+.resource-video-preview { background: #101e24; object-fit: contain }
+.resource-image-preview { padding: 12px; object-fit: contain }
+.doc-placeholder {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 28px;
   gap: 12px;
+  text-align: center;
+  background: #f6faf9;
+  color: #536975;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-
-:global(.resource-dialog .el-dialog) { border-radius: 8px; }
-:global(.resource-dialog .el-dialog__header) { padding: 20px 24px 14px; border-bottom: 1px solid #edf1f7; }
-:global(.resource-dialog .el-dialog__body) { padding: 22px 24px; }
-:global(.resource-dialog .el-dialog__footer) { padding: 12px 24px 20px; }
-:global(.resource-preview-dialog .el-dialog) { max-width: calc(100vw - 48px); border-radius: 8px; }
-:global(.resource-preview-dialog .el-dialog__header) { padding: 20px 24px 14px; border-bottom: 1px solid #edf1f7; color: #14213d; font-weight: 700; }
-:global(.resource-preview-dialog .el-dialog__body) { padding: 22px 24px; background: #f8fbff; }
-:global(.resource-preview-dialog .el-dialog__footer) { padding: 12px 24px 20px; }
-
-@media (max-width: 1400px) {
-  .filter-form { grid-template-columns: repeat(3, minmax(180px, 1fr)); }
+.doc-placeholder .el-icon { font-size: 44px; color: #4e9188 }
+.doc-placeholder strong { font-size: 17px; color: #132e37; font-weight: 600 }
+.office-preview { overflow: auto; padding: clamp(14px, 3vw, 30px); background: #edf2f5 }
+.word-preview-page, .ppt-preview-slide {
+  padding: clamp(18px, 4vw, 42px);
+  background: #fff;
+  border: 1px solid #dce7eb;
+  border-radius: 8px;
+  font-size: 15px;
+  color: #253e47;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
 }
-
-@media (max-width: 900px) {
-  .resource-page { padding: 18px; }
-  .preview-layout.with-tracking,
-  .filter-form,
-  .resource-form,
-  .info-grid,
-  .learning-stats,
-  .tracking-metrics,
-  .tracking-detail-grid { grid-template-columns: 1fr; }
-
-  .office-preview { padding: 14px; min-height: 420px; }
-  .word-preview-page,
-  .ppt-preview-slide { padding: 20px; }
-  .resource-pagination,
-  .preview-title-row,
-  .tracking-panel-head,
-  .heatmap-title { align-items: flex-start; flex-direction: column; }
+.office-preview h2 { font-weight: 650; font-size: 21px; margin-top: 0; color: #132e37 }
+.ppt-preview-slide + .ppt-preview-slide { margin-top: 14px }
+.ppt-slide-number { float: right; color: #087568; font-weight: 650 }
+@media (max-width: 940px) {
+  .preview-layout.with-tracking { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 650px) {
+  .resource-form { grid-template-columns: minmax(0, 1fr) }
+  .resource-form :deep(.el-form-item) { margin-bottom: 12px }
+  .preview-info strong { width: 100%; margin: 0 }
+  :global(.resource-dialog .el-dialog__body), :global(.resource-preview-dialog .el-dialog__body) { padding: 14px }
+  :global(.resource-dialog .el-dialog__footer), :global(.resource-preview-dialog .el-dialog__footer) { padding: 12px; gap: 6px }
+  :global(.resource-dialog .el-dialog__footer .el-button), :global(.resource-preview-dialog .el-dialog__footer .el-button) {
+    padding-inline: 9px;
+  }
 }
 </style>

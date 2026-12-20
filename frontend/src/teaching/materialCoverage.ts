@@ -1,4 +1,6 @@
 import type { CourseResource } from './api/resources'
+import type { EditionSummary } from './api/editions'
+import { readScope } from './flow/materialScope'
 
 export function linkedIds(json?: string | null): number[] | null {
   if (!json) return []
@@ -13,13 +15,18 @@ export function linkedIds(json?: string | null): number[] | null {
 
 // Count explicit associations only. A page hit, attendance and mastery are different facts.
 export function materialCoverage(
-  classes: { id: number; className: string }[],
+  classes: { id: number; className: string; status?: string }[],
   points: { id: number; nodeName: string }[],
   resources: Pick<CourseResource, 'id' | 'classId' | 'resourceTitle' | 'knowledgeNodeIdsJson'>[],
+  editions: EditionSummary[] = [],
 ) {
-  const parsed = resources.map(file => ({ file, ids: linkedIds(file.knowledgeNodeIdsJson) }))
+  const byId = new Map(editions.map(item => [item.id, item]))
+  const parsed = resources.map(file => ({
+    file, ids: linkedIds(file.knowledgeNodeIdsJson), scope: readScope(byId.get(file.id), file.classId),
+  }))
   return classes.map(cls => {
-    const own = parsed.filter(item => item.file.classId === cls.id)
+    const own = parsed.filter(({ file, scope }) =>
+      (!byId.has(file.id) || !cls.status || cls.status === 'OPEN') && (scope === '*' || scope.includes(cls.id)))
     const rows = points.map(point => ({
       point,
       files: own.filter(item => item.ids?.includes(point.id)).map(item => item.file),
@@ -29,9 +36,10 @@ export function materialCoverage(
   })
 }
 
-export function reusableFiles(resources: CourseResource[], classId: number, pointId: number) {
+export function reusableFiles(resources: CourseResource[], classId: number, pointId: number, editions: EditionSummary[] = []) {
+  const versioned = new Set(editions.map(item => item.id))
   const present = new Set(resources.filter(r => r.classId === classId).map(r => r.fileUrl))
-  return resources.filter(file => file.classId !== classId && file.resourceType !== 'LINK'
+  return resources.filter(file => !versioned.has(file.id) && file.classId !== classId && file.resourceType !== 'LINK'
     && file.fileUrl?.startsWith('/uploads/') && file.updatedAt && !present.has(file.fileUrl)
     && linkedIds(file.knowledgeNodeIdsJson)?.includes(pointId))
 }
