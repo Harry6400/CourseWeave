@@ -218,7 +218,7 @@ const answerSummary = computed(() => {
   border-radius: 7px;
   background: #ffffff;
   --w-e-textarea-bg-color: #ffffff;
-  --w-e-textarea-color: #14213d;
+  --w-e-textarea-color: var(--ink);
   --w-e-toolbar-bg-color: #fbfcff;
   --w-e-toolbar-color: #42526e;
   --w-e-toolbar-border-color: #dce4f0;
@@ -287,8 +287,8 @@ const answerSummary = computed(() => {
 }
 
 .choice-letter.active {
-  border-color: #4f7cff;
-  background: #4f7cff;
+  border-color: var(--blue);
+  background: var(--blue);
   color: #ffffff;
 }
 
@@ -301,8 +301,8 @@ const answerSummary = computed(() => {
   background: #f8fafc;
 }
 
-.answer-summary span { color: #64748b; font-weight: 700; }
-.answer-summary strong { color: #2fb8aa; font-size: 16px; }
+.answer-summary span { color: var(--muted); font-weight: 700; }
+.answer-summary strong { color: var(--blue); font-size: 16px; }
 .answer-summary em { color: #94a3b8; font-size: 12px; font-style: normal; }
 
 @media (max-width: 720px) {

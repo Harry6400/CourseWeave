@@ -223,7 +223,6 @@ const getOutlineStem = (stem: string) => {
 
 const startPaperTitleEdit = () => {
   if (isPaperPreview.value || isEditingPaperTitle.value) return
-  discardCurrentEdit()
   isEditingPaperTitle.value = true
   nextTick(() => {
     paperTitleInputRef.value?.focus()
@@ -661,7 +660,7 @@ const finishCompose = async () => {
 
     <section v-if="!isPaperPreview" class="paper-settings">
       <div class="paper-title-line">
-        <div class="paper-title-editor" @dblclick="startPaperTitleEdit">
+        <div class="paper-title-editor">
           <input
             v-if="isEditingPaperTitle"
             ref="paperTitleInputRef"
@@ -670,9 +669,11 @@ const finishCompose = async () => {
             aria-label="试卷名称"
             maxlength="50"
             @blur="finishPaperTitleEdit"
-            @keyup.enter="finishPaperTitleEdit"
+            @keydown.enter.prevent="finishPaperTitleEdit"
           />
-          <h2 v-else class="paper-title-display">{{ paperForm.title }}</h2>
+          <button v-else type="button" class="paper-title-display" @click="startPaperTitleEdit">
+            {{ paperForm.title }} <span>修改名称</span>
+          </button>
         </div>
         <span>{{ questions.length }} 题 · {{ totalScore }} 分</span>
       </div>
@@ -999,10 +1000,10 @@ const finishCompose = async () => {
 
 <style scoped>
 .compose-page {
-  min-height: calc(100vh - 56px);
-  padding: 22px 28px 32px;
-  background: #f2f6fb;
-  color: #14213d;
+  min-height: 100%;
+  padding: var(--page-pad);
+  background: var(--wash);
+  color: var(--ink);
   box-sizing: border-box;
 }
 
@@ -1023,7 +1024,7 @@ const finishCompose = async () => {
 
 .head-actions { gap: 12px; }
 .head-actions :deep(.el-button) { min-width: 98px; height: 40px; font-weight: 700; }
-.head-actions :deep(.el-button--primary) { background: #2fb8aa; border-color: #2fb8aa; }
+.head-actions :deep(.el-button--primary) { background: var(--blue); border-color: var(--blue); }
 
 .paper-settings,
 .question-outline,
@@ -1053,7 +1054,7 @@ const finishCompose = async () => {
   min-height: 38px;
   align-items: center;
   margin: 0;
-  color: #14213d;
+  color: var(--ink);
   cursor: text;
   font-size: 20px;
   font-weight: 700;
@@ -1062,17 +1063,17 @@ const finishCompose = async () => {
   width: 100%;
   height: 38px;
   padding: 0 12px;
-  border: 1px solid #67b9ff;
+  border: 1px solid var(--blue);
   border-radius: 6px;
   outline: none;
-  color: #14213d;
+  color: var(--ink);
   font: inherit;
   font-size: 20px;
   font-weight: 700;
   box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.12);
   box-sizing: border-box;
 }
-.paper-title-line > span { color: #64748b; font-size: 14px; }
+.paper-title-line > span { color: var(--muted); font-size: 14px; }
 
 .setting-grid {
   display: grid;
@@ -1094,14 +1095,14 @@ const finishCompose = async () => {
 }
 
 .question-outline { overflow: hidden; }
-.outline-summary { justify-content: space-between; padding: 20px; border-bottom: 1px solid #edf1f7; }
-.outline-summary span { color: #64748b; font-size: 15px; }
+.outline-summary { justify-content: space-between; padding: 20px; border-bottom: 1px solid var(--line); }
+.outline-summary span { color: var(--muted); font-size: 15px; }
 .outline-batch-actions { display: flex; gap: 10px; padding: 14px 20px 4px; }
 .outline-groups { padding-bottom: 18px; }
 .outline-group header { display: flex; justify-content: space-between; padding: 18px 20px 10px; }
 .outline-group header > div { display: flex; align-items: center; gap: 10px; }
 .outline-group header strong { font-size: 15px; }
-.outline-group header span { color: #64748b; font-size: 12px; }
+.outline-group header span { color: var(--muted); font-size: 12px; }
 
 .type-note {
   margin: 0 20px 8px;
@@ -1128,7 +1129,7 @@ const finishCompose = async () => {
 }
 
 .outline-question:hover { background: #f7f9fd; }
-.outline-question.active { background: #eef4ff; color: #4f7cff; }
+.outline-question.active { background: #eef4ff; color: var(--blue); }
 .outline-question > button {
   display: flex;
   min-width: 0;
@@ -1145,13 +1146,13 @@ const finishCompose = async () => {
 .outline-question-main > strong { flex-shrink: 0; font-size: 14px; font-weight: 500; }
 .outline-question-main > span {
   overflow: hidden;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.outline-question.active .outline-question-main > span { color: #4f7cff; }
+.outline-question.active .outline-question-main > span { color: var(--blue); }
 .outline-question em { font-style: normal; }
 
 .paper-preview-workspace {
@@ -1178,8 +1179,8 @@ const finishCompose = async () => {
 
 .preview-outline-summary {
   padding: 20px;
-  border-bottom: 1px solid #edf1f7;
-  color: #64748b;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -1196,7 +1197,7 @@ const finishCompose = async () => {
 
 .preview-outline-group h3 span {
   flex-shrink: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1216,7 +1217,7 @@ const finishCompose = async () => {
 }
 
 .preview-outline-group button:hover { background: #f7f9fd; }
-.preview-outline-group button.active { background: #eef4ff; color: #4f7cff; }
+.preview-outline-group button.active { background: #eef4ff; color: var(--blue); }
 .preview-outline-group button strong { font-size: 13px; font-weight: 500; }
 .preview-outline-group button span { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .preview-outline-group button em { font-size: 12px; font-style: normal; }
@@ -1224,7 +1225,7 @@ const finishCompose = async () => {
 .paper-preview-sheet {
   min-height: 520px;
   padding: 32px 42px 44px;
-  color: #14213d;
+  color: var(--ink);
   box-sizing: border-box;
 }
 
@@ -1238,7 +1239,7 @@ const finishCompose = async () => {
 }
 
 .paper-preview-sheet h2 { margin: 0 0 8px; font-size: 24px; }
-.paper-preview-sheet > header p { margin: 0; color: #64748b; }
+.paper-preview-sheet > header p { margin: 0; color: var(--muted); }
 .paper-preview-group { margin-top: 26px; }
 .paper-preview-group h3 { margin: 0 0 18px; font-size: 17px; }
 .paper-preview-question { margin: 0 0 28px; scroll-margin-top: 20px; }
@@ -1254,7 +1255,7 @@ const finishCompose = async () => {
 .paper-preview-stem > em { flex-shrink: 0; }
 .paper-preview-stem > div { flex: 1; }
 .paper-preview-stem > div :deep(p) { margin: 0; }
-.paper-preview-stem > em { color: #64748b; font-style: normal; }
+.paper-preview-stem > em { color: var(--muted); font-style: normal; }
 
 .paper-preview-options {
   display: grid;
@@ -1273,7 +1274,7 @@ const finishCompose = async () => {
 
 .paper-preview-answer p { display: flex; gap: 16px; margin: 5px 0; color: #42526e; line-height: 1.6; }
 .paper-preview-answer p span { width: 66px; flex-shrink: 0; color: #94a3b8; }
-.paper-preview-answer p strong { color: #2fb8aa; }
+.paper-preview-answer p strong { color: var(--blue); }
 
 .finish-summary {
   display: flex;
@@ -1284,8 +1285,8 @@ const finishCompose = async () => {
   background: #f7fafc;
 }
 
-.finish-summary strong { color: #14213d; font-size: 16px; }
-.finish-summary span { color: #64748b; font-size: 13px; }
+.finish-summary strong { color: var(--ink); font-size: 16px; }
+.finish-summary span { color: var(--muted); font-size: 13px; }
 .save-to-bank-checkbox { margin-top: 20px; }
 .finish-hint { margin: 9px 0 0 24px; color: #94a3b8; font-size: 12px; line-height: 1.6; }
 
@@ -1298,8 +1299,8 @@ const finishCompose = async () => {
 }
 
 .bank-dialog-toolbar :deep(.el-input) { max-width: 440px; }
-.bank-dialog-toolbar span { color: #64748b; font-size: 13px; }
-.bank-question-stem { color: #14213d; line-height: 1.55; }
+.bank-dialog-toolbar span { color: var(--muted); font-size: 13px; }
+.bank-question-stem { color: var(--ink); line-height: 1.55; }
 .bank-question-stem :deep(p) { margin: 0; }
 
 .question-stage {
@@ -1337,15 +1338,15 @@ const finishCompose = async () => {
 
 .auto-rule-head {
   padding-bottom: 16px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .auto-rule-head > div { display: flex; flex-direction: column; gap: 4px; }
 .auto-rule-head strong { font-size: 16px; }
 .auto-rule-head > div span { color: #94a3b8; font-size: 12px; }
-.auto-rule-total { color: #2f8f86; font-size: 14px; font-weight: 700; }
+.auto-rule-total { color: var(--blue); font-size: 14px; font-weight: 700; }
 .auto-rule-head .auto-rule-head-actions { align-items: center; flex-direction: row; gap: 8px; }
-.auto-rule-head-actions :deep(.el-button) { margin: 0; color: #64748b; }
+.auto-rule-head-actions :deep(.el-button) { margin: 0; color: var(--muted); }
 
 .auto-rule-body { padding-top: 2px; }
 
@@ -1407,13 +1408,13 @@ const finishCompose = async () => {
 
 .auto-type-setting-head {
   background: #f7f9fc;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
-.auto-type-setting-row + .auto-type-setting-row { border-top: 1px solid #edf1f7; }
+.auto-type-setting-row + .auto-type-setting-row { border-top: 1px solid var(--line); }
 .auto-type-setting-row strong { font-size: 14px; }
-.auto-type-setting-row > span { color: #2f8f86; font-size: 13px; font-weight: 700; }
+.auto-type-setting-row > span { color: var(--blue); font-size: 13px; font-weight: 700; }
 .auto-available-count { display: flex; align-items: center; gap: 7px; }
 .auto-type-setting-row :deep(.el-input) { width: 100%; }
 .auto-type-setting-row :deep(.el-input__inner) { text-align: center; }
@@ -1421,11 +1422,11 @@ const finishCompose = async () => {
 .auto-rule-footer {
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid #edf1f7;
+  border-top: 1px solid var(--line);
 }
 
 .auto-rule-footer > span { color: #94a3b8; font-size: 12px; }
-.auto-rule-footer :deep(.el-button--primary) { min-width: 112px; background: #2fb8aa; border-color: #2fb8aa; }
+.auto-rule-footer :deep(.el-button--primary) { min-width: 112px; background: var(--blue); border-color: var(--blue); }
 
 .question-preview-panel {
   min-height: 380px;
@@ -1436,23 +1437,23 @@ const finishCompose = async () => {
   justify-content: space-between;
   gap: 20px;
   padding: 18px 24px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .question-preview-head > div:first-child { display: flex; align-items: center; gap: 10px; }
-.question-preview-head > div:first-child strong { color: #4f7cff; font-size: 22px; }
-.question-preview-head > div:first-child span { padding: 5px 9px; border-radius: 5px; background: #f2f5fa; color: #64748b; font-size: 12px; }
+.question-preview-head > div:first-child strong { color: var(--blue); font-size: 22px; }
+.question-preview-head > div:first-child span { padding: 5px 9px; border-radius: 5px; background: #f2f5fa; color: var(--muted); font-size: 12px; }
 .question-preview-head > div:first-child em {
   padding: 5px 9px;
   border-radius: 5px;
-  background: #eaf7f5;
-  color: #147c73;
+  background: var(--soft);
+  color: var(--blue);
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
 }
-.question-actions { gap: 6px; color: #64748b; }
-.question-score { margin-right: 8px; color: #14213d; font-size: 14px; }
+.question-actions { gap: 6px; color: var(--muted); }
+.question-score { margin-right: 8px; color: var(--ink); font-size: 14px; }
 
 .question-edit-form {
   padding: 28px 38px 30px;
@@ -1472,12 +1473,12 @@ const finishCompose = async () => {
 }
 
 .question-edit-actions :deep(.el-button--primary) {
-  background: #2fb8aa;
-  border-color: #2fb8aa;
+  background: var(--blue);
+  border-color: var(--blue);
 }
 
 .question-content { padding: 34px 38px; }
-.preview-question-stem { margin: 0 0 26px; color: #14213d; font-size: 19px; font-weight: 700; line-height: 1.7; }
+.preview-question-stem { margin: 0 0 26px; color: var(--ink); font-size: 19px; font-weight: 700; line-height: 1.7; }
 .preview-question-stem :deep(p) { margin: 0 0 10px; }
 .preview-question-stem :deep(img) { max-width: 100%; height: auto; }
 .preview-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin-bottom: 30px; }
@@ -1491,7 +1492,7 @@ const finishCompose = async () => {
 
 .answer-block p { display: flex; gap: 18px; margin: 8px 0; color: #42526e; line-height: 1.6; }
 .answer-block span { width: 74px; flex-shrink: 0; color: #94a3b8; font-weight: 700; }
-.answer-block strong { color: #2fb8aa; }
+.answer-block strong { color: var(--blue); }
 
 @media (max-width: 1250px) {
   .setting-grid { grid-template-columns: 86px 1fr 86px 1fr; }
@@ -1518,5 +1519,21 @@ const finishCompose = async () => {
   .auto-type-setting-head { display: none; }
   .auto-type-setting-row { grid-template-columns: 1fr 1fr; }
   .auto-rule-footer { align-items: flex-start; flex-direction: column; }
+}
+
+.paper-title-display { border: none; background: none; padding: 0; text-align: left; gap: 12px; overflow-wrap: anywhere; }
+.paper-title-display span { color: var(--blue); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.compose-page-head, .head-actions, .add-bar-links, .question-actions { flex-wrap: wrap; gap: 10px; }
+.head-actions :deep(.el-button) { margin: 0; min-width: 0; padding: 0 12px; font-weight: 500; }
+.paper-settings, .question-outline, .add-question-bar, .auto-rule-panel, .question-preview-panel {
+  min-width: 0; border: 1px solid var(--line); border-radius: 13px; box-shadow: none;
+}
+@container (max-width: 730px) {
+  .head-actions { gap: 6px; }
+  .head-actions :deep(.el-button) { padding: 0 8px; font-size: 13px; }
+  .paper-settings, .auto-rule-panel, .add-question-bar { padding: 16px; }
+  .setting-grid, .compose-workspace { grid-template-columns: minmax(0,1fr); }
+  .auto-type-setting-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .auto-type-setting-row :deep(.el-input-number) { width: 100%; }
 }
 </style>

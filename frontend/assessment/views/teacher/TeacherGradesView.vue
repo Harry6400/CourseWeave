@@ -1630,19 +1630,23 @@ onBeforeUnmount(() => {
       <template v-if="activeTab === 'course'">
         <el-table class="grade-table" :data="pagedCourses" row-key="id" empty-text="暂无课程成绩数据" @selection-change="handleCourseSelectionChange">
           <el-table-column type="selection" width="54" align="center" />
-          <el-table-column prop="name" label="课程名称" min-width="240" />
-          <el-table-column prop="code" label="课程编号" min-width="140" />
-          <el-table-column prop="semester" label="学期" min-width="130" />
-          <el-table-column prop="department" label="开课院系" min-width="180" />
-          <el-table-column prop="averageScore" label="课程平均分" width="120" align="center" />
-          <el-table-column prop="highestScore" label="最高分" width="90" align="center" />
-          <el-table-column prop="lowestScore" label="最低分" width="90" align="center" />
-          <el-table-column prop="examType" label="考核方式" width="110" align="center" />
-          <el-table-column prop="classCount" label="班级数" width="90" align="center" />
-          <el-table-column prop="studentCount" label="学生数" width="100" align="center" />
-          <el-table-column prop="taskCount" label="任务数" width="90" align="center" />
-          <el-table-column prop="updatedAt" label="更新时间" min-width="150" />
-          <el-table-column label="操作" min-width="430" align="center" fixed="right">
+          <el-table-column label="课程 / 编号" min-width="152">
+            <template #default="{ row }"><strong>{{ row.name }}</strong><div class="grade-note">{{ row.code }}</div></template>
+          </el-table-column>
+          <el-table-column label="学期与院系" min-width="130">
+            <template #default="{ row }">{{ row.semester }}{{ row.examType ? ' · ' + row.examType : '' }}<div class="grade-note">{{ row.department || '未设置院系' }}</div></template>
+          </el-table-column>
+          <el-table-column label="教学规模" min-width="135">
+            <template #default="{ row }">{{ row.classCount }} 班 · {{ row.studentCount }} 人<div class="grade-note">已计分 {{ row.taskCount }} 项</div></template>
+          </el-table-column>
+          <el-table-column label="课程平均分" min-width="160">
+            <template #default="{ row }">
+              <template v-if="row.studentCount && row.taskCount">{{ row.averageScore }}<div class="grade-note">最高 {{ row.highestScore }} · 最低 {{ row.lowestScore }}</div></template>
+              <span v-else class="grade-note">{{ row.studentCount ? '暂无计分成绩' : '暂无学生' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="updatedAt" label="更新时间" min-width="120" />
+          <el-table-column label="操作" min-width="315" align="center" fixed="right">
             <template #default="{ row }">
               <div class="table-actions">
                 <el-button plain type="primary" size="small" @click="openCourseClassAnalysis(row)">班级分析</el-button>
@@ -1671,9 +1675,9 @@ onBeforeUnmount(() => {
           <div class="weight-card"><div class="section-head"><h2>总成绩占比</h2><span>用于课程总评计算</span></div><div v-if="hasGradeWeights" class="pie-layout"><div ref="weightPieRef" class="echart-box pie-box"></div><div class="legend-list"><p v-for="item in gradeWeights" :key="item.label"><i :style="{ background: item.color }"></i><span>{{ item.label }}</span><strong>{{ item.value }}%</strong></p></div></div><el-empty v-else description="暂无计分任务数据" :image-size="72" /></div>
           <div class="weight-card"><div class="section-head"><h2>成绩分布</h2><el-button plain type="primary" size="small" @click="openSegmentSetting(selectedCourseRecord)">分段设置</el-button></div><div v-if="hasGradeDistribution" class="pie-layout"><div ref="scorePieRef" class="echart-box pie-box"></div><div class="legend-list grade-segment-legend"><p v-for="item in distribution" :key="item.label"><i :style="{ background: item.color }"></i><span>{{ item.label }}</span><em>{{ item.min }}-{{ item.max }} 分</em><strong>{{ item.count }}</strong></p></div></div><el-empty v-else description="暂无已评分学生数据" :image-size="72" /></div>
         </section>
-        <section class="class-chart-grid"><div class="chart-panel submission-panel"><div class="section-head"><h2>任务提交率</h2><span>鼠标悬浮查看提交人数</span></div><div v-if="hasTaskStats" ref="taskSubmitChartRef" class="echart-box chart-box"></div><el-empty v-else description="暂无任务提交数据" :image-size="72" /></div><div class="chart-panel"><div class="section-head"><h2>任务平均得分</h2><span>按任务统计平均分</span></div><div v-if="hasTaskStats" ref="taskAverageChartRef" class="echart-box chart-box"></div><el-empty v-else description="暂无任务评分数据" :image-size="72" /></div></section>
+        <section class="class-chart-grid"><div class="chart-panel submission-panel"><div class="section-head"><h2>任务提交率</h2><span>按任务查看提交人数</span></div><div v-if="hasTaskStats" ref="taskSubmitChartRef" class="echart-box chart-box"></div><el-empty v-else description="暂无任务提交数据" :image-size="72" /></div><div class="chart-panel"><div class="section-head"><h2>任务平均得分</h2><span>按任务统计平均分</span></div><div v-if="hasTaskStats" ref="taskAverageChartRef" class="echart-box chart-box"></div><el-empty v-else description="暂无任务评分数据" :image-size="72" /></div></section>
         <section class="class-chart-grid"><div class="chart-panel"><div class="section-head"><h2>各班平均分</h2><span>当前已选班级</span></div><div ref="classAverageChartRef" class="echart-box chart-box"></div></div><div class="chart-panel"><div class="section-head"><h2>各部分平均分</h2><el-select v-model="selectedComponentClasses" class="component-class-select" multiple collapse-tags collapse-tags-tooltip size="small" @change="handleComponentClassChange"><el-option v-for="item in componentClassOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></div><div ref="componentAverageChartRef" class="echart-box chart-box"></div></div></section>
-        <section class="table-section"><div class="section-head table-head"><h2>班级成绩对比</h2><span>在这里进入某个班级的成绩速览</span></div><el-table class="grade-table" :data="selectedClassStats" row-key="id" empty-text="暂无班级成绩数据"><el-table-column prop="name" label="班级" min-width="150" /><el-table-column prop="studentCount" label="学生数" width="90" align="center" /><el-table-column prop="averageScore" label="平均分" width="100" align="center" /><el-table-column prop="passRate" label="及格率" width="110" align="center"><template #default="{ row }">{{ row.passRate }}%</template></el-table-column><el-table-column prop="completionRate" label="任务完成率" width="130" align="center"><template #default="{ row }">{{ row.completionRate }}%</template></el-table-column><el-table-column prop="examAverage" label="测验均分" width="110" align="center" /><el-table-column prop="reportAverage" label="报告均分" width="110" align="center" /><el-table-column label="薄弱知识点" min-width="220"><template #default="{ row }"><div class="tag-list knowledge-link-list"><span v-for="item in row.weakPoints" :key="item" @click="openKnowledgePoint(item)">{{ item }}</span></div></template></el-table-column><el-table-column prop="riskCount" label="预警人数" width="100" align="center" /><el-table-column label="操作" width="190" align="center" fixed="right"><template #default="{ row }"><el-button plain type="primary" size="small" @click="openClassStudents(row.name)">成绩速览</el-button></template></el-table-column></el-table></section>
+        <section class="table-section"><div class="section-head table-head"><h2>班级成绩对比</h2><span>选择教学班查看学生成绩</span></div><el-table class="grade-table" :data="selectedClassStats" row-key="id" empty-text="暂无班级成绩数据"><el-table-column prop="name" label="班级" min-width="150" /><el-table-column prop="studentCount" label="学生数" width="90" align="center" /><el-table-column prop="averageScore" label="平均分" width="100" align="center" /><el-table-column prop="passRate" label="及格率" width="110" align="center"><template #default="{ row }">{{ row.passRate }}%</template></el-table-column><el-table-column prop="completionRate" label="任务完成率" width="130" align="center"><template #default="{ row }">{{ row.completionRate }}%</template></el-table-column><el-table-column prop="examAverage" label="测验均分" width="110" align="center" /><el-table-column prop="reportAverage" label="报告均分" width="110" align="center" /><el-table-column label="薄弱知识点" min-width="220"><template #default="{ row }"><div class="tag-list knowledge-link-list"><button type="button" v-for="item in row.weakPoints" :key="item" @click="openKnowledgePoint(item)">{{ item }}</button></div></template></el-table-column><el-table-column prop="riskCount" label="预警人数" width="100" align="center" /><el-table-column label="操作" width="190" align="center" fixed="right"><template #default="{ row }"><el-button plain type="primary" size="small" @click="openClassStudents(row.name)">成绩速览</el-button></template></el-table-column></el-table></section>
       </template>
 
       <template v-else-if="activeTab === 'overview'">
@@ -1685,10 +1689,11 @@ onBeforeUnmount(() => {
           <el-table-column prop="studentNo" label="学号" min-width="130" />
           <el-table-column v-for="column in studentScoreColumns" :key="column.label" :label="column.label + '（' + column.weight + '%）'" min-width="145" align="center">
             <template #default="{ row }">
-              <div class="hover-score-editor" title="悬停后可修改成绩">
+              <div class="hover-score-editor" tabindex="0" title="选择后可修改成绩">
                 <span class="weighted-score">{{ getWeightedScore(row, column.label, column.weight) }}</span>
                 <el-input
                   class="score-text-input"
+                  :aria-label="row.name + ' · ' + column.label + '折算分'"
                   :model-value="String(getWeightedScore(row, column.label, column.weight))"
                   size="small"
                   inputmode="numeric"
@@ -1908,14 +1913,14 @@ onBeforeUnmount(() => {
 <style scoped>
 .grade-page {
   min-height: 100%;
-  padding: 28px 32px 60px;
-  background: #eef3f9;
+  padding: var(--page-pad);
+  background: var(--wash);
   box-sizing: border-box;
 }
 
 .page-title {
   margin: 0 0 20px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 26px;
   font-weight: 800;
 }
@@ -1931,7 +1936,7 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #2fb8aa;
+  color: var(--blue);
   font: inherit;
   font-weight: 800;
   cursor: pointer;
@@ -1943,7 +1948,7 @@ onBeforeUnmount(() => {
 }
 
 .breadcrumb-title strong {
-  color: #14213d;
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -1996,17 +2001,17 @@ onBeforeUnmount(() => {
 
 .course-section-nav button:hover {
   background: #f4f8fb;
-  color: #147c73;
+  color: var(--blue);
 }
 
 .course-section-nav button.active,
 .course-nav-current {
-  background: #eaf7f5;
-  color: #147c73;
+  background: var(--soft);
+  color: var(--blue);
 }
 
 .course-section-nav .course-list-link {
-  color: #64748b;
+  color: var(--muted);
 }
 
 .course-nav-divider {
@@ -2018,13 +2023,13 @@ onBeforeUnmount(() => {
 }
 
 .course-nav-current em {
-  color: #0f766e;
+  color: var(--blue);
   font-style: normal;
 }
 
 .filter-card,
 .table-card {
-  border: 1px solid #e9eef6;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 10px 28px rgba(36, 58, 95, 0.06);
@@ -2036,7 +2041,7 @@ onBeforeUnmount(() => {
 
 .weighted-score,
 .total-score {
-  color: #14213d;
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -2092,7 +2097,7 @@ onBeforeUnmount(() => {
 }
 
 .student-detail-page {
-  height: calc(100vh - 56px);
+  height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2137,7 +2142,7 @@ onBeforeUnmount(() => {
 }
 
 .filter-form :deep(.el-form-item__label) {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -2170,12 +2175,12 @@ onBeforeUnmount(() => {
 .table-toolbar :deep(.el-button--primary),
 .grade-detail-dialog :deep(.el-button--primary),
 .grade-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-button-bg-color: #2fb8aa;
-  --el-button-border-color: #2fb8aa;
-  --el-button-hover-bg-color: #26a79a;
-  --el-button-hover-border-color: #26a79a;
-  background-color: #2fb8aa;
-  border-color: #2fb8aa;
+  --el-button-bg-color: var(--blue);
+  --el-button-border-color: var(--blue);
+  --el-button-hover-bg-color: var(--blue-dark);
+  --el-button-hover-border-color: var(--blue-dark);
+  background-color: var(--blue);
+  border-color: var(--blue);
 }
 
 .table-card :deep(.el-card__body) {
@@ -2202,7 +2207,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 16px;
   padding: 22px 24px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .toolbar-left {
@@ -2229,16 +2234,16 @@ onBeforeUnmount(() => {
   border: 1px solid #dce4f0;
   border-radius: 5px;
   background: #ffffff;
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .analysis-tabs button.active {
-  border-color: #2fb8aa;
-  background: #eaf7f5;
-  color: #147c73;
+  border-color: var(--blue);
+  background: var(--soft);
+  color: var(--blue);
 }
 
 .overview-grid {
@@ -2251,7 +2256,7 @@ onBeforeUnmount(() => {
 .overview-item {
   min-height: 92px;
   padding: 16px 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fbfdff;
 }
@@ -2259,7 +2264,7 @@ onBeforeUnmount(() => {
 .overview-item span,
 .overview-item em {
   display: block;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   font-style: normal;
 }
@@ -2267,7 +2272,7 @@ onBeforeUnmount(() => {
 .overview-item strong {
   display: block;
   margin: 8px 0 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 30px;
   line-height: 1;
 }
@@ -2290,7 +2295,7 @@ onBeforeUnmount(() => {
 .weight-card,
 .class-card,
 .detail-panel {
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
 }
@@ -2331,7 +2336,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 18px;
   padding: 16px 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fbff;
 }
@@ -2339,13 +2344,13 @@ onBeforeUnmount(() => {
 .maintenance-head strong {
   display: block;
   margin-bottom: 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 18px;
 }
 
 .maintenance-head p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -2355,7 +2360,7 @@ onBeforeUnmount(() => {
 }
 
 .maintenance-table {
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--line);
   border-radius: 8px;
 }
 
@@ -2386,7 +2391,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
 }
@@ -2407,13 +2412,13 @@ onBeforeUnmount(() => {
   min-height: 34px;
   border: 0;
   background: transparent;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 800;
 }
 
 .segment-setting-row strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -2459,7 +2464,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 18px;
   padding: 16px 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fbff;
 }
@@ -2467,13 +2472,13 @@ onBeforeUnmount(() => {
 .weight-setting-head strong {
   display: block;
   margin-bottom: 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 18px;
 }
 
 .weight-setting-head p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -2486,8 +2491,8 @@ onBeforeUnmount(() => {
   height: 36px;
   padding: 0 14px;
   border-radius: 6px;
-  background: #eaf7f5;
-  color: #147c73;
+  background: var(--soft);
+  color: var(--blue);
   font-size: 15px;
   font-weight: 800;
 }
@@ -2508,7 +2513,7 @@ onBeforeUnmount(() => {
 .weight-preview-panel {
   min-height: 360px;
   padding: 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
 }
@@ -2523,7 +2528,7 @@ onBeforeUnmount(() => {
 
 .weight-editor-title h3 {
   margin: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
@@ -2545,7 +2550,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   border: 1px dashed #d8e2ef;
   border-radius: 7px;
-  color: #64748b;
+  color: var(--muted);
   font-weight: 700;
 }
 
@@ -2572,7 +2577,7 @@ onBeforeUnmount(() => {
 }
 
 .weight-setting-row em {
-  color: #64748b;
+  color: var(--muted);
   font-style: normal;
   font-weight: 700;
 }
@@ -2592,18 +2597,18 @@ onBeforeUnmount(() => {
 }
 
 .weight-preview-legend .muted {
-  color: #64748b;
+  color: var(--muted);
 }
 .class-analysis-header h2 {
   margin: 0 0 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 18px;
   font-weight: 700;
 }
 
 .class-analysis-header p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -2686,7 +2691,7 @@ onBeforeUnmount(() => {
 .donut-chart span {
   position: relative;
   z-index: 1;
-  color: #14213d;
+  color: var(--ink);
   font-size: 24px;
   font-weight: 800;
 }
@@ -2705,7 +2710,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-height: 24px;
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -2717,7 +2722,7 @@ onBeforeUnmount(() => {
 }
 
 .legend-list strong {
-  color: #14213d;
+  color: var(--ink);
   text-align: right;
 }
 
@@ -2749,7 +2754,7 @@ onBeforeUnmount(() => {
   grid-template-columns: 96px 1fr 40px;
   align-items: center;
   gap: 12px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
 }
@@ -2795,14 +2800,14 @@ onBeforeUnmount(() => {
 }
 
 .combo-column strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 13px;
 }
 
 .combo-column span {
   max-width: 72px;
   min-height: 32px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
   text-align: center;
@@ -2822,7 +2827,7 @@ onBeforeUnmount(() => {
   width: 28px;
   min-height: 16px;
   border-radius: 999px 999px 4px 4px;
-  background: linear-gradient(180deg, #58cbbb, #2fb8aa);
+  background: linear-gradient(180deg, #58cbbb, var(--blue));
 }
 
 .combo-plot b {
@@ -2848,13 +2853,13 @@ onBeforeUnmount(() => {
 
 .section-head h2 {
   margin: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
   font-weight: 700;
 }
 
 .section-head span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 .component-class-select {
@@ -2879,7 +2884,7 @@ onBeforeUnmount(() => {
   grid-template-columns: 62px 1fr 44px;
   align-items: center;
   gap: 10px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
 }
@@ -2895,7 +2900,7 @@ onBeforeUnmount(() => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2fb8aa;
+  background: var(--blue);
 }
 
 .trend-chart,
@@ -2919,7 +2924,7 @@ onBeforeUnmount(() => {
 }
 
 .trend-column strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -2927,12 +2932,12 @@ onBeforeUnmount(() => {
   width: 26px;
   min-height: 16px;
   border-radius: 999px 999px 4px 4px;
-  background: linear-gradient(180deg, #58cbbb, #2fb8aa);
+  background: linear-gradient(180deg, #58cbbb, var(--blue));
 }
 
 .trend-column span {
   max-width: 72px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   text-align: center;
 }
@@ -2945,17 +2950,17 @@ onBeforeUnmount(() => {
 .table-head {
   margin: 0;
   padding: 18px 20px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .grade-table {
   width: 100%;
-  min-width: 1180px;
+  min-width: 0;
 }
 
 .grade-table :deep(.el-table__header th) {
   height: 56px;
-  color: #14213d;
+  color: var(--ink);
   background: #fbfcff;
   font-size: 14px;
   font-weight: 700;
@@ -2966,8 +2971,8 @@ onBeforeUnmount(() => {
 }
 
 .grade-table :deep(.el-table__cell) {
-  color: #14213d;
-  border-color: #edf1f7;
+  color: var(--ink);
+  border-color: var(--line);
 }
 
 .tag-list {
@@ -3009,7 +3014,7 @@ onBeforeUnmount(() => {
 .student-overview-card {
   min-height: 92px;
   padding: 16px 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fbfdff;
   box-sizing: border-box;
@@ -3018,7 +3023,7 @@ onBeforeUnmount(() => {
 .student-overview-card span,
 .student-overview-card em {
   display: block;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   font-style: normal;
 }
@@ -3026,7 +3031,7 @@ onBeforeUnmount(() => {
 .student-overview-card strong {
   display: block;
   margin: 8px 0 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 30px;
   line-height: 1;
 }
@@ -3038,7 +3043,7 @@ onBeforeUnmount(() => {
 .student-filter-panel {
   margin: 16px 24px 0;
   padding: 18px 20px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
 }
@@ -3055,7 +3060,7 @@ onBeforeUnmount(() => {
 }
 
 .student-filter-form :deep(.el-form-item__label) {
-  color: #14213d;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
 }
@@ -3095,7 +3100,7 @@ onBeforeUnmount(() => {
 .student-list-panel,
 .student-profile-panel {
   min-width: 0;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
 }
@@ -3111,18 +3116,18 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 18px 18px 14px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .student-list-head h2 {
   margin: 0 0 5px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .student-list-head span,
 .student-list-head strong {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }
@@ -3162,9 +3167,9 @@ onBeforeUnmount(() => {
 
 .student-list-item:hover,
 .student-list-item.active {
-  border-color: #2fb8aa;
+  border-color: var(--blue);
   background: #f0fbf9;
-  box-shadow: 0 8px 18px rgba(47, 184, 170, 0.12);
+  box-shadow: 0 8px 18px rgba(37, 80, 188, 0.12);
 }
 
 .student-avatar,
@@ -3175,7 +3180,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   border-radius: 8px;
   background: #dff7f4;
-  color: #147c73;
+  color: var(--blue);
   font-weight: 800;
 }
 
@@ -3199,12 +3204,12 @@ onBeforeUnmount(() => {
 }
 
 .student-list-main strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .student-list-main em {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-style: normal;
 }
@@ -3221,8 +3226,8 @@ onBeforeUnmount(() => {
   min-height: 22px;
   padding: 0 7px;
   border-radius: 5px;
-  background: #eaf7f5;
-  color: #147c73;
+  background: var(--soft);
+  color: var(--blue);
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
@@ -3235,7 +3240,7 @@ onBeforeUnmount(() => {
 }
 
 .student-list-side b {
-  color: #14213d;
+  color: var(--ink);
   font-size: 24px;
   line-height: 1;
 }
@@ -3259,13 +3264,13 @@ onBeforeUnmount(() => {
 
 .student-list-empty strong,
 .student-empty-panel strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .student-list-empty span,
 .student-empty-panel span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -3308,13 +3313,13 @@ onBeforeUnmount(() => {
 
 .student-profile-identity h2 {
   margin: 0 0 5px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 22px;
 }
 
 .student-profile-identity p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -3348,13 +3353,13 @@ onBeforeUnmount(() => {
 .student-score-hero span {
   display: block;
   margin-bottom: 8px;
-  color: #147c73;
+  color: var(--blue);
   font-size: 13px;
   font-weight: 800;
 }
 
 .student-score-hero strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 46px;
   line-height: 1;
 }
@@ -3398,7 +3403,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fbff;
   box-sizing: border-box;
@@ -3412,7 +3417,7 @@ onBeforeUnmount(() => {
 }
 
 .task-score-card strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.45;
 }
@@ -3420,7 +3425,7 @@ onBeforeUnmount(() => {
 .task-score-card span,
 .task-score-card small {
   flex-shrink: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }
@@ -3433,13 +3438,13 @@ onBeforeUnmount(() => {
 }
 
 .task-score-card b {
-  color: #2fb8aa;
+  color: var(--blue);
   font-size: 30px;
   line-height: 1;
 }
 
 .task-score-card em {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-style: normal;
 }
@@ -3459,7 +3464,7 @@ onBeforeUnmount(() => {
 
 .detail-split h3 {
   margin: 0 0 10px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -3509,7 +3514,7 @@ onBeforeUnmount(() => {
 .video-behavior-grid article {
   min-height: 72px;
   padding: 14px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fbff;
   box-sizing: border-box;
@@ -3518,12 +3523,12 @@ onBeforeUnmount(() => {
 .video-behavior-grid span {
   display: block;
   margin-bottom: 8px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .video-behavior-grid strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 18px;
   line-height: 1.3;
 }
@@ -3531,7 +3536,7 @@ onBeforeUnmount(() => {
 .student-command-panel,
 .student-operation-panel {
   margin: 0 0 16px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
@@ -3555,12 +3560,12 @@ onBeforeUnmount(() => {
 .student-operation-bar strong {
   display: block;
   margin-bottom: 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .student-operation-bar span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -3581,7 +3586,7 @@ onBeforeUnmount(() => {
 
 .student-profile-head.compact {
   padding: 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
@@ -3624,7 +3629,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -3635,7 +3640,7 @@ onBeforeUnmount(() => {
 }
 
 .score-pie-legend strong {
-  color: #14213d;
+  color: var(--ink);
 }
 
 .score-pie-legend em {
@@ -3655,7 +3660,7 @@ onBeforeUnmount(() => {
   align-content: start;
   gap: 10px;
   padding: 14px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
 }
@@ -3674,7 +3679,7 @@ onBeforeUnmount(() => {
 }
 
 .score-source-card header strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
@@ -3693,7 +3698,7 @@ onBeforeUnmount(() => {
 .score-source-card div,
 .score-source-card dl {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -3715,14 +3720,14 @@ onBeforeUnmount(() => {
 
 .score-source-card dt,
 .score-source-card b {
-  color: #14213d;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 800;
 }
 
 .score-source-card dd {
   margin: 0;
-  color: #147c73;
+  color: var(--blue);
   font-weight: 800;
 }
 
@@ -3750,24 +3755,24 @@ onBeforeUnmount(() => {
   gap: 8px;
   min-height: 220px;
   border-radius: 10px;
-  background: radial-gradient(circle at 50% 34%, #eaf7f5 0, #f8fbff 62%);
+  background: radial-gradient(circle at 50% 34%, var(--soft) 0, #f8fbff 62%);
   border: 1px solid #d6f1ed;
 }
 
 .ability-core span {
-  color: #147c73;
+  color: var(--blue);
   font-size: 13px;
   font-weight: 700;
 }
 
 .ability-core strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 42px;
   line-height: 1;
 }
 
 .ability-core em {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-style: normal;
 }
@@ -3782,7 +3787,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fbff;
 }
@@ -3799,17 +3804,17 @@ onBeforeUnmount(() => {
 }
 
 .ability-node-card strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .ability-node-card header span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .ability-node-card b {
-  color: #14213d;
+  color: var(--ink);
   font-size: 24px;
   line-height: 1;
 }
@@ -3818,7 +3823,7 @@ onBeforeUnmount(() => {
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e6edf5;
+  background: var(--line);
 }
 
 .ability-progress-track i {
@@ -3835,7 +3840,7 @@ onBeforeUnmount(() => {
 }
 
 .ability-node-card > em {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-style: normal;
   line-height: 1.5;
@@ -3857,7 +3862,7 @@ onBeforeUnmount(() => {
 }
 
 .ability-node-card.is-empty {
-  border-color: #e6edf5;
+  border-color: var(--line);
   background: #f8fafc;
 }
 
@@ -3915,7 +3920,7 @@ onBeforeUnmount(() => {
 .unified-detail-card {
   gap: 0;
   padding: 18px;
-  border: 1px solid #e6edf5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
@@ -3933,7 +3938,7 @@ onBeforeUnmount(() => {
 }
 
 .unified-detail-card .detail-panel + .detail-panel {
-  border-top: 1px solid #edf1f7;
+  border-top: 1px solid var(--line);
 }
 
 .unified-detail-card .score-source-card,
@@ -3986,17 +3991,17 @@ onBeforeUnmount(() => {
 
 .class-card-head h2 {
   margin: 0 0 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 17px;
 }
 
 .class-card-head span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
 .class-card-head strong {
-  color: #2fb8aa;
+  color: var(--blue);
   font-size: 32px;
   line-height: 1;
 }
@@ -4018,12 +4023,12 @@ onBeforeUnmount(() => {
 .class-metrics span {
   display: block;
   margin-bottom: 6px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .class-metrics strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 18px;
 }
 
@@ -4047,7 +4052,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.risk-normal { background: #eaf7f5; color: #147c73; }
+.risk-normal { background: var(--soft); color: var(--blue); }
 .risk-watch { background: #fff7ed; color: #c2410c; }
 .risk-high { background: #fff1f2; color: #e11d48; }
 
@@ -4071,12 +4076,12 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 18px;
   padding: 24px 26px 26px;
-  border-top: 1px solid #edf1f7;
+  border-top: 1px solid var(--line);
 }
 
 .total-text {
   flex-shrink: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
@@ -4085,7 +4090,7 @@ onBeforeUnmount(() => {
   --el-pagination-button-width: 36px;
   --el-pagination-button-height: 36px;
   --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: #2fb8aa;
+  --el-pagination-hover-color: var(--blue);
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -4108,17 +4113,17 @@ onBeforeUnmount(() => {
 
 .detail-summary h2 {
   margin: 0 0 6px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 20px;
 }
 
 .detail-summary p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .detail-summary strong {
-  color: #2fb8aa;
+  color: var(--blue);
   font-size: 36px;
   line-height: 1;
 }
@@ -4139,12 +4144,12 @@ onBeforeUnmount(() => {
 .detail-grid span {
   display: block;
   margin-bottom: 8px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .detail-grid strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 22px;
 }
 
@@ -4182,16 +4187,16 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.ability-evidence-panel .ability-node-card strong { color: #14213d; font-size: 15px; }
-.ability-evidence-panel .ability-node-card span { display: block; margin-top: 5px; color: #64748b; font-size: 12px; }
-.ability-evidence-panel .ability-node-card b { color: #14213d; font-size: 22px; }
+.ability-evidence-panel .ability-node-card strong { color: var(--ink); font-size: 15px; }
+.ability-evidence-panel .ability-node-card span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.ability-evidence-panel .ability-node-card b { color: var(--ink); font-size: 22px; }
 .ability-evidence-panel .ability-node-card em { grid-column: 1 / -1; height: 8px; overflow: hidden; border-radius: 999px; background: #e8edf5; }
-.ability-evidence-panel .ability-node-card i { display: block; height: 100%; border-radius: inherit; background: #2fb8aa; }
-.ability-evidence-panel .ability-node-card p { grid-column: 1 / -1; margin: 0; color: #64748b; font-size: 12px; line-height: 1.6; }
+.ability-evidence-panel .ability-node-card i { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+.ability-evidence-panel .ability-node-card p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .ability-evidence-panel .ability-node-card.is-weak i { background: #e11d48; }
 .ability-evidence-panel .ability-node-card.is-watch i { background: #f59e0b; }
 .ability-evidence-panel .ability-node-card.is-stable i { background: #3b82f6; }
-.ability-evidence-panel .ability-node-card.is-strong i { background: #2fb8aa; }
+.ability-evidence-panel .ability-node-card.is-strong i { background: var(--blue); }
 .task-line-chart.compact { height: 240px; }
 .ai-panel p {
   margin: 8px 0;
@@ -4210,7 +4215,7 @@ onBeforeUnmount(() => {
 
 .ai-recommendation-head :deep(.el-button) {
   border-color: #bdeee8;
-  color: #147c73;
+  color: var(--blue);
   font-weight: 700;
 }
 
@@ -4224,7 +4229,7 @@ onBeforeUnmount(() => {
 }
 
 .recommendation-summary strong {
-  color: #147c73;
+  color: var(--blue);
   font-size: 15px;
 }
 
@@ -4245,8 +4250,8 @@ onBeforeUnmount(() => {
   min-height: 26px;
   padding: 0 9px;
   border-radius: 6px;
-  background: #eaf7f5;
-  color: #147c73;
+  background: var(--soft);
+  color: var(--blue);
   font-size: 12px;
   font-weight: 700;
 }
@@ -4263,14 +4268,14 @@ onBeforeUnmount(() => {
   align-content: start;
   gap: 10px;
   padding: 14px;
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8fbff;
 }
 
 .recommendation-grid h3 {
   margin: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -4278,7 +4283,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 5px;
   padding: 10px 0;
-  border-top: 1px solid #e6edf5;
+  border-top: 1px solid var(--line);
 }
 
 .recommendation-grid article:first-of-type {
@@ -4286,7 +4291,7 @@ onBeforeUnmount(() => {
 }
 
 .recommendation-grid article strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -4295,7 +4300,7 @@ onBeforeUnmount(() => {
   padding: 2px 7px;
   border-radius: 5px;
   background: #eef4ff;
-  color: #4f7cff;
+  color: var(--blue);
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
@@ -4303,7 +4308,7 @@ onBeforeUnmount(() => {
 
 .recommendation-grid article p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -4318,7 +4323,7 @@ onBeforeUnmount(() => {
 }
 
 .recommendation-actions li::marker {
-  color: #2fb8aa;
+  color: var(--blue);
   font-weight: 800;
 }
 
@@ -4461,29 +4466,42 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   background: #ffffff;
   border: 1px solid #e7edf5;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .ability-metric-grid strong {
   display: block;
   margin-top: 3px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
 }
 
-.ability-metric-grid .trend-up strong { color: #147c73; }
+.ability-metric-grid .trend-up strong { color: var(--blue); }
 .ability-metric-grid .trend-down strong { color: #e11d48; }
 .ability-metric-grid .trend-stable strong { color: #2563eb; }
 
 .ability-node-card small {
   grid-column: 1 / -1;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
 }
 
 @media (max-width: 900px) {
   .ability-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.knowledge-link-list button { background: var(--soft); color: var(--blue); padding: 5px 9px; border: 0; border-radius: 6px; }
+.grade-page :is(.weight-card,.chart-panel,.detail-panel,.table-section) { border-radius: 13px; border-color: var(--line); box-shadow: none; min-width: 0; }
+.grade-page :is(.section-head,.toolbar-left,.course-section-nav) { flex-wrap: wrap; gap: 10px; }
+@container (max-width: 760px) {
+  .student-detail-page { height: auto; overflow: visible; }
+  .grade-page .class-chart-grid, .grade-page .pie-layout { grid-template-columns: minmax(0,1fr); }
+  .grade-page .breadcrumb-title { overflow-wrap: anywhere; }
+}
+.grade-note { color: var(--muted); font-size: 13px; }
+@container (min-width: 1081px) {
+  .grade-page .filter-form { grid-template-columns: minmax(260px,1.3fr) repeat(2,minmax(175px,1fr)) auto; }
 }
 </style>

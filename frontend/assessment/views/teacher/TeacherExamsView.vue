@@ -1028,12 +1028,12 @@ const openSmartPaper = () => {
             )">批量删除</el-button>
           </div>
           <div class="toolbar-tabs" aria-label="题库组卷视图切换">
-            <button type="button" class="active" @click="switchTab('questions')">题库管理</button>
+            <button type="button" class="active" aria-pressed="true" @click="switchTab('questions')">题库管理</button>
             <button type="button" @click="switchTab('papers')">题库组卷</button>
           </div>
         </div>
 
-        <el-table class="exam-table" :data="pagedQuestions" row-key="id" empty-text="暂无题目数据" @selection-change="handleQuestionSelectionChange">
+        <el-table class="exam-table" :data="pagedQuestions" row-key="id" empty-text="未找到题目，可调整筛选、新增题目或批量导入" @selection-change="handleQuestionSelectionChange">
           <el-table-column type="selection" width="54" align="center" />
           <el-table-column label="题目内容" min-width="260">
             <template #default="{ row }">
@@ -1093,11 +1093,11 @@ const openSmartPaper = () => {
           </div>
           <div class="toolbar-tabs" aria-label="题库组卷视图切换">
             <button type="button" @click="switchTab('questions')">题库管理</button>
-            <button type="button" class="active" @click="switchTab('papers')">题库组卷</button>
+            <button type="button" class="active" aria-pressed="true" @click="switchTab('papers')">题库组卷</button>
           </div>
         </div>
 
-        <el-table class="exam-table" :data="pagedPapers" row-key="id" empty-text="暂无试卷数据" @selection-change="handlePaperSelectionChange">
+        <el-table class="exam-table" :data="pagedPapers" row-key="id" empty-text="未找到试卷，可调整筛选或开始组卷" @selection-change="handlePaperSelectionChange">
           <el-table-column type="selection" width="54" align="center" />
           <el-table-column label="试卷名称" min-width="260">
             <template #default="{ row }">
@@ -1348,16 +1348,16 @@ const openSmartPaper = () => {
 
 <style scoped>
 .exam-page {
-  min-height: calc(100vh - 56px);
-  padding: 24px 28px 28px;
-  background: #f2f6fb;
+  min-height: 100%;
+  padding: var(--page-pad);
+  background: var(--wash);
   box-sizing: border-box;
-  color: #14213d;
+  color: var(--ink);
 }
 
 .page-title {
   margin: 0 0 20px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
@@ -1366,7 +1366,7 @@ const openSmartPaper = () => {
 
 .filter-card,
 .table-card {
-  border: 1px solid #e9eef6;
+  border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
 }
@@ -1391,7 +1391,7 @@ const openSmartPaper = () => {
 }
 
 .filter-form :deep(.el-form-item__label) {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1425,12 +1425,12 @@ const openSmartPaper = () => {
 .exam-dialog :deep(.el-button--primary),
 .exam-detail-dialog :deep(.el-button--primary),
 .exam-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-button-bg-color: #2fb8aa;
-  --el-button-border-color: #2fb8aa;
-  --el-button-hover-bg-color: #26a79a;
-  --el-button-hover-border-color: #26a79a;
-  background-color: #2fb8aa;
-  border-color: #2fb8aa;
+  --el-button-bg-color: var(--blue);
+  --el-button-border-color: var(--blue);
+  --el-button-hover-bg-color: var(--blue-dark);
+  --el-button-hover-border-color: var(--blue-dark);
+  background-color: var(--blue);
+  border-color: var(--blue);
 }
 
 .table-card :deep(.el-card__body) {
@@ -1453,17 +1453,17 @@ const openSmartPaper = () => {
   border: 1px solid #dce4f0;
   border-radius: 6px;
   background: #ffffff;
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color .15s, background .15s;
 }
 
 .toolbar-tabs button.active {
-  border-color: #2fb8aa;
-  background: #eaf7f5;
-  color: #147c73;
+  border-color: var(--blue);
+  background: var(--soft);
+  color: var(--blue);
 }
 .table-toolbar {
   display: flex;
@@ -1471,7 +1471,7 @@ const openSmartPaper = () => {
   justify-content: space-between;
   gap: 16px;
   padding: 22px 24px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .toolbar-actions {
@@ -1486,24 +1486,24 @@ const openSmartPaper = () => {
 }
 
 .table-toolbar :deep(.ai-paper-button) {
-  border-color: #bdeee8;
-  background: #eafaf8;
-  color: #147c73;
+  border-color: var(--line);
+  background: var(--soft);
+  color: var(--blue);
 }
 
 .table-toolbar :deep(.ai-paper-button:hover) {
-  border-color: #2fb8aa;
-  background: #dff7f4;
-  color: #0f6f67;
+  border-color: var(--blue);
+  background: var(--soft);
+  color: var(--blue-dark);
 }
 .exam-table {
   width: 100%;
-  min-width: 1480px;
+  min-width: 0;
 }
 
 .exam-table :deep(.el-table__header th) {
   height: 56px;
-  color: #14213d;
+  color: var(--ink);
   background: #fbfcff;
   font-size: 14px;
   font-weight: 700;
@@ -1514,8 +1514,8 @@ const openSmartPaper = () => {
 }
 
 .exam-table :deep(.el-table__cell) {
-  color: #14213d;
-  border-color: #edf1f7;
+  color: var(--ink);
+  border-color: var(--line);
 }
 
 .question-cell,
@@ -1530,7 +1530,7 @@ const openSmartPaper = () => {
 .question-cell :deep(p),
 .basket-question :deep(p) {
   margin: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
   line-height: 1.45;
   word-break: break-word;
@@ -1546,7 +1546,7 @@ const openSmartPaper = () => {
 
 .question-cell span,
 .basket-question span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -1556,7 +1556,7 @@ const openSmartPaper = () => {
   padding: 3px 7px;
   border-radius: 4px;
   background: #eef4ff;
-  color: #4f7cff;
+  color: var(--blue);
   font-size: 12px;
 }
 
@@ -1576,7 +1576,7 @@ const openSmartPaper = () => {
 }
 
 .ai-paper-form :deep(.el-form-item__label) {
-  color: #14213d;
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -1590,7 +1590,7 @@ const openSmartPaper = () => {
   display: grid;
   gap: 12px;
   padding: 16px;
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fbfcff;
 }
@@ -1603,12 +1603,12 @@ const openSmartPaper = () => {
 }
 
 .ai-section-title strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .ai-section-title span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -1638,7 +1638,7 @@ const openSmartPaper = () => {
 }
 
 .ai-type-grid label em {
-  color: #64748b;
+  color: var(--muted);
   font-style: normal;
 }
 
@@ -1650,7 +1650,7 @@ const openSmartPaper = () => {
 }
 
 .ai-course-option strong {
-  color: #14213d;
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -1676,9 +1676,9 @@ const openSmartPaper = () => {
   align-items: center;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid #bdeee8;
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: #eafaf8;
+  background: var(--soft);
   color: #13877d;
   font-size: 12px;
   font-weight: 700;
@@ -1699,7 +1699,7 @@ const openSmartPaper = () => {
 }
 
 .type-single { background: #eff6ff; color: #2563eb; }
-.type-multiple { background: #eaf7f5; color: #147c73; }
+.type-multiple { background: var(--soft); color: var(--blue); }
 .type-fill { background: #fff7ed; color: #c2410c; }
 .type-judge { background: #f0fdf4; color: #15803d; }
 .type-short { background: #fdf2f8; color: #be185d; }
@@ -1709,12 +1709,12 @@ const openSmartPaper = () => {
 .difficulty-hard { background: #fff1f2; color: #e11d48; }
 
 .success-rate-text {
-  color: #147c73;
+  color: var(--blue);
   font-weight: 700;
 }
 
-.status-draft { background: #f1f5f9; color: #64748b; }
-.status-ready { background: #eaf7f5; color: #147c73; }
+.status-draft { background: #f1f5f9; color: var(--muted); }
+.status-ready { background: var(--soft); color: var(--blue); }
 .status-published { background: #eff6ff; color: #1d4ed8; }
 
 .table-actions {
@@ -1737,12 +1737,12 @@ const openSmartPaper = () => {
   justify-content: space-between;
   gap: 18px;
   padding: 24px 26px 26px;
-  border-top: 1px solid #edf1f7;
+  border-top: 1px solid var(--line);
 }
 
 .total-text {
   flex-shrink: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
@@ -1751,7 +1751,7 @@ const openSmartPaper = () => {
   --el-pagination-button-width: 36px;
   --el-pagination-button-height: 36px;
   --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: #2fb8aa;
+  --el-pagination-hover-color: var(--blue);
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -1787,7 +1787,7 @@ const openSmartPaper = () => {
 
 .form-unit {
   margin-left: 8px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -1803,14 +1803,14 @@ const openSmartPaper = () => {
   flex-wrap: wrap;
   gap: 14px;
   padding: 16px 18px;
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fbfcff;
 }
 
 .question-editor-tabs span {
   margin-right: 6px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1825,12 +1825,12 @@ const openSmartPaper = () => {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color .15s, background .15s;
 }
 
 .question-editor-tabs button.active {
   border-color: #5f7cff;
-  background: #6380ff;
+  background: var(--blue);
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(95, 124, 255, 0.22);
 }
@@ -1856,7 +1856,7 @@ const openSmartPaper = () => {
 }
 
 .question-editor-form :deep(.el-form-item__label) {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1870,14 +1870,14 @@ const openSmartPaper = () => {
 
 .editor-section {
   padding: 22px;
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #ffffff;
 }
 
 .editor-section h3 {
   margin: 0 0 18px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
   font-weight: 700;
 }
@@ -1888,7 +1888,7 @@ const openSmartPaper = () => {
   border-radius: 7px;
   background: #ffffff;
   --w-e-textarea-bg-color: #ffffff;
-  --w-e-textarea-color: #14213d;
+  --w-e-textarea-color: var(--ink);
   --w-e-toolbar-bg-color: #fbfcff;
   --w-e-toolbar-color: #42526e;
   --w-e-toolbar-border-color: #dce4f0;
@@ -1936,8 +1936,8 @@ const openSmartPaper = () => {
 
 .choice-letter.active,
 .judge-answer-list button.active {
-  border-color: #6380ff;
-  background: #6380ff;
+  border-color: var(--blue);
+  background: var(--blue);
   color: #ffffff;
 }
 
@@ -1991,18 +1991,18 @@ const openSmartPaper = () => {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid #edf1f7;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fbfcff;
 }
 
 .answer-summary span {
-  color: #64748b;
+  color: var(--muted);
   font-weight: 700;
 }
 
 .answer-summary strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
@@ -2055,24 +2055,24 @@ const openSmartPaper = () => {
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
   background: #fbfcff;
 }
 
 .basket-head strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .basket-head span {
   min-width: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
 .basket-table :deep(.el-table__header th) {
   background: #fbfcff;
-  color: #14213d;
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -2087,7 +2087,7 @@ const openSmartPaper = () => {
   justify-content: space-between;
   gap: 16px;
   padding-bottom: 18px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .student-question-head > div {
@@ -2097,19 +2097,19 @@ const openSmartPaper = () => {
 }
 
 .student-question-head > strong {
-  color: #6380ff;
+  color: var(--blue);
   font-size: 16px;
 }
 
 .preview-index {
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
   font-weight: 700;
 }
 
 .student-question-stem {
   padding: 28px 2px 20px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 17px;
   font-weight: 600;
   line-height: 1.8;
@@ -2143,7 +2143,7 @@ const openSmartPaper = () => {
 
 .student-option-list :deep(.el-radio.is-bordered.is-checked),
 .student-option-list :deep(.el-checkbox.is-bordered.is-checked) {
-  border-color: #6380ff;
+  border-color: var(--blue);
   background: #f4f6ff;
 }
 
@@ -2184,20 +2184,20 @@ const openSmartPaper = () => {
 .detail-section h3,
 .paper-question-list h3 {
   margin: 0 0 14px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .detail-section p {
   margin: 8px 0;
-  color: #14213d;
+  color: var(--ink);
   line-height: 1.7;
 }
 
 .detail-section span {
   display: inline-block;
   min-width: 76px;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .detail-info-grid {
@@ -2222,7 +2222,7 @@ const openSmartPaper = () => {
   border: 1px solid #e8edf5;
   border-radius: 10px;
   background: #ffffff;
-  color: #14213d;
+  color: var(--ink);
   box-shadow: 0 8px 24px rgba(36, 58, 95, 0.05);
   box-sizing: border-box;
 }
@@ -2237,7 +2237,7 @@ const openSmartPaper = () => {
 }
 
 .paper-preview-sheet h2 { margin: 0 0 8px; font-size: 24px; }
-.paper-preview-sheet > header p { margin: 0; color: #64748b; }
+.paper-preview-sheet > header p { margin: 0; color: var(--muted); }
 .paper-preview-group { margin-top: 26px; }
 .paper-preview-group h3 { margin: 0 0 18px; font-size: 17px; }
 .paper-preview-question { margin: 0 0 28px; }
@@ -2254,7 +2254,7 @@ const openSmartPaper = () => {
 .paper-preview-stem > div { flex: 1; }
 .paper-preview-stem > div :deep(p) { margin: 0; }
 .paper-preview-stem > div :deep(img) { max-width: 100%; height: auto; }
-.paper-preview-stem > em { color: #64748b; font-style: normal; }
+.paper-preview-stem > em { color: var(--muted); font-style: normal; }
 
 .paper-preview-options {
   display: grid;
@@ -2273,7 +2273,7 @@ const openSmartPaper = () => {
 
 .paper-preview-answer p { display: flex; gap: 16px; margin: 5px 0; color: #42526e; line-height: 1.6; }
 .paper-preview-answer p span { width: 66px; flex-shrink: 0; color: #94a3b8; }
-.paper-preview-answer p strong { color: #2fb8aa; }
+.paper-preview-answer p strong { color: var(--blue); }
 .paper-question-list {
   padding: 18px;
   border: 1px solid #e2e8f0;
@@ -2287,7 +2287,7 @@ const openSmartPaper = () => {
   align-items: center;
   gap: 12px;
   padding: 12px 0;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .paper-question-row:last-child {
@@ -2295,17 +2295,17 @@ const openSmartPaper = () => {
 }
 
 .paper-question-row span {
-  color: #64748b;
+  color: var(--muted);
   font-weight: 700;
 }
 
 .paper-question-row strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
 }
 
 .paper-question-row em {
-  color: #64748b;
+  color: var(--muted);
   font-style: normal;
   font-size: 12px;
 }
@@ -2318,8 +2318,8 @@ const openSmartPaper = () => {
 :global(.exam-dialog .el-dialog__header),
 :global(.exam-detail-dialog .el-dialog__header) {
   padding: 20px 24px 14px;
-  border-bottom: 1px solid #edf1f7;
-  color: #14213d;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -2383,5 +2383,14 @@ const openSmartPaper = () => {
     width: 100%;
     flex-direction: column;
   }
+}
+
+.toolbar-actions { gap: 10px; }
+.toolbar-tabs { background: var(--wash); padding: 4px; border-radius: 8px; gap: 3px; }
+.toolbar-tabs button { border: none; font-weight: 500; padding: 7px 14px; border-radius: 6px; background: transparent; }
+.toolbar-tabs button.active { color: var(--blue); background: white; box-shadow: 0 1px 4px #15204620; }
+@container (max-width: 680px) {
+  .toolbar-tabs { order: -1; flex-direction: row; }
+  .toolbar-actions { flex-direction: row; flex-wrap: wrap; }
 }
 </style>

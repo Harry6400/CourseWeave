@@ -79,15 +79,15 @@ const goToAutoCompose = () => router.push('/teacher/exams/compose/auto')
 
 .paper-compose-nav button:hover {
   background: #f4f8fb;
-  color: #147c73;
+  color: var(--blue);
 }
 
 .paper-compose-nav button.active {
-  background: #eaf7f5;
-  color: #147c73;
+  background: var(--soft);
+  color: var(--blue);
 }
 
-.paper-compose-nav .paper-list-link { color: #64748b; }
+.paper-compose-nav .paper-list-link { color: var(--muted); }
 
 .paper-nav-divider {
   width: 1px;

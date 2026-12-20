@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Back, ChatDotRound, Microphone, SwitchButton, VideoCamera } from '@element-plus/icons-vue'
@@ -181,20 +181,11 @@ function cleanupVideoCall() {
   }
 }
 
-// 监听远程流变化
-function watchRemoteStream() {
-  const checkStream = setInterval(() => {
-    if (remoteStream.value && remoteVideoRef.value) {
-      remoteVideoRef.value.srcObject = remoteStream.value
-      clearInterval(checkStream)
-    }
-  }, 100)
-}
+watch([remoteStream, remoteVideoRef], ([stream, video]) => {
+  if (video) video.srcObject = stream ?? null
+}, { flush: 'post' })
 
-onMounted(async () => {
-  await loadMeeting()
-  watchRemoteStream()
-})
+onMounted(loadMeeting)
 
 onBeforeUnmount(() => {
   if (chatClient.value) {
@@ -272,6 +263,7 @@ onBeforeUnmount(() => {
             :class="{ active: audioEnabled, inactive: !audioEnabled }"
             @click="toggleAudio"
             :title="audioEnabled ? '静音' : '取消静音'"
+            :aria-label="audioEnabled ? '静音' : '取消静音'"
           >
             <Microphone />
           </button>
@@ -281,6 +273,7 @@ onBeforeUnmount(() => {
             :class="{ active: videoEnabled, inactive: !videoEnabled }"
             @click="toggleVideo"
             :title="videoEnabled ? '关闭摄像头' : '开启摄像头'"
+            :aria-label="videoEnabled ? '关闭摄像头' : '开启摄像头'"
           >
             <VideoCamera />
           </button>
@@ -331,7 +324,7 @@ onBeforeUnmount(() => {
           <input
             v-model="chatInput"
             type="text"
-            placeholder="输入消息..."
+            aria-label="答疑消息" placeholder="输入消息…"
             @keyup.enter="sendChatMessage"
           />
           <button type="button" @click="sendChatMessage" :disabled="!chatInput.trim()">
@@ -351,14 +344,14 @@ onBeforeUnmount(() => {
   gap: 16px;
   overflow: auto;
   box-sizing: border-box;
-  padding: 24px;
-  background: #f7f9fa;
+  padding: var(--page-pad);
+  background: var(--wash);
 }
 
 .meeting-header,
 .side-card {
-  border: 1px solid #eef0f2;
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
   background: #ffffff;
 }
 
@@ -375,13 +368,13 @@ onBeforeUnmount(() => {
 
 .meeting-title h1 {
   margin: 0;
-  color: #2f3a43;
+  color: var(--ink);
   font-size: 22px;
 }
 
 .meeting-title p {
   margin: 4px 0 0;
-  color: #6b7580;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -421,7 +414,7 @@ onBeforeUnmount(() => {
 }
 
 .back-btn {
-  background: #eef0f2;
+  background: var(--line);
   color: #4f5963;
 }
 
@@ -525,8 +518,8 @@ onBeforeUnmount(() => {
   gap: 16px;
   padding: 12px;
   background: #fff;
-  border-radius: 10px;
-  border: 1px solid #eef0f2;
+  border-radius: 13px;
+  border: 1px solid var(--line);
 }
 
 .control-btn {
@@ -548,7 +541,7 @@ onBeforeUnmount(() => {
 
 .control-btn.active {
   background: #e0f2fe;
-  color: #0369a1;
+  color: var(--blue);
 }
 
 .control-btn.inactive {
@@ -580,7 +573,7 @@ onBeforeUnmount(() => {
 
 .side-card h2 {
   margin: 0;
-  color: #2f3a43;
+  color: var(--ink);
   font-size: 17px;
   display: flex;
   align-items: center;
@@ -590,17 +583,17 @@ onBeforeUnmount(() => {
 .side-card h2 svg {
   width: 18px;
   height: 18px;
-  color: #0369a1;
+  color: var(--blue);
 }
 
 .question-summary {
   border-radius: 8px;
-  background: #f0f9f8;
+  background: var(--soft);
   padding: 12px;
 }
 
 .question-summary strong {
-  color: #2f3a43;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -648,7 +641,7 @@ onBeforeUnmount(() => {
 
 .sender-name {
   font-size: 12px;
-  color: #6b7580;
+  color: var(--muted);
   font-weight: 600;
   padding: 0 4px;
 }
@@ -663,7 +656,7 @@ onBeforeUnmount(() => {
 }
 
 .teacher .message-bubble {
-  background: #0369a1;
+  background: var(--blue);
   color: #fff;
   border-bottom-right-radius: 4px;
 }
@@ -710,7 +703,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 8px;
   padding-top: 12px;
-  border-top: 1px solid #eef0f2;
+  border-top: 1px solid var(--line);
 }
 
 .chat-input-area input {
@@ -724,12 +717,12 @@ onBeforeUnmount(() => {
 }
 
 .chat-input-area input:focus {
-  border-color: #0369a1;
+  border-color: var(--blue);
 }
 
 .chat-input-area button {
   padding: 10px 20px;
-  background: #0369a1;
+  background: var(--blue);
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -739,7 +732,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-input-area button:hover {
-  background: #0284c7;
+  background: var(--blue-dark);
 }
 
 .chat-input-area button:disabled {
@@ -755,5 +748,14 @@ onBeforeUnmount(() => {
   .video-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.meeting-title, .chat-input-area input, .side-card { min-width: 0; overflow-wrap: anywhere; }
+.meeting-header, .header-actions { flex-wrap: wrap; }
+.chat-input-area button { flex: none; }
+@container (max-width: 760px) {
+  .meeting-title { flex-basis: 60%; }
+  .meeting-body { display: flex; flex-direction: column; }
+  .side-card { min-height: 420px; }
 }
 </style>

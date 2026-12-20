@@ -1178,7 +1178,7 @@ const batchDeleteTasks = async () => {
         <el-form-item label="任务信息">
           <el-input
             v-model="searchKeyword"
-            placeholder="搜索任务名称 / 课程 / 章节 / 关联内容"
+            placeholder="搜索任务、课程或章节"
             :prefix-icon="Search"
             clearable
             @keyup.enter="handleSearch"
@@ -1233,50 +1233,42 @@ const batchDeleteTasks = async () => {
         class="task-table"
         :data="pagedTasks"
         row-key="id"
-        empty-text="暂无任务数据"
+        empty-text="没有符合条件的任务，可调整筛选或发布任务"
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="54" align="center" />
-        <el-table-column label="任务名称" min-width="230">
+        <el-table-column label="任务名称" min-width="170">
           <template #default="{ row }">
-            <div class="task-title-cell">
-              <strong>{{ row.title }}</strong>
-              <span>{{ row.related }}</span>
+            <div class="task-title-cell"><strong>{{ row.title }}</strong>
+              <span>{{ getTypeMeta(row.type).label }} · {{ row.scoreEnabled ? '计入总评' : '不计入总评' }}</span>
+              <span v-if="row.related">{{ row.related }}</span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="116" align="center">
+        <el-table-column label="所属课程与班级" min-width="152">
+          <template #default="{ row }">{{ row.className }}<div class="secondary">{{ row.course }}</div></template>
+        </el-table-column>
+        <el-table-column label="起止时间" min-width="200">
+          <template #default="{ row }"><div class="secondary">起 {{ row.startTime || '待设置' }}</div><div class="deadline">止 {{ row.deadline || '待设置' }}</div></template>
+        </el-table-column>
+        <el-table-column label="状态" width="102" align="center">
           <template #default="{ row }">
-            <span class="type-tag" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
+            <span class="status-tag" :class="getStatusMeta(row.status).className">{{ row.statusCode === 'DRAFT' ? '草稿' : getStatusMeta(row.status).label }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="course" label="所属课程" min-width="190" />
-        <el-table-column prop="className" label="发布班级" min-width="130" align="center" />
-        <el-table-column label="起止时间" min-width="190">
-          <template #default="{ row }">{{ row.startTime || '待设置' }} 至 {{ row.deadline || '待设置' }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="110" align="center">
+        <el-table-column label="完成率" min-width="130">
           <template #default="{ row }">
-            <span class="status-tag" :class="getStatusMeta(row.status).className">{{ getStatusMeta(row.status).label }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="完成率" min-width="150">
-          <template #default="{ row }">
-            <div class="progress-cell">
+            <div v-if="row.total" class="progress-cell">
               <el-progress :percentage="getCompletionRate(row)" :stroke-width="8" :show-text="false" />
               <span>{{ row.completed }}/{{ row.total }}</span>
             </div>
+            <span v-else class="secondary">暂无学生</span>
           </template>
         </el-table-column>
-        <el-table-column label="是否计分" width="120" align="center">
-          <template #default="{ row }">
-            <span class="grade-publish-tag" :class="row.scoreEnabled ? 'is-counted' : 'is-not-counted'">{{ row.scoreEnabled ? '计入总评' : '不计入总评' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" min-width="300" align="center" fixed="right">
+        <el-table-column label="操作" min-width="286" align="center" fixed="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button plain type="primary" size="small" @click="viewTask(row)">查看</el-button>
+              <el-button plain type="primary" size="small" @click="viewTask(row)">提交记录</el-button>
               <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button
                 v-if="row.status === 'reviewed' && !row.gradePublished"
@@ -1524,16 +1516,16 @@ const batchDeleteTasks = async () => {
 
 <style scoped>
 .task-page {
-  min-height: calc(100vh - 56px);
-  padding: 24px 28px 28px;
-  background: #f2f6fb;
+  min-height: 100%;
+  padding: var(--page-pad);
+  background: var(--wash);
   box-sizing: border-box;
-  color: #14213d;
+  color: var(--ink);
 }
 
 .page-title {
   margin: 0 0 20px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
@@ -1542,7 +1534,7 @@ const batchDeleteTasks = async () => {
 
 .filter-card,
 .table-card {
-  border: 1px solid #e9eef6;
+  border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
 }
@@ -1567,7 +1559,7 @@ const batchDeleteTasks = async () => {
 }
 
 .filter-form :deep(.el-form-item__label) {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1602,12 +1594,12 @@ const batchDeleteTasks = async () => {
 .task-detail-dialog :deep(.el-button--primary),
 .task-submission-dialog :deep(.el-button--primary),
 .task-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-button-bg-color: #2fb8aa;
-  --el-button-border-color: #2fb8aa;
-  --el-button-hover-bg-color: #26a79a;
-  --el-button-hover-border-color: #26a79a;
-  background-color: #2fb8aa;
-  border-color: #2fb8aa;
+  --el-button-bg-color: var(--blue);
+  --el-button-border-color: var(--blue);
+  --el-button-hover-bg-color: var(--blue-dark);
+  --el-button-hover-border-color: var(--blue-dark);
+  background-color: var(--blue);
+  border-color: var(--blue);
 }
 
 .table-card :deep(.el-card__body) {
@@ -1621,7 +1613,7 @@ const batchDeleteTasks = async () => {
   justify-content: space-between;
   gap: 16px;
   padding: 22px 24px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .toolbar-actions,
@@ -1649,7 +1641,7 @@ const batchDeleteTasks = async () => {
   align-items: baseline;
   gap: 5px;
   height: 44px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -1678,7 +1670,7 @@ const batchDeleteTasks = async () => {
 .task-table :deep(.el-table__header th) {
   height: 56px;
   background: #fbfdff;
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
 }
@@ -1688,7 +1680,7 @@ const batchDeleteTasks = async () => {
 }
 
 .task-table :deep(.el-table__cell) {
-  color: #14213d;
+  color: var(--ink);
 }
 
 .task-title-cell {
@@ -1698,12 +1690,12 @@ const batchDeleteTasks = async () => {
 }
 
 .task-title-cell strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .task-title-cell span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -1712,7 +1704,7 @@ const batchDeleteTasks = async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 72px;
+  min-width: 60px;
   height: 26px;
   padding: 0 10px;
   border-radius: 6px;
@@ -1720,14 +1712,14 @@ const batchDeleteTasks = async () => {
   font-weight: 700;
 }
 
-.type-reading { background: #eaf7f5; color: #147c73; }
+.type-reading { background: var(--soft); color: var(--blue); }
 .type-video { background: #eef5ff; color: #2563eb; }
 .type-checkin { background: #ecfdf5; color: #15803d; }
 .type-homework { background: #fff1f2; color: #be123c; }
 .type-exam { background: #f0f9ff; color: #0369a1; }
 
-.status-draft { background: #f1f5f9; color: #64748b; }
-.status-published { background: #eaf7f5; color: #147c73; }
+.status-draft { background: #f1f5f9; color: var(--muted); }
+.status-published { background: var(--soft); color: var(--blue); }
 .status-ending { background: #fff7ed; color: #c2410c; }
 .status-grading { background: #eff6ff; color: #1d4ed8; }
 .status-reviewed { background: #fff5e7; color: #b76a08; }
@@ -1745,8 +1737,8 @@ const batchDeleteTasks = async () => {
   font-weight: 700;
 }
 
-.grade-publish-tag.is-counted { background: #e8f8f5; color: #16867c; }
-.grade-publish-tag.is-not-counted { background: #f1f5f9; color: #64748b; }
+.grade-publish-tag.is-counted { background: var(--soft); color: var(--blue); }
+.grade-publish-tag.is-not-counted { background: #f1f5f9; color: var(--muted); }
 
 .progress-cell {
   display: grid;
@@ -1756,7 +1748,7 @@ const batchDeleteTasks = async () => {
 }
 
 .progress-cell span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -1781,12 +1773,12 @@ const batchDeleteTasks = async () => {
   justify-content: space-between;
   gap: 18px;
   padding: 24px 26px 26px;
-  border-top: 1px solid #edf1f7;
+  border-top: 1px solid var(--line);
 }
 
 .total-text {
   flex-shrink: 0;
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
@@ -1795,7 +1787,7 @@ const batchDeleteTasks = async () => {
   --el-pagination-button-width: 36px;
   --el-pagination-button-height: 36px;
   --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: #2fb8aa;
+  --el-pagination-hover-color: var(--blue);
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -1821,14 +1813,14 @@ const batchDeleteTasks = async () => {
 
 .task-knowledge-panel strong {
   display: block;
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .task-knowledge-panel span {
   display: block;
   margin-top: 6px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -1889,7 +1881,7 @@ const batchDeleteTasks = async () => {
 .type-picker p,
 .score-setting span {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -1922,20 +1914,20 @@ const batchDeleteTasks = async () => {
 
 .detail-section h3 {
   margin: 0 0 14px;
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
 .detail-section p {
   margin: 8px 0;
-  color: #14213d;
+  color: var(--ink);
   line-height: 1.7;
 }
 
 .detail-section span {
   display: inline-block;
   min-width: 76px;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .detail-info-grid {
@@ -2020,13 +2012,13 @@ const batchDeleteTasks = async () => {
 .task-type-tabs :deep(.el-tabs__item) {
   height: 46px;
   padding: 0 34px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 16px;
   font-weight: 700;
 }
 
 .task-type-tabs :deep(.el-tabs__item.is-active) {
-  color: #2b84d6;
+  color: var(--blue);
 }
 
 .task-tab-panel {
@@ -2073,7 +2065,7 @@ const batchDeleteTasks = async () => {
 }
 
 .time-range-line > span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 700;
 }
@@ -2135,7 +2127,7 @@ const batchDeleteTasks = async () => {
 .time-divider {
   display: grid;
   place-items: center;
-  color: #2b84d6;
+  color: var(--blue);
   font-size: 14px;
   font-weight: 800;
 }
@@ -2155,14 +2147,14 @@ const batchDeleteTasks = async () => {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #64748b;
+  color: var(--muted);
   cursor: pointer;
   font-weight: 800;
 }
 
 .resource-mode-switch button.active {
   background: #ffffff;
-  color: #2b84d6;
+  color: var(--blue);
   box-shadow: 0 0 0 1px #4f95ff inset, 0 4px 12px rgba(79, 149, 255, 0.12);
 }
 
@@ -2210,14 +2202,14 @@ const batchDeleteTasks = async () => {
 }
 
 .resource-mini-item strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.3;
 }
 
 .resource-mini-item span,
 .resource-empty-state {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -2244,7 +2236,7 @@ const batchDeleteTasks = async () => {
 .upload-section-head > span,
 .task-upload-drop > span,
 .empty-task-panel > span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -2274,7 +2266,7 @@ const batchDeleteTasks = async () => {
 .inline-score-panel > strong,
 .upload-section-head > strong,
 .empty-task-panel > strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
@@ -2308,7 +2300,7 @@ const batchDeleteTasks = async () => {
 }
 
 .paper-score-note strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 16px;
 }
 
@@ -2330,12 +2322,12 @@ const batchDeleteTasks = async () => {
 }
 
 .compose-paper-entry strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .compose-paper-entry span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -2360,12 +2352,12 @@ const batchDeleteTasks = async () => {
 }
 
 .task-upload-drop:hover {
-  border-color: #2b84d6;
+  border-color: var(--blue);
   background: #f5f9ff;
 }
 
 .task-upload-drop :deep(.el-icon) {
-  color: #2fb8aa;
+  color: var(--blue);
   font-size: 36px;
 }
 
@@ -2455,7 +2447,7 @@ const batchDeleteTasks = async () => {
 
 .submission-list-head {
   padding: 18px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .submission-list-head h3,
@@ -2463,7 +2455,7 @@ const batchDeleteTasks = async () => {
 .submission-work-section h4,
 .submission-score-section h4 {
   margin: 0;
-  color: #14213d;
+  color: var(--ink);
 }
 
 .submission-list-head h3 {
@@ -2477,7 +2469,7 @@ const batchDeleteTasks = async () => {
 .submission-profile-head > div > span,
 .submission-section-head span,
 .submission-score-section span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -2507,9 +2499,9 @@ const batchDeleteTasks = async () => {
 
 .submission-student-item:hover,
 .submission-student-item.active {
-  border-color: #2fb8aa;
+  border-color: var(--blue);
   background: #f0fbf9;
-  box-shadow: 0 6px 16px rgba(47, 184, 170, 0.1);
+  box-shadow: 0 6px 16px rgba(37, 80, 188, 0.1);
 }
 
 .submission-student-main {
@@ -2526,12 +2518,12 @@ const batchDeleteTasks = async () => {
 }
 
 .submission-student-main strong {
-  color: #14213d;
+  color: var(--ink);
   font-size: 15px;
 }
 
 .submission-student-main em {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-style: normal;
 }
@@ -2553,9 +2545,9 @@ const batchDeleteTasks = async () => {
   min-height: 30px;
 }
 
-.submission-status.is-submitted { background: #e8f8f5; color: #16867c; }
+.submission-status.is-submitted { background: var(--soft); color: var(--blue); }
 .submission-status.is-late { background: #fff5e7; color: #b76a08; }
-.submission-status.is-missing { background: #f1f5f9; color: #64748b; }
+.submission-status.is-missing { background: #f1f5f9; color: var(--muted); }
 
 .submission-content-panel {
   display: grid;
@@ -2568,7 +2560,7 @@ const batchDeleteTasks = async () => {
 .submission-profile-head {
   align-items: flex-start;
   padding-bottom: 18px;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
 }
 
 .submission-profile-head h3 {
@@ -2598,13 +2590,13 @@ const batchDeleteTasks = async () => {
 }
 
 .submission-summary-grid span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .submission-summary-grid strong {
   overflow-wrap: anywhere;
-  color: #14213d;
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -2628,7 +2620,7 @@ const batchDeleteTasks = async () => {
 }
 
 .submission-section-head :deep(.el-icon) {
-  color: #2fb8aa;
+  color: var(--blue);
   font-size: 26px;
 }
 
@@ -2636,7 +2628,7 @@ const batchDeleteTasks = async () => {
   min-height: 90px;
   margin: 18px 0;
   padding: 16px;
-  border-left: 3px solid #2fb8aa;
+  border-left: 3px solid var(--blue);
   background: #f8fbff;
   color: #334155;
   line-height: 1.8;
@@ -2687,7 +2679,7 @@ const batchDeleteTasks = async () => {
 }
 
 .submission-progress-detail > span {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -2722,8 +2714,8 @@ const batchDeleteTasks = async () => {
 :global(.task-detail-dialog .el-dialog__header),
 :global(.task-submission-dialog .el-dialog__header) {
   padding: 20px 24px 14px;
-  border-bottom: 1px solid #edf1f7;
-  color: #14213d;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -2739,7 +2731,7 @@ const batchDeleteTasks = async () => {
   padding: 12px 24px 20px;
 }
 
-@media (max-width: 1400px) {
+@container (max-width: 1380px) {
   .filter-form {
     grid-template-columns: repeat(3, minmax(180px, 1fr));
   }
@@ -2820,5 +2812,20 @@ const batchDeleteTasks = async () => {
   .dialog-actions :deep(.el-button) {
     width: 100%;
   }
+}
+
+.toolbar-actions, .toolbar-summary { gap: 10px; }
+.task-page .table-toolbar { flex-direction: row; align-items: center; }
+.toolbar-summary { flex: 0 1 auto; padding-right: 0; }
+.summary-pill { height: auto; align-items: center; }
+@container (max-width: 680px) {
+  .toolbar-summary, .toolbar-actions { flex-direction: row; width: 100%; flex-wrap: wrap; }
+  .toolbar-summary { justify-content: flex-start; }
+  .task-form, .task-form-grid { min-width: 0; overflow-wrap: anywhere; }
+}
+.deadline { font-size: 13px; }
+.secondary { font-size: 13px; color: var(--muted); }
+@container (min-width: 1110px) {
+  .task-page .filter-form { grid-template-columns: minmax(210px,1.55fr) repeat(4,minmax(120px,1fr)) auto; }
 }
 </style>

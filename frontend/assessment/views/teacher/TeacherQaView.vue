@@ -183,7 +183,7 @@ onMounted(loadData)
   <section class="wenshu-qa-container" v-loading="loading">
 
     <!-- ============ 1. 顶部数据看板 ============ -->
-    <header class="qa-dashboard modern-card">
+    <header class="qa-dashboard">
       <div class="dashboard-intro">
         <h1 class="page-title">互动答疑</h1>
         <p class="page-desc">查看学生疑问并回复，必要时可预约视频答疑会议。</p>
@@ -301,11 +301,12 @@ onMounted(loadData)
         </div>
         <div class="panel-body scroll-body">
           <div class="question-list">
-            <div
+            <button type="button"
               v-for="question in questions"
               :key="question.id"
               class="question-item"
               :class="{ 'is-active': selectedDetail?.question.id === question.id }"
+              :aria-pressed="selectedDetail?.question.id === question.id"
               @click="selectQuestion(question)"
             >
               <div class="q-item-header">
@@ -316,10 +317,10 @@ onMounted(loadData)
               </div>
               <strong class="q-title">{{ question.title }}</strong>
               <span class="q-course">{{ question.studentName || `学生 ${question.studentId}` }} · {{ question.className || `班级 ${question.classId}` }}</span>
-            </div>
+            </button>
 
             <div v-if="questions.length === 0" class="empty-hint">
-              暂无匹配的学生提问。
+              没有符合当前条件的提问。
             </div>
           </div>
         </div>
@@ -367,7 +368,7 @@ onMounted(loadData)
         </div>
 
         <div class="empty-state" v-else>
-          <p>请在左侧选择一个问题</p>
+          <p>选择学生提问后查看对话</p>
         </div>
       </article>
 
@@ -459,7 +460,7 @@ onMounted(loadData)
         </template>
 
         <div class="empty-state" v-else>
-          <p>选择左侧问题开始处理</p>
+          <p>选择问题后可回复或预约会议</p>
         </div>
       </article>
 
@@ -473,30 +474,30 @@ onMounted(loadData)
 
 /* =========== 设计系统变量 =========== */
 .wenshu-qa-container {
-  --primary-color: #1A62FF;
-  --primary-hover: #0D50E6;
+  --primary-color: var(--blue);
+  --primary-hover: var(--blue-dark);
   --success-color: #00C48C;
   --warning-color: #FF7D00;
   --danger-color: #F53F3F;
-  --text-main: #1D2129;
+  --text-main: var(--ink);
   --text-regular: #4E5969;
-  --text-secondary: #86909C;
-  --border-light: #F2F3F5;
+  --text-secondary: var(--muted);
+  --border-light: var(--line);
   --bg-white: #FFFFFF;
   --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
 
   flex: 1;
   width: 100%; height: 100%; min-height: 0;
-  display: flex; flex-direction: column; gap: 20px; overflow: hidden;
-  padding: 24px;
-  background: #f5f7fa;
+  display: flex; flex-direction: column; gap: 20px; overflow: auto;
+  padding: var(--page-pad);
+  background: var(--wash);
   box-sizing: border-box;
 }
 
 /* 基础卡片 */
 .modern-card {
   background: var(--bg-white);
-  border-radius: 20px;
+  border-radius: 13px;
   box-shadow: var(--card-shadow);
   border: 1px solid var(--border-light);
 }
@@ -515,7 +516,7 @@ onMounted(loadData)
 .status-chip.small { padding: 2px 6px; font-size: 11px; border-radius: 4px; }
 .status-chip.success { background: #E6FFF7; color: var(--success-color); }
 .status-chip.warning { background: #FFF7E8; color: var(--warning-color); }
-.status-chip.primary { background: #F0F4FF; color: var(--primary-color); }
+.status-chip.primary { background: var(--soft); color: var(--primary-color); }
 .status-chip.info { background: #F2F3F5; color: var(--text-secondary); }
 
 /* 通用按钮 */
@@ -531,14 +532,14 @@ onMounted(loadData)
   background: var(--bg-white); color: var(--primary-color);
   border: 1px solid #DCE5FF; box-shadow: none;
 }
-.primary-outline:hover:not(:disabled) { background: #F0F4FF; border-color: var(--primary-color); transform: none; }
+.primary-outline:hover:not(:disabled) { background: var(--soft); border-color: var(--primary-color); transform: none; }
 
 .action-btn.ghost {
   background: var(--bg-white); color: var(--primary-color); border: 1px solid #DCE5FF;
   padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
   cursor: pointer; display: flex; align-items: center; gap: 6px; transition: 0.3s; width: 100%; justify-content: center;
 }
-.action-btn.ghost:hover { background: #F0F4FF; border-color: var(--primary-color); }
+.action-btn.ghost:hover { background: var(--soft); border-color: var(--primary-color); }
 
 .danger-btn {
   color: var(--danger-color);
@@ -556,7 +557,7 @@ onMounted(loadData)
 /* =========== 1. 顶部数据看板 =========== */
 .qa-dashboard {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 20px 28px; flex-shrink: 0;
+  padding: 0; flex-shrink: 0;
 }
 .dashboard-intro { flex: 1; }
 .page-title { margin: 0 0 6px 0; font-size: 20px; font-weight: 700; color: var(--text-main); }
@@ -571,7 +572,7 @@ onMounted(loadData)
 .stat-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
 .warning-light { background: #FFF7E8; color: var(--warning-color); }
 .success-light { background: #E6FFF7; color: var(--success-color); }
-.primary-light { background: #F0F4FF; color: var(--primary-color); }
+.primary-light { background: var(--soft); color: var(--primary-color); }
 
 .stat-info { display: flex; flex-direction: column; }
 .stat-val { font-size: 20px; font-weight: 800; color: var(--text-main); line-height: 1; margin-bottom: 2px; }
@@ -601,7 +602,7 @@ onMounted(loadData)
   border: 1px solid var(--border-light);
 }
 .live-card.is-active {
-  background: linear-gradient(135deg, #F0F4FF 0%, #FFFFFF 100%);
+  background: linear-gradient(135deg, var(--soft) 0%, #FFFFFF 100%);
   border: 1px solid #DCE5FF;
   box-shadow: 0 8px 24px rgba(26, 98, 255, 0.08);
 }
@@ -681,7 +682,7 @@ onMounted(loadData)
   display: flex; flex-direction: column; gap: 6px;
 }
 .question-item:hover { background: var(--bg-white); border-color: #DCE5FF; }
-.question-item.is-active { background: #F0F4FF; border-color: #1A62FF; box-shadow: 0 4px 12px rgba(26,98,255,0.08); }
+.question-item.is-active { background: var(--soft); border-color: var(--blue); box-shadow: 0 4px 12px rgba(26,98,255,0.08); }
 
 .q-item-header { display: flex; justify-content: space-between; align-items: center; }
 .q-time { font-size: 11px; color: var(--text-secondary); }
@@ -698,7 +699,7 @@ onMounted(loadData)
 .detail-meta { font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 14px; }
 
 .question-bubble {
-  background: #F0F4FF; padding: 14px; border-radius: 14px; border-top-left-radius: 4px;
+  background: var(--soft); padding: 14px; border-radius: 14px; border-top-left-radius: 4px;
 }
 .question-bubble p { margin: 0; font-size: 14px; color: var(--text-main); line-height: 1.6; white-space: pre-wrap; }
 
@@ -717,7 +718,7 @@ onMounted(loadData)
 .student .msg-sender { color: var(--text-secondary); }
 
 .msg-content { padding: 12px 16px; border-radius: 14px; font-size: 14px; line-height: 1.6; }
-.teacher .msg-content { background: #F0F4FF; color: var(--text-main); border-top-right-radius: 4px; }
+.teacher .msg-content { background: var(--soft); color: var(--text-main); border-top-right-radius: 4px; }
 .student .msg-content { background: #F7F8FA; color: var(--text-main); border-top-left-radius: 4px; }
 .msg-content p { margin: 0; white-space: pre-wrap; }
 
@@ -777,5 +778,24 @@ onMounted(loadData)
   .live-card-action button { width: 100%; justify-content: center; }
   .qa-main-grid { grid-template-columns: 1fr; overflow-y: auto; }
   .panel-col { overflow: visible; min-height: 400px; }
+}
+
+.question-item { width: 100%; text-align: left; color: inherit; overflow-wrap: anywhere; }
+.question-item:focus-visible { outline-offset: -3px; }
+.stat-card { background: white; border: 1px solid var(--line); border-radius: 10px; }
+.qa-main-grid { min-height: 420px; }
+@container (max-width: 1000px) {
+  .wenshu-qa-container { height: auto; }
+  .qa-main-grid { grid-template-columns: minmax(225px, .8fr) minmax(0, 1.4fr); overflow: visible; }
+  .panel-col { min-height: 330px; max-height: 70vh; min-width: 0; }
+  .action-col { grid-column: 1/-1; max-height: none; }
+  .qa-dashboard { flex-wrap: wrap; gap: 14px; }
+}
+@container (max-width: 650px) {
+  .qa-main-grid { grid-template-columns: minmax(0,1fr); }
+  .stats-grid { flex-wrap: wrap; gap: 8px; }
+  .stat-card { padding: 10px; min-width: 0; flex: 1; gap: 6px; }
+  .stat-icon { width: 26px; height: 26px; font-size: 15px; }
+  .panel-col { padding: 16px; min-height: 240px; overflow: auto; }
 }
 </style>
