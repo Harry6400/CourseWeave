@@ -260,9 +260,7 @@ async function transfer() {
 
 <style scoped>
 :global(.cw-review-route.el-dialog) {
-  --el-color-primary: #107d71;
-  --el-color-primary-light-3: #238c80;
-  --el-color-primary-light-5: #5eada3;
+
   --el-border-radius-base: 8px;
   border-radius: 14px;
   padding: 20px 22px;
@@ -281,7 +279,7 @@ async function transfer() {
 .route-body {
   font-size: 14px;
   line-height: 1.65;
-  color: #223d4c;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .scope,
@@ -299,7 +297,7 @@ small,
 .actions span,
 p,
 .deferred {
-  color: #526a79;
+  color: var(--muted);
   font-size: 13px;
 }
 p,
@@ -309,13 +307,13 @@ ol {
 }
 h3 {
   font-size: 15px;
-  color: #213c4c;
+  color: var(--ink);
 }
 .budget {
   padding: 12px 16px;
   border-radius: 10px;
-  background: #edf8f5;
-  color: #0d665d;
+  background: var(--soft);
+  color: var(--blue);
   margin: 12px 0;
 }
 .budget b {
@@ -324,20 +322,20 @@ h3 {
 }
 .budget input {
   width: 100%;
-  accent-color: #0f7a6d;
+  accent-color: var(--blue);
   margin: 8px 0 0;
 }
 .scale small {
   font-size: 12px;
 }
 .prior {
-  border: 1px solid #dfe8ec;
+  border: 1px solid var(--line);
   padding: 8px 12px;
   border-radius: 8px;
 }
 summary {
   cursor: pointer;
-  color: #176c64;
+  color: var(--blue);
   font-weight: 600;
 }
 .prior p,
@@ -358,11 +356,11 @@ summary {
   font-size: 13px;
 }
 .options input {
-  accent-color: #11766b;
+  accent-color: var(--blue);
   flex: none;
 }
 .prior input[type='search'] {
-  border: 1px solid #dbe5ea;
+  border: 1px solid var(--line);
   border-radius: 7px;
   padding: 8px;
   margin-top: 6px;
@@ -372,7 +370,7 @@ summary {
   margin-top: 15px;
 }
 .result span {
-  color: #13685e;
+  color: var(--blue);
   font-size: 13px;
 }
 ol {
@@ -386,12 +384,12 @@ li {
   align-items: baseline;
   gap: 8px;
   padding: 9px 12px;
-  border-top: 1px solid #e3ecef;
+  border-top: 1px solid var(--line);
 }
 li time {
   font-variant-numeric: tabular-nums;
   font-size: 13px;
-  color: #4d6270;
+  color: var(--muted);
 }
 li small {
   margin-left: 5px;
@@ -400,17 +398,17 @@ li small {
 li span {
   font-size: 12px;
   padding: 1px 6px;
-  background: #edf2f6;
-  color: #536879;
+  background: var(--wash);
+  color: var(--muted);
   border-radius: 5px;
 }
 li.practice {
   border-radius: 8px;
-  background: #f1f8f7;
+  background: var(--soft);
 }
 li.practice span {
-  background: #d8f0e9;
-  color: #106459;
+  background: #dce7fc;
+  color: var(--blue);
 }
 .notice,
 .deferred {
@@ -429,20 +427,20 @@ li.practice span {
 }
 .choices .el-button {
   margin: 0;
-  color: #106459;
+  color: var(--blue);
   min-height: 28px;
 }
 .sessions {
   margin: 6px 0 10px;
   padding: 8px 10px;
   background: white;
-  color: #284456;
+  color: #394968;
   border-radius: 6px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .sessions small {
-  color: #506478;
+  color: var(--muted);
 }
 .deferred h3 {
   font-size: 14px;

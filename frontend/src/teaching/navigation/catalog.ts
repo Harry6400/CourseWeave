@@ -15,6 +15,7 @@ export type Entry = {
 export type Scope = {
   courseId?: number
   classId?: number
+  ordinary?: boolean
   overview?: TeachingOverview
   stale?: boolean
   // The workbench must not silently substitute another class after an invalid deep link.
@@ -42,6 +43,8 @@ export function directory(scope: Scope): Entry[] {
     add(0, 'catalog', '编排课程目录', '课程管理', '大纲 导入大纲 章节 课程目录 教学目录 发布目录 课程大纲 kcml', 'courses/' + courseId + '/catalog')
     add(0, 'invite', '邀请与分班', '课程管理', '邀请学生 邀请码 分班 班级成员', 'courses/' + courseId + '/classes')
   }
+  add(1, 'coverage', '班级对照', '教学资源', '各班章节资料 覆盖 对照表 跨班复用 bjdz', 'compare',
+    courseId ? { courseId, ...room } : undefined)
   add(1, 'resources', '找教学资源', '教学资源', '课件 讲义 课堂资料 资源库 下载资料 搜资料 换版 资料管理 jxzy ziyuan', 'resources', room)
   add(1, 'graph', '知识图谱', '知识图谱', '关系网 先修关系 节点 知识点 图谱编辑 知识地图 zstp zhishitupu', 'knowledge-graph', room)
   if (inClass) {
@@ -71,6 +74,15 @@ export function directory(scope: Scope): Entry[] {
   add(1, 'extract', '从材料构图', '知识图谱', 'AI提取 知识抽取 生成知识图谱 从材料增补 导入图谱 从课件生成图谱', 'knowledge-graph', { ...room, tool: 'extract' })
   add(1, 'references', '知识点引用', '知识图谱', '知识点使用情况 引用来源 引文出处', 'knowledge-graph', { ...room, tool: 'references' })
   add(1, 'recovery', '最近删除的知识点', '知识图谱', '回收站 恢复知识点 误删 找回 删除记录', 'knowledge-graph', { ...room, tool: 'recovery' })
+  // Course-specific tools such as the Python lesson planner reject a class from another course.
+  if (scope.ordinary && courseId) {
+    return rows.filter(item => !['/teacher/studio', '/teacher/ask', '/teacher/planner', '/teacher/radar'].includes(item.to.path)
+      && !['references', 'recovery', 'extract'].includes(item.id)).map(item => {
+      if (item.to.path === '/teacher/resources') item.to.query = { ...item.to.query, courseId }
+      if (item.to.path === '/teacher/knowledge-graph') item.to.query = { courseId }
+      return item
+    })
+  }
   return rows
 }
 

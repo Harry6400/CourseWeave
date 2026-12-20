@@ -3,7 +3,7 @@
   gap: 18px;
   min-width: 0;
   container-type: inline-size;
-  color: #1c3944;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 .summary {
@@ -14,7 +14,7 @@
 .priority,
 .matrix {
   min-width: 0;
-  border: 1px solid #dfe9eb;
+  border: 1px solid #dce7fc;
   background: white;
   border-radius: 16px;
   padding: 19px 22px;
@@ -45,12 +45,12 @@ button {
 }
 small {
   font-size: 12px;
-  color: #607583;
+  color: var(--muted);
   font-weight: 400;
 }
 a,
 button:enabled:hover {
-  color: #0b786e;
+  color: var(--blue);
 }
 a {
   font-size: 13px;
@@ -103,12 +103,12 @@ footer,
   flex-direction: column;
   gap: 12px;
   background:
-    radial-gradient(ellipse at 95% -15%, #d6f3ea, transparent 56%), linear-gradient(135deg, #f8fdfa, #edf8f6);
-  border-color: #cfe6df;
+    radial-gradient(ellipse at 95% -15%, #dce7fc, transparent 56%), linear-gradient(135deg, #f8fdfa, var(--soft));
+  border-color: #b8ccf5;
 }
 .priority-head {
   font-size: 14px;
-  color: #116f65;
+  color: var(--blue);
   font-weight: 650;
 }
 .priority-head .el-icon {
@@ -123,7 +123,7 @@ footer,
 }
 .advice h2 {
   font-size: 23px;
-  color: #103d3d;
+  color: var(--ink);
   gap: 10px;
   line-height: 1.35;
 }
@@ -132,8 +132,8 @@ footer,
   padding: 3px 8px;
   border-radius: 6px;
   background: #fff;
-  color: #0b7464;
-  border: 1px solid #d4ebe4;
+  color: var(--blue);
+  border: 1px solid #dce7fc;
 }
 .advice strong {
   display: block;
@@ -142,20 +142,20 @@ footer,
 }
 .advice p {
   font-size: 13px;
-  color: #496469;
+  color: var(--blue);
   line-height: 1.75;
 }
 .actions {
   gap: 9px 18px;
 }
 .actions .go {
-  background: #0c7b70;
+  background: var(--blue);
   color: white;
   border-radius: 9px;
   padding: 10px 14px;
 }
 .go:hover {
-  background: #066258;
+  background: var(--blue-dark);
   text-decoration: none;
 }
 .actions .el-icon {
@@ -170,13 +170,13 @@ select {
   border-radius: 8px;
   height: 35px;
   font-size: 13px;
-  border: 1px solid #dce6e8;
-  color: #44626d;
+  border: 1px solid #dce7fc;
+  color: var(--muted);
   background: white;
   max-width: 220px;
 }
 .search:focus-within {
-  border-color: #169681;
+  border-color: var(--blue);
 }
 .search input {
   outline: none;
@@ -192,13 +192,13 @@ select {
   font-size: 13px;
   padding: 6px 13px;
   border-radius: 8px;
-  color: #526572;
-  background: #f4f7f8;
+  color: var(--muted);
+  background: var(--wash);
 }
 .filters button[aria-pressed='true'] {
   font-weight: 650;
-  color: #046e63;
-  background: #def4ee;
+  color: var(--blue);
+  background: #dce7fc;
 }
 .warn,
 .filters span {
@@ -208,7 +208,7 @@ select {
 .compare {
   padding: 7px 12px 13px;
   font-size: 13px;
-  color: #2b5867;
+  color: #394968;
   gap: 8px 18px;
 }
 .compare span:before {
@@ -216,13 +216,13 @@ select {
   height: 8px;
   width: 8px;
   border-radius: 50%;
-  background: #098174;
+  background: var(--blue);
 }
 .compare span + span:before {
   background: #8a74ce;
 }
 .record {
-  border-bottom: 1px solid #edf2f3;
+  border-bottom: 1px solid var(--soft);
 }
 .columns {
   display: grid;
@@ -236,8 +236,8 @@ select {
 .head {
   border-radius: 8px;
   font-size: 13px;
-  color: #547183;
-  background: #f5f8f9;
+  color: var(--muted);
+  background: var(--wash);
 }
 .head span:not(:first-child),
 .measure {
@@ -250,7 +250,7 @@ select {
   text-overflow: ellipsis;
 }
 .record button:hover {
-  background: #f5fbfa;
+  background: var(--wash);
 }
 .measure small {
   display: none;
@@ -265,15 +265,15 @@ select {
   font-size: 13px;
   min-width: 40px;
   padding: 5px 7px;
-  background: #f5f7f9;
-  color: #6d7b87;
+  background: var(--wash);
+  color: var(--muted);
   border-radius: 6px;
 }
 .comparing .values {
   flex-wrap: wrap;
 }
 .values b.present {
-  color: color-mix(in srgb, var(--tone) 74%, #07191a);
+  color: color-mix(in srgb, var(--tone) 74%, var(--ink));
   background: color-mix(in srgb, var(--tone) 13%, white);
   font-weight: 650;
 }
@@ -284,7 +284,7 @@ select {
 }
 .status {
   font-size: 13px;
-  color: #226a65;
+  color: var(--blue);
 }
 .status.hot {
   color: #ac4420;
@@ -294,31 +294,31 @@ select {
 }
 .record.active {
   border-radius: 8px;
-  background: #f2faf8;
-  box-shadow: inset 3px 0 #168c7d;
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--blue);
 }
 .detail {
   padding: 1px 15px 13px;
-  color: #4a636b;
+  color: var(--muted);
   font-size: 13px;
 }
 .nothing {
   padding: 36px 5px;
   text-align: center;
-  color: #657887;
+  color: var(--muted);
 }
 .nothing button {
   display: inline-flex;
-  color: #09756a;
+  color: var(--blue);
 }
 footer {
   font-size: 12px;
-  color: #657a84;
+  color: var(--muted);
   margin-top: 15px;
 }
 footer button {
   padding: 7px;
-  border: 1px solid #dfe9eb;
+  border: 1px solid #dce7fc;
   border-radius: 6px;
 }
 footer button:disabled {

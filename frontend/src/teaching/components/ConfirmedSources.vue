@@ -64,9 +64,9 @@ watch(
 <style scoped>
 .excerpt {
   padding: 12px 16px;
-  background: #eff9f7;
-  color: #234c4c;
-  border-left: 3px solid #66bdae;
+  background: var(--soft);
+  color: var(--blue-dark);
+  border-left: 3px solid #486fd0;
   border-radius: 0 10px 10px 0;
   font-size: 13px;
 }
@@ -80,6 +80,6 @@ blockquote {
   margin: 0 0 5px;
 }
 a {
-  color: #087264;
+  color: var(--blue);
 }
 </style>

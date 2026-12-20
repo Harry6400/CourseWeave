@@ -156,22 +156,22 @@ function loaded(event: Event) {
 .feedback h2,.feedback h3{margin:0}
 .feedback h3{margin-bottom:10px}
 .feedback .tools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-select,.filters button{font:inherit;max-width:100%;border:1px solid #b9d3d1;border-radius:6px;background:#fff;padding:5px 10px;color:#1d4946;cursor:pointer}
+select,.filters button{font:inherit;max-width:100%;border:1px solid #b8ccf5;border-radius:6px;background:#fff;padding:5px 10px;color:var(--blue-dark);cursor:pointer}
 select{min-width:0;text-overflow:ellipsis}
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
-.filters [aria-pressed=true]{background:#146f65;border-color:#146f65;color:white}
-summary{color:#11675e;cursor:pointer;font-size:13px}
+.filters [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}
+summary{color:var(--blue);cursor:pointer;font-size:13px}
 table{table-layout:fixed;border-collapse:collapse;width:100%;font-size:13px;margin:12px 0 18px}
-caption{text-align:left;color:#536976;padding-bottom:6px}
-th,td{border-bottom:1px solid #e0ebea;text-align:left;padding:6px 10px;vertical-align:top;white-space:pre-line}
+caption{text-align:left;color:var(--muted);padding-bottom:6px}
+th,td{border-bottom:1px solid #dce7fc;text-align:left;padding:6px 10px;vertical-align:top;white-space:pre-line}
 th:first-child{width:7em}
-thead{background:#f2f7f8}
+thead{background:var(--soft)}
 th select{margin-left:8px;max-width:60%}
-td b{color:#14665c}
-.difference{background:#edfaf6;font-weight:600}
+td b{color:var(--blue)}
+.difference{background:var(--soft);font-weight:600}
 .fragment{display:block;margin-bottom:10px}
 .fragment select{display:block;margin-top:4px;width:100%}
-iframe{box-sizing:border-box;width:100%;height:260px;border:1px solid #b5d8d3;border-radius:10px;margin-bottom:8px}
+iframe{box-sizing:border-box;width:100%;height:260px;border:1px solid #b8ccf5;border-radius:10px;margin-bottom:8px}
 .feedback .split>*{min-width:0}
 @container (max-width:650px){
   th,td{padding:6px 4px}

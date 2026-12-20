@@ -1,6 +1,6 @@
 .graph-surface.stars {
   background:
-    radial-gradient(ellipse at 39% 52%, #b5f3e643, transparent 58%),
+    radial-gradient(ellipse at 39% 52%, #b5d9ff43, transparent 58%),
     radial-gradient(ellipse at 94% 9%, #c6d7ff4a, transparent 52%),
     radial-gradient(#a9c7ce55 0.78px, transparent 1px) 0 0 / 18px 18px,
     #f7fbfd;
@@ -26,9 +26,9 @@
   bottom: 15px;
   right: 15px;
   background: #ffffffeb;
-  border: 1px solid #cde6e1;
+  border: 1px solid var(--line);
   box-shadow: 0 2px 6px #22404d09;
-  color: #126d66;
+  color: var(--blue);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -40,7 +40,7 @@
   font-size: 16px;
 }
 .replay:hover {
-  background: #e1f8f4;
+  background: var(--soft);
 }
 .graph-surface .mini ~ .replay {
   right: 158px;

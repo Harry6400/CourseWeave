@@ -212,14 +212,13 @@ function time(iso?: string) {
 </template>
 <style scoped>
 :global(.el-drawer.lesson-shelf) {
-  --el-color-primary: #11766c;
-  --el-color-primary-light-9: #e8f7f3;
-  color: #1b3541;
+
+  color: var(--ink);
 }
 :global(.lesson-shelf > .el-drawer__header) {
   margin: 0;
   padding: 18px 22px;
-  border-bottom: 1px solid #e0e9ea;
+  border-bottom: 1px solid #dce7fc;
 }
 :global(.lesson-shelf > .el-drawer__body) {
   padding: 0;
@@ -235,14 +234,14 @@ header,
   flex-wrap: wrap;
 }
 header {
-  color: #126e63;
+  color: var(--blue);
   min-width: 0;
   flex: 1;
 }
 h2,
 h3 {
   margin: 0;
-  color: #1b3541;
+  color: var(--ink);
 }
 h2 {
   font-size: 18px;
@@ -253,7 +252,7 @@ h3 {
   margin: 8px 0 16px;
 }
 header span {
-  color: #526773;
+  color: var(--muted);
   overflow-wrap: anywhere;
   font-size: 13px;
 }
@@ -273,9 +272,9 @@ header span {
 }
 .library-nav {
   gap: 12px;
-  background: #f5f8f9;
+  background: var(--wash);
   padding: 18px;
-  border-right: 1px solid #e0e9ea;
+  border-right: 1px solid #dce7fc;
 }
 .library-nav :deep(.el-radio-button__inner) {
   padding-inline: 11px;
@@ -284,11 +283,11 @@ header span {
 .filters select {
   min-width: 114px;
   height: 32px;
-  border: 1px solid #cbd8dc;
+  border: 1px solid #ced9ed;
   border-radius: 5px;
   padding-inline: 8px;
   background: #fff;
-  color: #37505d;
+  color: #394968;
   font: inherit;
 }
 .filters .el-button {
@@ -309,7 +308,7 @@ header span {
   font: inherit;
   color: inherit;
   background: #fff;
-  border: 1px solid #dde7e8;
+  border: 1px solid #dce7fc;
   padding: 12px;
   border-radius: 10px;
   margin-bottom: 8px;
@@ -318,12 +317,12 @@ header span {
 }
 .entry:hover,
 .entry:focus-visible {
-  border-color: #39a397;
+  border-color: #486fd0;
 }
 .entry[aria-pressed='true'] {
-  border-color: #278b7c;
-  box-shadow: inset 3px 0 #278b7c;
-  background: #effaf6;
+  border-color: var(--blue);
+  box-shadow: inset 3px 0 var(--blue);
+  background: var(--soft);
 }
 .entry b,
 .entry small {
@@ -333,14 +332,14 @@ header span {
 .entry small,
 .meta,
 .limit {
-  color: #526975;
+  color: var(--muted);
   font-size: 12px;
 }
 .meta {
   justify-content: space-between;
 }
 .meta strong {
-  color: #11685d;
+  color: var(--blue);
   font-size: 12px;
   font-weight: 600;
 }
@@ -352,7 +351,7 @@ header span {
   line-height: 1.65;
 }
 .intro .el-icon {
-  color: #12776d;
+  color: var(--blue);
 }
 .reading {
   padding: 22px 24px;
@@ -372,14 +371,14 @@ header span {
 }
 footer {
   padding: 14px 24px;
-  border-top: 1px solid #e0e9ea;
+  border-top: 1px solid #dce7fc;
   max-height: 55%;
   overflow: auto;
 }
 footer p,
 .intro p {
   font-size: 13px;
-  color: #4b6371;
+  color: var(--muted);
   line-height: 1.6;
   margin: 6px 0 10px;
 }
@@ -396,7 +395,7 @@ footer p,
   }
   .library-nav {
     border-right: 0;
-    border-bottom: 1px solid #e0e9ea;
+    border-bottom: 1px solid #dce7fc;
     padding: 14px;
     gap: 8px;
   }

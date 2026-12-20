@@ -230,8 +230,8 @@ function speak() {
   margin-bottom: 16px;
   padding: 16px 20px;
   border-radius: 12px;
-  background: linear-gradient(112deg, #e5f5f0, #f1f7ff);
-  border: 1px solid #d3e9e4;
+  background: linear-gradient(112deg, var(--soft), #f1f7ff);
+  border: 1px solid #dce7fc;
 }
 .tutor-card > div:first-of-type {
   flex: 1 1 250px;
@@ -239,12 +239,12 @@ function speak() {
 }
 .tutor-card strong {
   font-size: 18px;
-  color: #12534d;
+  color: var(--blue-dark);
 }
 .tutor-card select {
-  border: 1px solid #c1dcd4;
+  border: 1px solid #b8ccf5;
   background: #fff;
-  color: #136a60;
+  color: var(--blue);
   padding: 6px 10px;
   border-radius: 7px;
   margin-left: 10px;
@@ -253,7 +253,7 @@ function speak() {
 .tutor-card p {
   font-size: 15px;
   font-weight: 550;
-  color: #1a414a;
+  color: var(--blue-dark);
 }
 .tutor-card .use-example {
   display: grid;
@@ -265,10 +265,10 @@ function speak() {
 .launch {
   margin-bottom: 18px;
   padding: 16px;
-  border: 1px solid #cce7e3;
-  background: #f6f9fa;
+  border: 1px solid #b8ccf5;
+  background: var(--wash);
   border-radius: 12px;
-  color: #193e49;
+  color: var(--ink);
 }
 .launch-head {
   display: flex;
@@ -279,7 +279,7 @@ function speak() {
 }
 .launch-head span {
   font-size: 14px;
-  color: #456473;
+  color: var(--muted);
 }
 .examples {
   display: grid;
@@ -295,18 +295,18 @@ function speak() {
   text-align: left;
   background: white;
   padding: 14px;
-  border: 1px solid #d2e7e3;
+  border: 1px solid #dce7fc;
   border-radius: 10px;
-  color: #164c49;
+  color: var(--blue-dark);
   font: inherit;
 }
 .examples button:hover,
 .examples button:focus-visible {
-  border-color: #147e71;
+  border-color: var(--blue);
   box-shadow: 0 3px 12px #12484210;
 }
 .examples button:focus-visible {
-  outline: 2px solid #137467;
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 .examples span {
@@ -317,8 +317,8 @@ function speak() {
   font-size: 15px;
 }
 .examples .el-icon:first-child {
-  background: #e6f6f1;
-  color: #14766a;
+  background: var(--soft);
+  color: var(--blue);
   padding: 6px;
   box-sizing: content-box;
   border-radius: 7px;
@@ -338,10 +338,10 @@ function speak() {
 }
 .examples .el-icon:last-child {
   margin-left: auto;
-  color: #54817b;
+  color: var(--blue);
 }
 .examples small {
-  color: #456473;
+  color: var(--muted);
   font-size: 13px;
   margin: 0;
 }
@@ -360,8 +360,8 @@ function speak() {
   font-size: clamp(15px, 1.8vw, 22px);
 }
 .source {
-  background: #162f42;
-  color: #b8cedc;
+  background: var(--ink);
+  color: #ced9ed;
   border-radius: 12px;
   overflow: auto;
   padding: 14px 0;
@@ -383,9 +383,9 @@ function speak() {
   opacity: 0.7;
 }
 .source .active {
-  background: #196d69;
+  background: var(--blue);
   color: white;
-  border-left: 4px solid #6fe4c7;
+  border-left: 4px solid #849fdf;
   padding-left: 14px;
 }
 .voice {
@@ -394,7 +394,7 @@ function speak() {
   gap: 16px;
   line-height: 1.8;
   font-size: 18px;
-  color: #193e49;
+  color: var(--ink);
   overflow-wrap: anywhere;
   margin: 20px 0;
 }

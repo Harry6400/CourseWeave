@@ -111,20 +111,20 @@ async function submit() {
 </template>
 
 <style scoped>
-.import-panel { display: grid; gap: 12px; color: #475569; line-height: 1.65; overflow-wrap: anywhere; }
+.import-panel { display: grid; gap: 12px; color: var(--muted); line-height: 1.65; overflow-wrap: anywhere; }
 .import-panel > * { min-width: 0; }
-label, strong { color: #14213d; font-weight: 600; }
-input[type=file] { padding: 18px; border-radius: 8px; border: 1px dashed #82b9af; background: #f6fcfb; }
+label, strong { color: var(--ink); font-weight: 600; }
+input[type=file] { padding: 18px; border-radius: 8px; border: 1px dashed #849fdf; background: var(--wash); }
 .summary, .pick { display: flex; align-items: center; gap: 10px; }
-.summary { flex-wrap: wrap; justify-content: space-between; color: #12645d; }
-.pick input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: #147c73; }
+.summary { flex-wrap: wrap; justify-content: space-between; color: var(--blue); }
+.pick input { flex-shrink: 0; width: 17px; height: 17px; margin: 0; accent-color: var(--blue); }
 .conflict { color: #92400e; }
-.skipped blockquote { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
-.skipped strong, small { color: #64748b; }
-input::file-selector-button { border: 1px solid #b0dcd5; color: #12645d; background: white; border-radius: 6px; padding: 7px 12px; margin-right: 12px; cursor: pointer; }
+.skipped blockquote { background: var(--wash); border-color: #ced9ed; color: var(--muted); }
+.skipped strong, small { color: var(--muted); }
+input::file-selector-button { border: 1px solid #b8ccf5; color: var(--blue); background: white; border-radius: 6px; padding: 7px 12px; margin-right: 12px; cursor: pointer; }
 p { margin: 0; }
 .review { max-height: 45vh; overflow: auto; padding-right: 8px; }
-article { border-top: 1px solid #e4eaf0; padding: 12px 0; }
-blockquote { margin: 6px 0 0; padding: 6px 12px; background: #f2faf8; border-left: 3px solid #49b5a8; color: #17675f; }
-b { color: #17675f; padding: 0 5px; }
+article { border-top: 1px solid var(--line); padding: 12px 0; }
+blockquote { margin: 6px 0 0; padding: 6px 12px; background: var(--soft); border-left: 3px solid #486fd0; color: var(--blue); }
+b { color: var(--blue); padding: 0 5px; }
 </style>

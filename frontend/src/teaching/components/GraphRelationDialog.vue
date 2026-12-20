@@ -82,8 +82,8 @@ async function save() {
 </template>
 
 <style scoped>
-.relation-preview { background: #eff9f7; color: #17665d; display: flex; align-items: center; justify-content: space-between; border-radius: 8px; gap: 8px; padding: 14px 16px; margin-bottom: 12px; }
+.relation-preview { background: var(--soft); color: var(--blue); display: flex; align-items: center; justify-content: space-between; border-radius: 8px; gap: 8px; padding: 14px 16px; margin-bottom: 12px; }
 .relation-preview > div { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
 .relation-preview span { font-size: 13px; }
-p { color: #536780; line-height: 1.6; font-size: 13px; }
+p { color: var(--muted); line-height: 1.6; font-size: 13px; }
 </style>

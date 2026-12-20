@@ -321,15 +321,15 @@ async function submit(remove = false) {
 }
 .sentence {
   padding: 14px;
-  background: #eef8f6;
-  color: #14685f;
+  background: var(--soft);
+  color: var(--blue);
   margin-bottom: 16px;
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
 p {
   font-size: 13px;
-  color: #52697a;
+  color: var(--muted);
   line-height: 1.7;
   margin: 4px 0;
   overflow-wrap: anywhere;

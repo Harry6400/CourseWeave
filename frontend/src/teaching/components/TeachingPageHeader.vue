@@ -28,14 +28,14 @@ defineEmits<{ retry: []; local: [id: string] }>()
 .management-header,.management-error,nav { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap }
 .management-header { margin-bottom:20px }
 .module-title{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-h1 { font-size:clamp(22px,2vw,26px);color:#192e36;line-height:1.3;margin:0 }
-p { font-size:14px;color:#526879;margin:6px 0 0;line-height:1.5 }
+h1 { font-size:clamp(22px,2vw,26px);color:var(--ink);line-height:1.3;margin:0 }
+p { font-size:14px;color:var(--muted);margin:6px 0 0;line-height:1.5 }
 nav { justify-content:flex-start;gap:8px }
-nav :deep(a) { color:#116f65;background:#fff;border:1px solid #cddfdd;font-size:14px;border-radius:8px;padding:8px 14px;text-decoration:none }
-nav :deep(a:hover) { background:#eef9f7;border-color:#5faea6 }
+nav :deep(a) { color:var(--blue);background:#fff;border:1px solid #b8ccf5;font-size:14px;border-radius:8px;padding:8px 14px;text-decoration:none }
+nav :deep(a:hover) { background:var(--soft);border-color:#486fd0 }
 .management-error { color:#804600;background:#fff6e5;padding:12px 16px;font-size:14px;border-radius:10px;margin-bottom:14px }
 .heading { min-width:0;overflow-wrap:anywhere }
-.heading :deep(a) { color:#087568;display:inline-flex;align-items:center;gap:5px;font-size:13px;text-decoration:none;margin-bottom:7px }
+.heading :deep(a) { color:var(--blue);display:inline-flex;align-items:center;gap:5px;font-size:13px;text-decoration:none;margin-bottom:7px }
 .heading :deep(a:hover) { text-decoration:underline }
 </style>
 

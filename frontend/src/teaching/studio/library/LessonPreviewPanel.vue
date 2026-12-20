@@ -168,17 +168,17 @@ p {
 }
 h4 {
   font-size: 14px;
-  color: #1b3541;
+  color: var(--ink);
 }
 .references {
-  background: #f5f8fa;
+  background: var(--wash);
   padding: 14px;
   border-radius: 10px;
 }
 .reference {
   margin-top: 7px;
   font-size: 13px;
-  color: #516879;
+  color: var(--muted);
 }
 .tokens {
   display: flex;
@@ -187,10 +187,10 @@ h4 {
   margin-top: 8px;
 }
 .tokens span {
-  color: #09655d;
+  color: var(--blue-dark);
   padding: 3px 8px;
   border-radius: 5px;
-  background: #dff2ee;
+  background: #dce7fc;
   font-size: 13px;
 }
 .changed,
@@ -211,26 +211,26 @@ h4 {
 }
 .compare select {
   padding: 6px 8px;
-  border: 1px solid #cbd8dc;
+  border: 1px solid #ced9ed;
   border-radius: 5px;
-  color: #355363;
+  color: #394968;
   background: white;
 }
 .differences {
   padding: 10px 12px;
-  border-left: 3px solid #51a798;
-  background: #f5faf8;
+  border-left: 3px solid #486fd0;
+  background: var(--wash);
   margin: 8px 0;
   font-size: 13px;
 }
 .label {
-  color: #36505c;
+  color: #394968;
   font-weight: 600;
   margin-bottom: 5px;
 }
 .label span {
   font-weight: 400;
-  color: #497366;
+  color: var(--blue);
   font-size: 12px;
 }
 .columns {
@@ -239,33 +239,33 @@ h4 {
   gap: 10px;
 }
 .columns > div {
-  background: #f2f9f6;
+  background: var(--soft);
   padding: 10px;
   border-radius: 6px;
 }
 .columns > div + div {
-  background: #f2f5f9;
+  background: var(--wash);
 }
 .field,
 details {
-  border-top: 1px solid #e6eeef;
+  border-top: 1px solid #dce7fc;
   padding: 12px 0;
   font-size: 13px;
 }
 .field b {
   font-size: 12px;
-  color: #567181;
+  color: var(--muted);
 }
 p,
 li {
   white-space: pre-wrap;
   line-height: 1.75;
-  color: #354d5d;
+  color: #394968;
 }
 details summary {
   cursor: pointer;
   font-weight: 600;
-  color: #13695e;
+  color: var(--blue);
 }
 details section {
   margin-top: 10px;

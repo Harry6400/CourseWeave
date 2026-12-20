@@ -195,9 +195,9 @@ onMounted(load)
   </div>
 </template>
 <style scoped>
-.compare-rooms{margin:8px 0 14px;color:#197160;font-size:13px}
+.compare-rooms{margin:8px 0 14px;color:var(--blue);font-size:13px}
 .compare-rooms summary{cursor:pointer;font-weight:600;line-height:2.2}
-.name.quiet-link { font-weight:600;text-align:left;overflow-wrap:anywhere;color:#163842 }
+.name.quiet-link { font-weight:600;text-align:left;overflow-wrap:anywhere;color:var(--ink) }
 .code.quiet-link { font:600 14px Consolas,monospace;letter-spacing:0.6px }
 .help { margin:16px 3px }
 .room-list :deep(.el-table__cell .cell) { overflow-wrap:anywhere }

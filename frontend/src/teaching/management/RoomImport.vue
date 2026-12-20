@@ -157,5 +157,5 @@ async function submit() {
 
 <style scoped>
 .panel-heading { padding:0 }
-ol { max-height:180px;overflow:auto;line-height:2;background:#f5f8fa;padding:12px 36px;border-radius:8px;overflow-wrap:anywhere }
+ol { max-height:180px;overflow:auto;line-height:2;background:var(--wash);padding:12px 36px;border-radius:8px;overflow-wrap:anywhere }
 </style>

@@ -267,15 +267,15 @@ onUnmounted(() => request?.abort())
 </template>
 <style scoped>
 .addition {
-  color: #244555;
+  color: #394968;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .intro {
   margin: 0;
   padding: 11px 14px;
-  background: #edf8f5;
-  color: #1a675e;
+  background: var(--soft);
+  color: var(--blue);
   border-radius: 9px;
 }
 .filters,
@@ -290,7 +290,7 @@ onUnmounted(() => request?.abort())
 .recommend {
   margin-top: 12px;
   background: #f0f6ff;
-  color: #244b78;
+  color: #394968;
   border-radius: 9px;
   padding: 10px 14px;
   display: flex;
@@ -303,7 +303,7 @@ onUnmounted(() => request?.abort())
 .recommend button {
   cursor: pointer;
   flex: none;
-  border: 1px solid #bdccdb;
+  border: 1px solid #ced9ed;
   background: white;
   color: inherit;
   font-size: 13px;
@@ -311,11 +311,11 @@ onUnmounted(() => request?.abort())
   border-radius: 7px;
 }
 .recommend button[aria-pressed='true'] {
-  background: #244b78;
+  background: #394968;
   color: white;
 }
 .why {
-  color: #275994;
+  color: var(--muted);
 }
 .filters {
   margin: 15px 0 8px;
@@ -325,7 +325,7 @@ onUnmounted(() => request?.abort())
 }
 .count {
   font-size: 13px;
-  color: #526771;
+  color: var(--muted);
 }
 .count .el-button {
   margin: 0;
@@ -348,7 +348,7 @@ label {
   grid-template-columns: 20px minmax(0, 1fr) minmax(44px, 18%);
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid #e1ebec;
+  border-bottom: 1px solid #dce7fc;
   padding: 12px;
 }
 label:has(input) {
@@ -356,15 +356,15 @@ label:has(input) {
 }
 label:hover,
 .chapter {
-  background: #f5f8fa;
+  background: var(--wash);
 }
 .selected,
 .chips span {
-  background: #e6f6f0;
-  color: #14685d;
+  background: var(--soft);
+  color: var(--blue);
 }
 input {
-  accent-color: #157468;
+  accent-color: var(--blue);
   width: 17px;
   height: 17px;
   margin: 0;
@@ -372,11 +372,11 @@ input {
 em {
   display: block;
   font-size: 13px;
-  color: #486272;
+  color: var(--muted);
   font-style: normal;
 }
 small {
-  color: #536e7c;
+  color: var(--muted);
   font-size: 12px;
 }
 .warn,
@@ -385,7 +385,7 @@ small {
 }
 .link {
   padding: 8px 0;
-  border-bottom: 1px solid #e2ebed;
+  border-bottom: 1px solid #dce7fc;
 }
 .chips span {
   font-size: 13px;

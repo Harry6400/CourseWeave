@@ -134,7 +134,7 @@ function versionLabel(version: number) {
 
 <style scoped>
 .usage {
-  color: #243e43;
+  color: var(--blue-dark);
   background: white;
   font-size: 13px;
   line-height: 1.55;
@@ -160,18 +160,18 @@ button,
 small,
 .usage-state {
   font-size: 12px;
-  color: #607684;
+  color: var(--muted);
 }
 button {
   border: 0;
   padding: 3px;
   cursor: pointer;
   background: transparent;
-  color: #147e71;
+  color: var(--blue);
   flex-shrink: 0;
 }
 button:hover {
-  background: #ecf8f5;
+  background: var(--soft);
   border-radius: 4px;
 }
 .usage-state {
@@ -183,7 +183,7 @@ button:hover {
 }
 summary {
   list-style: none;
-  border-top: 1px solid #ebf0ef;
+  border-top: 1px solid var(--line);
   cursor: pointer;
   padding: 9px 0;
 }
@@ -194,13 +194,13 @@ summary b {
   margin-left: auto;
   border-radius: 6px;
   padding: 0 7px;
-  background: #eaf7f3;
+  background: var(--soft);
   font-size: 12px;
 }
 summary b,
 summary:hover,
 .usage-proof span {
-  color: #14796b;
+  color: var(--blue);
 }
 details[open] summary .el-icon {
   transform: rotate(90deg);
@@ -215,7 +215,7 @@ details[open] summary .el-icon {
   margin-top: 6px;
   font-size: 12px;
   padding: 6px 9px;
-  background: #f3f9f7;
+  background: var(--soft);
   border-radius: 6px;
 }
 </style>

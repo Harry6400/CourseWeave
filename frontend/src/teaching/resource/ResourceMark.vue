@@ -29,18 +29,18 @@ const mark = computed(() => {
 </template>
 
 <style scoped>
-.resource-mark { display: inline-grid; position: relative; place-items: center; width: 38px; height: 44px; flex: none; color: #087568 }
+.resource-mark { display: inline-grid; position: relative; place-items: center; width: 38px; height: 44px; flex: none; color: var(--blue) }
 .resource-mark svg { display: block; width: 100%; height: 100% }
 .resource-mark > span {
   position: absolute; left: 0; bottom: 7px; font: 700 10px/16px system-ui, sans-serif;
   min-width: 30px; padding: 0 3px; text-align: center; border-radius: 3px;
-  box-sizing: border-box; display: grid; color: white; background: var(--badge, #087568);
+  box-sizing: border-box; display: grid; color: white; background: var(--badge, var(--blue));
 }
 .resource-mark > span.compact { font-size: 9px }
 .pdf { --badge: #b3473a; color: var(--badge) }
 .ppt { --badge: #b85316; color: var(--badge) }
-.word { --badge: #326ab7; color: var(--badge) }
-.video, .image, .link { border-radius: 9px; background: #e7f7f2 }
+.word { --badge: var(--muted); color: var(--badge) }
+.video, .image, .link { border-radius: 9px; background: var(--soft) }
 .video { color: #4964ae; background: #edf1fb }
-.link { color: #3c668a; background: #eaf2f7 }
+.link { color: var(--muted); background: var(--wash) }
 </style>

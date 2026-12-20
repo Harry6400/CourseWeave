@@ -343,10 +343,10 @@ watch(
   width: 16px;
   left: -17px;
   top: 50%;
-  border-top: 1px dashed #9db3ba;
+  border-top: 1px dashed #94a2bd;
 }
 .step.connected::before {
-  border-top: 2px solid #6fb6a9;
+  border-top: 2px solid #486fd0;
 }
 button {
   display: flex;
@@ -359,23 +359,23 @@ button {
   border: none;
   border-radius: 10px;
   background: transparent;
-  color: #526975;
+  color: var(--muted);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 button .el-icon {
   font-size: 18px;
-  color: #6a8190;
-  background: #eef3f6;
+  color: var(--muted);
+  background: var(--wash);
   padding: 7px;
   border-radius: 50%;
   box-sizing: content-box;
   flex-shrink: 0;
 }
 .known button .el-icon {
-  color: #11796d;
-  background: #e4f6f1;
+  color: var(--blue);
+  background: var(--soft);
 }
 .known:nth-child(2) button .el-icon {
   color: #446aad;
@@ -394,22 +394,22 @@ button b {
   font-variant-numeric: tabular-nums;
 }
 .known button b {
-  color: #203d48;
+  color: var(--ink);
 }
 button:hover,
 button[aria-expanded='true'] {
-  background: #eef8f6;
-  color: #11685f;
+  background: var(--soft);
+  color: var(--blue);
 }
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #36958c;
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 .detail {
   min-height: 116px;
   scroll-margin-block: 12px;
-  background: #f5f9f9;
+  background: var(--wash);
   border-radius: 10px;
   padding: 12px 16px;
   display: flex;
@@ -426,7 +426,7 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 a {
-  color: #0a7368;
+  color: var(--blue);
   text-decoration: none;
   font-weight: 600;
 }
@@ -441,7 +441,7 @@ a:hover {
 }
 small {
   font-size: 12px;
-  color: #526975;
+  color: var(--muted);
 }
 p {
   margin: 0;
@@ -517,17 +517,17 @@ p {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #0a7167;
+  color: var(--blue);
   min-height: 34px;
   width: 102px;
-  border: 1px solid #cae6e0;
-  background: linear-gradient(110deg, #f3fcfa, #fff);
+  border: 1px solid #b8ccf5;
+  background: linear-gradient(110deg, var(--wash), #fff);
   border-radius: 18px;
   font-weight: 600;
   font-size: 13px;
 }
 .strip .play:hover {
-  background: #e4f7f2;
+  background: var(--soft);
 }
 .strip .play .el-icon {
   font-size: 16px;
@@ -543,7 +543,7 @@ p {
   position: absolute;
   inset: auto 4px 0;
   height: 3px;
-  background: linear-gradient(90deg, #8edcc4, #0b887c);
+  background: linear-gradient(90deg, #849fdf, var(--blue));
   animation: trace linear both;
   transform-origin: left;
 }
@@ -552,12 +552,12 @@ p {
   align-items: center;
   gap: 10px;
   font-size: 12px;
-  color: #516c76;
+  color: var(--muted);
   margin-bottom: 4px;
 }
 .caption b,
 .next {
-  color: #0c7269;
+  color: var(--blue);
   font-weight: 650;
 }
 .caption span {
@@ -572,7 +572,7 @@ p {
   margin: 7px 0 9px;
 }
 .split i {
-  background: #279c89;
+  background: var(--blue);
 }
 .split i + i {
   background: #e69a50;

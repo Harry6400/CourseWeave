@@ -1,16 +1,16 @@
 .panorama {
-  --sea: #08776f;
-  --body: #203748;
-  --text: #516e7b;
+  --sea: var(--blue);
+  --body: var(--ink);
+  --text: var(--muted);
   --tile: #fff;
-  --wash: #e5f5f0;
-  --edge: #dce9e9;
+  --wash: #edf3ff;
+  --edge: var(--line);
   --rim: #ffffff;
-  --halo: #f8fcfa;
+  --halo: #f8faff;
   --incoming: #7765d1;
   --outgoing: #009682;
-  --fire: #058e81;
-  background: #f8fcfa;
+  --fire: #355ed4;
+  background: #f8faff;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -21,20 +21,20 @@
   isolation: isolate;
 }
 .panorama.dark {
-  --body: #ecfff9;
-  --text: #c0dcd7;
-  --sea: #6eebc4;
-  --tile: #0c292d;
-  --edge: #284843;
-  --wash: #1c4745;
-  --halo: #071c23;
+  --body: #f4f7ff;
+  --text: #ccdaf6;
+  --sea: #a4c4ff;
+  --tile: #101f40;
+  --edge: #344a75;
+  --wash: #1e3665;
+  --halo: #101a33;
   --incoming: #95bcff;
   --outgoing: #48edb3;
   --fire: #7ff8de;
-  --rim: #103536;
+  --rim: #203252;
   background:
-    radial-gradient(ellipse at 30% 47%, #0f574b94, transparent 64%),
-    radial-gradient(ellipse at 89% 78%, #0c455552, transparent 58%), #061b22;
+    radial-gradient(ellipse at 30% 47%, #16459894, transparent 64%),
+    radial-gradient(ellipse at 89% 78%, #32448352, transparent 58%), #09142d;
 }
 header,
 footer,
@@ -181,10 +181,10 @@ header {
   touch-action: none;
   cursor: grab;
   user-select: none;
-  background-image: radial-gradient(circle, #659e8d39 0.85px, transparent 1px);
+  background-image: radial-gradient(circle, #6482c439 0.85px, transparent 1px);
 }
 .dark .stage {
-  background-image: radial-gradient(circle, #8ccab643 0.85px, transparent 1px);
+  background-image: radial-gradient(circle, #8eb3ff43 0.85px, transparent 1px);
 }
 .stage.dragging,
 .stage.dragging button {
@@ -268,10 +268,10 @@ header {
   padding: 8px 10px;
   text-align: left;
   border-radius: 15px;
-  background: #105548;
+  background: #193e96;
   color: white;
   border: 2px solid var(--tile);
-  box-shadow: 0 0 0 1px #12665540, 0 5px 14px #08433629;
+  box-shadow: 0 0 0 1px #24458940, 0 5px 14px #102c5a29;
   cursor: grab;
 }
 .hub .el-icon {
@@ -280,7 +280,7 @@ header {
   height: 34px;
   font-size: 21px;
   border-radius: 9px;
-  color: #b1f8d8;
+  color: #bce7ff;
   background: #ffffff16;
 }
 .hub span, .hub .el-icon {
@@ -292,7 +292,7 @@ header {
   font-size: 11px;
   font-weight: 500;
   line-height: 17px;
-  color: #b5f4d8;
+  color: #c9deff;
   font-variant-numeric: tabular-nums;
 }
 .hub b {
@@ -304,8 +304,8 @@ header {
 }
 .panorama button.hub.chosen,
 .panorama button.hub:hover {
-  background: #046653;
-  box-shadow: 0 0 0 2px #00ad7d, 0 0 0 8px #13b98124, 0 6px 18px #096e4d38;
+  background: #2550bc;
+  box-shadow: 0 0 0 2px #658eff, 0 0 0 8px #477cff24, 0 6px 18px #244d9938;
 }
 .leaf b {
   position: absolute;

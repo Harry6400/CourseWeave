@@ -105,7 +105,7 @@ function record(item: Retest, outcome: Retest['outcome']) {
 </template>
 <style scoped>
 .records{margin-top:10px}
-select{font:inherit;color:#244b50;border-radius:8px;border:1px solid #bfd2d6;background:white;margin:0 6px 8px;padding:5px 8px}
+select{font:inherit;color:var(--blue);border-radius:8px;border:1px solid #b8ccf5;background:white;margin:0 6px 8px;padding:5px 8px}
 .el-collapse :deep(.el-collapse-item__title){line-height:1.5;text-align:left}
 .el-collapse :deep(.el-collapse-item__header){height:auto;min-height:50px}
 </style>

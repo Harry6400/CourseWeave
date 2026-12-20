@@ -133,40 +133,40 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut))
 </template>
 
 <style scoped>
-.finder{font-size:14px;color:#183f3a;min-width:0;container-type:inline-size}
+.finder{font-size:14px;color:var(--ink);min-width:0;container-type:inline-size}
 .find,.line,.suggest,h3,button,[role=option]{display:flex;align-items:center;gap:8px}
-.find{border:1px solid #a5d2c5;border-radius:12px;background:white;min-height:48px;box-shadow:0 3px 10px #177c5a0a;padding:0 14px;max-width:640px}
-.find:focus-within{border-color:#08745f;box-shadow:0 0 0 3px #1c896b21}
-.find>.el-icon{font-size:21px;color:#08745f}
-input{border:none;background:transparent;outline:none;flex:1;min-width:0;font:inherit;font-size:15px;padding:12px 3px;color:#123834}
-input::placeholder{color:#637b7c}
-kbd{font:12px system-ui;color:#506e70;background:#f4f8f7;border:1px solid #dfeae7;border-radius:5px;padding:3px 7px}
-.body{background:white;border-radius:13px;margin-top:16px;padding:15px 20px 0;border:1px solid #e0eeea}
+.find{border:1px solid #849fdf;border-radius:12px;background:white;min-height:48px;box-shadow:0 3px 10px #177c5a0a;padding:0 14px;max-width:640px}
+.find:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #2550bc21}
+.find>.el-icon{font-size:21px;color:var(--blue)}
+input{border:none;background:transparent;outline:none;flex:1;min-width:0;font:inherit;font-size:15px;padding:12px 3px;color:var(--ink)}
+input::placeholder{color:var(--muted)}
+kbd{font:12px system-ui;color:var(--blue);background:var(--soft);border:1px solid #dce7fc;border-radius:5px;padding:3px 7px}
+.body{background:white;border-radius:13px;margin-top:16px;padding:15px 20px 0;border:1px solid #dce7fc}
 .compact .body{border:0;padding:0}
-.line{justify-content:space-between;min-height:30px;color:#567476;font-size:13px;flex-wrap:wrap}
-.line strong{color:#1a383a;font-size:16px}
+.line{justify-content:space-between;min-height:30px;color:var(--muted);font-size:13px;flex-wrap:wrap}
+.line strong{color:var(--blue-dark);font-size:16px}
 button{cursor:pointer;color:inherit;background:none;border:0;padding:6px 0;min-height:32px;font:inherit;text-align:left;border-radius:6px}
-button:focus-visible{outline:2px solid #08745f;outline-offset:2px}
-button:hover,.more,.suggest button{color:#026d58}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button:hover,.more,.suggest button{color:var(--blue-dark)}
 .more,.suggest button{font-weight:600}
 .more[aria-expanded=true] i{transform:rotate(-90deg)}
 .more[aria-expanded=false] i{transform:rotate(90deg)}
 .groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 16px}
-.groups>div{padding-inline:clamp(10px,2cqw,26px);border-left:1px solid #e4eeec}
+.groups>div{padding-inline:clamp(10px,2cqw,26px);border-left:1px solid #dce7fc}
 .groups>div:first-child{border:0;padding-left:0}
 .groups>div:last-child{padding-right:0}
-h3{margin:0 0 5px;font-size:14px;color:#0b705d;font-weight:650}
+h3{margin:0 0 5px;font-size:14px;color:var(--blue);font-weight:650}
 h3 i{font-size:18px}
-.groups .tool{display:flex;align-items:center;min-height:32px;width:100%;box-sizing:border-box;text-decoration:none;color:#345152;justify-content:space-between;padding:6px;margin-inline:-6px;border-radius:6px}
+.groups .tool{display:flex;align-items:center;min-height:32px;width:100%;box-sizing:border-box;text-decoration:none;color:#344664;justify-content:space-between;padding:6px;margin-inline:-6px;border-radius:6px}
 .groups .tool i{opacity:0;font-size:12px}
-.groups .tool:is(:hover,:focus-visible),[role=option][aria-selected=true]{background:#e9f6f0;color:#076554}
+.groups .tool:is(:hover,:focus-visible),[role=option][aria-selected=true]{background:var(--soft);color:var(--blue-dark)}
 .groups .tool:is(:hover,:focus-visible) i{opacity:1}
-.suggest{border-top:1px solid #e3eeeb;padding:8px 0;color:#58716e;font-size:13px;flex-wrap:wrap}
-.suggest>i,.suggest b{color:#08745f}
+.suggest{border-top:1px solid #dce7fc;padding:8px 0;color:var(--muted);font-size:13px;flex-wrap:wrap}
+.suggest>i,.suggest b{color:var(--blue)}
 .suggest button{margin-left:auto}
 .results{max-height:min(390px,48vh);overflow-y:auto;padding-bottom:10px}
 [role=option]{cursor:pointer;padding:11px 12px;border-radius:8px;overflow-wrap:anywhere}
-[role=option] span,small{font-size:12px;color:#526d6a}
+[role=option] span,small{font-size:12px;color:var(--muted)}
 [role=option] span{margin-left:auto;text-align:right}
 [role=option] b{font-weight:600;max-width:63%}
 @container(max-width:680px){

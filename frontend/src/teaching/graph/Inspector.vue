@@ -224,7 +224,7 @@ button:not(.el-button) {
   font-size: 13px;
 }
 nav button:not(.el-button) {
-  color: #566b7c;
+  color: var(--muted);
   height: 100%;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
@@ -242,7 +242,7 @@ nav .chosen:not(.el-button) {
   padding: 20px;
   flex: 1;
   scrollbar-width: thin;
-  scrollbar-color: #d6e2e8 transparent;
+  scrollbar-color: #ced9ed transparent;
 }
 .node-top {
   gap: 11px;
@@ -278,11 +278,11 @@ h3 {
 small,
 .legend {
   font-size: 12px;
-  color: #687e8f;
+  color: var(--muted);
   font-weight: 400;
 }
 .action {
-  color: #637b8c;
+  color: var(--muted);
   font-size: 16px;
   border-radius: 6px;
   width: 31px;
@@ -291,7 +291,7 @@ small,
 .action:hover,
 .connection:hover,
 .audit:hover:not(:disabled) {
-  background: #f0f8f7;
+  background: var(--soft);
 }
 .danger:hover:not(:disabled) {
   color: #c45148;
@@ -300,12 +300,12 @@ small,
 p {
   font-size: 13px;
   line-height: 1.8;
-  color: #425a6d;
+  color: var(--muted);
   margin: 9px 0;
 }
 .chapter {
   gap: 6px;
-  color: #677f90;
+  color: var(--muted);
   font-size: 12px;
 }
 .chapter .el-icon {
@@ -314,9 +314,9 @@ p {
 blockquote {
   font-size: 12px;
   line-height: 1.7;
-  background: #eff8f7;
-  color: #2b635d;
-  border-left: 3px solid #64baae;
+  background: var(--soft);
+  color: var(--blue);
+  border-left: 3px solid #486fd0;
   margin: 14px 0;
   padding: 10px;
 }
@@ -328,8 +328,8 @@ blockquote {
 .jump button {
   flex: 1 0 30%;
   white-space: nowrap;
-  background: #f2f6f8;
-  color: #435e6c;
+  background: var(--wash);
+  color: var(--muted);
   border-radius: 7px;
   padding: 8px 2px;
   font-size: 12px;
@@ -338,7 +338,7 @@ blockquote {
   flex-basis: 45%;
 }
 .jump button:hover {
-  background: #e2f4f0;
+  background: #dce7fc;
 }
 .links-head {
   justify-content: space-between;
@@ -416,10 +416,10 @@ footer .el-button {
   cursor: default;
 }
 .audit:disabled em {
-  background: #e5f8f1;
-  color: #187461;
+  background: var(--soft);
+  color: var(--blue);
 }
-button:focus-visible { outline:3px solid #248d7d; outline-offset:1px }
+button:focus-visible { outline:3px solid var(--blue); outline-offset:1px }
 @media(max-width:1010px){.pane{padding:15px 18px}nav{height:46px}}
 @media(max-width:490px){nav{gap:14px;padding:0 10px}footer{padding:10px}}
 </style>

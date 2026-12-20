@@ -215,10 +215,10 @@ function relation(type: string) {
 :global(.el-dialog.cw-recovery) {
   border-radius: 15px;
   padding: 20px;
-  --el-color-primary: #147e71;
+
 }
 .recovery {
-  color: #243e49;
+  color: var(--ink);
   line-height: 1.6;
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -232,21 +232,21 @@ function relation(type: string) {
   align-items: center;
   justify-content: center;
   padding: 7px 13px;
-  border: 1px solid #c9d8df;
+  border: 1px solid #ced9ed;
   border-radius: 8px;
-  color: #2e4854;
+  color: #394968;
   font: inherit;
   background: #fff;
   cursor: pointer;
 }
 .recovery button:not(:disabled):hover {
-  border-color: #288679;
-  color: #087266;
-  background: #f1faf8;
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--soft);
 }
 .recovery button:focus-visible,
 .recovery input:focus-visible {
-  outline: 2px solid #127b70;
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 .recovery button:disabled {
@@ -255,11 +255,11 @@ function relation(type: string) {
 }
 .recovery button.primary {
   color: white;
-  background: #13776c;
-  border-color: #13776c;
+  background: var(--blue);
+  border-color: var(--blue);
 }
 .recovery button.primary:hover:not(:disabled) {
-  background: #095f55;
+  background: var(--blue-dark);
   color: white;
 }
 .scope,
@@ -284,7 +284,7 @@ function relation(type: string) {
 .recovery small,
 .meta,
 .pages {
-  color: #566d7d;
+  color: var(--muted);
   font-size: 13px;
 }
 .scope {
@@ -293,7 +293,7 @@ function relation(type: string) {
 .scope button,
 .pages button,
 .recovery .more {
-  color: #0b7065;
+  color: var(--blue);
   padding: 5px 9px;
   font-size: 13px;
 }
@@ -315,7 +315,7 @@ function relation(type: string) {
   flex-direction: column;
   gap: 5px;
   border-radius: 10px;
-  background: #f5f8fa;
+  background: var(--wash);
 }
 .columns button.entry {
   display: grid;
@@ -329,13 +329,13 @@ function relation(type: string) {
   flex-shrink: 0;
 }
 .columns button.entry[aria-pressed='true'] {
-  background: #e7f6f2;
-  border-color: #86c8bd;
-  color: #0d695e;
+  background: var(--soft);
+  border-color: #849fdf;
+  color: var(--blue);
 }
 .entry span {
   font-size: 12px;
-  color: #566d79;
+  color: var(--muted);
   gap: 5px;
 }
 .entry time {
@@ -351,7 +351,7 @@ function relation(type: string) {
 .detail h3 {
   margin: 4px 0;
   font-size: 19px;
-  color: #183847;
+  color: var(--ink);
   line-height: 1.5;
 }
 .detail .safe,
@@ -363,8 +363,8 @@ function relation(type: string) {
 }
 .detail .safe,
 .decision {
-  color: #0b655c;
-  background: #eaf7f3;
+  color: var(--blue-dark);
+  background: var(--soft);
 }
 .warning,
 .problem {
@@ -386,11 +386,11 @@ function relation(type: string) {
   cursor: pointer;
 }
 .relation-head input {
-  accent-color: #11776a;
+  accent-color: var(--blue);
 }
 .link-row {
   padding: 10px 0;
-  border-bottom: 1px solid #e3ebee;
+  border-bottom: 1px solid var(--line);
 }
 .link {
   display: grid;
@@ -399,8 +399,8 @@ function relation(type: string) {
   align-items: center;
 }
 .link small {
-  background: #edf4f7;
-  color: #365f71;
+  background: var(--wash);
+  color: #394968;
   padding: 3px 8px;
   border-radius: 6px;
   text-align: center;
@@ -418,7 +418,7 @@ function relation(type: string) {
 }
 .bottom {
   padding-top: 14px;
-  border-top: 1px solid #e3ebee;
+  border-top: 1px solid var(--line);
   margin-top: 14px;
 }
 .actions {

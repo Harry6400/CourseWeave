@@ -179,7 +179,7 @@ function save(){
 .demo{margin-bottom:16px}
 .examples{max-height:270px;overflow:auto;padding-right:6px}
 .examples>div+div{margin-top:12px;border-top:1px solid var(--rule);padding-top:12px}
-pre{font:13px/1.65 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7f8;padding:12px 14px;border-radius:10px;margin:5px 0}
+pre{font:13px/1.65 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);padding:12px 14px;border-radius:10px;margin:5px 0}
 ul.caution{margin:0;padding-left:32px}
 article+article{padding-top:10px;border-top:1px solid var(--rule)}
 </style>

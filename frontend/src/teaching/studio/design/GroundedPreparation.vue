@@ -207,30 +207,30 @@ defineExpose({ search: () => run('search') })
 
 <style scoped>
 .entry, .controls, h3 { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
-.entry { width:100%; padding:10px 13px; margin:0 0 12px; text-align:left; border:1px solid #b7dfd6;
-  border-radius:9px; background:#eff9f6; color:#12695f; font-size:14px }
-.entry:hover:not(:disabled) { border-color:#188374 }
-.entry:disabled { cursor:default; color:#496b6a }
+.entry { width:100%; padding:10px 13px; margin:0 0 12px; text-align:left; border:1px solid #b8ccf5;
+  border-radius:9px; background:var(--soft); color:var(--blue); font-size:14px }
+.entry:hover:not(:disabled) { border-color:var(--blue) }
+.entry:disabled { cursor:default; color:var(--blue) }
 .entry .el-icon { font-size:19px }
 .entry span { flex:1; min-width:120px }
-.entry small, small { display:block; margin-top:3px; color:#566d7d; font-size:12px; line-height:1.55 }
-:global(.el-dialog.cw-preparation) { --el-color-primary:#147e71; --el-color-primary-light-3:#288a80;
+.entry small, small { display:block; margin-top:3px; color:var(--muted); font-size:12px; line-height:1.55 }
+:global(.el-dialog.cw-preparation) {
   border-radius:13px; padding:20px }
 .cw-preparation .content, .review, .columns, .controls, .warning { overflow-wrap:anywhere; text-align:left }
-.content { max-height:60vh; overflow:auto; color:#223d4b; line-height:1.65 }
+.content { max-height:60vh; overflow:auto; color:var(--ink); line-height:1.65 }
 .columns { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0,1fr); gap:18px }
-h3 { color:#213846; font-size:15px; justify-content:space-between; margin:10px 0 }
-h3 span, .status { color:#526b7b; font-size:13px; font-weight:400 }
+h3 { color:var(--ink); font-size:15px; justify-content:space-between; margin:10px 0 }
+h3 span, .status { color:var(--muted); font-size:13px; font-weight:400 }
 .scroll { max-height:44vh; overflow:auto; padding-right:4px; scrollbar-width:thin }
-label, article { margin-bottom:9px; border-radius:9px; padding:12px; background:#f5f8fa }
-label { display:flex; gap:10px; border:1px solid #dfe8eb; cursor:pointer; background:#fff }
-label.picked { background:#f1fbf8; border-color:#6dbca9 }
-label:has(input:disabled) { background:#f5f8fa; cursor:default }
-input { margin:4px 0; width:16px; height:16px; accent-color:#127d70; flex:none }
-em { font-style:normal; color:#11746a; margin-left:8px; font-size:12px }
+label, article { margin-bottom:9px; border-radius:9px; padding:12px; background:var(--wash) }
+label { display:flex; gap:10px; border:1px solid var(--line); cursor:pointer; background:#fff }
+label.picked { background:var(--soft); border-color:#486fd0 }
+label:has(input:disabled) { background:var(--wash); cursor:default }
+input { margin:4px 0; width:16px; height:16px; accent-color:var(--blue); flex:none }
+em { font-style:normal; color:var(--blue); margin-left:8px; font-size:12px }
 .quote, blockquote, article p { display:block; white-space:pre-wrap; margin:7px 0 }
-blockquote { padding:12px; border-left:3px solid #66bcad; background:#f2f7f9 }
-article b, a { color:#116b61 }
+blockquote { padding:12px; border-left:3px solid #486fd0; background:var(--wash) }
+article b, a { color:var(--blue) }
 p { margin:6px 0 }
 .warning { color:#915014; background:#fff6e4; border-radius:6px; padding:6px 10px; font-size:13px }
 .controls { justify-content:flex-end }

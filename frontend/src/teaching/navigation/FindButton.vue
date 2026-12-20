@@ -4,7 +4,7 @@ import { Search, Close } from '@element-plus/icons-vue'
 import { isShortcut } from './shortcut'
 
 const FeatureIndex = defineAsyncComponent(() => import('./FeatureIndex.vue'))
-defineProps<{ courseId?: number; classId?: number }>()
+defineProps<{ courseId?: number; classId?: number; ordinary?: boolean }>()
 const emit = defineEmits<{ local: [id: string] }>()
 const uid = useId()
 const modal = ref<HTMLDialogElement>()
@@ -39,17 +39,17 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut))
         <div class="modal-title"><h2 :id="uid">查找教学功能</h2>
           <button type="button" aria-label="关闭功能索引" @click="close"><el-icon><Close/></el-icon></button>
         </div>
-        <FeatureIndex compact :scope="{ courseId, classId }" @close="close" @local="emit('local', $event)" />
+        <FeatureIndex compact :scope="{ courseId, classId, ordinary }" @close="close" @local="emit('local', $event)" />
       </div>
     </dialog>
   </Teleport>
 </template>
 <style scoped>
-button.jump,.modal-title button{display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:1px solid #cfe5dc;background:#f6fbf8;color:#116b59;font-family:inherit;border-radius:8px;padding:6px 10px;white-space:nowrap;min-height:32px}
+button.jump,.modal-title button{display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:1px solid #b8ccf5;background:#f6fbf8;color:var(--blue);font-family:inherit;border-radius:8px;padding:6px 10px;white-space:nowrap;min-height:32px}
 button.jump{font-family:inherit;font-size:13px;font-weight:600;line-height:1.2}
-button.jump:hover,.modal-title button:hover{background:#e0f4ed}
-button:focus-visible{outline:2px solid #097663;outline-offset:3px}
-dialog{color:#183835;width:min(850px,94vw);max-height:88dvh;margin:auto;padding:0;border:none;border-radius:16px;box-shadow:0 16px 65px #12382f30;overscroll-behavior:contain}
+button.jump:hover,.modal-title button:hover{background:#dce7fc}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+dialog{color:var(--ink);width:min(850px,94vw);max-height:88dvh;margin:auto;padding:0;border:none;border-radius:16px;box-shadow:0 16px 65px #12382f30;overscroll-behavior:contain}
 dialog::backdrop{background:#0a272766}
 .surface-index{padding:clamp(14px,3vw,28px)}
 .modal-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}

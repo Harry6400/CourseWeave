@@ -70,8 +70,8 @@ function fill(text:string){
 
 <style scoped>
 table{table-layout:fixed;width:100%;font-size:13px;text-align:left;border-spacing:4px}
-td button{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;background:#ecf8f5;color:#15665d;border:1px solid transparent;border-radius:6px;padding:8px 2px}
+td button{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;background:var(--soft);color:var(--blue);border:1px solid transparent;border-radius:6px;padding:8px 2px}
 td .gap{border:1px dashed #d8a657;background:#fff6e5;color:#804600}
-td button:hover{border-color:#147e71}
+td button:hover{border-color:var(--blue)}
 summary{cursor:pointer;margin-top:12px}
 </style>

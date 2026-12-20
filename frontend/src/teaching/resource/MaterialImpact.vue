@@ -67,14 +67,14 @@ aside {
   margin: 8px 0 12px;
   padding: 10px 12px;
   border-radius: 10px;
-  color: #415962;
-  background: #f1f8f7;
+  color: #394968;
+  background: var(--soft);
   font-size: 13px;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
 strong {
-  color: #125f54;
+  color: var(--blue);
   margin-right: 8px;
 }
 .rows {
@@ -92,7 +92,7 @@ strong {
   font-weight: 500;
 }
 .gain {
-  color: #006451;
+  color: var(--blue-dark);
 }
 .loss {
   color: #954004;

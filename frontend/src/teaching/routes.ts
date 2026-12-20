@@ -10,6 +10,7 @@ export const menu = [
   { label: '工作台', icon: 'desktop', path: '/teacher/workbench' },
   ...brain.map(({ label, icon, section }) => ({ label, icon, path: '/teacher/' + section })),
   { label: '课程管理', icon: 'book', path: '/teacher/courses' },
+  { label: '班级对照', icon: 'compare', path: '/teacher/compare' },
   { label: '班级管理', icon: 'building', path: '/teacher/classes' },
   { label: '学生管理', icon: 'users', path: '/teacher/students' },
   { label: '教学资源', icon: 'folder', path: '/teacher/resources' },
@@ -44,8 +45,14 @@ export const routes: RouteRecordRaw[] = [
   {
     path: 'workbench',
     name: 'teacher-workbench',
-    component: () => import('./views/TeacherWorkbenchView.vue'),
+    component: () => import('./views/WorkbenchHome.vue'),
     meta: { section: 'workbench' },
+  },
+  {
+    path: 'compare',
+    name: 'teacher-compare',
+    component: () => import('./views/TeacherCompareView.vue'),
+    meta: { section: 'compare' },
   },
   {
     path: 'courses',

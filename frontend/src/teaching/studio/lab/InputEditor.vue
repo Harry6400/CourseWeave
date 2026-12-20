@@ -61,7 +61,7 @@ function apply() {
 .lab-editor {
   max-width: 680px;
   margin: 24px auto;
-  color: #233d4a;
+  color: var(--ink);
   line-height: 1.65;
 }
 .lab-editor h3 {
@@ -77,7 +77,7 @@ function apply() {
 .lab-editor input,
 .lab-editor select {
   width: 100%;
-  border: 1px solid #bdcdd4;
+  border: 1px solid #ced9ed;
   border-radius: 8px;
   padding: 0.6em 0.8em;
   background: white;
@@ -91,7 +91,7 @@ function apply() {
 }
 .lab-editor p {
   margin: 10px 0 16px;
-  color: #536a79;
+  color: var(--muted);
 }
 .lab-editor p[role='alert'] {
   color: #9a4b12;

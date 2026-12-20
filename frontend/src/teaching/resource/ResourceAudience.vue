@@ -36,14 +36,14 @@ function toggle(id: number) {
 </template>
 
 <style scoped>
-.audience { margin: 0 0 16px; min-width: 0; border: 1px solid #cfe2df; border-radius: 10px; padding: 10px 14px 12px }
-legend { padding-inline: 5px; color: #284752; font-weight: 600 }
+.audience { margin: 0 0 16px; min-width: 0; border: 1px solid #b8ccf5; border-radius: 10px; padding: 10px 14px 12px }
+legend { padding-inline: 5px; color: #394968; font-weight: 600 }
 .rooms { display: flex; flex-wrap: wrap; gap: 8px; max-height: 144px; overflow-y: auto }
-label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #dce5eb; border-radius: 7px; color: #3c5364; cursor: pointer; overflow-wrap: anywhere }
-label:has(:checked) { color: #0e665f; border-color: #7ab8b2; background: #eef9f7 }
-label:has(:focus-visible) { outline: 2px solid #087568; outline-offset: -2px }
+label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; color: #394968; cursor: pointer; overflow-wrap: anywhere }
+label:has(:checked) { color: var(--blue); border-color: #849fdf; background: var(--soft) }
+label:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px }
 label:has(:disabled) { cursor: default; opacity: .75 }
-input { margin: 0; accent-color: #11766c }
-p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: #526879 }
+input { margin: 0; accent-color: var(--blue) }
+p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted) }
 strong { color: #854906 }
 </style>

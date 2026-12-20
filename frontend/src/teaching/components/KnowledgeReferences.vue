@@ -148,16 +148,16 @@ function choose() {
 </template>
 
 <style scoped>
-.references { color: #334155; overflow-wrap: anywhere; line-height: 1.6; }
+.references { color: #394968; overflow-wrap: anywhere; line-height: 1.6; }
 .course, .summary, .record { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; justify-content: space-between; }
-.course { margin-bottom: 16px; color: #14213d; }
-.course span, .summary b { border-radius: 5px; padding: 3px 9px; color: #126a61; background: #e8f8f5; }
+.course { margin-bottom: 16px; color: var(--ink); }
+.course span, .summary b { border-radius: 5px; padding: 3px 9px; color: var(--blue); background: var(--soft); }
 .scroll { max-height: 42vh; overflow-y: auto; margin-top: 12px; }
-article, .record { padding: 12px 6px; border-top: 1px solid #e1e9ef; }
-.record { width: 100%; background: white; border: 0; border-bottom: 1px solid #e1e9ef; color: inherit; cursor: pointer; font: inherit; }
-.record:hover { background: #f0faf9; }
-small, time, p { color: #586b82; font-size: 13px; }
+article, .record { padding: 12px 6px; border-top: 1px solid var(--line); }
+.record { width: 100%; background: white; border: 0; border-bottom: 1px solid var(--line); color: inherit; cursor: pointer; font: inherit; }
+.record:hover { background: var(--soft); }
+small, time, p { color: var(--muted); font-size: 13px; }
 article > small:last-child { display: block; }
-blockquote { margin: 8px 0 0; padding: 8px 12px; background: #f4f8fa; border-left: 3px solid #2fb8aa; }
+blockquote { margin: 8px 0 0; padding: 8px 12px; background: var(--wash); border-left: 3px solid #486fd0; }
 [role=alert] { margin-top: 12px; color: #b3261e; }
 </style>

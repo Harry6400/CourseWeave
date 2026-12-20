@@ -18,7 +18,7 @@ let saved: Positions = {}
 let dragged = ''
 let width = 0
 let height = 0
-const palette = ['#137e76', '#385db7', '#86570d', '#7042b8', '#a04263', '#236583']
+const palette = ['#2550bc', '#167b72', '#86570d', '#7042b8', '#a04263', '#236583']
 
 const escapeHtml = (value: string) => value
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -29,7 +29,7 @@ function tooltip(node: GraphNode) {
     <strong style="color:#14213d;font-size:15px">${escapeHtml(node.name)}</strong>
     <div>第 ${node.level} 层 · ${escapeHtml(node.difficulty)} · ${node.resourceCount} 项资源</div>
     <div>${escapeHtml(node.description.slice(0, 120))}${node.description.length > 120 ? '…' : ''}</div>
-    <div style="color:#12665e">前置知识 · ${escapeHtml(node.prerequisites.join('、') || '无')}</div>
+    <div style="color:#2049ad">前置知识 · ${escapeHtml(node.prerequisites.join('、') || '无')}</div>
   </div>`
 }
 
@@ -81,7 +81,7 @@ function draw() {
       })),
       edgeSymbolSize: [0, 8], autoCurveness: true,
       lineStyle: { color: '#91a6bf', width: 1.7, opacity: .92 },
-      emphasis: { focus: 'adjacency', scale: 1.06, lineStyle: { color: '#167f73', width: 3, opacity: 1 } },
+      emphasis: { focus: 'adjacency', scale: 1.06, lineStyle: { color: '#2451be', width: 3, opacity: 1 } },
     }],
   }, true)
 }

@@ -38,7 +38,7 @@ defineProps<{ room: number }>()
 <style scoped>
 article {
   background: #fff;
-  border: 1px solid #dde9e8;
+  border: 1px solid #dce7fc;
   border-radius: 14px;
   padding: clamp(16px, 2vw, 24px);
   line-height: 1.65;
@@ -53,7 +53,7 @@ h3 {
   font-size: 16px;
 }
 p {
-  color: #506975;
+  color: var(--muted);
   margin-top: 5px;
 }
 ol {
@@ -67,7 +67,7 @@ li {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  background: #f2f9f8;
+  background: var(--soft);
   border-radius: 10px;
   padding: 15px 18px;
 }
@@ -76,7 +76,7 @@ li p {
 }
 a,
 summary {
-  color: #116f65;
+  color: var(--blue);
   font-weight: 600;
   cursor: pointer;
 }
@@ -89,12 +89,12 @@ a {
   border-radius: 7px;
   text-decoration: none;
   background: white;
-  border: 1px solid #afd5d1;
+  border: 1px solid #b8ccf5;
 }
 li:first-child a {
   color: white;
-  background: #11766c;
-  border-color: #11766c;
+  background: var(--blue);
+  border-color: var(--blue);
 }
 a:hover,
 summary:hover {
@@ -102,7 +102,7 @@ summary:hover {
 }
 a:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #4db7ae;
+  outline: 3px solid #486fd0;
   outline-offset: 3px;
 }
 @media (max-width: 760px) {

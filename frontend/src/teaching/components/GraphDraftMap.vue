@@ -99,7 +99,7 @@ p {
 .preview-map {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 216px;
-  border: 1px solid #dce7eb;
+  border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
   height: clamp(310px, calc(90dvh - 300px), 535px);
@@ -108,46 +108,46 @@ aside {
   padding: 12px;
   overflow: auto;
   font-size: 13px;
-  border-left: 1px solid #dce7eb;
+  border-left: 1px solid var(--line);
 }
 h3 {
-  color: #1a3345;
+  color: var(--ink);
   margin: 2px 0 10px;
 }
 small {
   display: block;
-  color: #52697a;
+  color: var(--muted);
   font-size: 12px;
 }
 blockquote {
-  background: #eef8f6;
+  background: var(--soft);
   margin: 0 0 10px;
   padding: 10px;
   border-radius: 6px;
 }
 blockquote b {
   display: block;
-  color: #116d61;
+  color: var(--blue);
 }
 button:not(.el-button) {
   display: flex;
   align-items: baseline;
   gap: 9px;
   border: 0;
-  border-bottom: 1px solid #e0e8ef;
+  border-bottom: 1px solid var(--line);
   text-align: left;
   padding: 7px 0;
   width: 100%;
-  color: #314b5b;
+  color: #394968;
   background: transparent;
   font-size: 13px;
 }
 button b {
   white-space: nowrap;
-  color: #15796c;
+  color: var(--blue);
 }
 button:hover {
-  color: #137468;
+  color: var(--blue);
 }
 .el-button {
   margin-top: 12px;
@@ -160,7 +160,7 @@ button:hover {
   aside {
     max-height: 215px;
     border: 0;
-    border-top: 1px solid #dce7eb;
+    border-top: 1px solid var(--line);
   }
 }
 </style>

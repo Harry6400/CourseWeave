@@ -14,9 +14,9 @@ export function linkedIds(json?: string | null): number[] | null {
 }
 
 // Count explicit associations only. A page hit, attendance and mastery are different facts.
-export function materialCoverage(
+export function materialCoverage<P extends { id: number; nodeName: string }>(
   classes: { id: number; className: string; status?: string }[],
-  points: { id: number; nodeName: string }[],
+  points: P[],
   resources: Pick<CourseResource, 'id' | 'classId' | 'resourceTitle' | 'knowledgeNodeIdsJson'>[],
   editions: EditionSummary[] = [],
 ) {

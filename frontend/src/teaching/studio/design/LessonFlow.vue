@@ -283,12 +283,12 @@ function undo() {
   display: grid;
   grid-template-columns: minmax(350px, 42%) 1fr;
   align-items: center;
-  background: linear-gradient(105deg, #f0faf7 0%, #f4f9fc 42%, white 75%);
-  border: 1px solid #d2e4e2;
+  background: linear-gradient(105deg, var(--soft) 0%, var(--wash) 42%, white 75%);
+  border: 1px solid #b8ccf5;
   border-radius: 13px;
   padding: 12px 16px 12px 8px;
   gap: 14px;
-  color: #214151;
+  color: var(--ink);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -301,18 +301,18 @@ summary {
   justify-content: center;
   gap: 4px;
   cursor: pointer;
-  color: #0b7165;
+  color: var(--blue);
   background: transparent;
   border-radius: 6px;
   padding: 4px;
 }
 button:hover,
 summary:hover {
-  background: #dff3ed;
+  background: #dce7fc;
 }
 button:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #008877;
+  outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
 .tracks {
@@ -324,7 +324,7 @@ summary:focus-visible {
   flex-direction: column;
   gap: 0;
   padding: 1px 0 0;
-  color: #4d6478;
+  color: var(--muted);
   min-width: 0;
 }
 .tracks .mark {
@@ -332,8 +332,8 @@ summary:focus-visible {
   width: 30px;
   height: 30px;
   background: white;
-  border: 1px solid #bad8d7;
-  color: #19766b;
+  border: 1px solid #b8ccf5;
+  color: var(--blue);
   display: grid;
   place-items: center;
   font-size: 16px;
@@ -342,17 +342,17 @@ summary:focus-visible {
 .tracks strong {
   font-size: 12px;
   font-weight: 500;
-  color: #416778;
+  color: var(--muted);
 }
 .tracks [aria-pressed='true'] {
   font-weight: 650;
-  color: #086b61;
+  color: var(--blue);
 }
 .tracks [aria-pressed='true'] .mark {
-  background: #117c70;
+  background: var(--blue);
   color: white;
-  border-color: #117c70;
-  box-shadow: 0 0 0 4px #c9ebe5;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 4px #b8ccf5;
 }
 .wire {
   position: absolute;
@@ -364,18 +364,18 @@ summary:focus-visible {
 }
 path {
   fill: none;
-  stroke: #b2d5d6;
+  stroke: #b8ccf5;
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
 .signal {
-  stroke: #229f91;
+  stroke: var(--blue);
   stroke-dasharray: 17 88;
   stroke-width: 2.5;
   stroke-linecap: round;
 }
 .cue {
-  border-left: 1px solid #d5e5e6;
+  border-left: 1px solid #dce7fc;
   padding-left: 18px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -389,27 +389,27 @@ path {
 }
 .row {
   margin-bottom: 4px;
-  color: #0e655d;
+  color: var(--blue);
 }
 .advice > span {
   flex: 1 1 180px;
 }
 .undo {
   margin-left: auto;
-  color: #375c89;
+  color: var(--muted);
   font-size: 12px;
 }
 .action {
   color: white;
-  background: #137b70;
+  background: var(--blue);
   padding: 5px 12px;
   font-weight: 550;
 }
 .action:hover {
-  background: #0e665d;
+  background: var(--blue);
 }
 summary {
-  background: #e2f4ee;
+  background: #dce7fc;
   padding: 5px 10px;
   font-weight: 600;
 }
@@ -417,7 +417,7 @@ details[open] {
   flex-basis: 100%;
 }
 details[open] summary {
-  color: #16555c;
+  color: var(--blue);
 }
 @media (prefers-reduced-motion: no-preference) {
   .signal {
@@ -459,7 +459,7 @@ details[open] summary {
   }
   .cue {
     border: 0;
-    border-top: 1px solid #d5e5e6;
+    border-top: 1px solid #dce7fc;
     padding: 9px 0 0;
   }
 }

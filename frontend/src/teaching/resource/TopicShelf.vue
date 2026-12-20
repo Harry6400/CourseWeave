@@ -46,18 +46,18 @@ const showMissing = ref(false)
   </section>
 </template>
 <style scoped>
-.shelf{padding:15px 18px;background:linear-gradient(110deg,#eef8f2,#f5f9fb);border-radius:12px;color:#1b4542;font-size:13px;min-width:0;line-height:1.6}
+.shelf{padding:15px 18px;background:linear-gradient(110deg,#eef8f2,var(--wash));border-radius:12px;color:var(--blue-dark);font-size:13px;min-width:0;line-height:1.6}
 header,footer,label{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 header>b{font-size:15px}
-header>span,footer{font-size:12px;color:#516f75}
+header>span,footer{font-size:12px;color:var(--blue)}
 label,footer button{margin-left:auto}
-input{accent-color:#10715b}
-button,select{cursor:pointer;font:inherit;text-align:left;color:#105f54;background:white;border-radius:7px;border:1px solid #c9e1d8;padding:5px 8px;max-width:100%}
+input{accent-color:var(--blue)}
+button,select{cursor:pointer;font:inherit;text-align:left;color:var(--blue-dark);background:white;border-radius:7px;border:1px solid #b8ccf5;padding:5px 8px;max-width:100%}
 .row{margin:11px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr));gap:6px}
-.row button{padding:9px;border-color:#dde9e4;color:#2d4450;display:flex;flex-direction:column;gap:5px;justify-content:space-between;min-width:0;overflow-wrap:anywhere}
-.row button:hover,footer button:hover{border-color:#04765f}
+.row button{padding:9px;border-color:#dce7fc;color:#394968;display:flex;flex-direction:column;gap:5px;justify-content:space-between;min-width:0;overflow-wrap:anywhere}
+.row button:hover,footer button:hover{border-color:var(--blue)}
 strong{font-size:13px;font-weight:600}
-small{font-size:12px;color:#687e84}
-.found small{color:#00715d;font-weight:600}
-.row button[aria-pressed=true],button[aria-pressed=true] small{background:#086954;color:white}
+small{font-size:12px;color:var(--muted)}
+.found small{color:var(--blue);font-weight:600}
+.row button[aria-pressed=true],button[aria-pressed=true] small{background:var(--blue);color:white}
 </style>

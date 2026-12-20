@@ -45,20 +45,20 @@ const normalize = (s: string) => s.trim().replace(/\r\n/g,'\n')
   </section>
 </template>
 <style scoped>
-.worked{margin:15px 0;padding-top:12px;border-top:1px solid #e1ebe8;min-width:0}
+.worked{margin:15px 0;padding-top:12px;border-top:1px solid #dce7fc;min-width:0}
 .chain,button{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .chain+.chain{margin-top:6px}
-span,small{font-size:12px;color:#587376}
-button,summary{cursor:pointer;color:#076e60;font-family:inherit}
-button{font-size:13px;border:1px solid #d6e9e4;border-radius:7px;background:#fff;padding:5px 8px}
-button:hover{background:#e4f5ef}
+span,small{font-size:12px;color:var(--muted)}
+button,summary{cursor:pointer;color:var(--blue);font-family:inherit}
+button{font-size:13px;border:1px solid #dce7fc;border-radius:7px;background:#fff;padding:5px 8px}
+button:hover{background:var(--soft)}
 summary{font-weight:650}
-details{margin-top:12px;padding:12px 14px;background:#f3f9f7;border-radius:10px}
+details{margin-top:12px;padding:12px 14px;background:var(--soft);border-radius:10px}
 p{margin:10px 0}
-:deep(pre){white-space:pre-wrap;background:#133738;color:#f0fff7;padding:12px;border-radius:7px;overflow-wrap:anywhere}
+:deep(pre){white-space:pre-wrap;background:var(--ink);color:var(--wash);padding:12px;border-radius:7px;overflow-wrap:anywhere}
 textarea,samp{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;display:block;box-sizing:border-box;padding:9px;width:100%;border-radius:7px;background:#fff}
-textarea{border:1px solid #c7ded7;resize:vertical}
+textarea{border:1px solid #b8ccf5;resize:vertical}
 .reveal{margin:9px 0}
 .solution{padding:8px 0}
-.solution b,strong{color:#066554}
+.solution b,strong{color:var(--blue-dark)}
 </style>

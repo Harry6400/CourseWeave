@@ -248,7 +248,7 @@ watch([page, tab, search, filter], () => {
 }
 .switch {
   display: flex;
-  background: #eff4f5;
+  background: var(--soft);
   border-radius: 8px;
   padding: 3px;
 }
@@ -256,7 +256,7 @@ watch([page, tab, search, filter], () => {
   font: inherit;
   font-weight: 600;
   background: none;
-  color: #516476;
+  color: var(--muted);
   border: none;
   padding: 5px 10px;
   border-radius: 6px;
@@ -264,7 +264,7 @@ watch([page, tab, search, filter], () => {
 }
 .switch button[aria-pressed='true'] {
   background: white;
-  color: #107564;
+  color: var(--blue);
   box-shadow: 0 1px 4px #172c451a;
 }
 .switch span {
@@ -286,14 +286,14 @@ watch([page, tab, search, filter], () => {
 }
 .batch,
 .results {
-  border: 1px solid #dce7eb;
+  border: 1px solid var(--line);
 }
 .batch {
   justify-content: space-between;
   padding: 8px 13px;
-  background: #f7fafb;
+  background: var(--wash);
   border-radius: 8px 8px 0 0;
-  color: #45596e;
+  color: var(--muted);
   font-size: 13px;
 }
 .batch label,
@@ -303,7 +303,7 @@ watch([page, tab, search, filter], () => {
 input {
   width: 16px;
   height: 16px;
-  accent-color: #128071;
+  accent-color: var(--blue);
   flex-shrink: 0;
   margin: 0;
   cursor: inherit;
@@ -320,10 +320,10 @@ input {
   align-items: flex-start;
 }
 .item + .item {
-  border-top: 1px solid #e8eff2;
+  border-top: 1px solid var(--line);
 }
 .item:hover {
-  background: #f9fcfc;
+  background: var(--wash);
 }
 .item input {
   margin-top: 4px;
@@ -341,22 +341,22 @@ input {
 }
 strong {
   font-size: 15px;
-  color: #213547;
+  color: var(--ink);
 }
 small {
   font-size: 13px;
-  color: #566c80;
+  color: var(--muted);
 }
 .badge {
   font-size: 12px;
-  color: #087567;
-  background: #e5f7f2;
+  color: var(--blue);
+  background: var(--soft);
   padding: 0 7px;
   border-radius: 4px;
 }
 .basis {
   font-size: 12px;
-  color: #286497;
+  color: var(--muted);
   background: #ecf5ff;
   padding: 0 7px;
   border-radius: 4px;
@@ -370,18 +370,18 @@ small {
   overflow-wrap: anywhere;
 }
 .muted {
-  background: #edf1f6;
-  color: #526477;
+  background: var(--wash);
+  color: var(--muted);
 }
 .quote {
-  background: #f2f9f7;
-  border-left: 3px solid #68b9ae;
-  color: #365c57;
+  background: var(--soft);
+  border-left: 3px solid #486fd0;
+  color: var(--blue);
   padding: 6px 10px;
   border-radius: 0 5px 5px 0;
 }
 b {
-  color: #12695e;
+  color: var(--blue);
 }
 .quote b {
   margin-right: 10px;

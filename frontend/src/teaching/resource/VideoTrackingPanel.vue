@@ -116,21 +116,21 @@ function move(event: KeyboardEvent, delta: number) {
 </template>
 
 <style scoped>
-.tracking { min-width: 0; font-size: 14px; color: #132e37; line-height: 1.6 }
+.tracking { min-width: 0; font-size: 14px; color: var(--ink); line-height: 1.6 }
 h3, h4 { margin: 0; font-size: 16px }
 h4 { font-size: 14px }
-p { margin: 5px 0 12px; color: #536975; font-size: 13px }
+p { margin: 5px 0 12px; color: var(--muted); font-size: 13px }
 .metrics, .frequent { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
-.metrics { border-block: 1px solid #e0e9ec; padding-block: 12px; margin-bottom: 18px }
-dt { color: #526975; font-size: 13px }
-dd { margin: 4px 0 0; font-weight: 650; font-size: 16px; color: #087568 }
+.metrics { border-block: 1px solid var(--line); padding-block: 12px; margin-bottom: 18px }
+dt { color: var(--muted); font-size: 13px }
+dd { margin: 4px 0 0; font-weight: 650; font-size: 16px; color: var(--blue) }
 .heatmap { margin: 8px 0 5px; display: grid; grid-template-columns: 66px 1fr; align-items: center }
 .labels, .segments button { display: grid; gap: 4px; line-height: 25px; font-size: 13px }
 .segments { display: flex; align-items: stretch }
 .segments button { padding: 0; background: none; border: 0; flex: 1; cursor: pointer; min-width: 0 }
-.segments button:is(:focus-visible, [aria-pressed=true]) { outline: 2px solid #132e37; outline-offset: 1px; z-index: 1 }
+.segments button:is(:focus-visible, [aria-pressed=true]) { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1 }
 .segments span { height: 25px; border-radius: 3px; margin-inline: 1px }
-.time-labels { display: flex; justify-content: space-between; margin-left: 66px; font-size: 12px; color: #536975 }
+.time-labels { display: flex; justify-content: space-between; margin-left: 66px; font-size: 12px; color: var(--muted) }
 .segment-values { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; font-size: 13px; margin: 10px 0 18px }
 .frequent { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 .frequent p { font-variant-numeric: tabular-nums; margin-block: 4px }

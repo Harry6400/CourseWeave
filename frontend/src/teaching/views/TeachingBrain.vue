@@ -192,8 +192,8 @@ const notice = computed(() => {
 .brain {
   max-width: 1580px;
   margin: auto;
-  padding: 24px 25px 42px;
-  color: #183440;
+  padding: var(--page-pad);
+  color: var(--ink);
   font-size: 14px;
   container-type: inline-size;
 }
@@ -217,16 +217,16 @@ const notice = computed(() => {
   flex-wrap: wrap;
   gap: 6px 13px;
 }
-.guide{width:100%;color:#506c72;font-size:14px;line-height:1.5;margin:0}
+.guide{width:100%;color:var(--muted);font-size:14px;line-height:1.5;margin:0}
 h1 {
-  font-size: 25px;
+  font-size: clamp(24px, 2vw, 30px);
   letter-spacing: -0.5px;
   margin: 0;
   line-height: 1.5;
 }
 .title span {
   font-size: 12px;
-  color: #58707f;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .picker button,
@@ -234,9 +234,9 @@ h1 {
 .empty button,
 .empty a {
   background: white;
-  border: 1px solid #d8e5e7;
+  border: 1px solid #dce7fc;
   border-radius: 9px;
-  color: #215256;
+  color: var(--blue);
   padding: 0 12px;
   font: inherit;
   cursor: pointer;
@@ -256,8 +256,8 @@ h1 {
 .picker button:hover,
 .empty button:hover,
 .empty a:hover {
-  color: #007667;
-  background: #eef9f6;
+  color: var(--blue);
+  background: var(--soft);
 }
 .picker button:disabled {
   opacity: 0.6;
@@ -266,19 +266,19 @@ h1 {
 .pending {
   background: white;
   border-radius: 16px;
-  border: 1px solid #dfe9eb;
+  border: 1px solid #dce7fc;
   text-align: center;
   padding: 65px 20px;
-  color: #476371;
+  color: var(--muted);
 }
 .empty .el-icon {
-  color: #1d9788;
+  color: var(--blue);
   font-size: 32px;
 }
 .empty a {
   display: inline-flex;
   align-items: center;
-  color: #107467;
+  color: var(--blue);
 }
 .notice {
   background: #fff4e2;

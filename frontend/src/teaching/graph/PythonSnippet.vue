@@ -29,11 +29,11 @@ code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-variant-ligatures: none;
-  color: #e9f2fa;
+  color: var(--wash);
   margin: 0;
 }
 .literal {
-  color: #aedecd;
+  color: #b8ccf5;
 }
 .keyword {
   color: #d7b9ff;

@@ -197,6 +197,9 @@ function exportCourse() {
             </el-select>
             <p v-if="info.description || info.courseDescription" class="subtext">{{ info.description || info.courseDescription }}</p>
           </div>
+          <div class="course-links">
+            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id } }">班级对照</RouterLink>
+          </div>
         </section>
         <CourseReadiness :key="course.id" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
         <div class="course-columns">
@@ -292,27 +295,30 @@ function exportCourse() {
 </template>
 
 <style scoped>
-.course-summary { padding: clamp(20px,2.2vw,30px); display:flex; align-items:center; gap:24px; flex-wrap:wrap }
-.course-mark,.course-summary img { border-radius:14px; width:150px; height:130px; object-fit:cover }
-.course-mark { display:grid; place-items:center; font-size:54px; color:#087568; background:#e9f7f3 }
+.course-links { display: flex; flex-wrap: wrap; gap: 12px }
+.course-links a { font-weight: 500; padding: 8px 14px; background: var(--wash); border-radius: 7px; }
+.course-links a:hover { background: var(--soft); }
+.course-summary { padding: 20px 24px; display:flex; align-items:center; gap:24px; flex-wrap:wrap }
+.course-mark,.course-summary img { border-radius:14px; width:100px; height:88px; object-fit:cover }
+.course-mark { display:grid; place-items:center; font-size:38px; color:var(--blue); background:var(--soft) }
 .identity { flex:1 1 350px; min-width:0; overflow-wrap:anywhere }
-.term { color:#087568; font-size:13px; font-weight:600 }
+.term { color:var(--blue); font-size:13px; font-weight:600 }
 .identity h2 { font-size:clamp(20px,2vw,25px); margin:4px 0 8px }
 .identity .button-row { margin-top:16px }
 .course-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:18px; margin-top:18px; align-items:start }
 .course-columns section { padding:clamp(18px,2vw,24px) }
 .course-columns h2,.cohort-row { display:flex; align-items:center; gap:10px }
-.course-columns h2 .el-icon { color:#087568 }
+.course-columns h2 .el-icon { color:var(--blue) }
 .profile .detail-grid { margin-top:22px; gap:24px 18px }
 .cohort .panel-heading { padding:0 0 8px }
 .cohort .subtext { margin-bottom:12px }
-.cohort-row { padding:14px 0; gap:24px; border-top:1px solid #e8eeef }
+.cohort-row { padding:14px 0; gap:24px; border-top:1px solid var(--soft) }
 .cohort-row > div { display:grid; grid-template-columns:minmax(0,1fr) auto; flex:1; min-width:0; gap:6px; align-items:center; overflow-wrap:anywhere }
-.cohort-row small { font-size:13px; color:#45636e; font-variant-numeric:tabular-nums }
-.cohort-row progress { grid-column:1 / -1; width:100%; border:none; height:6px; appearance:none; border-radius:4px; overflow:hidden; accent-color:#148776 }
-progress::-webkit-progress-bar { background:#edf3f4 }
-progress::-webkit-progress-value { background:#269d8b; border-radius:4px }
-summary { color:#087568; margin-bottom:12px }
+.cohort-row small { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums }
+.cohort-row progress { grid-column:1 / -1; width:100%; border:none; height:6px; appearance:none; border-radius:4px; overflow:hidden; accent-color:var(--blue) }
+progress::-webkit-progress-bar { background:var(--soft) }
+progress::-webkit-progress-value { background:var(--blue); border-radius:4px }
+summary { color:var(--blue); margin-bottom:12px }
 @media(max-width:950px) {
   .course-columns { grid-template-columns:minmax(0,1fr) }
 }

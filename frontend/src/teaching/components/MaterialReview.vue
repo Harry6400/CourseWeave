@@ -228,19 +228,19 @@ function save() {
   <GraphImportDialog v-if="importing" v-model="importing" :course-id="courseId" :source="data" @confirmed="graphSaved" />
 </template>
 <style scoped>
-.edition { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; color: #3e5962 }
-header { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; color: #132e37; margin-bottom: 14px }
+.edition { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; color: #394968 }
+header { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; color: var(--ink); margin-bottom: 14px }
 header b { font-size: 16px }
 header span { color: #805210 }
 .hits { max-height: 33vh; overflow: auto; margin-bottom: 14px }
-.hits > div { border-top: 1px solid #e0e9ec; padding: 10px 14px }
-.hits .selected { background: #e9f7f3 }
+.hits > div { border-top: 1px solid var(--line); padding: 10px 14px }
+.hits .selected { background: var(--soft) }
 .hits :deep(.el-checkbox) { height: auto; white-space: normal; margin-right: 12px }
 .hits :deep(.el-checkbox__label) { line-height: 1.6 }
 .hits :deep(.el-button) { white-space: normal }
 .change, blockquote { padding: 10px 14px; border-radius: 8px; margin: 0 0 10px }
 .change { background: #fff6e5; color: #874908 }
-blockquote { white-space: pre-wrap; border-left: 3px solid #087568; background: #f4f8fb }
+blockquote { white-space: pre-wrap; border-left: 3px solid var(--blue); background: var(--wash) }
 video, iframe, object, img { display: block; width: 100%; height: min(38vh, 330px); border: 0; object-fit: contain; margin: 12px 0 }
 @media (max-width: 540px) {
   .edition :deep(.el-radio-button__inner) { padding: 8px; font-size: 13px }

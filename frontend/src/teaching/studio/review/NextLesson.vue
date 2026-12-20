@@ -100,15 +100,15 @@ async function apply() {
   </section>
 </template>
 <style scoped>
-.next{border:1px solid #c0dfd9;border-radius:10px;padding:14px 16px;background:#f5fbfa;margin:14px 0;font-size:14px}
+.next{border:1px solid #b8ccf5;border-radius:10px;padding:14px 16px;background:var(--wash);margin:14px 0;font-size:14px}
 .decision,.meter{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
-.decision span{font-size:12px;font-weight:600;padding:3px 7px;background:#d9f2ec;color:#14665c;border-radius:5px}
-.decision button{margin-left:auto;color:#137568}
+.decision span{font-size:12px;font-weight:600;padding:3px 7px;background:#dce7fc;color:var(--blue);border-radius:5px}
+.decision button{margin-left:auto;color:var(--blue)}
 .expanded{transform:rotate(90deg)}
-.meter{color:#47625d;font-size:12px}
-progress{width:min(150px,100%);height:10px;accent-color:#147e71}
-.preview{padding-top:13px;margin-top:14px;border-top:1px solid #d5e9e4}
-.preview b{display:block;margin-top:12px;font-size:13px;color:#186157}
-pre{overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;color:#304d58;padding:10px 12px;border-radius:8px}
+.meter{color:#394968;font-size:12px}
+progress{width:min(150px,100%);height:10px;accent-color:var(--blue)}
+.preview{padding-top:13px;margin-top:14px;border-top:1px solid #dce7fc}
+.preview b{display:block;margin-top:12px;font-size:13px;color:var(--blue)}
+pre{overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px;line-height:1.7;background:#fff;color:#394968;padding:10px 12px;border-radius:8px}
 .preview [role="alert"]{color:#905412}
 </style>

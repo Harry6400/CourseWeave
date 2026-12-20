@@ -395,10 +395,9 @@ const rehearsal = inject('teachingRehearsal', false)
 }
 .studio {
   container-type: inline-size;
-  --el-color-primary: #147e71;
-  --el-color-primary-light-9: #ecf8f5;
-  padding: clamp(14px, 2.3vw, 36px);
-  color: #192e36;
+
+  padding: var(--page-pad);
+  color: var(--ink);
 }
 .studio .studio-head,
 .studio .tools {
@@ -427,7 +426,7 @@ const rehearsal = inject('teachingRehearsal', false)
   margin: 0;
 }
 .studio .studio-title{display:flex;align-items:center;gap:14px}
-.studio .purpose{font-size:14px;color:#4b6969;margin:0 0 14px;line-height:1.6}
+.studio .purpose{font-size:14px;color:var(--muted);margin:0 0 14px;line-height:1.6}
 .studio .unsaved {
   color: #945114;
   font-weight: 600;
@@ -442,7 +441,7 @@ const rehearsal = inject('teachingRehearsal', false)
 }
 .studio .design-context a {
   text-decoration: none;
-  border-bottom: 1px solid #a9d6cc;
+  border-bottom: 1px solid #b8ccf5;
   padding: 4px 0;
 }
 .studio .design-context a:hover {
@@ -488,7 +487,7 @@ const rehearsal = inject('teachingRehearsal', false)
 .studio p,
 .studio small,
 .studio li {
-  color: #546a7d;
+  color: var(--muted);
   line-height: 1.7;
   font-size: 13px;
   margin: 6px 0;
@@ -496,7 +495,7 @@ const rehearsal = inject('teachingRehearsal', false)
 .studio .sheet {
   background: #fff;
   border-radius: 12px;
-  border: 1px solid #e5ecef;
+  border: 1px solid var(--line);
   padding: 18px 22px;
 }
 .studio .studio-tabs {
@@ -506,7 +505,7 @@ const rehearsal = inject('teachingRehearsal', false)
 .studio .studio-tabs > .el-tabs__header {
   background: white;
   padding: 6px;
-  border: 1px solid #dce7e9;
+  border: 1px solid #dce7fc;
   border-radius: 12px;
   margin-bottom: 16px;
 }
@@ -528,7 +527,7 @@ const rehearsal = inject('teachingRehearsal', false)
 .studio .studio-tabs > .el-tabs__header .el-tabs__item {
   height: 40px;
   gap: 7px;
-  color: #415b69;
+  color: #394968;
   font-size: 14px;
   padding: 0;
   min-width: 0;
@@ -538,15 +537,15 @@ const rehearsal = inject('teachingRehearsal', false)
   font-size: 17px;
 }
 .studio .studio-tabs > .el-tabs__header .el-tabs__item:hover {
-  background: #f3f7f9;
+  background: var(--wash);
 }
 .studio .studio-tabs > .el-tabs__header .el-tabs__item.is-active {
-  background: #ddf3ed;
-  color: #06675c;
+  background: #dce7fc;
+  color: var(--blue-dark);
   font-weight: 650;
 }
 .studio .studio-tabs > .el-tabs__header .el-tabs__item:focus-visible {
-  outline: 2px solid #147e71;
+  outline: 2px solid var(--blue);
   outline-offset: -2px;
 }
 .studio .studio-head .el-button {
@@ -583,8 +582,8 @@ const rehearsal = inject('teachingRehearsal', false)
 .studio .note {
   padding: 12px 16px;
   margin: 12px 0;
-  background: #ecf8f5;
-  color: #15665d;
+  background: var(--soft);
+  color: var(--blue);
   border-radius: 8px;
   line-height: 1.65;
   font-size: 14px;
@@ -600,7 +599,7 @@ const rehearsal = inject('teachingRehearsal', false)
 }
 .studio .line {
   padding: 12px 0;
-  border-bottom: 1px solid #e6edef;
+  border-bottom: 1px solid var(--line);
   line-height: 1.65;
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -612,14 +611,14 @@ const rehearsal = inject('teachingRehearsal', false)
   width: 100%;
 }
 .studio .tools .el-button--primary {
-  background: #147e71;
-  border-color: #147e71;
+  background: var(--blue);
+  border-color: var(--blue);
 }
 .studio .tools .el-button--primary:disabled {
   opacity: 0.55;
 }
 .studio a {
-  color: #12776d;
+  color: var(--blue);
 }
 @media (max-width: 1120px) {
   .studio .split {

@@ -249,7 +249,7 @@ function design() {
 .coach {
   font-size: 14px;
   line-height: 1.6;
-  color: #132e37;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .heading,
@@ -281,13 +281,13 @@ button,
 }
 .heading .el-icon {
   font-size: 21px;
-  color: #087568;
+  color: var(--blue);
 }
 .heading span,
 small,
 .asked {
   font-size: 13px;
-  color: #526b79;
+  color: var(--muted);
 }
 .coach {
   height: auto;
@@ -296,24 +296,24 @@ small,
   display: flex;
   flex-direction: column;
   gap: 12px;
-  --accent: #087568;
+  --accent: var(--blue);
   container-type: inline-size;
 }
 form {
   flex: none;
-  background: #f4f7f8;
+  background: var(--wash);
   min-width: 0;
   border-radius: 12px;
-  border: 1px solid #cadae0;
+  border: 1px solid #ced9ed;
   padding: 5px 6px 5px 13px;
 }
 form:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #e9f7f3;
+  box-shadow: 0 0 0 3px var(--soft);
 }
 form > .el-icon {
   font-size: 17px;
-  color: #587384;
+  color: var(--muted);
 }
 input {
   min-width: 0;
@@ -324,7 +324,7 @@ input {
   line-height: 1.5;
   padding: 4px 0;
   outline: none;
-  color: #132e37;
+  color: var(--ink);
 }
 button {
   font: inherit;
@@ -341,7 +341,7 @@ button {
   justify-content: center;
 }
 button:hover {
-  background: #e9f7f3;
+  background: var(--soft);
 }
 button:focus-visible,
 .body:focus-visible,
@@ -359,17 +359,17 @@ button:disabled {
   flex: none;
 }
 .primary {
-  background: #087568;
+  background: var(--blue);
   color: #fff;
 }
 .primary:hover:not(:disabled) {
-  background: #075b52;
+  background: var(--blue-dark);
 }
 .primary:disabled:hover {
-  background: #087568;
+  background: var(--blue);
 }
 .outline {
-  border: 1px solid #bad6d2;
+  border: 1px solid #b8ccf5;
 }
 .chips {
   gap: 6px;
@@ -377,20 +377,20 @@ button:disabled {
 }
 .chips button {
   font-size: 13px;
-  color: #215b56;
-  background: #eff8f6;
+  color: var(--blue);
+  background: var(--soft);
   padding: 5px 10px;
   text-align: left;
 }
 .chips button:hover {
-  background: #d7eee9;
+  background: #dce7fc;
 }
 .body {
   min-height: 0;
   overflow: auto;
   padding: 4px 8px 5px 2px;
   scrollbar-width: thin;
-  scrollbar-color: #b8ced2 transparent;
+  scrollbar-color: #b8ccf5 transparent;
 }
 .asked {
   margin-bottom: 5px;
@@ -407,15 +407,15 @@ h3 {
 }
 .basis {
   margin: 5px 0 12px;
-  color: #435d69;
+  color: #394968;
   max-height: 112px;
   overflow: auto;
   white-space: pre-line;
 }
 .anchor {
-  border-left: 3px solid #087568;
+  border-left: 3px solid var(--blue);
   padding: 6px 12px;
-  background: #f4f8f8;
+  background: var(--soft);
   border-radius: 0 10px 10px 0;
 }
 .anchor button {
@@ -428,7 +428,7 @@ ol {
 }
 li {
   padding: 10px 3px;
-  border-bottom: 1px solid #e4ebed;
+  border-bottom: 1px solid var(--line);
   align-items: flex-start;
   position: relative;
   gap: 10px;
@@ -439,8 +439,8 @@ li {
   width: 26px;
   height: 26px;
   text-align: center;
-  background: #e9f7f3;
-  color: #075f54;
+  background: var(--soft);
+  color: var(--blue-dark);
   font-weight: 650;
   line-height: 26px;
 }
@@ -450,7 +450,7 @@ li {
   left: 15px;
   top: 38px;
   bottom: -8px;
-  border-left: 2px solid #c1e3db;
+  border-left: 2px solid #b8ccf5;
 }
 .point {
   min-width: 0;
@@ -466,7 +466,7 @@ li {
 details,
 p {
   font-size: 13px;
-  color: #536d78;
+  color: var(--muted);
 }
 .point p {
   margin: 3px 0;
@@ -477,7 +477,7 @@ p {
 }
 summary {
   cursor: pointer;
-  color: #087568;
+  color: var(--blue);
 }
 .exercise {
   margin: 8px 0 0;
@@ -486,7 +486,7 @@ summary {
   padding: 5px 0;
 }
 .exercise pre {
-  background: #f4f7f8;
+  background: var(--wash);
   border-radius: 10px;
   padding: 10px 12px;
   white-space: pre-wrap;
@@ -499,9 +499,9 @@ blockquote {
   max-height: 165px;
   overflow: auto;
   padding: 8px 12px;
-  background: #f4f7f8;
-  border-left: 2px solid #b9dcd5;
-  color: #254f56;
+  background: var(--wash);
+  border-left: 2px solid #b8ccf5;
+  color: var(--blue);
 }
 progress {
   display: block;
@@ -511,8 +511,8 @@ progress {
 }
 .tip {
   align-items: flex-start;
-  background: #e9f7f3;
-  color: #145f56;
+  background: var(--soft);
+  color: var(--blue);
   border-radius: 12px;
   padding: 11px 14px;
 }
@@ -522,7 +522,7 @@ progress {
   font-size: 16px;
 }
 .footer {
-  border-top: 1px solid #dce7ea;
+  border-top: 1px solid var(--line);
   padding: 12px 0 0;
   justify-content: flex-end;
   flex-shrink: 0;

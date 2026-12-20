@@ -238,7 +238,7 @@ watch(() => props.report, (_, previous) => {
   min-height: 0;
   min-width: 0;
   border-left: 1px solid var(--line);
-  color: #1e3948;
+  color: var(--ink);
   font-size: 13px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -270,7 +270,7 @@ p,
 .targets span,
 details {
   font-size: 12px;
-  color: #536b7e;
+  color: var(--muted);
   font-weight: 400;
   line-height: 1.65;
 }
@@ -290,8 +290,8 @@ button:not(.el-button) {
   align-items: center;
   gap: 6px;
   width: 100%;
-  background: #edf8f5;
-  color: #13685e;
+  background: var(--soft);
+  color: var(--blue);
   padding: 8px 9px;
   font-weight: 600;
 }
@@ -346,12 +346,12 @@ h3 {
 .metrics button:not(.el-button) {
   font-size: 12px;
   padding: 8px 3px;
-  background: #f4f7fa;
-  color: #4a6373;
+  background: var(--wash);
+  color: var(--muted);
 }
 .metrics b {
   display: block;
-  color: #163749;
+  color: var(--ink);
   font-size: 17px;
   margin-bottom: 3px;
 }
@@ -387,7 +387,7 @@ details {
 }
 summary {
   cursor: pointer;
-  color: #42677a;
+  color: var(--muted);
 }
 .impact,
 .queue {
@@ -403,9 +403,9 @@ summary {
   margin-bottom: 12px;
 }
 .targets button:not(.el-button), .topic-actions a {
-  background: #ebf6f3;
+  background: var(--soft);
   font-size: 12px;
-  color: #0d685f;
+  color: var(--blue);
   padding: 5px 8px;
 }
 button.entry {
@@ -455,7 +455,7 @@ footer .el-button {
 .insight-panel button:not(.el-button):hover,
 .insight-panel .entry[aria-current='true'],
 .insight-panel .metrics button[aria-pressed='true'] {
-  background: #e5f5f0;
+  background: var(--soft);
   color: var(--teal);
 }
 @media (max-width: 1010px) {

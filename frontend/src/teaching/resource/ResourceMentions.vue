@@ -51,11 +51,11 @@ async function check() {
 </template>
 
 <style scoped>
-.mentions { font-size: 13px; color: #526879; margin: 0 0 14px }
+.mentions { font-size: 13px; color: var(--muted); margin: 0 0 14px }
 .mentions span { margin-inline-start: 8px }
 .mentions div { max-height: 180px; overflow-y: auto; padding: 6px 0 }
-label { display: block; cursor: pointer; border-bottom: 1px solid #e0ece8; padding: 6px 0 }
-input { accent-color: #116c5e }
-b { color: #134d44 }
+label { display: block; cursor: pointer; border-bottom: 1px solid #dce7fc; padding: 6px 0 }
+input { accent-color: var(--blue) }
+b { color: var(--blue-dark) }
 q { display: block; padding-left: 23px; overflow-wrap: anywhere }
 </style>

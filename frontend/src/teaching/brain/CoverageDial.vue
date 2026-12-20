@@ -67,7 +67,7 @@ const chosen = computed(() => data.value.find((r) => r.id === (hover.value ?? fi
 .coverage {
   min-width: 0;
   background: white;
-  border: 1px solid #dfe9eb;
+  border: 1px solid #dce7fc;
   border-radius: 16px;
   padding: 19px 21px;
   container-type: inline-size;
@@ -83,7 +83,7 @@ h2 {
 }
 small {
   font-size: 12px;
-  color: #607787;
+  color: var(--muted);
   font-weight: 400;
 }
 .body {
@@ -118,10 +118,10 @@ svg g {
 }
 .dial div {
   font-size: 12px;
-  color: #607480;
+  color: var(--muted);
 }
 .dial strong {
-  color: #173943;
+  color: var(--ink);
   font-size: clamp(21px, 7cqw, 30px);
   display: block;
   line-height: 1.13;
@@ -137,7 +137,7 @@ button {
   align-items: center;
   padding: 7px 8px;
   font-size: 13px;
-  color: #364e5c;
+  color: #394968;
   font-family: inherit;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -155,10 +155,10 @@ button i {
 button b {
   margin-left: auto;
   font-size: 15px;
-  color: #193442;
+  color: var(--ink);
 }
 button span {
-  color: #64808d;
+  color: var(--muted);
   min-width: 26px;
   text-align: right;
   font-variant-numeric: tabular-nums;

@@ -201,7 +201,7 @@ watch(courseId, () => {
   nodeDialogVisible.value = false
   reuseTarget.value = null
   outlineImportDialogVisible.value = false
-  selectedNodeId.value = null
+  selectedNodeId.value = Number(route.query?.catalogNodeId) || null
   void loadCatalogNodes()
 }, { immediate: true })
 
@@ -760,6 +760,7 @@ const handleBatchDelete = async () => {
         <h2>{{ rootNodes.length }} 章 · {{ currentNodes.length - rootNodes.length }} 节</h2>
         <progress :max="currentNodes.length" :value="publishedCount" aria-label="已发布的章和节"></progress>
         <span aria-live="polite">已发布 {{ publishedCount }} / {{ currentNodes.length }}</span>
+        <RouterLink class="quiet-link" :to="{ path: '/teacher/compare', query: { courseId, catalogNodeId: selectedNode?.id, classId: route.query?.classId } }">班级对照</RouterLink>
         <RouterLink class="quiet-link" :to="{path:'/teacher/knowledge-graph', query:{courseId}}">知识图谱</RouterLink>
       </div>
       <div v-if="selectedNodeIds.length" class="selection-bar">
@@ -985,52 +986,51 @@ const handleBatchDelete = async () => {
   </div>
 </template>
 
-
 <style scoped>
-.coverage-note, .candidate-line { margin: 8px 0; font-size: 13px; color: #55657a; line-height: 1.65; }
-.material-group { border-top: 1px solid #e4e9ef; margin-top: 12px; padding-top: 14px; }
+.coverage-note, .candidate-line { margin: 8px 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
+.material-group { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 14px; }
 .group-head, .material-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; }
-.group-head span { color: #526474; font-size: 13px; }
+.group-head span { color: var(--muted); font-size: 13px; }
 .material-row { margin-top: 10px; line-height: 1.6; overflow-wrap: anywhere; }
 .material-row div { display: flex; flex-wrap: wrap; gap: 12px; }
-.material-row a, .knowledge-list a { color: #08756c; text-decoration: none; }
+.material-row a, .knowledge-list a { color: var(--blue); text-decoration: none; }
 .material-row a:hover, .knowledge-list a:hover { text-decoration: underline; }
 .progress-row,.title-editor,.item,.item button,.marks,.material,.chips,.chips > span { display:flex;align-items:center;gap:10px }
 .progress-row { padding:16px 20px;margin-bottom:16px;flex-wrap:wrap;gap:12px 18px }
-.progress-row progress { height:10px;flex:1;min-width:65px;max-width:390px;accent-color:#087568 }
+.progress-row progress { height:10px;flex:1;min-width:65px;max-width:390px;accent-color:var(--blue) }
 .progress-row a { margin-left:auto }
 .selection-bar { margin-bottom:12px;border-radius:12px }
 .catalog-grid { display:grid;grid-template-columns:minmax(302px,.85fr) minmax(0,1.25fr);gap:16px;align-items:start }
 .lookup { padding:0 18px 12px }
 .tree { max-height:min(68vh,880px);overflow:auto;padding:0 12px 16px }
-.tree section + section { border-top:1px solid #e7eeee;padding-top:6px;margin-top:6px }
+.tree section + section { border-top:1px solid #dce7fc;padding-top:6px;margin-top:6px }
 .item { border-radius:8px;padding-left:10px;gap:6px }
 .item .el-checkbox { margin:0 }
-.item button { width:100%;background:none;border:none;text-align:left;min-height:44px;color:#203f48;font:inherit;font-weight:600;line-height:1.55;padding:8px;overflow-wrap:anywhere }
+.item button { width:100%;background:none;border:none;text-align:left;min-height:44px;color:var(--ink);font:inherit;font-weight:600;line-height:1.55;padding:8px;overflow-wrap:anywhere }
 .item button span { flex:1;min-width:0 }
-.item button .el-icon { color:#087568;font-size:16px }
+.item button .el-icon { color:var(--blue);font-size:16px }
 .item small { font-size:12px;font-weight:500;color:#79511d }
-.item small.published { color:#087568 }
+.item small.published { color:var(--blue) }
 .item.lesson { margin-left:18px }
-.item.lesson button { color:#405c65;font-weight:400 }
-.item:hover { background:#f5faf9 }
-.item.active { background:#e9f7f3;box-shadow:inset 3px 0 #087568 }
-.item.active button { color:#07685e;font-weight:600 }
+.item.lesson button { color:#394968;font-weight:400 }
+.item:hover { background:var(--wash) }
+.item.active { background:var(--soft);box-shadow:inset 3px 0 var(--blue) }
+.item.active button { color:var(--blue-dark);font-weight:600 }
 .chapter-detail { padding:clamp(16px,2vw,25px);overflow-wrap:anywhere }
 .chapter-detail h2 { font-size:21px;margin:6px 0 16px }
 .title-editor { margin:10px 0;flex-wrap:wrap }
 .title-editor :is(.el-input,.el-select) { flex:1 1 160px }
-.coverage { margin-top:18px;color:#49616c;font-size:13px }
+.coverage { margin-top:18px;color:var(--muted);font-size:13px }
 .marks { gap:4px;margin-top:7px }
-.marks span { height:6px;border-radius:5px;flex:1;background:#dce8e7 }
-.marks span.done { background:#218b7d }
-.detail-block { margin-top:18px;padding-top:16px;border-top:1px solid #e4ecee }
+.marks span { height:6px;border-radius:5px;flex:1;background:#dce7fc }
+.marks span.done { background:var(--blue) }
+.detail-block { margin-top:18px;padding-top:16px;border-top:1px solid #dce7fc }
 .detail-block .panel-heading { padding:0 0 8px }
-.detail-block h3 span { color:#087568;margin-left:3px }
+.detail-block h3 span { color:var(--blue);margin-left:3px }
 .material { margin-top:4px;padding:7px 0;overflow-wrap:anywhere }
 .chips { flex-wrap:wrap;gap:8px }
-.chips > span { border-radius:7px;background:#eef8f6;color:#07685e;gap:5px;min-height:32px;padding:2px 10px;max-width:100%;box-sizing:border-box }
-.chips button { border:none;background:none;font-size:18px;color:#346b65;min-width:24px;line-height:26px }
+.chips > span { border-radius:7px;background:var(--soft);color:var(--blue-dark);gap:5px;min-height:32px;padding:2px 10px;max-width:100%;box-sizing:border-box }
+.chips button { border:none;background:none;font-size:18px;color:var(--blue);min-width:24px;line-height:26px }
 .chips button:hover { background:#fcebeb;color:#a13933;border-radius:6px }
 .chips + p { margin-top:10px }
 .catalog-import-panel p { margin:8px 0 14px }

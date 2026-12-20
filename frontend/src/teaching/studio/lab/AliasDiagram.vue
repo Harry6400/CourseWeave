@@ -61,17 +61,17 @@ const links = computed(() => {
 }
 .objects p,
 .objects small {
-  color: #4e6777;
+  color: var(--muted);
   font-size: 0.84em;
   line-height: 1.5;
   margin: 0;
 }
 rect {
-  fill: #f4f7fa;
-  stroke: #b7cad5;
+  fill: var(--wash);
+  stroke: #94a2bd;
 }
 path {
-  stroke: #8199ab;
+  stroke: #72809b;
   stroke-width: 2.4;
   stroke-linecap: round;
   transition: d 0.3s;
@@ -81,22 +81,22 @@ text {
   font:
     600 18px Consolas,
     monospace;
-  fill: #294957;
+  fill: #394968;
 }
 .shared rect {
-  fill: #eef7f5;
-  stroke: #63a29b;
+  fill: var(--soft);
+  stroke: #486fd0;
 }
 .shared path {
-  stroke: #408a83;
+  stroke: var(--blue);
 }
 .active rect {
-  stroke: #087366;
+  stroke: var(--blue);
   stroke-width: 2;
-  fill: #c1f4e3;
+  fill: #b8ccf5;
 }
 .active path {
-  stroke: #087366;
+  stroke: var(--blue);
   stroke-width: 3;
 }
 @media (prefers-reduced-motion: reduce) {

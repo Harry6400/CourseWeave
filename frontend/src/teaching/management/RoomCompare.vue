@@ -67,20 +67,20 @@ async function compare() {
   </section>
 </template>
 <style scoped>
-.compare{background:linear-gradient(108deg,#e7f6ed,#f2f7f9);border-radius:13px;margin:12px 0 18px;padding:14px 17px;color:#1c5047;font-size:14px}
+.compare{background:linear-gradient(108deg,#e7f6ed,var(--wash));border-radius:13px;margin:12px 0 18px;padding:14px 17px;color:var(--blue-dark);font-size:14px}
 .switch,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .switch>div{flex:1 0 165px}
-small{font-size:12px;display:block;color:#617778;margin-top:4px}
-select,button{background:white;border:1px solid #c7ded7;color:#234f49;padding:8px;border-radius:7px;cursor:pointer;font-size:13px;max-width:100%}
+small{font-size:12px;display:block;color:var(--muted);margin-top:4px}
+select,button{background:white;border:1px solid #b8ccf5;color:var(--blue);padding:8px;border-radius:7px;cursor:pointer;font-size:13px;max-width:100%}
 select{min-width:0;flex:1 1 175px}
-button{background:#0f7161;color:white;font-weight:600;padding:9px 14px}
+button{background:var(--blue);color:white;font-weight:600;padding:9px 14px}
 button:disabled{opacity:.5;cursor:default}
-.result{margin-top:15px;padding-top:12px;border-top:1px solid #d0e4dd}
+.result{margin-top:15px;padding-top:12px;border-top:1px solid #b8ccf5}
 .legend{font-size:13px}
 strong{margin-left:auto}
 .track{border-radius:6px;overflow:hidden;height:10px;display:flex;margin:10px 0}
-i,.legend span:before{background:#23896e}
+i,.legend span:before{background:var(--blue)}
 i:nth-child(2),.legend span:nth-child(2):before{background:#c28731}
-i:nth-child(3),.legend span:nth-child(3):before{background:#4785ac}
+i:nth-child(3),.legend span:nth-child(3):before{background:var(--muted)}
 .legend span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
 </style>

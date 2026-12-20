@@ -130,20 +130,20 @@ function enrolled(id: number, message: string) {
 <style scoped>
 .tools { margin-bottom:16px;overflow:hidden }
 .tools .filter-strip { padding-top:17px }
-.tools .selection-bar { padding-block:8px;min-height:38px;border-top:1px solid #e9eff0 }
-.tools .idle { background:#fafcfc }
+.tools .selection-bar { padding-block:8px;min-height:38px;border-top:1px solid var(--soft) }
+.tools .idle { background:var(--wash) }
 .room-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:16px;align-items:stretch }
 .room { padding:17px 20px;display:flex;flex-direction:column;overflow-wrap:anywhere }
-.room.checked { border-color:#128476;box-shadow:0 0 0 1px #128476 }
+.room.checked { border-color:var(--blue);box-shadow:0 0 0 1px var(--blue) }
 .room-head, .roster { display:flex;align-items:center;gap:9px }
 .room-head .el-button, .row-actions .el-button--danger { margin-left:auto }
 .room-head .el-checkbox { margin-right:0 }
 .room h2 { margin:10px 0 4px;font-size:20px }
 .room > .subtext { margin-bottom:14px }
-.roster { justify-content:flex-start;margin-top:auto;padding:12px 0;border-block:1px solid #e8eeef;gap:24px }
-.roster strong { color:#132e37;font-size:23px;font-variant-numeric:tabular-nums }
+.roster { justify-content:flex-start;margin-top:auto;padding:12px 0;border-block:1px solid var(--soft);gap:24px }
+.roster strong { color:var(--ink);font-size:23px;font-variant-numeric:tabular-nums }
 .roster a { min-width:78px }
-.code { padding-left:24px;border-left:1px solid #dfe8ea }
+.code { padding-left:24px;border-left:1px solid #dce7fc }
 .code .quiet-link { font:600 17px/34px Consolas,monospace;letter-spacing:1px }
 .row-actions { margin-top:15px }
 @media(max-width:620px) {

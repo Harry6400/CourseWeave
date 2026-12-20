@@ -259,8 +259,8 @@ function control(event: KeyboardEvent) {
 :global(.el-dialog.python-projector) {
   padding: 0;
   --el-dialog-padding-primary: 0;
-  background: #f5f9fa;
-  --el-color-primary: #147e71;
+  background: var(--wash);
+
 }
 :global(.el-dialog.python-projector .el-dialog__header) {
   padding: 0;
@@ -273,7 +273,7 @@ function control(event: KeyboardEvent) {
   clip-path: inset(100%);
 }
 .lab-stage {
-  color: #1c3a47;
+  color: var(--ink);
   font-size: clamp(16px, 1.27vw, 22px);
   max-width: 1560px;
   margin: 0 auto;
@@ -307,7 +307,7 @@ function control(event: KeyboardEvent) {
   font-weight: 700;
 }
 .brand span {
-  background: #13776c;
+  background: var(--blue);
   font:
     700 17px Consolas,
     monospace;
@@ -318,8 +318,8 @@ function control(event: KeyboardEvent) {
 .lab-stage :deep(button),
 .lab-stage :deep(select) {
   background: #fff;
-  border: 1px solid #bdcdd4;
-  color: #294b57;
+  border: 1px solid #ced9ed;
+  color: #394968;
   padding: 0.55em 0.95em;
   font-size: 0.9em;
   font-family: inherit;
@@ -336,33 +336,33 @@ function control(event: KeyboardEvent) {
 .lab-stage :deep(button:focus-visible),
 .lab-stage :deep(input:focus-visible),
 .lab-stage :deep(select:focus-visible) {
-  outline: 3px solid #047568;
+  outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
 .lab-stage :deep(button:not(:disabled):hover),
 .choices button[aria-pressed='true'] {
-  color: #06655a;
-  border-color: #11776a;
-  background: #e0f5ee;
+  color: var(--blue-dark);
+  border-color: var(--blue);
+  background: #dce7fc;
 }
 .choices button[aria-pressed='true'] {
-  box-shadow: 0 0 0 1px #11766b inset;
+  box-shadow: 0 0 0 1px var(--blue) inset;
 }
 .lab-stage :deep(button.lab-primary) {
-  background: #10766a;
-  border-color: #10766a;
+  background: var(--blue);
+  border-color: var(--blue);
   color: white;
 }
 .lab-stage :deep(button.lab-primary:not(:disabled):hover) {
-  background: #085e55;
+  background: var(--blue-dark);
   color: white;
 }
 .lead {
   margin: clamp(16px, 2vh, 30px) 0;
 }
 .lead > span {
-  color: #086356;
-  background: #d9f3eb;
+  color: var(--blue-dark);
+  background: #dce7fc;
   font-size: 0.9em;
   font-weight: 600;
   padding: 5px 10px;
@@ -375,7 +375,7 @@ function control(event: KeyboardEvent) {
 }
 .delta {
   margin: -0.4em 0 0.9em;
-  color: #196457;
+  color: var(--blue);
   font-size: 0.92em;
   line-height: 1.5;
 }
@@ -390,10 +390,10 @@ function control(event: KeyboardEvent) {
 .work-alone {
   align-self: center;
   padding: 1em 0;
-  border-block: 1px solid #c2ddda;
+  border-block: 1px solid #b8ccf5;
 }
 .work-alone span {
-  color: #0b675c;
+  color: var(--blue);
   font-weight: 600;
 }
 .work-alone h3 {
@@ -401,11 +401,11 @@ function control(event: KeyboardEvent) {
   font-size: 1.1em;
 }
 .work-alone p {
-  color: #435e6d;
+  color: var(--muted);
   margin: 0.5em 0 0;
 }
 .code-panel {
-  background: #163143;
+  background: var(--ink);
   border-radius: 16px;
   color: white;
   overflow: hidden;
@@ -415,8 +415,8 @@ function control(event: KeyboardEvent) {
 }
 .source-label {
   padding: 12px 19px;
-  color: #b4d3dd;
-  border-bottom: 1px solid #365363;
+  color: #ced9ed;
+  border-bottom: 1px solid #394968;
   margin-bottom: 8px;
   font-size: 0.8em;
 }
@@ -428,7 +428,7 @@ function control(event: KeyboardEvent) {
   border-left: 4px solid transparent;
 }
 .code-row > span {
-  color: #9fb9c5;
+  color: #94a2bd;
   text-align: right;
   font:
     normal 0.92em/1.8 Consolas,
@@ -442,8 +442,8 @@ function control(event: KeyboardEvent) {
   white-space: pre-wrap;
 }
 .code-row.marked {
-  background: #14635f;
-  border-color: #63dfbd;
+  background: var(--blue);
+  border-color: #849fdf;
 }
 .predict,
 .explain,
@@ -451,7 +451,7 @@ function control(event: KeyboardEvent) {
   background: #fff;
   margin-top: clamp(12px, 1.7vh, 24px);
   padding: clamp(14px, 1.5vw, 24px);
-  border: 1px solid #d6e4e8;
+  border: 1px solid #ced9ed;
   border-radius: 16px;
 }
 .decision {
@@ -460,13 +460,13 @@ function control(event: KeyboardEvent) {
 .decision > span,
 .step-count {
   font-size: 0.88em;
-  color: #4c6572;
+  color: var(--muted);
 }
 .step-count progress {
   flex: 1;
   max-width: 60%;
   min-width: 35px;
-  accent-color: #15776a;
+  accent-color: var(--blue);
   height: 10px;
 }
 .explain p,
@@ -477,20 +477,20 @@ function control(event: KeyboardEvent) {
 }
 .explain strong,
 .follow {
-  color: #0b675c;
+  color: var(--blue);
 }
 .explain .follow {
   font-size: 0.94em;
 }
 .counterexample {
-  border-top: 1px solid #d6e4e8;
+  border-top: 1px solid #ced9ed;
   padding-top: 0.7em;
   margin-top: 0.7em;
 }
 .counterexample summary {
   cursor: pointer;
   font-weight: 600;
-  color: #0a675c;
+  color: var(--blue);
 }
 .counterexample :deep(.witness) {
   font-size: 1em;
@@ -503,13 +503,13 @@ function control(event: KeyboardEvent) {
   margin: 0;
 }
 .cue li {
-  border-bottom: 1px solid #d6e4e8;
+  border-bottom: 1px solid #ced9ed;
   padding: 10px;
   overflow-wrap: anywhere;
 }
 .cue code {
   white-space: pre-wrap;
-  color: #08675c;
+  color: var(--blue-dark);
 }
 .cue p[role='alert'] {
   color: #93420b;

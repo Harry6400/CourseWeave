@@ -136,7 +136,7 @@ const graph = computed(() => {
 </template>
 <style scoped>
 .board {
-  color: #294953;
+  color: #394968;
   min-width: 0;
   line-height: 1.5;
 }
@@ -151,12 +151,12 @@ const graph = computed(() => {
   align-content: center;
   padding: 10px 16px;
   border-radius: 12px;
-  color: #0b655e;
-  background: #e8f7f3;
+  color: var(--blue-dark);
+  background: var(--soft);
 }
 .counts > div + div {
   background: #eaf1fc;
-  color: #2b568e;
+  color: var(--muted);
 }
 .counts span {
   font-weight: 600;
@@ -179,7 +179,7 @@ table {
 small,
 caption,
 p {
-  color: #516b78;
+  color: var(--muted);
   font-size: 0.82em;
   text-align: left;
   margin: 0;
@@ -194,7 +194,7 @@ caption {
 th,
 td,
 .group li {
-  background: #f1f6f8;
+  background: var(--wash);
   border-radius: 7px;
   padding: 8px 2px;
   overflow-wrap: anywhere;
@@ -206,9 +206,9 @@ th small {
   font-weight: 400;
 }
 td {
-  background: #f3f9f7;
+  background: var(--soft);
   font-weight: 600;
-  color: #1d6159;
+  color: var(--blue);
   font-variant-numeric: tabular-nums;
 }
 .mismatch {
@@ -225,11 +225,11 @@ td {
   max-height: 15vh;
 }
 .loop .a {
-  stroke: #108274;
-  fill: #108274;
+  stroke: var(--blue);
+  fill: var(--blue);
 }
 .loop .b {
-  stroke: #315d9b;
+  stroke: var(--muted);
   fill: #fff;
 }
 .loop .b polyline {
@@ -250,12 +250,12 @@ td {
   display: grid;
   justify-items: center;
   flex: 1;
-  color: #144854;
+  color: var(--blue-dark);
 }
 .group .done,
 .group .selected {
-  color: #0d7569;
-  background: #e2f6ef;
+  color: var(--blue);
+  background: var(--soft);
 }
 .bars {
   display: grid;
@@ -272,19 +272,19 @@ td {
   align-items: center;
 }
 .track {
-  background: #eef2f5;
+  background: var(--wash);
   border-radius: 6px;
   height: 11px;
   overflow: hidden;
 }
 .track div {
-  background: #138375;
+  background: var(--blue);
   border-radius: 6px;
   height: 100%;
   transition: width 0.28s ease-out;
 }
 .bars > div + div .track div {
-  background: #3669ab;
+  background: var(--muted);
 }
 @media (max-width: 620px) {
   .counts {

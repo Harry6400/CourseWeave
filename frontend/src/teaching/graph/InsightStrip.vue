@@ -78,7 +78,7 @@ button {
 }
 select,
 button {
-  color: #385061;
+  color: #394968;
   border-radius: 6px;
   font: inherit;
   font-size: 12px;
@@ -86,13 +86,13 @@ button {
 }
 select {
   background: white;
-  border: 1px solid #d4e3e6;
+  border: 1px solid #dce7fc;
   padding: 0 4px;
   max-width: 195px;
   min-width: 0;
 }
 select:first-child {
-  color: #0c685f;
+  color: var(--blue);
   font-weight: 600;
 }
 select:nth-child(2) {
@@ -110,7 +110,7 @@ button {
 }
 button:hover:not(:disabled),
 button[aria-pressed='true'] {
-  background: var(--soft, #e5f3f2);
+  background: var(--soft, var(--soft));
   color: var(--tone, var(--teal));
 }
 button[aria-pressed='true'] {

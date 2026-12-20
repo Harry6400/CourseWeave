@@ -41,7 +41,7 @@ function choose(id: number) {
 </script>
 
 <template>
-  <details ref="directory" class="surface directory">
+  <details ref="directory" open class="surface directory">
     <summary>跨课程查找与导出 · {{ rows.length }} 门课</summary>
     <div class="filters">
       <input v-model="query" type="search" aria-label="查找课程" placeholder="课程名、编号、教师或院系" />
@@ -58,20 +58,31 @@ function choose(id: number) {
     <p v-if="!results.length" role="status">没有符合条件的课程。</p>
     <div class="matches">
       <button v-for="item in results" :key="item.id" type="button" :aria-current="current === item.id" @click="choose(item.id)">
-        <b>{{ item.name }}</b><span>{{ [item.teacher, item.faculty, item.term].filter(Boolean).join(' · ') }}</span>
+        <b>{{ item.name }}</b>
+        <span>{{ item.cells[1] || '未编号' }}</span>
+        <span>{{ [item.teacher, item.faculty].filter(Boolean).join(' · ') }}</span>
+        <span>{{ item.term }}</span>
+        <span>{{ current === item.id ? '当前课程' : '查看详情 →' }}</span>
       </button>
     </div>
   </details>
 </template>
 
 <style scoped>
-.directory{padding:14px 20px;color:#28554e;font-size:14px}
+.directory{padding:14px 20px;color:var(--blue);font-size:14px}
 summary{cursor:pointer;font-weight:600}
 .filters,.matches button{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .filters{margin:15px 0}
-input,select{border:1px solid #d3e2df;border-radius:7px;min-width:0;max-width:100%;padding:8px;background:white;color:inherit;font:inherit}
+input,select{border:1px solid #b8ccf5;border-radius:7px;min-width:0;max-width:100%;padding:8px;background:white;color:inherit;font:inherit}
 input{flex:1 1 210px}
 .matches{max-height:300px;overflow:auto}
-.matches button{border:none;border-top:1px solid #edf2f1;background:white;color:inherit;font:inherit;cursor:pointer;width:100%;justify-content:space-between;padding:12px;text-align:left;overflow-wrap:anywhere}
-.matches button:hover,.matches button[aria-current=true]{background:#ecf8f4}
+.matches button{border:none;border-top:1px solid var(--soft);background:white;color:inherit;font:inherit;cursor:pointer;width:100%;justify-content:space-between;padding:12px;text-align:left;overflow-wrap:anywhere}
+.matches button:hover,.matches button[aria-current=true]{background:var(--soft)}
+.matches button { display:grid; grid-template-columns: minmax(160px, 1.5fr) .7fr 1fr 1.2fr auto; padding:13px 15px; color:var(--muted); font-size:13px }
+.matches b { color:var(--ink); font-size:14px; font-weight:600 }
+.matches button span:last-child { color:var(--blue) }
+@container (max-width: 780px) {
+  .matches button { grid-template-columns:minmax(0,1fr) auto; gap:6px }
+  .matches button span:last-child { grid-column:2;grid-row:1 }
+}
 </style>

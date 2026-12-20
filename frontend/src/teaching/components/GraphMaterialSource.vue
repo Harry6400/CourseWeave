@@ -127,7 +127,7 @@ fieldset {
 }
 button {
   font: inherit;
-  color: #475c6e;
+  color: var(--muted);
   background: none;
   border: 0;
   cursor: pointer;
@@ -142,7 +142,7 @@ button:disabled {
   gap: 12px;
 }
 .strategies button {
-  border: 1px solid #dce6e8;
+  border: 1px solid #dce7fc;
   border-radius: 10px;
   text-align: left;
   padding: 12px 14px;
@@ -154,14 +154,14 @@ button:disabled {
   font-size: 18px;
 }
 .strategies [aria-pressed='true'] {
-  border-color: #249181;
-  background: #eefaf7;
-  color: #116e62;
-  box-shadow: 0 0 0 1px #249181 inset;
+  border-color: var(--blue);
+  background: var(--soft);
+  color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue) inset;
 }
 small {
   display: block;
-  color: #596e7e;
+  color: var(--muted);
   font-size: 12px;
   margin-top: 3px;
 }
@@ -177,12 +177,12 @@ small {
   border-bottom: 2px solid transparent;
 }
 .picker button[aria-pressed='true'] {
-  color: #0b7366;
+  color: var(--blue);
   font-weight: 600;
   border-color: currentColor;
 }
 .sample {
-  color: #0b7366;
+  color: var(--blue);
   margin-left: auto;
   font-size: 13px;
 }
@@ -191,8 +191,8 @@ small {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #f8fbfc;
-  border: 1px dashed #8fadb3;
+  background: var(--wash);
+  border: 1px dashed #849fdf;
   border-radius: 10px;
   min-height: 135px;
   padding: 15px;
@@ -202,7 +202,7 @@ small {
 }
 .drop .el-icon {
   font-size: 30px;
-  color: #158274;
+  color: var(--blue);
   margin: 0 0 6px;
 }
 .drop strong {
@@ -220,16 +220,16 @@ small {
 .drop:focus-within,
 .drop:hover,
 .dragging {
-  background: #effaf7;
-  border-color: #0c7c70;
-  outline: 2px solid #d2ece8;
+  background: var(--soft);
+  border-color: var(--blue);
+  outline: 2px solid #dce7fc;
 }
 input {
-  accent-color: #107c70;
+  accent-color: var(--blue);
   vertical-align: middle;
 }
 textarea {
-  border: 1px solid #b8cecf;
+  border: 1px solid #b8ccf5;
   border-radius: 8px;
   padding: 12px;
   font:
@@ -237,13 +237,13 @@ textarea {
     monospace;
   resize: vertical;
   min-width: 0;
-  color: #193248;
+  color: var(--ink);
 }
 p {
   margin: 0;
 }
 .hint {
-  color: #37605b;
+  color: var(--blue);
   font-size: 13px;
 }
 .confirm,

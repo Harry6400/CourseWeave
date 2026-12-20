@@ -346,15 +346,15 @@ function blueprint() {
   font:
     600 13px/1 Arial,
     sans-serif;
-  color: #0d6b61;
-  background: #e5f5f1;
+  color: var(--blue);
+  background: var(--soft);
   padding: 7px;
   border-radius: 7px;
   margin-right: 9px;
 }
 .sheet :deep(.el-form-item__label) {
   font-weight: 550;
-  color: #334e5a;
+  color: #394968;
 }
 .sheet :deep(.el-radio-group) {
   max-width: 100%;
@@ -366,7 +366,7 @@ function blueprint() {
   }
 }
 .import-file {
-  color: #147e71;
+  color: var(--blue);
   cursor: pointer;
   font-size: 13px;
 }
@@ -377,6 +377,6 @@ function blueprint() {
   opacity: 0;
 }
 .import-file:focus-within {
-  outline: 2px solid #147e71;
+  outline: 2px solid var(--blue);
 }
 </style>

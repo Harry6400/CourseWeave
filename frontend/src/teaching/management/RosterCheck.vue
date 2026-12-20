@@ -61,17 +61,17 @@ watch(raw,()=>{ tab.value = rows.value.find(r => r.list.length)?.key ?? 'missing
   </details>
 </template>
 <style scoped>
-.roster-check{border:1px solid #d3e7dc;border-radius:11px;background:#f4faf6;padding:12px 16px;margin:14px 0;font-size:13px;line-height:1.6;color:#335456}
-summary{font-weight:650;color:#0c6857;cursor:pointer}
-summary span{margin-left:8px;font-weight:400;color:#657b7d}
+.roster-check{border:1px solid #d3e7dc;border-radius:11px;background:#f4faf6;padding:12px 16px;margin:14px 0;font-size:13px;line-height:1.6;color:var(--blue)}
+summary{font-weight:650;color:var(--blue);cursor:pointer}
+summary span{margin-left:8px;font-weight:400;color:var(--muted)}
 .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:20px;margin-top:12px}
-textarea{display:block;width:100%;box-sizing:border-box;padding:10px;margin:7px 0 0;border-radius:8px;border:1px solid #c1d8cc;resize:vertical;font:13px/1.6 monospace}
+textarea{display:block;width:100%;box-sizing:border-box;padding:10px;margin:7px 0 0;border-radius:8px;border:1px solid #b8ccf5;resize:vertical;font:13px/1.6 monospace}
 .tabs,.items{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .items{margin:10px 0}
-button,code{padding:5px 8px;border:1px solid #dce9e1;color:#23524b;border-radius:6px;background:white;cursor:pointer;font:inherit;overflow-wrap:anywhere}
+button,code{padding:5px 8px;border:1px solid #dce9e1;color:var(--blue);border-radius:6px;background:white;cursor:pointer;font:inherit;overflow-wrap:anywhere}
 code{cursor:default;background:#fff7e6;color:#884d18;border-color:#fae6c0}
-button[aria-pressed=true]{background:#126b5c;color:#fff}
-button:hover{border-color:#0f765c}
+button[aria-pressed=true]{background:var(--blue);color:#fff}
+button:hover{border-color:var(--blue)}
 button:disabled{opacity:.5;cursor:default}
 .result{align-self:center;min-width:0}
 </style>

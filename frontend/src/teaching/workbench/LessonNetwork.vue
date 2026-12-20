@@ -153,15 +153,14 @@ function cycle(side: number) {
 
 <style scoped>
 .network {
-  --teal: #0d7d70;
-  --blue: #4177be;
-  border: 1px solid #d9e9e8;
+  --teal: #147b75;
+  border: 1px solid #dce7fc;
   border-radius: 14px;
   padding: 12px 16px;
   background:
-    radial-gradient(ellipse at 50% 48%, #cfeeea8a, transparent 55%),
+    radial-gradient(ellipse at 50% 48%, #cadaff8a, transparent 55%),
     radial-gradient(#7caaad2b 0.85px, transparent 1px) 0 0/16px 16px,
-    linear-gradient(110deg, #f2fbf9, #f6f9fd);
+    linear-gradient(110deg, var(--soft), var(--wash));
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -185,7 +184,7 @@ button {
 a:focus-visible,
 button:focus-visible,
 select:focus-visible {
-  outline: 3px solid #3f9b98;
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 .network-head,
@@ -205,7 +204,7 @@ select:focus-visible {
   justify-content: space-between;
 }
 .network-head strong {
-  color: #22474f;
+  color: var(--blue);
 }
 .network-head strong i {
   font-size: 17px;
@@ -217,7 +216,7 @@ select:focus-visible {
 .rank,
 small {
   font-size: 12px;
-  color: #516c79;
+  color: var(--muted);
 }
 .rank {
   height: 26px;
@@ -237,7 +236,7 @@ small {
 }
 .rank button:hover {
   border-radius: 6px;
-  background: #d4ece8;
+  background: #dce7fc;
 }
 .flow {
   position: relative;
@@ -290,7 +289,7 @@ small {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #657b82;
+  color: var(--muted);
 }
 .side.next {
   left: auto;
@@ -303,22 +302,22 @@ small {
   width: 100%;
   padding: 5px 6px;
   line-height: 20px;
-  color: #24565d;
+  color: var(--blue);
   border-radius: 9px;
   background: white;
   box-shadow: 0 2px 5px #12393809;
-  border: 1px solid #c7e1dd;
+  border: 1px solid #b8ccf5;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .side.next button {
-  border-color: #d3e0f1;
-  color: #31517b;
+  border-color: var(--line);
+  color: #394968;
 }
 .side button.linked {
-  background: #e4f8ef;
-  border-color: #57af94;
+  background: var(--soft);
+  border-color: #486fd0;
 }
 .side button.practice {
   background: #fff4e8;
@@ -326,7 +325,7 @@ small {
   color: #884512;
 }
 .side button:hover {
-  background: #e8f6f5;
+  background: var(--soft);
   border-color: var(--teal);
 }
 .center {
@@ -340,7 +339,7 @@ small {
   display: grid;
   justify-items: center;
   gap: 5px;
-  background: radial-gradient(circle at 29% 10%, #18a89a 0%, #087b70 50%, #04564f 95%);
+  background: radial-gradient(circle at 29% 10%, var(--blue) 0%, var(--blue) 50%, var(--blue-dark) 95%);
   border: 1px solid #fff;
   border-radius: 50%;
   color: white;
@@ -367,7 +366,7 @@ small {
   overflow: hidden;
 }
 .center small {
-  color: #d6fbf6;
+  color: #dce7fc;
   font-variant-numeric: tabular-nums;
 }
 .choose {
@@ -376,10 +375,10 @@ small {
 select {
   width: min(75%, 295px);
   padding: 6px 9px;
-  border: 1px solid #cfdee1;
+  border: 1px solid #b8ccf5;
   border-radius: 7px;
   background: white;
-  color: #365664;
+  color: #394968;
 }
 @media (prefers-reduced-motion: no-preference) {
   .pulse {
@@ -444,13 +443,13 @@ select {
   display: grid;
   place-items: center;
   font-size: 17px;
-  color: #497577;
+  color: var(--blue);
   width: 26px;
   height: 26px;
   border-radius: 50%;
 }
 .motion-toggle:hover {
-  background: #cbeee6;
+  background: #dce7fc;
 }
 .orbit {
   position: absolute;
@@ -465,11 +464,11 @@ select {
 .orbit svg {
   width: 100%;
   height: 100%;
-  stroke: #86c6c5;
+  stroke: #849fdf;
   fill: none;
 }
 .orbit .dial {
-  stroke: #199f93;
+  stroke: var(--blue);
   transform: rotate(-31deg);
 }
 .network:not(.still) .dial {

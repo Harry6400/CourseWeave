@@ -100,23 +100,23 @@ onMounted(load)
 </template>
 
 <style scoped>
-.all-courses { min-height: 300px; color: #192e36; font-size: 14px; }
-header, nav a, section { background: white; border-radius: 12px; padding: 24px; border: 1px solid #e8eeef; }
+.all-courses { min-height: 300px; color: var(--ink); font-size: 14px; }
+header, nav a, section { background: white; border-radius: 12px; padding: 24px; border: 1px solid var(--soft); }
 header, h2, .row { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
-header { flex-wrap: wrap; padding: 32px 26px; background: linear-gradient(105deg, #fff 38%, #e4f7f3); }
+header { flex-wrap: wrap; padding: 32px 26px; background: linear-gradient(105deg, #fff 38%, var(--soft)); }
 h1 { text-wrap: balance; font-size: clamp(22px, 2vw, 30px); margin: 10px 0 0; line-height: 1.35; }
 h2 { margin: 0 0 16px; font-size: 17px; }
-a, .term { display: inline-flex; align-items: center; gap: 8px; color: #12776d; text-decoration: none; font-size: 14px; font-weight: 500; }
+a, .term { display: inline-flex; align-items: center; gap: 8px; color: var(--blue); text-decoration: none; font-size: 14px; font-weight: 500; }
 a:hover { text-decoration: underline; }
-.primary { padding: 11px 16px; border-radius: 8px; color: white; background: #147e71; }
+.primary { padding: 11px 16px; border-radius: 8px; color: white; background: var(--blue); }
 nav, .panels { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-top: 18px; }
-nav a { gap: 16px; color: #405560; }
-nav a:hover { border-color: #68bfb4; text-decoration: none; }
-nav .el-icon { font-size: 22px; color: #147e71; background: #e8f8f4; padding: 12px; box-sizing: content-box; border-radius: 12px; }
-strong { display: block; font-size: 26px; margin-top: 3px; color: #192e36; }
+nav a { gap: 16px; color: #394968; }
+nav a:hover { border-color: #486fd0; text-decoration: none; }
+nav .el-icon { font-size: 22px; color: var(--blue); background: var(--soft); padding: 12px; box-sizing: content-box; border-radius: 12px; }
+strong { display: block; font-size: 26px; margin-top: 3px; color: var(--ink); }
 .panels { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.row { color: #192e36; font-weight: 400; padding: 15px 0; border-top: 1px solid #edf1f3; overflow-wrap: anywhere; }
-small, p { color: #607380; font-size: 13px; }
+.row { color: var(--ink); font-weight: 400; padding: 15px 0; border-top: 1px solid var(--wash); overflow-wrap: anywhere; }
+small, p { color: var(--muted); font-size: 13px; }
 small { flex-shrink: 0; }
 p { text-align: center; margin: 48px 0; }
 @media (max-width: 1060px) { nav { grid-template-columns: repeat(2,minmax(0,1fr)); } }

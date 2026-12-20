@@ -202,9 +202,9 @@ function rollback(){
 </template>
 <style scoped>
 .samples{margin:14px 0}
-.material{margin:12px 0;padding:10px 14px;background:#f4f7f8;border-radius:12px;white-space:pre-wrap}
+.material{margin:12px 0;padding:10px 14px;background:var(--wash);border-radius:12px;white-space:pre-wrap}
 dl{display:grid;grid-template-columns:7em minmax(0,1fr);margin:12px 0;gap:5px}
-dt{color:#536d78}
+dt{color:var(--muted)}
 dd{margin:0}
 progress{margin-top:10px}
 </style>

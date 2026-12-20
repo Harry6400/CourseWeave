@@ -140,7 +140,7 @@ function key(e: KeyboardEvent) {
 <style scoped>
 :global(.el-dialog.cw-classroom-path) {
   padding: 0;
-  background: #102936;
+  background: var(--ink);
 }
 :global(.cw-classroom-path > .el-dialog__header) {
   position: absolute;
@@ -158,7 +158,7 @@ function key(e: KeyboardEvent) {
   flex-direction: column;
   gap: 24px;
   color: #effbff;
-  background: radial-gradient(ellipse at right top, #1a5158, transparent 56%), #102936;
+  background: radial-gradient(ellipse at right top, var(--blue), transparent 56%), var(--ink);
   padding: 0 clamp(20px, 5vw, 100px);
   font-size: clamp(16px, 1.36vw, 24px);
   line-height: 1.6;
@@ -189,7 +189,7 @@ header {
 .brand,
 .count,
 .caption {
-  color: #91e4d3;
+  color: #849fdf;
 }
 .brand {
   flex: none;
@@ -198,7 +198,7 @@ header {
 .dot {
   width: 9px;
   height: 9px;
-  background: #79e7cc;
+  background: #849fdf;
   border-radius: 50%;
   box-shadow: 0 0 0 5px #7ff4d023;
 }
@@ -226,14 +226,14 @@ button:disabled {
 }
 button[aria-pressed='true'],
 button.primary {
-  background: #9aeddc;
-  color: #123944;
+  background: #b8ccf5;
+  color: var(--ink);
   border-color: transparent;
   font-weight: 650;
 }
 button.primary:hover:not(:disabled),
 button[aria-pressed='true']:hover {
-  background: #c0f7eb;
+  background: #dce7fc;
 }
 header button,
 footer button:last-child {
@@ -250,7 +250,7 @@ main {
 }
 .count span {
   margin-left: 12px;
-  color: #b8d0d9;
+  color: #ced9ed;
 }
 .count button {
   padding: 2px 10px;
@@ -269,7 +269,7 @@ h1 {
 }
 .snippet {
   min-width: 0;
-  background: #091e29;
+  background: var(--ink);
   border: 1px solid #81bfc442;
   border-radius: 18px;
   padding: clamp(16px, 2vw, 36px);
@@ -282,7 +282,7 @@ h1 {
 }
 .caption span {
   font-family: monospace;
-  color: #adbdcf;
+  color: #94a2bd;
   font-weight: 400;
 }
 pre {
@@ -302,11 +302,11 @@ h2 {
 }
 p {
   margin: 14px 0;
-  color: #d0e0e9;
+  color: #ced9ed;
 }
 .answer {
   margin-top: 14px;
-  color: #94efda;
+  color: #b8ccf5;
   font-size: 1.2em;
   line-height: 1.3;
 }
@@ -316,7 +316,7 @@ p {
 }
 .reveal {
   margin-top: 22px;
-  color: #acfeed;
+  color: #b8ccf5;
   border-color: #94efda80;
 }
 .topics {
@@ -326,7 +326,7 @@ footer {
   border-top: 1px solid #ffffff25;
 }
 footer small {
-  color: #a7c2cb;
+  color: #94a2bd;
   margin-left: 10px;
 }
 @media (max-width: 840px) {

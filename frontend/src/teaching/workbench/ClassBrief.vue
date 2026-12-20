@@ -239,10 +239,10 @@ watch([openRoom, graph], () => {
 <style scoped>
 .brief {
   background: white;
-  border: 1px solid #dde9e8;
+  border: 1px solid #dce7fc;
   border-radius: 15px;
   padding: 16px 22px;
-  color: #193540;
+  color: var(--ink);
   container-type: inline-size;
   min-width: 0;
 }
@@ -273,7 +273,7 @@ p {
   margin-right: 4px;
 }
 .mast h2 i {
-  color: #147f72;
+  color: var(--blue);
   font-size: 20px;
 }
 .mast {
@@ -284,13 +284,13 @@ p {
 }
 .refresh {
   font-size: 17px;
-  border-left: 1px solid #d4e3e5;
+  border-left: 1px solid #dce7fc;
   padding-left: 14px;
   margin-left: 4px;
 }
 a,
 button {
-  color: #0a7569;
+  color: var(--blue);
   font: inherit;
   font-weight: 550;
   text-decoration: none;
@@ -308,18 +308,18 @@ button:hover {
 select {
   min-width: 0;
   max-width: 100%;
-  border: 1px solid #cfdee1;
+  border: 1px solid #b8ccf5;
   border-radius: 7px;
   background: white;
   padding: 7px 10px;
   font: inherit;
-  color: #345463;
+  color: #394968;
   cursor: pointer;
 }
 select:focus-visible,
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #4db7ae;
+  outline: 3px solid #486fd0;
   outline-offset: 3px;
 }
 .body {
@@ -342,8 +342,8 @@ a:focus-visible {
   gap: 11px;
 }
 .topic span {
-  color: #126f64;
-  background: #e7f6f2;
+  color: var(--blue);
+  background: var(--soft);
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 12px;
@@ -362,14 +362,14 @@ h3 {
 }
 .decision p {
   line-height: 1.75;
-  color: #516874;
+  color: var(--muted);
 }
 .links {
   margin-top: 6px;
   gap: 16px;
 }
 .main {
-  background: #127b6f;
+  background: var(--blue);
   color: white;
   border-radius: 8px;
   padding: 10px 15px;
@@ -382,19 +382,19 @@ h3 {
   font-size: 18px;
 }
 .main:hover {
-  background: #0e675d;
+  background: var(--blue);
   text-decoration: none;
 }
 .scope {
   margin-top: 9px;
   padding-top: 8px;
-  border-top: 1px solid #e5ecef;
+  border-top: 1px solid var(--line);
   font-size: 13px;
-  color: #546e79;
+  color: var(--muted);
   gap: 6px 16px;
 }
 .scope b {
-  color: #1c3c48;
+  color: var(--ink);
   margin-left: 3px;
   font-variant-numeric: tabular-nums;
 }
@@ -407,7 +407,7 @@ details[open] {
 summary {
   user-select: none;
   cursor: pointer;
-  color: #126e64;
+  color: var(--blue);
 }
 details p {
   line-height: 1.7;
@@ -454,7 +454,7 @@ details p {
   border-radius: 6px;
 }
 .scope button:disabled {
-  color: #5c737e;
+  color: var(--muted);
   cursor: default;
   text-decoration: none;
 }

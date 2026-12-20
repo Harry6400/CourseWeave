@@ -180,8 +180,6 @@ function parseCourseInfo(courseInfoJson: string | null, courseInfo?: Record<stri
   }
 }
 
-
-
 function readCatalogOptions(info: Record<string, unknown>, courseId: number): CatalogOption[] {
   const nodes = Array.isArray(info.catalogNodes) ? info.catalogNodes : []
   return nodes.map((node: any) => {
@@ -292,7 +290,6 @@ async function loadClasses() {
     catalogOptions.value = []
   }
 }
-
 
 async function loadKnowledgeOptions() {
   topicIndex.value = undefined
@@ -642,7 +639,6 @@ const typeMeta: Record<ResourceType, { label: string; className: string }> = {
   CODE: { label: '代码', className: 'type-code' },
 }
 
-
 const getTypeMeta = (type: ResourceType) => typeMeta[type]
 const hasResourceFile = (resource: TeachingResource | null) => !!resource && resource.fileName !== '未上传文件'
 const rawResourceUrl = (resource: TeachingResource) =>
@@ -766,6 +762,7 @@ const clearActionQuery = () => {
   }
   delete nextQuery.action
   delete nextQuery.resourceId
+  delete nextQuery.preview
   delete nextQuery.fragment
   delete nextQuery.edition
   void router.replace({ path: route.path, query: nextQuery })
@@ -816,7 +813,8 @@ const openInitialResourceAction = () => {
       actionNotice.value = '原教学班已不可用或该班无法查看此资料，请重新选班。'
     } else {
       if (room) changeRoom(room.id)
-      openDetailDialog(item)
+      if (route.query.preview === '1') openPreview(item)
+      else openDetailDialog(item)
     }
   } else if (route.query.action === 'upload') {
     actionNotice.value = '请重新选择需要上传的章节和班级。'
@@ -859,7 +857,6 @@ const handleUploadFileRemove = (file: UploadFile) => {
   subtitle.value = undefined
   transcribe.value = false
 }
-
 
 const handleEditFileChange = (file: UploadFile) => {
   formError.value = ''
@@ -1233,13 +1230,13 @@ const resetFilters = () => {
           :disabled="loading || saving || !!reviewLoading" @change="changeCourse(Number(($event.target as HTMLSelectElement).value))">
           <option v-for="course in courseOptions" :key="course.id" :value="course.id">{{ course.name }} #{{ course.id }}</option>
         </select>
+        <RouterLink :to="{ path: '/teacher/compare', query: { courseId: currentCourse.id, classId: filterRoom?.id } }">班级对照</RouterLink>
         <RouterLink v-if="!canUpload" :to="'/teacher/courses/'+currentCourse.id+'/classes'">管理教学班</RouterLink>
         <button v-if="canUpload && topicIndex" type="button" class="match-toggle" :aria-expanded="matchOpen"
           @click="resourceTool(matchOpen ? 'resources' : 'match')">{{ matchOpen ? '收起选材' : '按知识点选材' }}</button>
       </template>
       <RouterLink v-else-if="!loading && !loadError" to="/teacher/courses?action=create">开设课程</RouterLink>
     </TeachingPageHeader>
-
 
     <div v-if="actionNotice" class="action-notice" role="alert">
       <span>{{ actionNotice }}</span>
@@ -1725,25 +1722,24 @@ const resetFilters = () => {
   </div>
 </template>
 <style scoped>
-.course-picker { max-width: min(45vw, 260px); border: 1px solid #cce1db; color: #20473e; padding: 7px 9px; border-radius: 8px; background: white }
+.course-picker { max-width: min(45vw, 260px); border: 1px solid #b8ccf5; color: var(--blue-dark); padding: 7px 9px; border-radius: 8px; background: white }
 .source-switch { margin-bottom: 10px }
-.link-classes { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid #cfe2df; border-radius: 9px; padding: 10px; margin: 0 0 16px; color: #345953 }
-.link-classes input { accent-color: #116c5e }
-.match-toggle{background:white;border:1px solid #b6d9cf;border-radius:8px;padding:9px 14px;font:inherit;font-size:14px;color:#116e60;cursor:pointer}
-.match-toggle[aria-expanded=true]{background:#e4f5ef}
+.link-classes { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid #b8ccf5; border-radius: 9px; padding: 10px; margin: 0 0 16px; color: var(--blue) }
+.link-classes input { accent-color: var(--blue) }
+.match-toggle{background:white;border:1px solid #b8ccf5;border-radius:8px;padding:9px 14px;font:inherit;font-size:14px;color:var(--blue);cursor:pointer}
+.match-toggle[aria-expanded=true]{background:var(--soft)}
 .resource-page {
-  min-height: calc(100vh - 56px);
+  min-height: 100%;
   box-sizing: border-box;
   font-size: 14px;
-  color: #132e37;
+  color: var(--ink);
 }
 .library {
-  --el-color-primary: #087568;
-  --muted: #617780;
-  --rule: #e3ebee;
+
+  --rule: var(--line);
   --space: clamp(16px, 1.75vw, 28px);
   background: white;
-  border: 1px solid #dce6e9;
+  border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: 0 2px 6px rgb(18 45 53 / 3%);
   container: library / inline-size;
@@ -1758,7 +1754,7 @@ const resetFilters = () => {
 }
 .resource-page :is(button, a, input):focus-visible,
 .resource-uploader :deep(.el-upload:focus-visible) {
-  outline: 3px solid #278e80;
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -1777,23 +1773,23 @@ const resetFilters = () => {
 .library .resource-groups button {
   gap: 7px;
   min-height: 72px;
-  color: #526974;
+  color: var(--muted);
   border-bottom: 3px solid transparent;
   margin-bottom: -1px;
   white-space: nowrap;
 }
 .resource-groups span {
-  background: #f0f4f6;
-  color: #586d77;
+  background: var(--wash);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
   padding: 3px 7px;
   border-radius: 12px;
   font-variant-numeric: tabular-nums;
 }
-.library .resource-groups button[aria-pressed=true] { border-color: #087568; font-weight: 650; color: #087568 }
-.library .resource-groups button:is(:hover, [aria-pressed=true]) span { color: #08695e; background: #e3f5ef }
-.library .resource-groups button:hover { color: #087568 }
+.library .resource-groups button[aria-pressed=true] { border-color: var(--blue); font-weight: 650; color: var(--blue) }
+.library .resource-groups button:is(:hover, [aria-pressed=true]) span { color: var(--blue); background: var(--soft) }
+.library .resource-groups button:hover { color: var(--blue) }
 .library :deep(.el-button) { min-height: 37px; padding: 0 14px; border-radius: 8px }
 .library .add-actions :deep(.el-button) { height: 39px }
 .resource-filters {
@@ -1808,18 +1804,18 @@ const resetFilters = () => {
 .resource-filters :deep(.el-select__wrapper) {
   min-height: 38px;
   border-radius: 8px;
-  --el-border-color: #d6e1e6;
-  --el-text-color-placeholder: #72858e;
+  --el-border-color: #ced9ed;
+  --el-text-color-placeholder: #72809b;
 }
 .library .filter-tools { gap: 8px; justify-content: flex-end }
 .library .filter-tools :deep(.el-button) { margin: 0; padding: 0 10px }
 .library .filter-tools :deep(.clear-filters) { padding-inline: 3px }
 .room-option { gap: 10px; justify-content: space-between }
-.room-option > span:last-child { font-size: 12px; color: #526975 }
-.room-meter { width: 52px; height: 5px; background: #e4edef; border-radius: 5px; margin-left: auto }
-.room-meter i { display: block; height: 100%; background: #128779; border-radius: inherit }
+.room-option > span:last-child { font-size: 12px; color: var(--muted) }
+.room-meter { width: 52px; height: 5px; background: #dce7fc; border-radius: 5px; margin-left: auto }
+.room-meter i { display: block; height: 100%; background: var(--blue); border-radius: inherit }
 .library-notice {
-  color: #536c77;
+  color: var(--muted);
   font-size: 13px;
   padding: 0 var(--space) 14px;
   flex-wrap: wrap;
@@ -1828,8 +1824,8 @@ const resetFilters = () => {
   gap: 14px;
   font-size: 14px;
   font-weight: 500;
-  color: #0b6059;
-  background: #edf9f5;
+  color: var(--blue-dark);
+  background: var(--soft);
   padding: 10px var(--space);
 }
 .selected-info .el-button { margin-left: auto; min-height: 32px }
@@ -1844,21 +1840,21 @@ const resetFilters = () => {
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .library-table :is(td, th) { padding: 14px 10px; border-block: 1px solid var(--rule); box-sizing: border-box }
-.library-table th { background: #f5f8f9; font-weight: 550; color: #4b616c; padding-block: 11px; text-align: left }
-.library-table tr:hover { background: #f8fbfa }
-.library-table tr.checked { background: #eef9f6 }
+.library-table th { background: var(--wash); font-weight: 550; color: var(--muted); padding-block: 11px; text-align: left }
+.library-table tr:hover { background: var(--wash) }
+.library-table tr.checked { background: var(--soft) }
 .library-table .selection-cell { text-align: center; width: 48px; padding-right: 0 }
-.selection-cell input { width: 16px; height: 16px; accent-color: #087568; cursor: pointer; vertical-align: middle }
+.selection-cell input { width: 16px; height: 16px; accent-color: var(--blue); cursor: pointer; vertical-align: middle }
 .library-table .association-cell { width: 21% }
 .library-table .audience-cell { width: 18% }
 .library-table .date-cell { width: 114px; font-variant-numeric: tabular-nums }
 .library-table .operation-cell { width: 204px; padding-right: var(--space); text-align: right }
 .library .date-sort { display: inline-flex; gap: 4px; align-items: center }
-.library .date-sort:hover { color: #087568 }
+.library .date-sort:hover { color: var(--blue) }
 .file-summary { gap: 13px }
 .file-summary > div { min-width: 0 }
 .library .file-summary .resource-title {
-  color: #132e37;
+  color: var(--ink);
   font-size: 15px;
   line-height: 1.5;
   font-weight: 600;
@@ -1869,14 +1865,14 @@ const resetFilters = () => {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.library .file-summary .resource-title:hover { color: #087568; text-decoration: underline; text-underline-offset: 3px }
+.library .file-summary .resource-title:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 3px }
 .file-facts { flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 3px }
-.file-facts span + span::before { content: '·'; margin: 0 6px; color: #6d848b }
+.file-facts span + span::before { content: '·'; margin: 0 6px; color: var(--muted) }
 .secondary, .knowledge { display: block; color: var(--muted); font-size: 13px; margin-top: 4px }
 .clamp, .knowledge > span:first-child { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
-.knowledge { display: flex; gap: 5px; color: #146a63 }
+.knowledge { display: flex; gap: 5px; color: var(--blue) }
 .knowledge > span + span { flex: none }
-.library button.knowledge.jump {max-width:100%;color:#09685f;font-size:13px}
+.library button.knowledge.jump {max-width:100%;color:var(--blue);font-size:13px}
 .library button.knowledge.jump:hover {text-decoration:underline}
 .publish-state, .current-scope b {
   display: inline-flex;
@@ -1887,10 +1883,11 @@ const resetFilters = () => {
   line-height: 22px;
   font-weight: 550;
   padding: 0 8px;
-  color: #086958;
-  background: #e9f7f3;
+  color: var(--blue);
+  background: var(--soft);
 }
 .publish-state::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50% }
+.publish-state:not(.draft) { color: #126a50; background: #e7f7ef; }
 .publish-state.draft { color: #90530c; background: #fff4de }
 .row-actions { justify-content: flex-end; gap: 9px; white-space: nowrap }
 .library .row-actions button, .library .selected-info .text-action {
@@ -1899,24 +1896,24 @@ const resetFilters = () => {
   justify-content: center;
   padding-inline: 3px;
   min-height: 32px;
-  color: #087568;
+  color: var(--blue);
   border-radius: 5px;
   font-weight: 500;
 }
-.library .row-actions .more-actions { font-size: 16px; width: 30px; color: #486671 }
-.library .row-actions button:hover { background: #e9f7f3 }
+.library .row-actions .more-actions { font-size: 16px; width: 30px; color: var(--muted) }
+.library .row-actions button:hover { background: var(--soft) }
 .library .row-actions button:disabled { cursor: wait; opacity: .65 }
 :global(.el-dropdown-menu__item.resource-delete) { color: #b04435 }
 .resource-empty { text-align: center; border-top: 1px solid var(--rule); padding: 50px 20px 60px }
-.resource-empty .el-icon { color: #087568; font-size: 34px; background: #e9f7f3; border-radius: 18px; padding: 15px }
+.resource-empty .el-icon { color: var(--blue); font-size: 34px; background: var(--soft); border-radius: 18px; padding: 15px }
 .resource-empty h2 { margin: 14px 0 6px; font-size: 18px }
-.resource-empty p { color: #526975; margin: 0 0 18px; line-height: 1.7 }
+.resource-empty p { color: var(--muted); margin: 0 0 18px; line-height: 1.7 }
 .resource-pagination {
   padding: 16px var(--space);
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  color: #536b77;
+  color: var(--muted);
 }
 .resource-pagination :deep(.el-pagination) { flex-wrap: wrap; row-gap: 8px }
 @container library (max-width: 960px) {
@@ -1942,7 +1939,7 @@ const resetFilters = () => {
     padding: 14px var(--space);
     border-block-start: 1px solid var(--rule);
   }
-  .library-table thead tr { background: #f5f8f9; padding-block: 8px }
+  .library-table thead tr { background: var(--wash); padding-block: 8px }
   .library-table tr :is(td, th) { border: 0; padding: 0; width: auto; text-align: left; min-width: 0 }
   .library-table th:is(.association-cell, .audience-cell, .operation-cell) { display: none }
   .library-table .date-cell { grid-column: 4; grid-row: 1; text-align: right }
@@ -1970,7 +1967,13 @@ const resetFilters = () => {
   .library-table td.date-cell { grid-row: 3; grid-column: 2; text-align: left; font-size: 12px; color: var(--muted) }
   .library-table td.date-cell .secondary { display: none }
   .library-table td.operation-cell { grid-row: 3; grid-column: 2 / -1; justify-self: end }
-  .library-table td.audience-cell { text-align: right; padding-right: 0 }
+  .library-table td.audience-cell { grid-area: 2 / 3; text-align: right; padding-right: 0 }
+  .library-table tr .selection-cell { grid-area: 1 / 1; width: auto; }
+  .library-table tr .association-cell { grid-area: 2 / 2; width: auto; }
+  .library-table tr .association-cell > * { max-width: 100%; white-space: normal; }
+  .library-table tr .audience-cell { width: auto; }
+  .library-table tr .file-cell, .library-table tr .date-cell, .library-table tr .operation-cell { width: auto; }
+  .library-table .date-sort { white-space: nowrap; }
   .row-actions { gap: 5px }
   .file-summary { gap: 10px }
   .resource-pagination :deep(.el-pagination__sizes) { display: none }
@@ -2006,12 +2009,12 @@ const resetFilters = () => {
   gap: 6px 14px;
   margin: 0 0 16px;
 }
-.current-scope { color: #26464e; padding-bottom: 14px; border-bottom: 1px solid #e2ebed; overflow-wrap: anywhere }
+.current-scope { color: var(--blue); padding-bottom: 14px; border-bottom: 1px solid #dce7fc; overflow-wrap: anywhere }
 .current-scope b { font-size: 13px; line-height: 25px }
 :global(.el-dialog.resource-dialog), :global(.el-dialog.resource-preview-dialog) {
-  --el-color-primary: #087568;
-  --el-text-color-primary: #132e37;
-  --el-text-color-regular: #3f5964;
+
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: #394968;
   --el-dialog-title-font-size: 19px;
   --el-dialog-margin-top: 5vh;
   --el-dialog-padding-primary: 0;
@@ -2029,8 +2032,8 @@ const resetFilters = () => {
   flex: none;
   padding: 19px 48px 16px 22px;
   line-height: 1.4;
-  border-bottom: 1px solid #e0eaed;
-  color: #132e37;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
   font-weight: 650;
   overflow-wrap: anywhere;
 }
@@ -2055,7 +2058,7 @@ const resetFilters = () => {
   gap: 9px;
   flex: none;
   padding: 14px 22px 18px;
-  border-top: 1px solid #e0eaed;
+  border-top: 1px solid var(--line);
 }
 :global(.resource-dialog .el-dialog__footer .el-button), :global(.resource-preview-dialog .el-dialog__footer .el-button) {
   min-height: 38px;
@@ -2071,11 +2074,11 @@ const resetFilters = () => {
   background: #fff1ed;
 }
 .save-error ul { margin-block: 6px 0; padding-left: 22px }
-.save-progress { color: #0b665d; background: #e9f7f3 }
+.save-progress { color: var(--blue); background: var(--soft) }
 .resource-import-panel { padding-bottom: 12px }
-.resource-import-panel strong { font-size: 16px; color: #132e37; font-weight: 650 }
+.resource-import-panel strong { font-size: 16px; color: var(--ink); font-weight: 650 }
 .resource-import-panel p, .upload-tip, .file-settings, .current-file-line {
-  color: #526975;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -2085,37 +2088,37 @@ const resetFilters = () => {
 .resource-uploader :deep(.el-upload-dragger) {
   padding: 16px;
   border-radius: 12px;
-  background: #f4faf8;
-  color: #15685e;
-  border-color: #91beb6;
+  background: var(--wash);
+  color: var(--blue);
+  border-color: #849fdf;
 }
 .resource-uploader :deep(.el-upload-dragger:hover), .resource-uploader :deep(.el-upload-dragger.is-dragover) {
-  background: #e9f7f3;
-  border-color: #087568;
+  background: var(--soft);
+  border-color: var(--blue);
 }
 .resource-uploader :deep(.el-upload-list) { max-height: 190px; overflow-y: auto; margin: 8px 0 0 }
 .resource-uploader :deep(.el-upload-list__item) { line-height: 1.5; padding-block: 5px; margin: 0 }
-.resource-uploader :deep(.el-upload-list__item-name) { color: #135d54 }
-.upload-icon { display: block; margin: 0 auto 6px; color: #087568; font-size: 28px }
+.resource-uploader :deep(.el-upload-list__item-name) { color: var(--blue-dark) }
+.upload-icon { display: block; margin: 0 auto 6px; color: var(--blue); font-size: 28px }
 .resource-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px }
 .resource-form :deep(.el-form-item) { margin-bottom: 14px }
 .resource-form :deep(.el-form-item__label) { align-items: center; font-weight: 500 }
 .resource-form :deep(.form-full-row) { grid-column: 1 / -1 }
 .resource-form :deep(.el-input__wrapper),
 .resource-form :deep(.el-select__wrapper) { min-height: 37px }
-.resource-form :deep(.is-disabled .el-input__inner) { -webkit-text-fill-color: #3f5964 }
-.resource-form :deep(.el-select__wrapper.is-disabled .el-select__selected-item) { color: #3f5964 }
+.resource-form :deep(.is-disabled .el-input__inner) { -webkit-text-fill-color: #394968 }
+.resource-form :deep(.el-select__wrapper.is-disabled .el-select__selected-item) { color: #394968 }
 .resource-form :deep(.knowledge-tag-box) { min-height: 38px; border-radius: 8px }
 .file-settings :deep(.el-checkbox) { margin-right: 6px }
 .file-settings label, .file-settings input { min-width: 0; max-width: 100% }
-.preview-info { color: #536975; font-size: 13px; overflow-wrap: anywhere; line-height: 1.5 }
-.preview-info strong { margin-left: auto; color: #0a6f62; font-weight: 500 }
+.preview-info { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; line-height: 1.5 }
+.preview-info strong { margin-left: auto; color: var(--blue); font-weight: 500 }
 .preview-layout.with-tracking { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(370px, 1fr); gap: 24px }
 .preview-stage {
   min-width: 0;
   border-radius: 12px;
-  border: 1px solid #deeaec;
-  background: #f5f8fa;
+  border: 1px solid #dce7fc;
+  background: var(--wash);
   overflow: hidden;
   --height: clamp(280px, 60vh, 650px);
 }
@@ -2128,7 +2131,7 @@ const resetFilters = () => {
   background: white;
   box-sizing: border-box;
 }
-.resource-video-preview { background: #101e24; object-fit: contain }
+.resource-video-preview { background: var(--ink); object-fit: contain }
 .resource-image-preview { padding: 12px; object-fit: contain }
 .doc-placeholder {
   display: flex;
@@ -2138,27 +2141,27 @@ const resetFilters = () => {
   padding: 28px;
   gap: 12px;
   text-align: center;
-  background: #f6faf9;
-  color: #536975;
+  background: var(--wash);
+  color: var(--muted);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.doc-placeholder .el-icon { font-size: 44px; color: #4e9188 }
-.doc-placeholder strong { font-size: 17px; color: #132e37; font-weight: 600 }
-.office-preview { overflow: auto; padding: clamp(14px, 3vw, 30px); background: #edf2f5 }
+.doc-placeholder .el-icon { font-size: 44px; color: #486fd0 }
+.doc-placeholder strong { font-size: 17px; color: var(--ink); font-weight: 600 }
+.office-preview { overflow: auto; padding: clamp(14px, 3vw, 30px); background: var(--wash) }
 .word-preview-page, .ppt-preview-slide {
   padding: clamp(18px, 4vw, 42px);
   background: #fff;
-  border: 1px solid #dce7eb;
+  border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 15px;
-  color: #253e47;
+  color: var(--ink);
   line-height: 1.9;
   overflow-wrap: anywhere;
 }
-.office-preview h2 { font-weight: 650; font-size: 21px; margin-top: 0; color: #132e37 }
+.office-preview h2 { font-weight: 650; font-size: 21px; margin-top: 0; color: var(--ink) }
 .ppt-preview-slide + .ppt-preview-slide { margin-top: 14px }
-.ppt-slide-number { float: right; color: #087568; font-weight: 650 }
+.ppt-slide-number { float: right; color: var(--blue); font-weight: 650 }
 @media (max-width: 940px) {
   .preview-layout.with-tracking { grid-template-columns: minmax(0,1fr) }
 }

@@ -1,0 +1,341 @@
+<script setup lang="ts">
+import { computed, inject, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Document, Right, Upload, Collection, User } from '@element-plus/icons-vue'
+import { classCourseName, getAllClasses, type TeachingClass } from '../api/classes'
+import type { KnowledgeNodeRecord } from '../api/knowledge'
+import { getResourcePreview, reuseResource, type CourseResource } from '../api/resources'
+import { linkedIds, reusableFiles } from '../materialCoverage'
+import { compareMaterials, loadPlanning } from '../planning'
+import type { EditionSummary } from '../api/editions'
+import { publishTeachingChange, useTeachingChanges } from '../flow/changes'
+import { isDraft } from '../flow/materialScope'
+
+const route = useRoute()
+const router = useRouter()
+const toast = inject<(text: string) => void>('showTeacherToast')
+const roster = ref<TeachingClass[]>([])
+const courses = computed(() => roster.value.filter(c => c.id === c.courseId))
+const course = computed(() => route.query.courseId
+  ? courses.value.find(c => c.id === Number(route.query.courseId)) : courses.value[0])
+const classes = computed(() => roster.value.filter(c => c.courseId === course.value?.id))
+const graph = ref<KnowledgeNodeRecord[]>([])
+const files = ref<CourseResource[]>([])
+const versions = ref<EditionSummary[]>([])
+const versionMap = computed(() => new Map(versions.value.map(item => [item.id, item])))
+const loading = ref(true)
+const error = ref(false)
+const saving = ref(false)
+const confirmation = ref<CourseResource>()
+const gapsOnly = computed({
+  get: () => route.query.gaps === '1',
+  set: value => { void router.replace({ query: { ...route.query, gaps: value ? '1' : undefined } }) },
+})
+const matrix = computed(() => course.value && !loading.value && !error.value ? compareMaterials(course.value, classes.value, graph.value, files.value, versions.value) : [])
+function cellLabel(group: ReturnType<typeof compareMaterials>[number]['cells'][number]) {
+  if (group.archived) return '已归档'
+  if (!group.rows.length) return '未关联知识点'
+  if (!group.missing.length) return '齐全'
+  if (group.unknown) return '待核对'
+  return group.missing.length === 1 ? '待补「' + group.missing[0]?.nodeName + '」' : '缺 ' + group.missing.length + ' 项'
+}
+const rows = computed(() => matrix.value.filter(r => !gapsOnly.value || r.cells.some(c => !c.archived && c.missing.length)))
+const chapter = computed(() => rows.value.find(c => c.id === Number(route.query.catalogNodeId))
+  ?? rows.value.find(r => r.cells.some(c => !c.archived && c.missing.length)) ?? rows.value[0])
+const target = computed(() => route.query.classId ? classes.value.find(c => c.id === Number(route.query.classId))
+  : classes.value.find(c => c.status === 'OPEN' && chapter.value?.cells.some(cell => cell.id === c.id && cell.missing.length))
+    ?? classes.value[0])
+const cell = computed(() => chapter.value?.cells.find(c => c.id === target.value?.id))
+const selected = computed(() => cell.value?.rows.find(r => r.point.id === Number(route.query.nodeId))
+  ?? cell.value?.rows.find(r => !r.files.length) ?? cell.value?.rows[0])
+const compactTopics = computed(() => (cell.value?.rows.length ?? 0) > 4)
+const candidates = computed(() => selected.value && target.value?.status === 'OPEN' && !cell.value?.unknown && !selected.value.files.length
+  ? reusableFiles(files.value, target.value.id, selected.value.point.id, versions.value) : [])
+// For published editions, use the source's audience editor instead of copying its file.
+const otherEditions = computed(() => {
+  const row = selected.value
+  if (!row || row.files.length || cell.value?.unknown || target.value?.status !== 'OPEN') return []
+  return files.value.filter(f => versionMap.value.has(f.id) && !isDraft(versionMap.value.get(f.id))
+    && linkedIds(f.knowledgeNodeIdsJson)?.includes(row.point.id))
+})
+// Show one actual excerpt without preloading every file in a large course.
+const excerpt = ref('')
+watch(() => candidates.value[0], async (file, _, onCleanup) => {
+  excerpt.value = ''
+  if (!file || !/\.(docx|pptx)$/i.test(file.fileName)) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const { data } = await getResourcePreview(file.id)
+    const lines = data.paragraphs ?? data.slides?.[0]?.lines ?? []
+    if (active && data.resourceId === file.id) excerpt.value = lines.slice(0, 3).join(' ').slice(0, 120)
+  } catch { /* Optional excerpt. The full preview handles unavailable files. */ }
+})
+const catalogLink = computed(() => ({ path: '/teacher/courses/' + course.value?.id + '/catalog',
+  query: { catalogNodeId: chapter.value?.id, classId: target.value?.id } }))
+const nameOf = (id: number) => classes.value.find(c => c.id === id)?.className
+const preview = (id: number, classId?: number) => ({ name: 'teacher-resources',
+  query: { courseId: course.value?.id, resourceId: id, classId, preview: '1' } })
+const detail = ref<HTMLElement>()
+function choose(id: number, classId: number, nodeId?: number) {
+  if (saving.value) return
+  void router.replace({ query: { courseId: course.value?.id, catalogNodeId: id, classId, nodeId, gaps: route.query.gaps } })
+  if (!nodeId && detail.value && detail.value.offsetTop > (detail.value.previousElementSibling as HTMLElement)?.offsetTop) {
+    detail.value.scrollIntoView({ block: 'start' })
+  }
+}
+
+let request = 0
+async function load() {
+  const seq = ++request
+  loading.value = true
+  error.value = false
+  confirmation.value = undefined
+  try {
+    const all = await getAllClasses()
+    if (seq !== request) return
+    roster.value = all
+    const id = course.value?.id
+    if (!id) return
+    const snapshot = await loadPlanning(id, all)
+    if (seq !== request) return
+    graph.value = snapshot.graph
+    files.value = snapshot.files
+    versions.value = snapshot.versions
+  } catch {
+    if (seq === request) error.value = true
+  } finally {
+    if (seq === request) loading.value = false
+  }
+}
+watch(() => route.query.courseId, (id, previous) => {
+  // Choosing a cell adds the default course to the URL, without changing the data.
+  if (!loading.value && !error.value && !previous && Number(id) === courses.value[0]?.id) return
+  void load()
+}, { immediate: true })
+watch(() => route.fullPath, () => { confirmation.value = undefined })
+
+useTeachingChanges(changes => {
+  if (!saving.value && (changes.has('graph') || changes.has('classes') || changes.has('materials'))) void load()
+})
+
+async function copy() {
+  const file = confirmation.value
+  const cls = target.value
+  const point = selected.value?.point
+  if (!file || !cls || !point || saving.value || cls.status !== 'OPEN' || !candidates.value.includes(file)) return
+  const seq = request
+  saving.value = true
+  try {
+    const chapterId = chapter.value?.id
+    const { data } = await reuseResource(file, cls.id, point.id)
+    publishTeachingChange('materials')
+    if (seq !== request) return
+    if (data.classId !== cls.id) throw new Error()
+    const sameCell = cls.id === target.value?.id && chapterId === chapter.value?.id
+    files.value = [data, ...files.value]
+    if (!sameCell) return
+    await router.replace({ query: { ...route.query, courseId: course.value?.id, classId: cls.id,
+      catalogNodeId: chapterId, nodeId: point.id } })
+    toast?.('已加入' + cls.className + ' · ' + point.nodeName)
+  } catch {
+    if (seq !== request) return
+    await load()
+    toast?.('请核对最新的来源资料和目标班级，再尝试复用')
+  } finally {
+    saving.value = false
+    confirmation.value = undefined
+  }
+}
+</script>
+
+<template>
+  <div class="compare" v-loading="loading">
+    <header>
+      <div>
+        <h1 class="page-title">班级对照</h1>
+        <select v-if="courses.length" aria-label="切换课程" :value="course?.id || ''" :disabled="saving"
+          @change="router.replace({ query: { courseId: ($event.target as HTMLSelectElement).value } })">
+          <option disabled value="">请选择课程</option>
+          <option v-for="c in courses" :key="c.id" :value="c.id">{{ classCourseName(c) }}</option>
+        </select>
+      </div>
+      <div class="actions" v-if="course">
+        <el-button :icon="User" @click="router.push('/teacher/courses/' + course.id + '/classes')">管理教学班</el-button>
+        <el-button type="primary" :icon="Collection" @click="router.push(catalogLink)">课程目录</el-button>
+      </div>
+    </header>
+    <el-result v-if="error" icon="warning" title="未能加载班级资料">
+      <template #extra><el-button @click="load">重新加载</el-button></template>
+    </el-result>
+    <template v-else-if="!loading">
+      <el-empty v-if="!course || !matrix.length" :description="!course ? '请先选择可用课程' : '先在课程目录中添加章节，再核对资料'">
+        <RouterLink :to="course ? catalogLink : '/teacher/courses'">{{ course ? '编辑目录' : '课程管理' }}</RouterLink>
+      </el-empty>
+      <div v-else class="spread">
+        <section>
+          <div class="toolbar">
+            <h2>章节资料</h2>
+            <div class="segment">
+              <button :aria-pressed="!gapsOnly" @click="gapsOnly = false">全部章节</button>
+              <button :aria-pressed="gapsOnly" @click="gapsOnly = true">只看缺口</button>
+            </div>
+          </div>
+          <div class="scroller" v-if="rows.length" tabindex="0" aria-label="按班级和章节横向滚动">
+            <table aria-label="各班章节资料对照">
+              <thead><tr><th scope="col">授课内容</th>
+                <th v-for="c in classes" :key="c.id" scope="col" :class="{ pinned: c.id === target?.id }">
+                  {{ c.className }}<small v-if="c.status !== 'OPEN'"> · 已归档</small>
+                </th>
+              </tr></thead>
+              <tbody>
+                <tr v-for="row in rows" :key="row.id">
+                  <th scope="row" :class="{ child: row.parentId }"><small>{{ row.code }}</small> {{ row.title }}</th>
+                  <td v-for="group in row.cells" :key="group.id">
+                    <button :aria-pressed="chapter?.id === row.id && group.id === target?.id"
+                      :aria-label="[row.title, group.className, cellLabel(group)].join('，')"
+                      :class="{ gap: !group.archived && group.missing.length }" @click="choose(row.id, group.id)">
+                      <span v-if="group.rows.length && group.rows.length <= 5" class="meter" aria-hidden="true">
+                        <i v-for="r in group.rows" :key="r.point.id" :class="{ filled: r.files.length }" />
+                      </span>
+                      <span v-else-if="group.rows.length">{{ group.rows.length - group.missing.length }}/{{ group.rows.length }}</span>
+                      {{ cellLabel(group) }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-else class="no-gap" role="status">开放班级暂无已关联知识点的资料缺口。</p>
+          <footer>蓝色短条表示已有资料。章、节分别核对直接关联的知识点，跨章节资料也计入。版本资料按发布范围统计，草稿不计入。</footer>
+        </section>
+        <aside ref="detail" v-if="chapter">
+          <template v-if="target && cell">
+            <b>{{ chapter.code }}　/　{{ target.className }}</b>
+            <h2 aria-live="polite">{{ chapter.title }}</h2>
+            <p v-if="cell.unknown" class="alert">{{ cell.unknown }} 份旧资料的关联无法读取，请先核对。</p>
+            <select v-if="compactTopics" class="topic-picker" aria-label="选择要核对的知识点" :value="selected?.point.id"
+              @change="choose(chapter.id, target.id, Number(($event.target as HTMLSelectElement).value))">
+              <option v-for="r in cell.rows" :key="r.point.id" :value="r.point.id">
+                {{ r.point.nodeName }} · {{ r.files.length ? r.files.length + ' 份资料' : cell.archived ? '无资料' : cell.unknown ? '待核对' : '待补' }}
+              </option>
+            </select>
+            <div class="tabs" v-else-if="cell.rows.length">
+              <button v-for="r in cell.rows" :key="r.point.id" :aria-pressed="r.point.id === selected?.point.id"
+                @click="choose(chapter.id, target.id, r.point.id)">{{ r.point.nodeName }}</button>
+            </div>
+            <p v-else>这一项还没有直接关联知识点。可在目录里关联，或选择具体小节。</p>
+            <template v-if="selected">
+              <RouterLink v-for="f in selected.files" :key="f.id" class="file" :to="preview(f.id, target.status === 'OPEN' ? target.id : undefined)">
+                <el-icon><Document /></el-icon>{{ f.resourceTitle }}
+              </RouterLink>
+              <p v-if="!selected.files.length && !cell.unknown">本班暂未关联「{{ selected.point.nodeName }}」资料。</p>
+              <template v-if="target.status === 'OPEN' && !cell.unknown">
+                <div v-for="f in otherEditions" :key="f.id" class="paper">
+                  <strong>{{ f.resourceTitle }}</strong>
+                  <small>版本资料可在教学资源中调整发布范围。</small>
+                  <RouterLink :to="{ name: 'teacher-resources', query: { courseId: course.id, resourceId: f.id } }">查看发布范围</RouterLink>
+                </div>
+                <article v-for="f in candidates" :key="f.id">
+                  <div class="paper">
+                    <el-icon><Document /></el-icon>
+                    <strong>{{ f.resourceTitle }}</strong>
+                    <p v-if="f.id === candidates[0]?.id && excerpt">{{ excerpt }}</p>
+                    <small v-else>{{ f.fileName }}</small>
+                  </div>
+                  <div class="direction">{{ nameOf(f.classId) }} <el-icon><Right /></el-icon> <b>{{ target.className }}</b></div>
+                  <RouterLink class="outline" :to="preview(f.id)">预览来源资料</RouterLink>
+                  <button class="primary" :disabled="saving" @click="confirmation = f">复用到{{ target.className }}</button>
+                </article>
+                <RouterLink class="file" :to="{ name: 'teacher-resources', query: { action: 'upload', courseId: course.id,
+                  classId: target.id, catalogNodeId: chapter.id, nodeId: selected.point.id } }"><el-icon><Upload /></el-icon>补充资料</RouterLink>
+              </template>
+              <p v-else-if="target.status !== 'OPEN'">班级已归档，仅可查看资料。</p>
+              <RouterLink v-else class="file" :to="{ path: '/teacher/resources', query: { courseId: course.id, classId: target.id } }">核对资料关联</RouterLink>
+            </template>
+          </template>
+          <p v-else>原教学班已不可用，请在左侧重新选班。</p>
+          <RouterLink class="back" :to="catalogLink">回到本节备课</RouterLink>
+        </aside>
+      </div>
+    </template>
+    <el-dialog :model-value="!!confirmation" title="确认复用资料" width="480px" :show-close="!saving"
+      :close-on-click-modal="!saving" :close-on-press-escape="!saving" @close="confirmation = undefined">
+      <template v-if="confirmation && target">
+        <strong>{{ confirmation.resourceTitle }}</strong>
+        <p>{{ nameOf(confirmation.classId) }} → {{ target.className }}</p>
+        <p>将一并关联 {{ linkedIds(confirmation.knowledgeNodeIdsJson)?.map(id => graph.find(n => n.id === id)?.nodeName || '待核对').join('、') }}</p>
+        <p>沿用同一文件、目录和下载设置，两班各自管理，观看记录分开统计。</p>
+      </template>
+      <template #footer>
+        <el-button :disabled="saving" @click="confirmation = undefined">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="copy">确认加入{{ target?.className }}</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.compare { padding: var(--page-pad); min-height: 340px; overflow-wrap: anywhere; }
+header, .toolbar, .file, .direction, .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header, .toolbar { justify-content: space-between; }
+header { margin-bottom: 22px; }
+header > div { min-width: 0; max-width: 100%; }
+header .el-button { margin: 0; }
+h1, h2 { margin: 0; }
+h2 { font-size: 18px; font-weight: 600; }
+select { margin-top: 7px; color: var(--muted); background: transparent; border: none; max-width: 100%; cursor: pointer; }
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 29%); gap: 22px; align-items: start; }
+section, aside { background: white; border: 1px solid var(--line); border-radius: 13px; min-width: 0; overflow: hidden; }
+.toolbar, aside { padding: 22px 24px; }
+button:where(:not(.el-button)) { color: var(--muted); border: none; background: none; }
+button:where(:not(.el-button)):hover, a:hover { color: var(--blue-dark); background: var(--soft); }
+.segment { background: var(--wash); padding: 4px; border-radius: 8px; }
+.segment button { padding: 6px 12px; font-size: 13px; border-radius: 5px; }
+.segment button[aria-pressed=true] { color: var(--blue); background: white; box-shadow: 0 1px 4px #15204620; }
+.scroller { overflow: auto; max-height: 64vh; }
+table { border-spacing: 0; width: 100%; text-align: left; }
+td, th { padding: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 163px; height: 58px; }
+th { padding: 14px 20px; font-weight: 500; }
+th:first-child { min-width: 190px; position: sticky; left: 0; z-index: 1; background: white; }
+thead th, thead th:first-child { background: var(--wash); color: var(--muted); position: sticky; top: 0; z-index: 2; font-size: 13px; }
+thead th:first-child { z-index: 3; }
+th.child { padding-left: 32px; }
+small, p, footer { font-size: 13px; color: var(--muted); line-height: 1.75; }
+th small { margin-right: 7px; }
+td button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px 18px; width: 100%; height: 100%; }
+td button:focus-visible { outline-offset: -4px; }
+.gap, .alert { color: #905118; background: #fff9ed; }
+td button[aria-pressed=true], th.pinned { color: var(--blue); background: var(--soft); }
+td button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--blue); font-weight: 600; }
+.meter { display: flex; gap: 3px; }
+i { width: 14px; height: 7px; border-radius: 2px; background: #dae1ef; }
+i.filled { background: #6489df; }
+footer, .back { display: block; border-top: 1px solid var(--line); padding: 16px 22px; }
+.no-gap { padding: 22px; }
+aside b, a { color: var(--blue); text-decoration: none; }
+aside h2 { font-size: 21px; margin: 10px 0; }
+.topic-picker { width: 100%; padding: 9px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 7px; }
+.paper + .paper, .paper + article { margin-top: 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--line); }
+.tabs button { padding: 12px 0; border-bottom: 3px solid transparent; }
+.tabs button[aria-pressed=true] { border-color: var(--blue); color: var(--blue); font-weight: 600; }
+.file { padding: 13px 0; }
+.paper { display: grid; gap: 5px; padding: 18px; background: var(--soft); border-radius: 8px; }
+.paper p { margin: 4px 0 0; font-size: 13px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.paper .el-icon { color: var(--blue); font-size: 26px; }
+.direction { font-size: 13px; margin: 14px 0; }
+.outline, .primary { display: block; padding: 10px; text-align: center; width: 100%; border-radius: 7px; margin-bottom: 9px; border: 1px solid var(--line); }
+.primary { background: var(--blue); color: white; }
+.primary:hover { background: var(--blue-dark); color: white; }
+.back { text-align: center; padding-bottom: 0; margin-top: 10px; }
+@container (max-width: 865px) { .spread { grid-template-columns: minmax(0,1fr); } }
+@container (max-width: 560px) {
+  .toolbar, aside { padding: 16px; }
+  .segment button { padding: 7px 9px; }
+  th.child { padding-left: 13px; }
+  td, th, th:first-child { min-width: 113px; padding: 8px; font-size: 13px; }
+  td { padding: 0; }
+  td button { flex-direction: column; align-items: start; padding: 10px; }
+}
+</style>

@@ -69,7 +69,7 @@ function mapRows(ids: number[], prefix: string, codes: string) {
 <style scoped>
 .witness {
   font-size: 14px;
-  color: #254854;
+  color: #394968;
   line-height: 1.7;
   overflow-wrap: anywhere;
   padding: 12px 0 0;
@@ -77,11 +77,11 @@ function mapRows(ids: number[], prefix: string, codes: string) {
 .witness h4 {
   margin: 8px 0;
   font-size: 1.12em;
-  color: #12685f;
+  color: var(--blue);
 }
 .witness .mapping {
   font-variant-numeric: tabular-nums;
-  background: #eaf7f4;
+  background: var(--soft);
   padding: 10px;
   border-radius: 8px;
 }
@@ -94,12 +94,12 @@ function mapRows(ids: number[], prefix: string, codes: string) {
 }
 .witness small {
   display: block;
-  color: #516975;
+  color: var(--muted);
   font-size: 0.92em;
 }
 .witness button {
   padding: 9px 14px;
-  background: #10766a;
+  background: var(--blue);
   border: 0;
   cursor: pointer;
   color: white;
@@ -108,10 +108,10 @@ function mapRows(ids: number[], prefix: string, codes: string) {
   margin-top: 6px;
 }
 .witness button:hover {
-  background: #0d655b;
+  background: var(--blue);
 }
 .witness button:focus-visible {
-  outline: 2px solid #08675c;
+  outline: 2px solid var(--blue-dark);
   outline-offset: 3px;
 }
 </style>

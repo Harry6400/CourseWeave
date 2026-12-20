@@ -43,9 +43,9 @@ function selectUnit(event: Event) {
 </template>
 <style scoped>
 .launch,.pick,nav,.launch nav a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.launch{padding:10px 14px;background:linear-gradient(95deg,#e9f6ef,#f2f9f8);border-block:1px solid #d9ebe6;color:#096858;font-size:13px;justify-content:space-between}
+.launch{padding:10px 14px;background:linear-gradient(95deg,#e9f6ef,var(--soft));border-block:1px solid #dce7fc;color:var(--blue);font-size:13px;justify-content:space-between}
 .pick{flex:1 1 300px;min-width:0}
-select{font:inherit;cursor:pointer;min-width:102px;width:150px;flex:1 1 120px;max-width:min(220px,100%);padding:7px 4px;border:1px solid #d1e7dd;border-radius:7px;background:white;color:#164a42;font-weight:600;text-overflow:ellipsis}
+select{font:inherit;cursor:pointer;min-width:102px;width:150px;flex:1 1 120px;max-width:min(220px,100%);padding:7px 4px;border:1px solid #dce7fc;border-radius:7px;background:white;color:var(--blue-dark);font-weight:600;text-overflow:ellipsis}
 .launch nav a{gap:4px;font-weight:600;text-decoration:none;color:inherit;padding:7px 5px;border-radius:6px}
 .launch nav a:hover{background:#fff;box-shadow:0 1px 6px #21443710}
 </style>

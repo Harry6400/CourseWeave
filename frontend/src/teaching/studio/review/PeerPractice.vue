@@ -55,6 +55,6 @@ function add() {
   </section>
 </template>
 <style scoped>
-.roles{display:flex;gap:4px 12px;flex-wrap:wrap;margin:4px 0 10px;font-size:13px;color:#516b76}
-.covered{color:#087568;font-weight:600}
+.roles{display:flex;gap:4px 12px;flex-wrap:wrap;margin:4px 0 10px;font-size:13px;color:var(--muted)}
+.covered{color:var(--blue);font-weight:600}
 </style>

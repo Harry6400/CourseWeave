@@ -57,18 +57,18 @@ const tasks = computed(() => {
   </section>
 </template>
 <style scoped>
-.readiness{margin-top:18px;color:#133e37;padding:18px 21px;background:linear-gradient(114deg,#e4f3ea,#f6faf9);border:1px solid #d1e7df;border-radius:15px;container-type:inline-size}
+.readiness{margin-top:18px;color:var(--ink);padding:18px 21px;background:linear-gradient(110deg,#e3ecff,#f3f7ff);border:1px solid #dce7fc;border-radius:15px;container-type:inline-size}
 header,li>div,a{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 h2{font-size:17px;margin:0}
-select{border:1px solid #c5ded6;border-radius:7px;max-width:100%;color:#204d43;padding:6px 8px;background:white;font-size:13px}
+select{border:1px solid #b8ccf5;border-radius:7px;max-width:100%;color:var(--blue-dark);padding:6px 8px;background:white;font-size:13px}
 header a{margin-left:auto}
 ol{margin:17px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 li{border-radius:10px;padding:13px 14px;background:white;display:grid;gap:6px;font-size:13px}
 i{font-style:normal;font-weight:650;display:inline-grid;place-items:center;background:#fff0dc;color:#ad6416;border-radius:50%;width:23px;height:23px}
-.ok i{background:#e1f6eb;color:#007355}
+.ok i{background:#e7f7ef;color:#117654}
 b{font-size:17px}
-span{color:#5f747a;overflow-wrap:anywhere}
-a,button{font:inherit;text-decoration:none;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;padding:0;color:#086853;text-align:left}
+span{color:var(--muted);overflow-wrap:anywhere}
+a,button{font:inherit;text-decoration:none;border:none;background:none;cursor:pointer;font-size:13px;font-weight:600;padding:0;color:var(--blue-dark);text-align:left}
 a:hover,button:hover{text-decoration:underline}
 @container(max-width:650px){ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:315px){ol{grid-template-columns:1fr}}

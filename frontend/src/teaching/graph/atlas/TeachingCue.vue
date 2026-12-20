@@ -77,8 +77,8 @@ const route = computed(() => {
 </template>
 <style scoped>
 .cue {
-  background: linear-gradient(115deg, #ebf8f5, #f1f9fa);
-  color: #284b53;
+  background: linear-gradient(115deg, var(--soft), var(--soft));
+  color: var(--blue);
   padding: 11px 12px;
   font-size: 13px;
   border-radius: 11px;
@@ -94,7 +94,7 @@ button,
 }
 header {
   font-weight: 650;
-  color: #09685e;
+  color: var(--blue);
 }
 header > i {
   font-size: 16px;
@@ -104,7 +104,7 @@ p {
 }
 button,
 summary {
-  color: #096b61;
+  color: var(--blue);
   background: transparent;
   border: none;
   padding: 2px 0;
@@ -127,7 +127,7 @@ header button {
 }
 .topics button {
   background: white;
-  border: 1px solid #d1e5df;
+  border: 1px solid #b8ccf5;
   padding: 3px 6px;
   border-radius: 7px;
   overflow-wrap: anywhere;
@@ -138,12 +138,12 @@ small,
 }
 .links {
   margin-top: 7px;
-  border-top: 1px solid #c7e4df;
+  border-top: 1px solid #b8ccf5;
   padding-top: 7px;
   width: 100%;
 }
 .cue :deep(pre) {
-  background: #173545;
+  background: var(--ink);
   border-radius: 7px;
   padding: 9px;
   margin: 6px 0;

@@ -36,17 +36,17 @@ const hints = computed(() =>
   align-items: center;
   flex-wrap: wrap;
   margin: 0 0 10px;
-  color: #536573;
+  color: var(--muted);
 }
 button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  border: 1px solid #bfdcd5;
-  background: #f7fcfb;
+  border: 1px solid #b8ccf5;
+  background: var(--wash);
   cursor: pointer;
-  color: #0b695a;
+  color: var(--blue);
   padding: 5px 9px;
   border-radius: 7px;
   line-height: 1.4;
@@ -55,14 +55,14 @@ button {
   max-width: 100%;
 }
 button:hover {
-  background: #e5f5ef;
+  background: var(--soft);
 }
 button:focus-visible {
-  outline: 3px solid #12685b;
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 small {
   font-size: 12px;
-  color: #536573;
+  color: var(--muted);
 }
 </style>

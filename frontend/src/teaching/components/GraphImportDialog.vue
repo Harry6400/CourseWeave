@@ -299,7 +299,7 @@ async function submit() {
 .import-panel {
   display: grid;
   gap: 12px;
-  color: #475569;
+  color: var(--muted);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -307,12 +307,12 @@ async function submit() {
   min-width: 0;
 }
 strong {
-  color: #14213d;
+  color: var(--ink);
   font-weight: 600;
 }
 .meta b {
-  color: #12695e;
-  background: #e7f5f3;
+  color: var(--blue);
+  background: var(--soft);
   padding: 1px 7px;
   border-radius: 4px;
 }
@@ -332,7 +332,7 @@ p {
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
-  color: #566c80;
+  color: var(--muted);
   font-size: 13px;
 }
 .meta strong {
@@ -347,7 +347,7 @@ p {
   text-align: left;
 }
 .summary strong {
-  color: #096e60;
+  color: var(--blue);
   font-size: 14px;
 }
 .actions > div:last-child {
@@ -361,12 +361,12 @@ p {
   margin-left: 0;
 }
 .actions .el-button--primary {
-  --el-button-disabled-bg-color: #79afa8;
-  --el-button-disabled-border-color: #79afa8;
-  --el-button-bg-color: #108171;
-  --el-button-border-color: #108171;
-  --el-button-hover-bg-color: #137264;
-  --el-button-hover-border-color: #137264;
+  --el-button-disabled-bg-color: #486fd0;
+  --el-button-disabled-border-color: #486fd0;
+  --el-button-bg-color: var(--blue);
+  --el-button-border-color: var(--blue);
+  --el-button-hover-bg-color: var(--blue);
+  --el-button-hover-border-color: var(--blue);
 }
 @media (max-width: 450px) {
   .actions .el-button {

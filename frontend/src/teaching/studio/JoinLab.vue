@@ -47,6 +47,6 @@ const result=computed(()=>{
   <PythonLab v-if="seed" start="join" :seed="seed" @close="seed=undefined"/>
 </template>
 <style scoped>
-.smallest { border:1px solid #c4e1de; border-radius:9px; padding:12px; margin-bottom:10px }
-.smallest summary { cursor:pointer; color:#0e6c62; font-weight:600; line-height:1.65 }
+.smallest { border:1px solid #b8ccf5; border-radius:9px; padding:12px; margin-bottom:10px }
+.smallest summary { cursor:pointer; color:var(--blue); font-weight:600; line-height:1.65 }
 </style>

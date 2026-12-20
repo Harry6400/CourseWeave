@@ -6,33 +6,33 @@ const { moving } = useGraphMotion()
   <svg class="course-art" :class="{moving}" viewBox="0 0 468 192" fill="none" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="cw-screen" x1="0" y1="0" x2="0.95" y2="0.85">
-        <stop stop-color="#136a67"/><stop offset="1" stop-color="#0f3f4b"/>
+        <stop stop-color="#2655c1"/><stop offset="1" stop-color="#142e73"/>
       </linearGradient>
       <linearGradient id="cw-leaf" x1="0" y1="0" x2="1" y2="1">
-        <stop stop-color="#82daca"/><stop offset="1" stop-color="#24a698"/>
+        <stop stop-color="#82daca"/><stop offset="1" stop-color="#4074dc"/>
       </linearGradient>
       <linearGradient id="cw-sheet" x1="0" y1="0" x2="0.8" y2="1">
-        <stop stop-color="white"/><stop offset="1" stop-color="#ebfbf7"/>
+        <stop stop-color="white"/><stop offset="1" stop-color="#ebf2ff"/>
       </linearGradient>
       <pattern id="cw-net" width="36" height="18" patternUnits="userSpaceOnUse">
-        <path d="m0 0 36 18M36 0 0 18" stroke="#499f91" stroke-opacity=".16" stroke-width=".6"/>
+        <path d="m0 0 36 18M36 0 0 18" stroke="#4972c4" stroke-opacity=".16" stroke-width=".6"/>
       </pattern>
       <filter id="cw-shadow" x="-30%" y="-40%" width="165%" height="190%">
-        <feDropShadow dx="1" dy="8" stdDeviation="7" flood-color="#1c766e" flood-opacity=".16"/>
+        <feDropShadow dx="1" dy="8" stdDeviation="7" flood-color="#1b4498" flood-opacity=".16"/>
       </filter>
     </defs>
     <path d="M0 88 180 0h288v151l-44 23H177z" fill="url(#cw-net)"/>
-    <g stroke="#74bcb3" stroke-width="1.4">
+    <g stroke="#86a8e4" stroke-width="1.4">
       <path d="m8 124 80-40 144 72 177-87 60 30M31 44l120 60 76-38 173 86" stroke-dasharray="4 5"/>
       <path d="m129 133 86-43 93 46 145-72"/>
     </g>
-    <g fill="white" stroke="#6cbeb0" stroke-width="2">
+    <g fill="white" stroke="#749ddd" stroke-width="2">
       <circle cx="31" cy="44" r="4"/><circle cx="151" cy="104" r="4"/>
       <circle cx="409" cy="69" r="4"/><circle cx="400" cy="152" r="4"/>
       <circle cx="129" cy="133" r="5"/><circle cx="88" cy="84" r="3"/>
     </g>
     <g filter="url(#cw-shadow)" stroke-linejoin="round">
-      <path d="m167 119 102-52 107 53v10l-102 51-107-52z" fill="#379e92"/>
+      <path d="m167 119 102-52 107 53v10l-102 51-107-52z" fill="#4673cb"/>
       <path d="m167 119 102-52 107 53-102 51z" fill="url(#cw-leaf)"/>
       <path d="m171 107 100-49 103 51v9l-100 49-103-51z" fill="#afe9da"/>
       <path d="m171 107 100-49 103 51-100 49z" fill="url(#cw-sheet)" stroke="#81cab9"/>
@@ -52,12 +52,12 @@ const { moving } = useGraphMotion()
       </g>
     </g>
     <g class="chart" transform="matrix(1 -.34 0 1 295 84)" filter="url(#cw-shadow)">
-      <rect width="85" height="60" rx="8" fill="url(#cw-sheet)" stroke="#91cec2" stroke-width="1.3"/>
-      <path d="M12 48h60" stroke="#aad8d2" stroke-width="2" stroke-linecap="round"/>
+      <rect width="85" height="60" rx="8" fill="url(#cw-sheet)" stroke="#90b4ed" stroke-width="1.3"/>
+      <path d="M12 48h60" stroke="#b0c5ef" stroke-width="2" stroke-linecap="round"/>
       <rect x="16" y="30" width="9" height="13" rx="2" fill="#9fdcd1"/>
       <rect x="30" y="23" width="9" height="20" rx="2" fill="#56c2ac"/>
       <rect x="44" y="28" width="9" height="15" rx="2" fill="#f5bb69"/>
-      <rect x="58" y="13" width="9" height="30" rx="2" fill="#138a7c"/>
+      <rect x="58" y="13" width="9" height="30" rx="2" fill="#2550bc"/>
     </g>
     <g transform="translate(125 75) rotate(-8)" filter="url(#cw-shadow)">
       <rect width="51" height="42" rx="10" fill="white" stroke="#b3ded6"/>

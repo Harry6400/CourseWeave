@@ -69,12 +69,12 @@ function fill() {
 </template>
 <style scoped>
 .seed {
-  background: linear-gradient(108deg, #eef8f6, #f3f8fe);
+  background: linear-gradient(108deg, var(--soft), #f3f8fe);
   padding: 14px 16px;
   margin: 10px 0 16px;
-  border: 1px solid #d2e8e5;
+  border: 1px solid #dce7fc;
   border-radius: 11px;
-  color: #1f4750;
+  color: var(--blue-dark);
   font-size: 14px;
   line-height: 1.65;
 }
@@ -88,27 +88,27 @@ button {
 }
 header {
   font-weight: 650;
-  color: #0e7469;
+  color: var(--blue);
   margin-bottom: 5px;
 }
 header span {
   margin-left: auto;
-  color: #416878;
+  color: var(--muted);
   font-size: 13px;
 }
 select {
   max-width: 75%;
   background: white;
-  border: 1px solid #c4ded9;
+  border: 1px solid #b8ccf5;
   border-radius: 6px;
   padding: 5px;
-  color: #1b5b5b;
+  color: var(--blue);
   cursor: pointer;
 }
 summary {
   cursor: pointer;
   margin: 5px 0;
-  color: #16756b;
+  color: var(--blue);
   font-size: 13px;
 }
 p {
@@ -119,16 +119,16 @@ div {
 }
 button {
   padding: 6px 11px;
-  border: 1px solid #badad6;
+  border: 1px solid #b8ccf5;
   border-radius: 7px;
   cursor: pointer;
-  color: #10685f;
+  color: var(--blue);
   background: white;
   font-size: 13px;
   font-weight: 550;
 }
 button:hover {
-  border-color: #228277;
+  border-color: var(--blue);
 }
 button.tutor {
   background: transparent;

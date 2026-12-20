@@ -55,18 +55,18 @@ const routesD = ['M15 26 C26 21 35 18 46 26 S65 42 83 47','M15 69 C24 76 34 73 4
 <style scoped>
 .scenery{height:212px;position:relative;border-block:1px solid #d7e8dc;background:linear-gradient(#f7fbf6,#e4f4eb 68%,#eef7f2);container-type:inline-size;isolation:isolate}
 .land,.roads{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
-.roads path{fill:none;stroke:#74a899;stroke-width:2;stroke-dasharray:4 6;vector-effect:non-scaling-stroke}
-.roads .active{stroke:#11775e;stroke-width:3;stroke-dasharray:none}
+.roads path{fill:none;stroke:#486fd0;stroke-width:2;stroke-dasharray:4 6;vector-effect:non-scaling-stroke}
+.roads .active{stroke:var(--blue);stroke-width:3;stroke-dasharray:none}
 .roads .motion{stroke:#b0f3ca;stroke-dasharray:10 108;stroke-linecap:round}
 @media(prefers-reduced-motion:no-preference){.motion{animation:current 4s linear infinite}}
 @keyframes current{to{stroke-dashoffset:-236}}
-.scenery button{position:absolute;transform:translate(-50%,-50%);cursor:pointer;background:none;border:0;padding:0;font:inherit;color:#3c6359}
-button .el-icon{height:39px;width:39px;font-size:20px;display:grid;place-items:center;border-radius:50%;border:2px solid #92bcae;background:#fff;box-shadow:0 3px 10px #16553b18}
-.on .el-icon{border-color:#0e7b62;color:#02634a}
-button[aria-pressed=true] .el-icon,button:hover .el-icon{color:white;background:#086454;box-shadow:0 0 0 5px #0d745724,0 4px 12px #083a2b26}
-button.last .el-icon{border-radius:14px;background:#144f42;color:#d0f6d6;transform:rotate(6deg)}
+.scenery button{position:absolute;transform:translate(-50%,-50%);cursor:pointer;background:none;border:0;padding:0;font:inherit;color:var(--blue)}
+button .el-icon{height:39px;width:39px;font-size:20px;display:grid;place-items:center;border-radius:50%;border:2px solid #849fdf;background:#fff;box-shadow:0 3px 10px #16553b18}
+.on .el-icon{border-color:var(--blue);color:var(--blue-dark)}
+button[aria-pressed=true] .el-icon,button:hover .el-icon{color:white;background:var(--blue-dark);box-shadow:0 0 0 5px #0d745724,0 4px 12px #083a2b26}
+button.last .el-icon{border-radius:14px;background:var(--blue-dark);color:#d0f6d6;transform:rotate(6deg)}
 button span{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-size:13px;line-height:20px;white-space:nowrap;border-radius:6px;padding:1px 6px;background:#fffffff2}
-.on span{font-weight:650;color:#094f40}
+.on span{font-weight:650;color:var(--blue-dark)}
 b{color:#8d5b1c;font-weight:600}
 @container(max-width:455px){button span{font-size:11px}button b{display:block;line-height:13px}button .el-icon{width:32px;height:32px;font-size:17px}}
 </style>

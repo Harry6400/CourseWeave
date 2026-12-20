@@ -51,12 +51,12 @@ const consent = defineModel<boolean>({ required: true })
   display: grid;
   gap: 14px;
   font-size: 14px;
-  color: #385462;
+  color: #394968;
   line-height: 1.7;
 }
 strong {
   font-size: 17px;
-  color: #153f4c;
+  color: var(--ink);
 }
 p {
   margin: 0;
@@ -67,18 +67,18 @@ p {
   justify-content: space-between;
   padding: 14px;
   gap: 10px;
-  background: #edf8f6;
+  background: var(--soft);
   border-radius: 10px;
 }
 b {
-  color: #116e65;
+  color: var(--blue);
   margin-inline: 4px;
   font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 input,
 progress {
-  accent-color: #137b70;
+  accent-color: var(--blue);
 }
 progress {
   width: 100%;

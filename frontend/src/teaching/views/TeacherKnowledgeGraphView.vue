@@ -1063,7 +1063,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
 <style scoped>
 .match-reason {
   display: block;
-  color: #4b6874;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
   margin-top: 2px;
@@ -1076,8 +1076,8 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
   border: none;
   padding: 2px 6px;
   border-radius: 4px;
-  background: #e4f4f1;
-  color: #0f685f;
+  background: var(--soft);
+  color: var(--blue);
   cursor: pointer;
   overflow-wrap: anywhere;
   font: inherit;
@@ -1095,7 +1095,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #506b78;
+  color: var(--muted);
   cursor: pointer;
   font-size: 13px;
   padding: 5px;
@@ -1103,8 +1103,8 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
 }
 .removed-link:hover,
 .removed-link:focus-visible {
-  background: #ebf6f3;
-  color: #0e7063;
+  background: var(--soft);
+  color: var(--blue);
 }
 .removed-link:disabled {
   opacity: 0.6;

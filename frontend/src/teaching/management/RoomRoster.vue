@@ -93,9 +93,9 @@ function remove(student: TeacherStudent) {
 </template>
 
 <style scoped>
-.roster{padding:12px 0;color:#355e58;font-size:14px}
+.roster{padding:12px 0;color:var(--blue);font-size:14px}
 form,.member{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
 form{padding-bottom:14px}
-.member{padding:8px 0;border-top:1px solid #e4edea;overflow-wrap:anywhere}
-input{flex:1 1 90px;min-width:0;border:1px solid #d1e2df;border-radius:7px;padding:8px;font:inherit}
+.member{padding:8px 0;border-top:1px solid #dce7fc;overflow-wrap:anywhere}
+input{flex:1 1 90px;min-width:0;border:1px solid #b8ccf5;border-radius:7px;padding:8px;font:inherit}
 </style>

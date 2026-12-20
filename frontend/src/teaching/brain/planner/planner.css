@@ -2,12 +2,12 @@
   container-type: inline-size;
   display: grid;
   gap: 16px;
-  color: #183946;
+  color: var(--ink);
   font-size: 14px;
-  --green: #0b776b;
+  --green: var(--blue);
 }
 .pane {
-  border: 1px solid #dfe9eb;
+  border: 1px solid #dce7fc;
   border-radius: 15px;
   background: #fff;
   padding: 22px;
@@ -53,9 +53,9 @@ select {
   height: 39px;
   border-radius: 9px;
   padding: 0 9px;
-  color: #2b4855;
+  color: #394968;
   background: #fff;
-  border: 1px solid #cfdddf;
+  border: 1px solid #b8ccf5;
 }
 button {
   border: 0;
@@ -66,26 +66,26 @@ button:focus-visible,
 a:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #188f86;
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 .durations {
   display: flex;
   padding: 4px;
   border-radius: 9px;
-  background: #edf4f4;
+  background: var(--soft);
   min-height: 46px;
   box-sizing: border-box;
 }
 .durations button {
   flex: 1;
-  color: #536c77;
+  color: var(--muted);
   border-radius: 7px;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 .durations button[aria-pressed='true'] {
-  color: #096b61;
+  color: var(--blue);
   background: white;
   box-shadow: 0 1px 5px #23595724;
   font-weight: 700;
@@ -111,7 +111,7 @@ h3 {
 }
 p {
   font-size: 13px;
-  color: #4f6875;
+  color: var(--muted);
   line-height: 1.7;
 }
 .actions button {
@@ -120,7 +120,7 @@ p {
   font-weight: 600;
   font-size: 13px;
   justify-content: center;
-  border: 1px solid #c7e3de;
+  border: 1px solid #b8ccf5;
 }
 .actions .primary {
   color: white;
@@ -128,12 +128,12 @@ p {
   border-color: var(--green);
 }
 .primary:hover {
-  background: #085b52;
+  background: var(--blue-dark);
 }
 .secondary:hover,
 .durations button:hover,
 .periods button:hover {
-  background: #dcf5ee;
+  background: #dce7fc;
 }
 .periods {
   display: flex;
@@ -147,22 +147,22 @@ p {
   white-space: nowrap;
   padding: 7px 11px;
   font-size: 13px;
-  color: #55707a;
-  background: #f4f7f8;
+  color: var(--muted);
+  background: var(--wash);
 }
 .periods button[aria-pressed='true'] {
   color: var(--green);
-  background: #dbf2ed;
+  background: #dce7fc;
   font-weight: 600;
 }
 .durations small { display:block; font-size:11px; margin-top:2px; white-space:nowrap; font-weight:500 }
-.shortlist.pane { padding:13px 20px; background:#f0f9f5; border-color:#cce5dc }
-.shortlist summary { font-weight:650; color:#116652; cursor:pointer }
+.shortlist.pane { padding:13px 20px; background:var(--soft); border-color:#b8ccf5 }
+.shortlist summary { font-weight:650; color:var(--blue); cursor:pointer }
 .shortlist p { font-size:13px; margin:12px 0 }
 .shortlist > div { display:flex; flex-wrap:wrap; gap:9px }
-.shortlist button { flex:1 1 185px; background:#fff; border:1px solid #bcded3; border-radius:9px; text-align:left; padding:11px 14px; color:#164b43 }
-.shortlist button:hover { border-color:#108577 }
-.shortlist span { display:block; color:#57727a; font-size:12px; margin-top:6px }
+.shortlist button { flex:1 1 185px; background:#fff; border:1px solid #b8ccf5; border-radius:9px; text-align:left; padding:11px 14px; color:var(--blue-dark) }
+.shortlist button:hover { border-color:var(--blue) }
+.shortlist span { display:block; color:var(--muted); font-size:12px; margin-top:6px }
 .bar {
   display: flex;
   height: 42px;
@@ -180,22 +180,22 @@ p {
   border:0;
   gap:6px;
   border-radius:5px;
-  color:#1d5954;
-  background:#d4efe6;
+  color:var(--blue);
+  background:#dce7fc;
   container-type:inline-size;
 }
 .bar button:nth-child(even) {
-  background: #c1e5dd;
+  background: #b8ccf5;
 }
 .bar button:focus-visible { outline-offset: -3px }
-.bar button:hover { box-shadow: inset 0 0 0 2px #108577 }
+.bar button:hover { box-shadow: inset 0 0 0 2px var(--blue) }
 .bar span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px }
 .bar b { font-size:12px; font-variant-numeric:tabular-nums }
 @container (max-width:74px) { .bar span { display:none } }
 .bar button.warm { color:#814400; background:#f9e1bb }
-.bar button.focus { box-shadow:inset 0 -3px #128b75 }
+.bar button.focus { box-shadow:inset 0 -3px var(--blue) }
 .bar button[aria-pressed=true] {
-  background: #076859;
+  background: var(--blue-dark);
   color:white;
 }
 .bar .review {
@@ -204,7 +204,7 @@ p {
 }
 .legend {
   margin-bottom: 18px;
-  color: #536c78;
+  color: var(--muted);
   font-size: 12px;
 }
 .layout {
@@ -225,7 +225,7 @@ p {
   border: 1px solid transparent;
   text-align: left;
   font-size: 13px;
-  color: #5c7280;
+  color: var(--muted);
   box-sizing: border-box;
   gap: 12px;
 }
@@ -239,16 +239,16 @@ p {
   place-items: center;
   height: 30px;
   border-radius: 50%;
-  background: #edf7f5;
+  background: var(--soft);
   font-weight: 600;
   color: var(--green);
 }
 .step:hover {
-  background: #f5faf9;
+  background: var(--wash);
 }
 .step[aria-pressed='true'] {
-  background: #effaf7;
-  border-color: #92d0c7;
+  background: var(--soft);
+  border-color: #849fdf;
   color: var(--green);
 }
 .step[aria-pressed='true'] .num {
@@ -262,12 +262,12 @@ p {
 }
 .slot b,
 .end b {
-  color: #203e4b;
+  color: var(--ink);
   font-size: 14px;
 }
 .slot small {
-  color: #146b61;
-  background: #d8f3ed;
+  color: var(--blue);
+  background: #dce7fc;
   padding: 2px 5px;
   border-radius: 5px;
 }
@@ -276,7 +276,7 @@ p {
   background: #fff0e1;
 }
 .end {
-  border-top: 1px dashed #dae4eb;
+  border-top: 1px dashed var(--line);
   padding-right: 37px;
 }
 .end span {
@@ -287,8 +287,8 @@ aside {
   align-self: start;
   background:
     radial-gradient(#d0e8e470 0.8px, transparent 1px) 0 0/16px 16px,
-    linear-gradient(130deg, #edf9f6, #eff6fd);
-  border: 1px solid #daecec;
+    linear-gradient(130deg, var(--soft), #eff6fd);
+  border: 1px solid #dce7fc;
   border-radius: 12px;
   overflow-wrap: anywhere;
 }
@@ -308,7 +308,7 @@ aside h3 {
   font-size: 13px;
 }
 .prompt b {
-  color: #31596f;
+  color: #394968;
 }
 .prompt p {
   margin-top: 4px;
@@ -328,8 +328,8 @@ a:hover,
 }
 .method {
   font-size: 13px;
-  color: #506975;
-  border-top: 1px solid #e8efef;
+  color: var(--muted);
+  border-top: 1px solid var(--soft);
   margin-top: 18px;
   padding-top: 14px;
 }

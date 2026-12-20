@@ -25,7 +25,7 @@ watch(() => props.total, (total) => {
 </template>
 
 <style scoped>
-.list-pager { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:15px 20px;color:#506771;font-size:13px;font-variant-numeric:tabular-nums }
+.list-pager { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:15px 20px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums }
 .list-pager :deep(.el-pagination) { flex-wrap:wrap;gap:6px }
 @media(max-width:650px) {
   .list-pager { padding:12px }

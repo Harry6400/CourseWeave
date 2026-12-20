@@ -396,8 +396,8 @@ async function saveStudent() {
 </template>
 
 <style scoped>
-.roster-hint { margin:10px 0 14px;padding:9px 14px;font-size:13px;color:#386e62;background:#edf7f3;border-radius:8px }
-.person.quiet-link { font-weight:600;overflow-wrap:anywhere;color:#153841 }
+.roster-hint { margin:10px 0 14px;padding:9px 14px;font-size:13px;color:var(--blue);background:var(--soft);border-radius:8px }
+.person.quiet-link { font-weight:600;overflow-wrap:anywhere;color:var(--ink) }
 .help { margin:16px 3px }
 .read-only { padding:12px 20px;background:#fff5e3;color:#805307 }
 </style>
