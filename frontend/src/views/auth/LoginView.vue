@@ -34,7 +34,7 @@ const handleSubmit = async () => {
       router.push('/teacher')
     } else {
       userStore.clearAuth()
-      errorMessage.value = '请使用教师账号登录课脉'
+      errorMessage.value = '请使用教师账号登录文枢'
     }
   } catch (err: any) {
     errorMessage.value = err?.message || '登录失败，请重试'
@@ -71,7 +71,7 @@ const handleSubmit = async () => {
             </div>
 
             <div class="brand-caption">
-              <h1>课脉</h1>
+              <h1>文枢</h1>
               <p>Python 编程与数据分析基础 · 教师端</p>
             </div>
           </div>
@@ -82,7 +82,7 @@ const handleSubmit = async () => {
         <div class="right-panel">
           <div class="form-container">
             <header class="form-header">
-              <h2>课脉</h2>
+              <h2>文枢</h2>
               <p>欢迎回来，请登录您的账户</p>
             </header>
 

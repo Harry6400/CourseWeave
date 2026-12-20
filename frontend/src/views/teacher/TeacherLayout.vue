@@ -78,13 +78,13 @@ const toggleSidebar = () => {
   <main class="teacher-admin-layout">
     <aside class="teacher-sidebar" :class="{ collapsed: isSidebarCollapsed }">
       <div class="sidebar-header">
-        <a class="brand" href="/teacher" aria-label="课脉">
+        <a class="brand" href="/teacher" aria-label="文枢">
           <span class="brand-mark">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 7.5c1.4-2.1 3.8-1.7 5 .1 1.2-1.8 3.6-2.2 5-.1 1.6 2.3-.1 5.2-5 8.5-4.9-3.3-6.6-6.2-5-8.5Z" />
             </svg>
           </span>
-          <span class="brand-text">课脉</span>
+          <span class="brand-text">文枢</span>
         </a>
 
         <button class="collapse-toggle" aria-label="切换侧边栏" :aria-expanded="!isSidebarCollapsed" type="button" @click="toggleSidebar">

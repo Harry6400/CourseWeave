@@ -1,4 +1,4 @@
-# 课脉 CourseWeave
+# 文枢 CourseWeave
 
 第 21 组 · 智慧课程 T6-1「课程大脑」教师端
 

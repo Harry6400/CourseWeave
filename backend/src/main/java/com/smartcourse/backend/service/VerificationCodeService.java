@@ -104,7 +104,7 @@ public class VerificationCodeService {
             message.setFrom(from);
         }
         message.setTo(email);
-        message.setSubject("课脉验证码");
+        message.setSubject("文枢验证码");
         message.setText("您的" + purposeLabel(purpose) + "验证码是：" + code
                 + "。验证码 " + expiresMinutes + " 分钟内有效，如非本人操作请忽略。");
         mailSender.send(message);
