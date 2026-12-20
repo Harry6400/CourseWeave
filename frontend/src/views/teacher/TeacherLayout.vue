@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../../stores/user'
 
+import { Fold, Expand, ArrowDown, Grid, Aim, Guide, ChatLineRound, Reading } from '@element-plus/icons-vue'
 import { menu as teaching } from '../../teaching/routes'
 import { menu as assessment } from '@assessment-routes'
 
-const menuItems = [
-  ...teaching,
-  ...assessment,
-  { label: '个人中心', icon: 'profile', path: '/teacher/profile' },
-]
+const planning = ['/teacher/radar', '/teacher/ask', '/teacher/planner', '/teacher/studio']
+const groups = computed(() => [
+  { title: '教学工作', items: teaching.filter(item => !planning.includes(item.path) && !['building','users'].includes(item.icon)) },
+  { title: '备课与课堂', items: teaching.filter(item => planning.includes(item.path)) },
+  { title: '班级与学生', items: teaching.filter(item => ['building','users'].includes(item.icon)) },
+  { title: '教学评估', items: assessment },
+].filter(group => group.items.length))
 
 const router = useRouter()
 const route = useRoute()
@@ -28,14 +31,37 @@ onMounted(() => {
   void userStore.fetchUser()
 })
 
+function handleCommand(cmd: string) {
+  if (cmd === 'profile') void router.push('/teacher/profile')
+  else if (cmd === 'logout') userStore.logout()
+}
+
+const collapsed = ref(false)
+const mobileNav = ref(false)
+const navigation = ref<HTMLElement>()
+const toggle = ref<HTMLButtonElement>()
+const viewport = window.matchMedia('(max-width: 900px)')
+function onResize() {
+  if (!viewport.matches) mobileNav.value = false
+}
+onMounted(() => viewport.addEventListener('change', onResize))
+onUnmounted(() => viewport.removeEventListener('change', onResize))
+const main = ref<HTMLElement>()
+const active = (path: string) => route.path === path || route.path.startsWith(path + '/')
+const section = computed(() => groups.value.find(g => g.items.some(i => active(i.path)))?.title || '个人中心')
+const title = computed(() => [...teaching, ...assessment].find(item => active(item.path))?.label || '个人中心')
+const closeNav = () => { mobileNav.value = false }
+watch(mobileNav, open => {
+  if (!open) toggle.value?.focus()
+  else navigation.value?.querySelector<HTMLElement>('a.active, nav a')?.focus()
+}, { flush: 'post' })
 watch(() => route.path, () => {
-  isUserMenuOpen.value = false
-})
-const activeMenu = computed(() => {
-  return menuItems.find((item) => route.path === item.path || route.path.startsWith(`${item.path}/`))?.label ?? '工作台'
-})
-const isUserMenuOpen = ref(false)
-const isSidebarCollapsed = ref(window.matchMedia('(max-width: 760px)').matches)
+  closeNav()
+  main.value?.scrollTo(0, 0)
+  navigation.value?.querySelector('a.active')?.scrollIntoView({ block: 'nearest' })
+  document.title = title.value + ' · 文枢'
+}, { immediate: true, flush: 'post' })
+provide('teacherTopbar', '#teacher-context')
 const toastMessage = ref('')
 let toastTimer: number | undefined
 
@@ -49,65 +75,29 @@ const showToast = (message: string) => {
 
 provide('showTeacherToast', showToast)
 
-const selectMenu = (item: (typeof menuItems)[number]) => {
-  if (route.path !== item.path) {
-    router.push(item.path)
-  }
-}
-
-const handleGoProfile = () => {
-  isUserMenuOpen.value = false
-  router.push('/teacher/profile')
-}
-
-const handleLogout = () => {
-  isUserMenuOpen.value = false
-  userStore.logout()
-}
-
-const toggleUserMenu = () => {
-  isUserMenuOpen.value = !isUserMenuOpen.value
-}
-
-const toggleSidebar = () => {
-  isSidebarCollapsed.value = !isSidebarCollapsed.value
-}
+onUnmounted(() => window.clearTimeout(toastTimer))
 </script>
 
 <template>
-  <main class="teacher-admin-layout">
-    <aside class="teacher-sidebar" :class="{ collapsed: isSidebarCollapsed }">
-      <div class="sidebar-header">
-        <a class="brand" href="/teacher" aria-label="文枢">
-          <span class="brand-mark">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7 7.5c1.4-2.1 3.8-1.7 5 .1 1.2-1.8 3.6-2.2 5-.1 1.6 2.3-.1 5.2-5 8.5-4.9-3.3-6.6-6.2-5-8.5Z" />
-            </svg>
-          </span>
-          <span class="brand-text">文枢</span>
-        </a>
-
-        <button class="collapse-toggle" aria-label="切换侧边栏" :aria-expanded="!isSidebarCollapsed" type="button" @click="toggleSidebar">
-          <svg viewBox="0 0 24 24" :class="{ 'is-flipped': isSidebarCollapsed }">
-            <path d="M4 6h16M4 12h10M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-
-      <nav class="side-nav" aria-label="教师端导航">
-        <button
-          v-for="item in menuItems"
-          :key="item.label"
-          type="button"
-          class="menu-item"
-          :class="{ active: activeMenu === item.label }"
-          :aria-label="item.label"
-          :title="isSidebarCollapsed ? item.label : ''"
-          @click="selectMenu(item)"
-        >
-          <span class="menu-item-content">
+  <div class="teacher-admin-layout" :class="{ collapsed }" @keydown.esc="closeNav">
+    <a class="skip" href="#main-content" @click.prevent="main?.focus()">跳到主要内容</a>
+    <aside ref="navigation" id="teacher-menu" :class="{ visible: mobileNav }" class="teacher-sidebar">
+      <RouterLink class="brand" to="/teacher/workbench" aria-label="文枢工作台" @click="closeNav">
+        <img src="/favicon.svg" alt="" width="32" height="32"><span>文枢</span>
+      </RouterLink>
+      <nav aria-label="教师端导航">
+        <div v-for="group in groups" :key="group.title" class="group">
+          <div class="group-title">{{ group.title }}</div>
+          <RouterLink v-for="item in group.items" :key="item.path" :to="item.path" @click="closeNav"
+            :class="{ active: active(item.path) }" :aria-label="item.label" :title="item.label"
+            :aria-current="active(item.path) ? 'page' : undefined">
             <span class="menu-icon" aria-hidden="true">
-              <svg v-if="item.icon === 'desktop'" viewBox="0 0 24 24">
+              <Grid v-if="item.icon === 'compare'" />
+              <Aim v-else-if="item.path === '/teacher/radar'" />
+              <ChatLineRound v-else-if="item.path === '/teacher/ask'" />
+              <Guide v-else-if="item.path === '/teacher/planner'" />
+              <Reading v-else-if="item.path === '/teacher/studio'" />
+              <svg v-else-if="item.icon === 'desktop'" viewBox="0 0 24 24">
                 <rect x="4" y="5" width="16" height="11" rx="2" />
                 <path d="M9 20h6M12 16v4" />
               </svg>
@@ -152,473 +142,89 @@ const toggleSidebar = () => {
               <svg v-else-if="item.icon === 'chart'" viewBox="0 0 24 24">
                 <path d="M4 19V5M4 19h16M7 15l3-3 3 2 5-7" />
               </svg>
-              <svg v-else-if="item.icon === 'profile'" viewBox="0 0 24 24">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
-              </svg>
             </span>
             <span class="menu-label">{{ item.label }}</span>
-          </span>
-        </button>
+          </RouterLink>
+        </div>
       </nav>
+      <button class="fold" type="button" :aria-label="collapsed ? '展开导航' : '收起导航'" @click="collapsed = !collapsed">
+        <el-icon><Expand v-if="collapsed"/><Fold v-else/></el-icon><span v-if="!collapsed">收起导航</span>
+      </button>
     </aside>
-
-    <section class="workspace-shell">
+    <button v-if="mobileNav" class="shade" aria-label="关闭导航" @click="closeNav" />
+    <div class="workspace-shell" :inert="mobileNav">
       <header class="teacher-topbar">
-        <div class="topbar-actions">
-          <div class="user-menu-wrapper">
-            <button class="user-entry" type="button" @click="toggleUserMenu">
-              <span class="avatar" aria-hidden="true"><img v-if="avatarUrl" :src="avatarUrl" alt="" /><span v-else>{{ displayName.slice(0, 1) }}</span></span>
-              <span>Hi，{{ displayName }}</span>
-              <svg class="chevron" :class="{ open: isUserMenuOpen }" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m7 10 5 5 5-5" />
-              </svg>
-            </button>
-
-            <Transition name="fade-down">
-              <div v-if="isUserMenuOpen" class="user-dropdown">
-                <button type="button" @click="handleGoProfile">个人中心</button>
-                <button type="button" @click="handleLogout">退出登录</button>
-              </div>
-            </Transition>
-          </div>
+        <button ref="toggle" class="hamburger" aria-label="切换侧边栏" aria-controls="teacher-menu"
+          :aria-expanded="mobileNav" @click="mobileNav = !mobileNav"><el-icon><Expand /></el-icon></button>
+        <div id="teacher-context">
+          <span v-if="route.name !== 'teacher-workbench'">{{ section }}<template v-if="section !== title">　/　{{ title }}</template></span>
         </div>
+        <el-dropdown trigger="click" @command="handleCommand">
+          <button class="user-entry" aria-label="个人中心和退出登录">
+            <span class="avatar"><img width="33" height="33" v-if="avatarUrl" :src="avatarUrl" alt=""><template v-else>{{ displayName.slice(0,1) }}</template></span>
+            <span class="user-name">{{ displayName }}</span><el-icon><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </header>
-
-      <Transition name="toast-fade">
-        <div v-if="toastMessage" class="toast">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <path d="M12 8v4M12 16h.01"></path>
-          </svg>
-          {{ toastMessage }}
-        </div>
-      </Transition>
-
-      <div class="workspace-body" aria-label="主内容区">
-        <router-view />
-      </div>
-    </section>
-  </main>
+      <main ref="main" id="main-content" tabindex="-1" class="workspace-body" aria-label="主内容区"><router-view /></main>
+    </div>
+    <Transition name="toast"><div v-if="toastMessage" role="status" class="toast">{{ toastMessage }}</div></Transition>
+  </div>
 </template>
 
 <style scoped>
-.teacher-admin-layout {
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  overflow: hidden;
-  background: #f7f9fa;
-  color: #2f3a43;
-  font-family: Inter, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
-}
-
-/* --- 侧边栏及头部样式 --- */
+.skip { position: absolute; left: -1000px; z-index: 150; padding: 12px 20px; color: var(--blue); background: white; }
+.skip:focus { left: 16px; top: 10px; }
+.workspace-body:focus-visible { outline-offset: -3px; }
+.teacher-admin-layout { display: flex; height: 100dvh; color: var(--ink); background: var(--wash); font-size: 14px; }
 .teacher-sidebar {
-  width: 200px;
-  height: 100vh;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  background: #ffffff;
-  border-right: 1px solid #eef0f2;
-  transition: width 0.3s cubic-bezier(0.2, 0, 0, 1);
-  overflow: hidden;
-  z-index: 10;
+  flex: none; display: flex; flex-direction: column; width: 200px; background: white;
+  border-right: 1px solid var(--line); transition: width .18s ease-out;
 }
-
-.teacher-sidebar.collapsed {
-  width: 64px;
+.brand, nav a, .fold, .user-entry, .teacher-topbar { display: flex; align-items: center; gap: 12px; }
+button, a { background: none; border: none; color: inherit; text-decoration: none; }
+.brand { padding-left: 28px; height: 70px; flex: none; color: var(--blue); font-size: 22px; font-weight: 700; gap: 9px; }
+nav { padding: 10px 14px; flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: #d8e1f3 transparent; }
+.group + .group { margin-top: 15px; }
+.group-title { margin: 0 15px 8px; font-size: 12px; color: var(--muted); }
+.group:first-child .group-title { display: none; }
+nav a, .fold { font-weight: 500; color: #415171; border-radius: 8px; padding: 0 15px; height: clamp(35px, 4.4vh, 43px); white-space: nowrap; }
+nav a + a { margin-top: 2px; }
+nav a:hover, .fold:hover, .user-entry:hover { background: var(--wash); color: var(--blue); }
+nav a.active { background: var(--soft); color: var(--blue); font-weight: 600; }
+.menu-icon, .fold .el-icon { width: 19px; height: 19px; flex: none; font-size: 19px; }
+.menu-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.menu-icon svg[xmlns] { fill: currentColor; stroke: none; }
+.fold { margin: 10px 14px; color: var(--muted); }
+.workspace-shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.teacher-topbar { height: 70px; flex: none; background: white; border-bottom: 1px solid var(--line); padding: 0 var(--gutter); gap: 20px; }
+#teacher-context { flex: 1; min-width: 0; color: var(--muted); font-weight: 500; }
+.user-entry { gap: 8px; padding: 5px; border-radius: 8px; color: var(--ink); }
+.user-name { max-width: 110px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.avatar { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--soft); font-weight: 600; color: var(--blue); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.workspace-body { overflow: auto; flex: 1; container-type: inline-size; }
+.toast { position: fixed; top: 18px; max-width: 90vw; left: 50%; transform: translateX(-50%); color: white; padding: 11px 20px; border-radius: 9px; background: var(--ink); z-index: 5000; }
+.toast-enter-active, .toast-leave-active { transition: opacity .15s; }
+.toast-enter-from, .toast-leave-to { opacity: 0; }
+.hamburger, .shade { display: none; }
+@media (min-width: 901px) {
+  .collapsed .teacher-sidebar { width: 76px; }
+  .collapsed :is(.menu-label, .group-title, .brand span) { display: none; }
+  .collapsed .brand { padding-left: 22px; }
 }
-
-.sidebar-header {
-  height: 56px; /* 统一高度 56px */
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px 0 20px;
-  white-space: nowrap;
-  overflow: hidden;
-  border-bottom: 1px solid transparent; /* 预留边框位置避免跳动 */
-}
-
-.collapsed .sidebar-header {
-  justify-content: center;
-  padding: 0;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #2f3a43;
-  text-decoration: none;
-}
-
-.collapsed .brand {
-  display: none;
-}
-
-.brand-mark {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: #67c8b8;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
-}
-
-.brand-mark svg {
-  width: 16px;
-  height: 16px;
-  fill: white;
-}
-
-.brand-text {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.collapse-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  background: transparent;
-  color: #95a0aa;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.collapse-toggle:hover {
-  background: #f3f4f6;
-  color: #45b9aa;
-}
-
-.collapse-toggle svg {
-  width: 20px;
-  height: 20px;
-  transition: transform 0.3s ease;
-}
-
-.collapse-toggle svg.is-flipped {
-  transform: rotate(180deg);
-}
-
-/* --- 导航菜单样式 --- */
-.side-nav {
-  padding: 12px 0;
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-.side-nav::-webkit-scrollbar {
-  width: 4px;
-}
-.side-nav::-webkit-scrollbar-thumb {
-  background: #eef0f2;
-  border-radius: 4px;
-}
-
-.menu-item {
-  position: relative;
-  width: 100%;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  padding: 0 20px;
-  border: 0;
-  background: transparent;
-  color: #5f6872;
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  white-space: nowrap;
-  transition: all 0.2s ease;
-}
-
-.menu-item-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.collapsed .menu-item {
-  padding: 0;
-  justify-content: center;
-}
-
-/* 细腻的交互：hover 时整体内容向右微微偏移 */
-.menu-item:hover .menu-item-content {
-  transform: translateX(4px);
-}
-.collapsed .menu-item:hover .menu-item-content {
-  transform: none; /* 收起状态不偏移 */
-}
-
-.menu-item:hover {
-  color: #45b9aa;
-  background: #f8fbfb;
-}
-
-.menu-item.active {
-  background: #f0f9f8;
-  color: #3fb8aa;
-  font-weight: 600;
-}
-
-.menu-item.active .menu-item-content {
-  transform: translateX(4px);
-}
-.collapsed .menu-item.active .menu-item-content {
-  transform: none;
-}
-
-.menu-item.active::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: 10px;
-  width: 4px;
-  height: 28px;
-  border-radius: 999px 0 0 999px;
-  background: #45b9aa;
-}
-
-.menu-icon {
-  color: #95a0aa;
-  display: flex;
-  align-items: center;
-  transition: color 0.2s ease;
-}
-
-.menu-item.active .menu-icon,
-.menu-item:hover .menu-icon {
-  color: #45b9aa;
-}
-
-.menu-icon svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.collapsed .menu-label {
-  display: none;
-}
-
-/* --- 右侧工作区及顶部导航栏 --- */
-.workspace-shell {
-  position: relative;
-  min-width: 0;
-  flex: 1;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: #f7f9fa;
-}
-
-.workspace-body {
-  flex: 1;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  background: #f5f7f8;
-}
-.workspace-body::-webkit-scrollbar {
-  display: none;
-}
-
-.teacher-topbar {
-  height: 56px; /* 提升高度，显得更加大气 */
-  flex: 0 0 56px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 24px;
-  background: #ffffff;
-  border-bottom: 1px solid #eef0f2;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02); /* 增加极弱的底阴影增强立体感 */
-  z-index: 5;
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 28px; /* 增加按钮间距 */
-  color: #5f6872;
-  font-size: 13px; /* 稍微调大字号 */
-}
-
-.user-menu-wrapper {
-  position: relative;
-}
-
-.topbar-action,
-.user-entry {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.topbar-action:hover,
-.user-entry:hover {
-  color: #45b9aa;
-}
-
-.topbar-action:active {
-  transform: scale(0.96); /* 点击时的微缩放反馈 */
-}
-
-.chevron {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  color: #a2aab3;
-  transition: transform 0.3s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.chevron.open {
-  transform: rotate(180deg);
-}
-
-.user-entry {
-  height: 36px; /* 增加点击区域高度 */
-  padding: 0 8px 0 4px;
-  border-radius: 999px;
-}
-
-.user-entry:hover {
-  background: #f4f6f8;
-}
-
-.avatar {
-  width: 26px; /* 头像稍微放大一点 */
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #e7f2fb;
-  border: 1px solid #eef0f2;
-}
-
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-/* 下拉菜单样式优化 */
-.user-dropdown {
-  position: absolute;
-  top: 44px;
-  right: 0;
-  z-index: 20;
-  width: 120px;
-  padding: 6px;
-  border: 1px solid #eef0f2;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(32, 42, 52, 0.08);
-  transform-origin: top right;
-}
-
-.user-dropdown button {
-  width: 100%;
-  height: 34px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #4f5963;
-  font-size: 13px;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.user-dropdown button:hover {
-  background: #f0f9f8;
-  color: #45b9aa;
-}
-
-/* 下拉菜单动画 */
-.fade-down-enter-active,
-.fade-down-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.fade-down-enter-from,
-.fade-down-leave-to {
-  opacity: 0;
-  transform: translateY(-8px) scale(0.98);
-}
-
-/* --- 修复的 Toast 样式 --- */
-.toast {
-  position: absolute;
-  top: 76px; /* 位于 Topbar 下方 */
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3000;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: #45b9aa;
-  border: none;
-  border-radius: 8px;
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 500;
-  box-shadow: 0 4px 16px rgba(69, 185, 170, 0.3);
-}
-
-.toast svg {
-  color: #ffffff;
-}
-
-/* Toast 动画 */
-.toast-fade-enter-active,
-.toast-fade-leave-active {
-  transition: all 0.3s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.toast-fade-enter-from,
-.toast-fade-leave-to {
-  opacity: 0;
-  transform: translate(-50%, -16px);
+@media (max-width: 900px) {
+  .teacher-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 101; visibility: hidden; transform: translateX(-100%); transition: transform .18s, visibility .18s; }
+  .teacher-sidebar.visible { visibility: visible; transform: none; transition: transform .18s; }
+  .shade { display: block; position: fixed; inset: 0; background: #17254455; z-index: 100; }
+  .hamburger { display: grid; place-items: center; font-size: 22px; padding: 6px; }
+  .fold, .user-name { display: none; }
+  .teacher-topbar { height: 60px; gap: 8px; padding: 0 12px; }
 }
 </style>

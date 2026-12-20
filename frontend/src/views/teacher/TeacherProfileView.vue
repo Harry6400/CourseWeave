@@ -226,7 +226,7 @@ onMounted(() => {
     <header class="profile-hero">
       <div class="hero-titles">
         <h1 class="page-title">个人中心</h1>
-        <p class="page-desc">管理您的个人资料、账号安全与教学信息。</p>
+        <p class="page-desc">个人资料、账号安全与授课班级</p>
       </div>
       <button class="save-btn" type="button" :disabled="saving" @click="handleSaveProfile">
         <el-icon><Check /></el-icon> {{ saving ? '保存中...' : '保存更改' }}
@@ -415,13 +415,13 @@ onMounted(() => {
 
 <style scoped>
 .profile-container {
-  --primary-color: #2fb8aa;
-  --primary-hover: #26a79a;
+  --primary-color: var(--blue);
+  --primary-hover: var(--blue-dark);
   --warning-color: #FF7D00;
-  --text-main: #1D2129;
+  --text-main: var(--ink);
   --text-regular: #4E5969;
-  --text-secondary: #86909C;
-  --border-light: #F2F3F5;
+  --text-secondary: var(--muted);
+  --border-light: var(--line);
   --bg-white: #FFFFFF;
   --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
 
@@ -429,9 +429,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  height: 100%;
-  padding: 24px 28px;
-  background: #f2f6fb;
+  padding: var(--page-pad);
+  background: var(--wash);
   box-sizing: border-box;
 }
 
@@ -439,11 +438,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--bg-white);
-  border-radius: 12px;
-  padding: 24px 32px;
-  box-shadow: var(--card-shadow);
-  border: 1px solid var(--border-light);
+
   flex-shrink: 0;
 }
 
@@ -455,13 +450,12 @@ onMounted(() => {
   color: white; border: none;
   padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 600;
   cursor: pointer; display: flex; align-items: center; gap: 6px;
-  box-shadow: 0 4px 12px rgba(47, 184, 170, 0.2); transition: 0.3s;
+  box-shadow: 0 4px 12px rgba(37, 80, 188, 0.2); transition: 0.3s;
 }
-.save-btn:hover { background: var(--primary-hover); transform: translateY(-2px); }
+.save-btn:hover { background: var(--primary-hover);  }
 
 .profile-content-scroll {
   flex: 1;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -543,7 +537,7 @@ onMounted(() => {
 .modern-input :deep(.el-input__wrapper.is-focus) {
   background-color: var(--bg-white);
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(47, 184, 170, 0.1);
+  box-shadow: 0 0 0 3px rgba(37, 80, 188, 0.1);
 }
 .modern-input :deep(.is-disabled .el-input__wrapper) {
   background-color: #F2F3F5;
@@ -596,7 +590,7 @@ onMounted(() => {
   cursor: pointer;
   transition: 0.3s;
 }
-.action-btn.ghost:hover { background: #F0F9F8; border-color: var(--primary-color); }
+.action-btn.ghost:hover { background: var(--soft); border-color: var(--primary-color); }
 
 .classes-loading {
   display: flex; align-items: center; gap: 8px;
@@ -656,5 +650,12 @@ onMounted(() => {
   .account-item { flex-direction: column; align-items: stretch; gap: 16px; }
   .action-btn.ghost { width: 100%; }
   .class-item { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+.item-left, .item-info, .class-info { min-width: 0; overflow-wrap: anywhere; }
+.item-icon-box { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .modern-card { padding: 18px; }
+  .save-btn { justify-content: center; }
+  .class-meta { flex-wrap: wrap; }
 }
 </style>

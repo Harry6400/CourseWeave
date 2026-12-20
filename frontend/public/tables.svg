@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 210" role="img" aria-label="两张表按相同键连接的示意图">
+<defs>
+<pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+<circle cx="2" cy="2" r=".95" fill="#fff" opacity=".25"/>
+</pattern>
+</defs>
+<rect width="360" height="210" fill="url(#grid)"/>
+<g transform="translate(184 106) rotate(-10) translate(-182 -100)">
+<g fill="none" stroke-width="2">
+<path d="M139 68H170Q181 68 181 79V111Q181 122 192 122H220" stroke="#86f0e9"/>
+<path d="M139 124H157Q166 124 166 134V168Q166 178 178 178H220" stroke="#ffce83"/>
+<path d="M135 96H190" stroke="#cbd9ff" stroke-dasharray="4 4"/>
+</g>
+<g transform="translate(22 29)">
+<rect width="118" height="110" rx="7" fill="#183d9d" stroke="#d5e3ff" stroke-width="1.5"/>
+<path d="M0 25h118M0 53h118M0 81h118M43 0v110" stroke="#d5e3ff" opacity=".62"/>
+<path d="M12 13h18M55 13h45" stroke="#d5e3ff" stroke-width="4"/>
+<g transform="translate(0 26)">
+<circle cx="21" cy="13" r="5" fill="#8ef0e7"/>
+<path d="M55 13h44" stroke="#8ef0e7" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g transform="translate(0 54)">
+<circle cx="21" cy="13" r="5" fill="#bdcefa"/>
+<path d="M55 13h29" stroke="#bdcefa" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g transform="translate(0 82)">
+<circle cx="21" cy="13" r="5" fill="#ffcf81"/>
+<path d="M55 13h44" stroke="#ffcf81" stroke-width="4" stroke-linecap="round"/>
+</g>
+</g>
+<g transform="translate(216 83)">
+<rect width="118" height="110" rx="7" fill="#183d9d" stroke="#d5e3ff" stroke-width="1.5"/>
+<path d="M0 25h118M0 53h118M0 81h118M43 0v110" stroke="#d5e3ff" opacity=".62"/>
+<path d="M12 13h18M55 13h45" stroke="#d5e3ff" stroke-width="4"/>
+<g transform="translate(0 26)">
+<circle cx="21" cy="13" r="5" fill="#8ef0e7"/>
+<path d="M55 13h44" stroke="#8ef0e7" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g transform="translate(0 54)">
+<circle cx="21" cy="13" r="5" fill="none"/>
+<path d="M55 13h29" stroke="none" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g transform="translate(0 82)">
+<circle cx="21" cy="13" r="5" fill="#ffcf81"/>
+<path d="M55 13h44" stroke="#ffcf81" stroke-width="4" stroke-linecap="round"/>
+</g>
+</g>
+<circle cx="188" cy="96" r="5" fill="none" stroke="#dbe5ff"/>
+<path d="M256 50h54m-16-16 16 16-16 16" stroke="#a7f4df" stroke-width="4" stroke-linecap="round" fill="none"/>
+</g>
+</svg>
