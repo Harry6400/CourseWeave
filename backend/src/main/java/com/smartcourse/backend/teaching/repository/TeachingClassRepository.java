@@ -14,8 +14,8 @@ public interface TeachingClassRepository extends JpaRepository<TeachingClass, Lo
     List<TeachingClass> findByTeacherIdAndDeletedFalse(Long teacherId);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select c from TeachingClass c where c.id = ?1 and c.deleted = false")
-    Optional<TeachingClass> lockForGraphImport(Long id);
+    @org.springframework.data.jpa.repository.Query("select c from TeachingClass c where c.id = ?1 and c.teacherId = ?2 and c.deleted = false")
+    Optional<TeachingClass> lockOwnedClass(Long id, Long teacherId);
 
     Optional<TeachingClass> findByInviteCodeAndDeletedFalse(String inviteCode);
 }

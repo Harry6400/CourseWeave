@@ -1,240 +1,101 @@
 package com.smartcourse.backend.teaching.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartcourse.backend.common.ApiResponse;
-import com.smartcourse.backend.common.BusinessException;
-import com.smartcourse.backend.teaching.dto.TeachingRequests.CreateKnowledgeEdgeRequest;
-import com.smartcourse.backend.teaching.dto.TeachingRequests.CreateKnowledgeNodeRequest;
-import com.smartcourse.backend.teaching.dto.TeachingRequests.UpdateKnowledgeEdgeRequest;
-import com.smartcourse.backend.teaching.dto.TeachingRequests.UpdateKnowledgeNodeRequest;
-import com.smartcourse.backend.teaching.entity.KnowledgeEdge;
 import com.smartcourse.backend.entity.KnowledgeNode;
-import com.smartcourse.backend.entity.TeachingClass;
-import com.smartcourse.backend.teaching.repository.KnowledgeEdgeRepository;
-import com.smartcourse.backend.teaching.repository.KnowledgeNodeRepository;
-import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
-import com.smartcourse.backend.teaching.service.TeacherCourseAccess;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
+import com.smartcourse.backend.teaching.dto.TeachingRequests.*;
+import com.smartcourse.backend.teaching.entity.KnowledgeEdge;
+import com.smartcourse.backend.teaching.knowledge.GraphCommands;
+import com.smartcourse.backend.teaching.knowledge.GraphQueries;
+import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/knowledge")
 public class KnowledgeController {
+    private final GraphCommands commands;
+    private final GraphQueries queries;
 
-    private final KnowledgeNodeRepository knowledgeNodeRepository;
-    private final KnowledgeEdgeRepository knowledgeEdgeRepository;
-    private final TeachingClassRepository teachingClassRepository;
-    private final TeacherCourseAccess access;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
-    public KnowledgeController(
-            KnowledgeNodeRepository knowledgeNodeRepository,
-            KnowledgeEdgeRepository knowledgeEdgeRepository,
-            TeachingClassRepository teachingClassRepository,
-            TeacherCourseAccess access
-    ) {
-        this.knowledgeNodeRepository = knowledgeNodeRepository;
-        this.knowledgeEdgeRepository = knowledgeEdgeRepository;
-        this.teachingClassRepository = teachingClassRepository;
-        this.access = access;
+    public KnowledgeController(GraphCommands commands, GraphQueries queries) {
+        this.commands = commands;
+        this.queries = queries;
     }
 
-    @PostMapping("/nodes")
-    public ApiResponse<KnowledgeNode> createNode(
-            @RequestHeader(value = "Authorization", required = false) String auth,
-            @RequestBody CreateKnowledgeNodeRequest request) {
-        access.requireTeacher(auth, request.courseId());
-        checkParent(auth, request.courseId(), request.parentId());
-        KnowledgeNode node = new KnowledgeNode();
-        node.setCourseId(request.courseId());
-        node.setCatalogNodeId(request.catalogNodeId());
-        node.setNodeName(request.nodeName());
-        node.setNodeCode(request.nodeCode());
-        node.setDescription(request.description());
-        node.setDifficulty(request.difficulty());
-        node.setLevel(request.level());
-        node.setParentId(request.parentId());
-        node.setSourceType("MANUAL");
-        node.setStatus("CONFIRMED");
-        return ApiResponse.success(knowledgeNodeRepository.save(node));
-    }
-
-    @PostMapping("/edges")
-    public ApiResponse<KnowledgeEdge> createEdge(
-            @RequestHeader(value = "Authorization", required = false) String auth,
-            @RequestBody CreateKnowledgeEdgeRequest request) {
-        var source = ownedNode(auth, request.sourceNodeId());
-        var target = ownedNode(auth, request.targetNodeId());
-        if (!source.getCourseId().equals(target.getCourseId()) || source.getId().equals(target.getId())) {
-            throw new BusinessException(400, "请选择同一课程的两个不同知识点");
-        }
-        KnowledgeEdge edge = new KnowledgeEdge();
-        edge.setSourceNodeId(request.sourceNodeId());
-        edge.setTargetNodeId(request.targetNodeId());
-        edge.setRelationType(request.relationType());
-        BigDecimal weight = request.weight();
-        edge.setWeight(weight == null ? BigDecimal.ONE : weight);
-        edge.setSourceType("MANUAL");
-        return ApiResponse.success(knowledgeEdgeRepository.save(edge));
+    @GetMapping("/courses")
+    public ApiResponse<List<Map<String, Object>>> getTeacherCourses(
+            @RequestHeader(value = "Authorization", required = false) String auth) {
+        return ApiResponse.success(queries.courses(auth));
     }
 
     @GetMapping("/graph")
     public ApiResponse<Map<String, Object>> graph(
             @RequestHeader(value = "Authorization", required = false) String auth,
             @RequestParam Long courseId) {
-        access.requireTeacher(auth, courseId);
-        List<KnowledgeNode> nodes = knowledgeNodeRepository.findByCourseIdAndDeletedFalse(courseId);
-        Set<Long> nodeIds = nodes.stream().map(KnowledgeNode::getId).collect(Collectors.toSet());
-        return ApiResponse.success(Map.of(
-                "nodes", nodes,
-                "edges", knowledgeEdgeRepository.findByDeletedFalse().stream()
-                        .filter(edge -> nodeIds.contains(edge.getSourceNodeId()) && nodeIds.contains(edge.getTargetNodeId()))
-                        .toList()
-        ));
+        return ApiResponse.success(queries.graph(auth, courseId));
+    }
+
+    @GetMapping("/v1/graph-version")
+    public ApiResponse<GraphQueries.GraphVersion> graphVersion(
+            @RequestHeader(value = "Authorization", required = false) String auth,
+            @Parameter(required = true) @RequestParam(required = false) Long courseId,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().cachePrivate().getHeaderValue());
+        return ApiResponse.success(queries.graphVersion(auth, courseId));
+    }
+
+    @PostMapping("/nodes")
+    public ApiResponse<KnowledgeNode> createNode(
+            @RequestHeader(value = "Authorization", required = false) String auth,
+            @RequestBody CreateKnowledgeNodeRequest request,
+            @RequestParam(required = false) Long expectedVersion) {
+        return ApiResponse.success(commands.createNode(auth, request, expectedVersion));
     }
 
     @PutMapping("/nodes/{nodeId}")
     public ApiResponse<KnowledgeNode> updateNode(
             @RequestHeader(value = "Authorization", required = false) String auth,
-            @PathVariable Long nodeId, @RequestBody UpdateKnowledgeNodeRequest request) {
-        KnowledgeNode node = ownedNode(auth, nodeId);
-        if (request.courseId() != null && !node.getCourseId().equals(request.courseId())) {
-            throw new BusinessException(400, "不能更换知识点所属课程");
-        }
-        checkParent(auth, node.getCourseId(), request.parentId());
-        if (request.catalogNodeId() != null) {
-            node.setCatalogNodeId(request.catalogNodeId());
-        }
-        if (request.nodeName() != null) {
-            node.setNodeName(request.nodeName());
-        }
-        if (request.nodeCode() != null) {
-            node.setNodeCode(request.nodeCode());
-        }
-        if (request.description() != null) {
-            node.setDescription(request.description());
-        }
-        if (request.difficulty() != null) {
-            node.setDifficulty(request.difficulty());
-        }
-        if (request.level() != null) {
-            node.setLevel(request.level());
-        }
-        if (request.parentId() != null) {
-            if (request.parentId().equals(nodeId)) {
-                throw new BusinessException(400, "不能将自己设为父节点");
-            }
-            node.setParentId(request.parentId());
-        }
-        return ApiResponse.success(knowledgeNodeRepository.save(node));
+            @PathVariable Long nodeId,
+            @RequestBody UpdateKnowledgeNodeRequest request,
+            @RequestParam(required = false) Long expectedVersion) {
+        return ApiResponse.success(commands.updateNode(auth, nodeId, request, expectedVersion));
     }
 
     @DeleteMapping("/nodes/{nodeId}")
     public ApiResponse<Void> deleteNode(
             @RequestHeader(value = "Authorization", required = false) String auth,
-            @PathVariable Long nodeId) {
-        KnowledgeNode node = ownedNode(auth, nodeId);
-        node.setDeleted(true);
-        knowledgeNodeRepository.save(node);
+            @PathVariable Long nodeId,
+            @RequestParam(required = false) Long expectedVersion) {
+        commands.deleteNode(auth, nodeId, expectedVersion);
         return ApiResponse.success();
+    }
+
+    @PostMapping("/edges")
+    public ApiResponse<KnowledgeEdge> createEdge(
+            @RequestHeader(value = "Authorization", required = false) String auth,
+            @RequestBody CreateKnowledgeEdgeRequest request,
+            @RequestParam(required = false) Long expectedVersion) {
+        return ApiResponse.success(commands.createEdge(auth, request, expectedVersion));
     }
 
     @PutMapping("/edges/{edgeId}")
     public ApiResponse<KnowledgeEdge> updateEdge(
             @RequestHeader(value = "Authorization", required = false) String auth,
-            @PathVariable Long edgeId, @RequestBody UpdateKnowledgeEdgeRequest request) {
-        KnowledgeEdge edge = knowledgeEdgeRepository.findById(edgeId)
-                .orElseThrow(() -> new BusinessException(6001, "关系不存在"));
-        ownedNode(auth, edge.getSourceNodeId());
-        ownedNode(auth, edge.getTargetNodeId());
-        if (request.relationType() != null) {
-            edge.setRelationType(request.relationType());
-        }
-        if (request.weight() != null) {
-            edge.setWeight(request.weight());
-        }
-        return ApiResponse.success(knowledgeEdgeRepository.save(edge));
+            @PathVariable Long edgeId,
+            @RequestBody UpdateKnowledgeEdgeRequest request,
+            @RequestParam(required = false) Long expectedVersion) {
+        return ApiResponse.success(commands.updateEdge(auth, edgeId, request, expectedVersion));
     }
 
     @DeleteMapping("/edges/{edgeId}")
     public ApiResponse<Void> deleteEdge(
             @RequestHeader(value = "Authorization", required = false) String auth,
-            @PathVariable Long edgeId) {
-        KnowledgeEdge edge = knowledgeEdgeRepository.findById(edgeId)
-                .orElseThrow(() -> new BusinessException(6001, "关系不存在"));
-        ownedNode(auth, edge.getSourceNodeId());
-        ownedNode(auth, edge.getTargetNodeId());
-        edge.setDeleted(true);
-        knowledgeEdgeRepository.save(edge);
+            @PathVariable Long edgeId,
+            @RequestParam(required = false) Long expectedVersion) {
+        commands.deleteEdge(auth, edgeId, expectedVersion);
         return ApiResponse.success();
-    }
-
-    @GetMapping("/courses")
-    public ApiResponse<List<Map<String, Object>>> getTeacherCourses(
-            @RequestHeader(value = "Authorization", required = false) String authorization
-    ) {
-        Long teacherId = access.teacherId(authorization);
-        List<TeachingClass> classes = teachingClassRepository.findByTeacherIdAndDeletedFalse(teacherId);
-
-        Set<String> seenCourses = new HashSet<>();
-        List<Map<String, Object>> courses = new ArrayList<>();
-
-        for (TeachingClass tc : classes) {
-            if ("IMPORTED".equals(tc.getClassType())) continue;
-            Map<String, Object> courseInfo = parseCourseInfo(tc.getCourseInfoJson());
-            String courseName = String.valueOf(courseInfo.getOrDefault("courseName", tc.getClassName()));
-
-            if (!seenCourses.contains(courseName)) {
-                seenCourses.add(courseName);
-                Map<String, Object> course = new LinkedHashMap<>();
-                course.put("id", tc.getId());
-                course.put("courseName", courseName);
-                course.put("className", tc.getClassName());
-                course.put("semester", tc.getSemester());
-                courses.add(course);
-            }
-        }
-
-        return ApiResponse.success(courses);
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> parseCourseInfo(String courseInfoJson) {
-        if (courseInfoJson == null || courseInfoJson.isBlank()) return Map.of();
-        try {
-            return objectMapper.readValue(courseInfoJson, Map.class);
-        } catch (Exception e) {
-            return Map.of();
-        }
-    }
-
-    private KnowledgeNode ownedNode(String auth, Long id) {
-        if (id == null) throw new BusinessException(400, "请指定知识点");
-        KnowledgeNode node = knowledgeNodeRepository.findById(id).filter(n -> !n.getDeleted())
-                .orElseThrow(() -> new BusinessException(404, "知识点不存在"));
-        access.requireTeacher(auth, node.getCourseId());
-        return node;
-    }
-
-    private void checkParent(String auth, Long courseId, Long parentId) {
-        if (parentId != null && !courseId.equals(ownedNode(auth, parentId).getCourseId())) {
-            throw new BusinessException(400, "父节点必须属于当前课程");
-        }
     }
 }

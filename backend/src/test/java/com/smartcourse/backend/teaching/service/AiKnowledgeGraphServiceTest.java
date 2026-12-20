@@ -128,6 +128,24 @@ class AiKnowledgeGraphServiceTest {
         assertThatThrownBy(() -> f.service.generateDraft(1L, material())).hasMessageContaining("循环");
     }
 
+    @Test
+    void parentLinksArePreviewedAndCannotHideAContainmentCycle() {
+        var f = fixture(1L, "{}", "Class A");
+        String draft = """
+                {"nodes":[{"name":"A","code":"A","sourceIndex":1,"quote":"Variables","level":0},
+                          {"name":"B","code":"B","sourceIndex":1,"quote":"basics","level":1,"parentCode":"A"}],
+                 "edges":[]}
+                """;
+        String reverse = """
+                [{"sourceCode":"B","targetCode":"A","relationType":"CONTAINS"}]
+                """;
+        when(f.aiChatService.generateKnowledgeGraphDraft(contains("Variables")))
+                .thenReturn(draft, draft.replace("[]", reverse));
+        assertThat(f.service.generateDraft(1L, material()).edges()).singleElement()
+                .satisfies(edge -> assertThat(edge.relationType()).isEqualTo("CONTAINS"));
+        assertThatThrownBy(() -> f.service.generateDraft(1L, material())).hasMessageContaining("循环");
+    }
+
     private String validDraftJson() {
         return """
                 {"nodes":[{"name":"Root","code":"N1","description":"","difficulty":"BAD","sourceIndex":1,"quote":"Variables","level":0}],"edges":[]}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>知识图谱 · 合成数据预览</title>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+  import {createApp,h} from 'vue'
+  import {createRouter,createMemoryHistory,RouterView} from 'vue-router'
+  import ElementPlus from 'element-plus'
+  import zhCn from 'element-plus/es/locale/lang/zh-cn'
+  import 'element-plus/dist/index.css'
+  import '../../src/style.css'
+  import {installFixtures} from './graphFixtures'
+  import Layout from '../../src/views/teacher/TeacherLayout.vue'
+  import {routes} from '../../src/teaching/routes'
+  installFixtures(new URLSearchParams(location.search).has('empty'))
+  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/teacher',component:Layout,children:routes}]})
+  await router.push('/teacher/knowledge-graph')
+  createApp({render:()=>h(RouterView)}).use(router).use(ElementPlus,{locale:zhCn}).mount('#app')
+</script>
+</body>
+</html>

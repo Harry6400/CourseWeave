@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>教学设计 · 合成数据预览</title>
+</head>
+<body style="margin:0">
+  <div id="app"></div>
+  <script type="module">
+    import { createApp, h } from 'vue'
+    import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+    import ElementPlus from 'element-plus'
+    import zhCn from 'element-plus/es/locale/lang/zh-cn'
+    import 'element-plus/dist/index.css'
+    import '../../src/style.css'
+    import request from '../../src/api/request'
+    import Layout from '../../src/views/teacher/TeacherLayout.vue'
+    import Studio from '../../src/teaching/views/TeachingStudio.vue'
+    import { fresh, questions } from '../../src/teaching/studio/lesson'
+    import { COURSE_NAME } from '../../src/teaching/course'
+
+    import {searchDemo} from './graphFixtures'
+    // Isolated UI fixture. No real account, model or API is used here.
+    if (localStorage.getItem('token') || sessionStorage.getItem('token')) {
+      document.querySelector('#app').textContent='请在独立的本机开发端口打开此测试页。'
+      throw new Error('预览只使用合成数据')
+    }
+    const room={id:91,className:'合成数据 · 测试班',status:'OPEN',studentCount:40}
+    const notebook=fresh()
+    Object.assign(notebook.draft,{title:'线路告警核对',goal:'选择连接键，构造反例并核对来源行。',
+      statement:'比较两张表的匹配结果，列出错误匹配和遗漏的告警。',knowledgeNodeIds:[32],probes:questions('多键连接'),graphVersion:3})
+    const state={content:notebook,revision:1,mode:'OFF',preference:''}
+    const base='/api/classes/91/studio/v1/91'
+    const samples={
+      '/api/classes':{records:[room]},'/api/knowledge/courses':[{id:91,courseName:COURSE_NAME,classes:[room]}],
+      '/api/knowledge/graph':{graphVersion:3,nodes:['文件读取','多键连接','数据去重'].map((nodeName,i)=>({nodeName,id:i+31,status:'CONFIRMED'})),
+        edges:[{sourceNodeId:31,targetNodeId:32,relationType:'PREREQUISITE'}]},
+      '/api/resources':{records:[{id:11,classId:91,resourceTitle:'行程与告警数据实训手册',fileName:'行程示例.pdf',resourceType:'DOC'}]},'/api/resources/v1/editions':[{id:11,audience:'*',revision:2}],[base]:state,
+    }
+    request.defaults.adapter=async config=>{
+      if(config.method==='post'&&config.url===base+'/evidence-search'){
+        return {data:{code:200,data:searchDemo(JSON.parse(config.data).knowledgeNodeIds,32)},headers:{},status:200,statusText:'OK',config}
+      }
+      if(config.method==='put' && config.url===base){
+        state.content=JSON.parse(config.data).content
+        state.revision++
+      } else if(config.method!=='get'||!samples[config.url]) throw Error('预览只支持本地备课交互')
+      return {data:{code:200,data:structuredClone(samples[config.url])},headers:{},status:200,statusText:'OK',config}
+    }
+    const router=createRouter({history:createMemoryHistory(),routes:[{path:'/teacher',component:Layout,children:[{path:'studio',component:Studio},{path:'courses',redirect:'/teacher/studio'}]}]})
+    router.beforeEach(to=>to.path==='/teacher/studio')
+    await router.push('/teacher/studio')
+    createApp({render:()=>h(RouterView)}).use(router).use(ElementPlus,{locale:zhCn}).mount('#app')
+  </script>
+</body>
+</html>

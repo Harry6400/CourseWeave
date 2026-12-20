@@ -8,6 +8,7 @@ import com.smartcourse.backend.teaching.dto.AiKnowledgeGraphDraft;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
 import java.util.*;
+import java.util.function.IntConsumer;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -24,19 +25,55 @@ public class AiKnowledgeGraphService {
     }
 
     public AiKnowledgeGraphDraft generateDraft(Long courseId, MultipartFile file) {
-        TeachingClass course = teachingClassRepository.findById(courseId)
-                .orElseThrow(() -> new BusinessException(404, "课程不存在"));
-        MaterialText material = MaterialText.read(file);
-        String context = "课程主题：" + resolveCourseName(course) + "\n材料正文：\n" + material.context();
-        return parseDraft(aiChatService.generateKnowledgeGraphDraft(context), material);
+        return generateDraft(courseId, file, "");
     }
 
-    private void checkPrerequisites(Map<String, List<String>> successors, String code,
+    public AiKnowledgeGraphDraft generateDraft(Long courseId, MultipartFile file, String guidance) {
+        return generate(prepare(courseId, file, guidance), ignored -> {});
+    }
+
+    record Prepared(String course, String guidance, List<MaterialText> parts, int size) {}
+
+    boolean configured() { return aiChatService.graphModelConfigured(); }
+
+    Prepared prepare(Long courseId, MultipartFile file, String guidance) {
+        TeachingClass course = teachingClassRepository.findById(courseId)
+                .orElseThrow(() -> new BusinessException(404, "课程不存在"));
+        String focus = guidance == null ? "" : guidance.strip();
+        if (focus.length() > 500) throw new BusinessException(400, "教学侧重最多 500 字");
+        AiChatService.requireSafe(focus);
+        var source = MaterialText.read(file);
+        String context = source.context();
+        AiChatService.requireSafe(context);
+        return new Prepared(resolveCourseName(course), focus, List.copyOf(source.batches()), context.length());
+    }
+
+    AiKnowledgeGraphDraft generate(Prepared input, IntConsumer checkpoint) {
+        var batches = new GraphBatches();
+        int completed = 0;
+        checkpoint.accept(0);
+        for (var material : input.parts()) {
+            String context = "课程主题：" + input.course() + "\n材料正文：\n" + material.context();
+            String raw = input.guidance().isBlank()
+                    ? aiChatService.generateKnowledgeGraphDraft(context)
+                    : aiChatService.generateKnowledgeGraphDraft(context, input.guidance());
+            var draft = parseDraft(raw, material);
+            if (input.parts().size() == 1) {
+                checkpoint.accept(1);
+                return draft;
+            }
+            batches.add(++completed, draft);
+            checkpoint.accept(completed);
+        }
+        return batches.finish();
+    }
+
+    private void checkCycles(Map<String, List<String>> successors, String code,
                                     Set<String> visiting, Set<String> checked) {
         if (checked.contains(code)) return;
-        if (!visiting.add(code)) throw new BusinessException(422, "前置知识形成循环，未导入");
+        if (!visiting.add(code)) throw new BusinessException(422, "先修或包含关系形成循环，未导入");
         for (String next : successors.getOrDefault(code, List.of())) {
-            checkPrerequisites(successors, next, visiting, checked);
+            checkCycles(successors, next, visiting, checked);
         }
         visiting.remove(code);
         checked.add(code);
@@ -47,7 +84,8 @@ public class AiKnowledgeGraphService {
             JsonNode root = MAPPER.readTree(stripCodeFence(raw));
             JsonNode nodesNode = root.path("nodes");
             JsonNode edgesNode = root.path("edges");
-            if (!nodesNode.isArray() || nodesNode.isEmpty() || nodesNode.size() > 150 || !edgesNode.isArray()) {
+            if (!nodesNode.isArray() || nodesNode.isEmpty() || nodesNode.size() > 150
+                    || !edgesNode.isArray() || edgesNode.size() > 1800) {
                 throw new BusinessException(500, DEFAULT_ERROR_MESSAGE);
             }
 
@@ -82,6 +120,9 @@ public class AiKnowledgeGraphService {
                 }
             }
             Map<String, List<String>> successors = new HashMap<>();
+            Map<String, List<String>> children = new HashMap<>();
+            record Link(String source, String target, String type) {}
+            Set<Link> seen = new HashSet<>();
             List<AiKnowledgeGraphDraft.Edge> edges = new ArrayList<>();
             for (JsonNode edge : edgesNode) {
                 String sourceCode = edge.path("sourceCode").asText("").trim();
@@ -89,10 +130,15 @@ public class AiKnowledgeGraphService {
                 String type = edge.path("relationType").asText("");
                 if (sourceCode.equals(targetCode) || !nodesByCode.containsKey(sourceCode)
                         || !nodesByCode.containsKey(targetCode)
-                        || !Set.of("CONTAINS", "PREREQUISITE", "RELATED").contains(type)) {
+                        || !Set.of("CONTAINS", "PREREQUISITE", "RELATED", "EXPLAINS").contains(type)) {
                     throw new BusinessException(422, "知识关系类型或端点无效，未导入");
                 }
-                if ("PREREQUISITE".equals(type)) {
+                if (!seen.add(new Link(sourceCode, targetCode, type))) {
+                    throw new BusinessException(422, "知识关系重复，未导入");
+                }
+                if ("CONTAINS".equals(type)) {
+                    children.computeIfAbsent(sourceCode, k -> new ArrayList<>()).add(targetCode);
+                } else if ("PREREQUISITE".equals(type)) {
                     successors.computeIfAbsent(sourceCode, k -> new ArrayList<>()).add(targetCode);
                 }
 
@@ -104,8 +150,17 @@ public class AiKnowledgeGraphService {
                 ));
             }
 
-            Set<String> checked = new HashSet<>();
-            for (String code : successors.keySet()) checkPrerequisites(successors, code, new HashSet<>(), checked);
+            // Include implicit parent links in both the preview and the cycle check.
+            for (var item : nodesByCode.values()) {
+                if (item.parentCode() != null && seen.add(new Link(item.parentCode(), item.code(), "CONTAINS"))) {
+                    children.computeIfAbsent(item.parentCode(), k -> new ArrayList<>()).add(item.code());
+                    edges.add(new AiKnowledgeGraphDraft.Edge(item.parentCode(), item.code(), "CONTAINS", 1));
+                }
+            }
+            for (var links : List.of(successors, children)) {
+                Set<String> checked = new HashSet<>();
+                for (String code : links.keySet()) checkCycles(links, code, new HashSet<>(), checked);
+            }
             return new AiKnowledgeGraphDraft(new ArrayList<>(nodesByCode.values()), edges);
         } catch (BusinessException ex) {
             throw ex;

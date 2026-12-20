@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.PageResult;
-import com.smartcourse.backend.entity.ClassStudent;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.teaching.repository.ClassStudentRepository;
 import com.smartcourse.backend.repository.StudentProfileRepository;
@@ -46,15 +45,12 @@ class ClassControllerTest {
         classOne.setInviteCode("ABC123");
         classOne.setCreatedAt(LocalDateTime.of(2026, 3, 1, 9, 0));
 
-        ClassStudent relationOne = new ClassStudent();
-        relationOne.setClassId(10L);
-        relationOne.setStudentId(101L);
-        ClassStudent relationTwo = new ClassStudent();
-        relationTwo.setClassId(10L);
-        relationTwo.setStudentId(102L);
+        var count = mock(ClassStudentRepository.Size.class);
+        when(count.getGroupId()).thenReturn(10L);
+        when(count.getAmount()).thenReturn(2L);
 
         when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(classOne));
-        when(classStudentRepository.findByClassIdAndDeletedFalse(10L)).thenReturn(List.of(relationOne, relationTwo));
+        when(classStudentRepository.studentCounts(List.of(10L))).thenReturn(List.of(count));
 
         ApiResponse<PageResult<Map<String, Object>>> response = controller.listClasses(
                 "Bearer user-2",

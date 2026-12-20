@@ -27,6 +27,10 @@ class MaterialTextTest {
             slides.write(bytes);
         }
         var ppt = read("x.pptx", bytes.toByteArray());
+        var preview=OfficePreview.convert("x.pptx",bytes.toByteArray());
+        assertThat(preview.get("slides")).isEqualTo(java.util.List.of(
+            java.util.Map.of("number",1,"title","第 1 页","lines",java.util.List.of()),
+            java.util.Map.of("number",2,"title","列表推导式","lines",java.util.List.of("列表推导式"))));
         assertThat(ppt.context()).contains("[第2页] 列表推导式");
         assertThatThrownBy(() -> ppt.verify(1, "推导式")).isInstanceOf(BusinessException.class);
         bytes.reset();
@@ -34,6 +38,8 @@ class MaterialTextTest {
             doc.createParagraph().createRun().setText("循环");
             doc.write(bytes);
         }
+        assertThat(OfficePreview.convert("x.docx",bytes.toByteArray()).get("paragraphs"))
+            .isEqualTo(java.util.List.of("循环"));
         assertThat(read("x.docx", bytes.toByteArray()).context()).contains("[第1段] 循环");
     }
 
@@ -59,6 +65,9 @@ class MaterialTextTest {
         assertThat(read("x.pdf", bytes.toByteArray()).context()).contains("[第2页] Python");
         assertThatThrownBy(() -> read("x.doc", bytes.toByteArray())).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> read("x.txt", new byte[]{-1})).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> read("x.txt", "x".repeat(24001).getBytes())).hasMessageContaining("拆分");
+        var batches = read("x.txt", "x".repeat(24001).getBytes()).batches();
+        assertThat(batches).hasSize(2).allMatch(b -> b.context().length() <= MaterialText.MAX_CHARS);
+        assertThat(batches.get(1).verify(1, "xxx")).isEqualTo("第1段");
+        assertThatThrownBy(() -> read("x.txt", "x".repeat(240001).getBytes())).hasMessageContaining("拆分");
     }
 }

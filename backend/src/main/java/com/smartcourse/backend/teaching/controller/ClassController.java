@@ -1,6 +1,8 @@
 package com.smartcourse.backend.teaching.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartcourse.backend.controller.RequestMaps;
+import com.smartcourse.backend.teaching.roster.RosterWindow;
 import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.common.PageResult;
@@ -15,12 +17,16 @@ import com.smartcourse.backend.entity.FoundationStudent;
 import com.smartcourse.backend.entity.TeachingClass;
 import com.smartcourse.backend.teaching.repository.ClassStudentRepository;
 import com.smartcourse.backend.teaching.repository.TeachingClassRepository;
+import com.smartcourse.backend.teaching.service.TeacherCourseAccess;
+import com.smartcourse.backend.teaching.service.PythonCourse;
 import com.smartcourse.backend.repository.UserRepository;
 import com.smartcourse.backend.service.FoundationDataService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/classes")
 public class ClassController {
 
+    private static final ObjectMapper COURSE_INFO = new ObjectMapper();
     private final TeachingClassRepository teachingClassRepository;
     private final ClassStudentRepository classStudentRepository;
     private final UserRepository userRepository;
@@ -64,10 +71,10 @@ public class ClassController {
         teachingClass.setClassName(request.className());
         teachingClass.setSemester(request.semester());
         teachingClass.setCourseInfoJson(buildCourseInfoJson(
-                request.courseName(), request.courseCode(), request.department(),
+                PythonCourse.require(request.courseName()), request.courseCode(), request.department(),
                 request.credit(), request.hours(), request.examType(),
                 request.teacher(), request.prerequisite(), request.textbook(),
-                request.courseDescription(), request.coverUrl()));
+                request.courseDescription(), request.coverUrl(), teacherId));
         teachingClass.setStartDate(request.startDate());
         teachingClass.setEndDate(request.endDate());
         teachingClass.setStatus("OPEN");
@@ -77,36 +84,40 @@ public class ClassController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ApiResponse<PageResult<Map<String, Object>>> listClasses(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer pageSize
     ) {
         Long teacherId = parseUserId(authorization);
-        List<Map<String, Object>> allRecords = teachingClassRepository.findByTeacherIdAndDeletedFalse(teacherId).stream()
+        var allRecords = teachingClassRepository.findByTeacherIdAndDeletedFalse(teacherId).stream()
                 .filter(tc -> !"IMPORTED".equals(tc.getClassType()))
-                .map(this::toClassSummary)
                 .toList();
-        int safePage = Math.max(page == null ? 1 : page, 1);
-        int safePageSize = Math.max(pageSize == null ? 10 : pageSize, 1);
-        int fromIndex = Math.min((safePage - 1) * safePageSize, allRecords.size());
-        int toIndex = Math.min(fromIndex + safePageSize, allRecords.size());
-        return ApiResponse.success(new PageResult<>(
-                allRecords.subList(fromIndex, toIndex),
-                safePage,
-                safePageSize,
-                (long) allRecords.size()
-        ));
+        var window = RosterWindow.of(page, pageSize);
+        var rows = window.slice(allRecords);
+        if (rows.isEmpty()) return ApiResponse.success(window.result(List.of(), allRecords.size()));
+        var counts = new java.util.HashMap<Long, Long>();
+        for (var size : classStudentRepository.studentCounts(rows.stream().map(TeachingClass::getId).toList())) {
+            counts.put(size.getGroupId(), size.getAmount());
+        }
+        String name = resolveTeacherName(teacherId);
+        return ApiResponse.success(window.result(
+                rows.stream().map(c -> toClassSummary(c, name, counts.getOrDefault(c.getId(), 0L))).toList(),
+                allRecords.size()));
     }
 
     @GetMapping("/imported")
-    public ApiResponse<List<Map<String, Object>>> listImportedClasses() {
+    public ApiResponse<List<Map<String, Object>>> listImportedClasses(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        requireTeacherAccount(userRepository, authorization);
         return ApiResponse.success(foundationDataService.activeClasses().stream()
                 .map(foundationDataService::classSummary)
                 .toList());
     }
 
     @GetMapping("/{classId}")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ApiResponse<Map<String, Object>> getClassDetail(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable Long classId
@@ -115,11 +126,14 @@ public class ClassController {
         return ApiResponse.success(toClassSummary(findTeacherClass(classId, teacherId)));
     }
 
+    private void requireOpenClass(String auth, Long classId) {
+        var row = findTeacherClass(classId, requireTeacherAccount(userRepository, auth));
+        if (!"OPEN".equals(row.getStatus())) throw new BusinessException(409, "教学班已归档");
+    }
+
     @PostMapping("/{classId}/students")
-    public ApiResponse<ClassStudent> addStudent(@PathVariable Long classId, @RequestBody AddClassStudentRequest request) {
-        teachingClassRepository.findById(classId)
-                .filter(tc -> !Boolean.TRUE.equals(tc.getDeleted()))
-                .orElseThrow(() -> new BusinessException(404, "班级不存在"));
+    public ApiResponse<ClassStudent> addStudent(@RequestHeader(value = "Authorization", required = false) String authorization, @PathVariable Long classId, @RequestBody AddClassStudentRequest request) {
+        requireOpenClass(authorization, classId);
         Long studentId = resolveStudentId(request);
         classStudentRepository.findByClassIdAndStudentIdAndDeletedFalse(classId, studentId)
                 .ifPresent(existing -> {
@@ -135,10 +149,8 @@ public class ClassController {
     }
 
     @PostMapping("/{classId}/foundation-classes/{foundationClassId}/students")
-    public ApiResponse<Map<String, Object>> addFoundationClassStudents(@PathVariable Long classId, @PathVariable Long foundationClassId) {
-        teachingClassRepository.findById(classId)
-                .filter(tc -> !Boolean.TRUE.equals(tc.getDeleted()))
-                .orElseThrow(() -> new BusinessException(404, "班级不存在"));
+    public ApiResponse<Map<String, Object>> addFoundationClassStudents(@RequestHeader(value = "Authorization", required = false) String authorization, @PathVariable Long classId, @PathVariable Long foundationClassId) {
+        requireOpenClass(authorization, classId);
         List<FoundationStudent> students = foundationDataService.studentsInFoundationClass(foundationClassId);
         int added = 0;
         int skipped = 0;
@@ -164,13 +176,19 @@ public class ClassController {
     }
 
     @GetMapping("/{classId}/students")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ApiResponse<PageResult<ClassStudent>> listStudents(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable Long classId,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer pageSize
     ) {
-        List<ClassStudent> records = classStudentRepository.findByClassIdAndDeletedFalse(classId);
-        return ApiResponse.success(new PageResult<>(records, page, pageSize, (long) records.size()));
+        findTeacherClass(classId, parseUserId(authorization));
+        var window = RosterWindow.of(page, pageSize);
+        long total = classStudentRepository.distinctStudents(List.of(classId));
+        List<ClassStudent> records = window.beyond(total) ? List.of()
+                : classStudentRepository.pageMembers(classId, window.request());
+        return ApiResponse.success(window.result(records, total));
     }
 
     @PutMapping("/{classId}")
@@ -193,7 +211,14 @@ public class ClassController {
                 || request.courseDescription() != null || request.coverUrl() != null
                 || request.catalogNodes() != null) {
             java.util.Map<String, Object> existing = parseCourseInfoJson(teachingClass.getCourseInfoJson());
-            if (request.courseName() != null) existing.put("courseName", request.courseName());
+            if (request.courseName() != null) {
+                var old = PythonCourse.normalize((String) existing.get("courseName"));
+                if (old != null && !old.equals(PythonCourse.TITLE)) {
+                    throw new BusinessException(409, "历史课程不能改为当前课程");
+                }
+                existing.put("courseName", PythonCourse.require(request.courseName()));
+                existing.put("courseKey", PythonCourse.key(teacherId));
+            }
             if (request.courseCode() != null) existing.put("courseCode", request.courseCode());
             if (request.department() != null) existing.put("department", request.department());
             if (request.credit() != null) existing.put("credit", request.credit());
@@ -223,10 +248,8 @@ public class ClassController {
     ) {
         Long teacherId = parseUserId(authorization);
         TeachingClass teachingClass = findTeacherClass(classId, teacherId);
-        var classes = teachingClassRepository.findByTeacherIdAndDeletedFalse(teacherId).stream()
-                .filter(tc -> !"IMPORTED".equals(tc.getClassType()))
-                .toList();
-        if (!classes.isEmpty() && classes.get(0).getId().equals(classId)) {
+        var courses = TeacherCourseAccess.group(teachingClassRepository.findByTeacherIdAndDeletedFalse(teacherId));
+        if (courses.stream().anyMatch(course -> course.id().equals(classId))) {
             throw new BusinessException(409, "首个教学班承载课程目录和图谱，请修改班名并保留该班");
         }
         teachingClass.setDeleted(true);
@@ -246,7 +269,8 @@ public class ClassController {
     }
 
     @DeleteMapping("/{classId}/students/{studentId}")
-    public ApiResponse<Void> removeStudent(@PathVariable Long classId, @PathVariable Long studentId) {
+    public ApiResponse<Void> removeStudent(@RequestHeader(value = "Authorization", required = false) String authorization, @PathVariable Long classId, @PathVariable Long studentId) {
+        requireOpenClass(authorization, classId);
         ClassStudent classStudent = classStudentRepository.findByClassIdAndStudentIdAndDeletedFalse(classId, studentId)
                 .orElseThrow(() -> new BusinessException(404, "学生不在该班级中"));
         classStudent.setDeleted(true);
@@ -296,33 +320,23 @@ public class ClassController {
             @RequestHeader(value = "Authorization", required = false) String authorization
     ) {
         Long studentId = parseUserId(authorization);
-        List<ClassStudent> relations = classStudentRepository.findByStudentIdAndDeletedFalse(studentId);
         List<Map<String, Object>> result = new ArrayList<>();
-        for (ClassStudent cs : relations) {
-            if (!Boolean.TRUE.equals(cs.getDeleted())) {
-                teachingClassRepository.findById(cs.getClassId())
-                        .filter(tc -> !Boolean.TRUE.equals(tc.getDeleted()))
-                        .ifPresent(tc -> {
-                            Map<String, Object> item = new LinkedHashMap<>();
-                            item.put("id", tc.getId());
-                            item.put("teacherId", tc.getTeacherId());
-                            item.put("className", tc.getClassName());
-                            item.put("semester", tc.getSemester());
-                            item.put("courseInfoJson", tc.getCourseInfoJson());
-                            item.put("startDate", tc.getStartDate());
-                            item.put("endDate", tc.getEndDate());
-                            item.put("status", tc.getStatus());
-                            item.put("inviteCode", tc.getInviteCode());
-                            item.put("classType", tc.getClassType());
-                            // 查询教师名称
-                            userRepository.findById(tc.getTeacherId())
-                                    .ifPresentOrElse(
-                                            user -> item.put("teacherName", user.getRealName() != null ? user.getRealName() : user.getUsername()),
-                                            () -> item.put("teacherName", "教师 " + tc.getTeacherId())
-                                    );
-                            result.add(item);
-                        });
-            }
+        for (var enrollment : classStudentRepository.enrolledClasses(studentId)) {
+            TeachingClass tc = enrollment.getClassroom();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", tc.getId());
+            item.put("teacherId", tc.getTeacherId());
+            item.put("className", tc.getClassName());
+            item.put("semester", tc.getSemester());
+            item.put("courseInfoJson", tc.getCourseInfoJson());
+            item.put("startDate", tc.getStartDate());
+            item.put("endDate", tc.getEndDate());
+            item.put("status", tc.getStatus());
+            item.put("inviteCode", tc.getInviteCode());
+            item.put("classType", tc.getClassType());
+            item.put("teacherName", enrollment.getTeacherName() == null
+                    ? "教师 " + tc.getTeacherId() : enrollment.getTeacherName());
+            result.add(item);
         }
         return ApiResponse.success(result);
     }
@@ -340,8 +354,16 @@ public class ClassController {
                 .orElseThrow(() -> new BusinessException(404, "学生不存在"));
         return studentId;
     }
-    private Long parseUserId(String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer user-")) {
+    static Long requireTeacherAccount(UserRepository users, String authorization) {
+        Long id = parseUserId(authorization);
+        users.findByIdAndDeletedFalse(id)
+                .filter(user -> "TEACHER".equals(user.getUserType()) && "ENABLED".equals(user.getStatus()))
+                .orElseThrow(() -> new BusinessException(403, "请使用有效的教师账号"));
+        return id;
+    }
+
+    private static Long parseUserId(String authorization) {
+        if (authorization == null || !authorization.matches("Bearer user-[0-9]{1,18}")) {
             throw new BusinessException(401, "未登录或登录已过期");
         }
         return Long.valueOf(authorization.substring("Bearer user-".length()));
@@ -354,11 +376,20 @@ public class ClassController {
                 .orElseThrow(() -> new BusinessException(404, "班级不存在"));
     }
 
-    private Map<String, Object> toClassSummary(TeachingClass teachingClass) {
+    private Map<String,Object> toClassSummary(TeachingClass teachingClass) {
+        return toClassSummary(teachingClass,resolveTeacherName(teachingClass.getTeacherId()),
+                classStudentRepository.distinctStudents(List.of(teachingClass.getId())));
+    }
+
+    private Map<String, Object> toClassSummary(TeachingClass teachingClass, String teacherName, long count) {
         LinkedHashMap<String, Object> summary = new LinkedHashMap<>();
         Map<String, Object> courseInfo = parseCourseInfoJson(teachingClass.getCourseInfoJson());
-        String teacherName = resolveTeacherName(teachingClass.getTeacherId());
         courseInfo.put("teacher", teacherName);
+        if (courseInfo.get("courseName") instanceof String name
+                && PythonCourse.TITLE.equals(PythonCourse.normalize(name))) {
+            courseInfo.put("courseKey", PythonCourse.key(teachingClass.getTeacherId()));
+            courseInfo.put("courseName", PythonCourse.TITLE);
+        }
         summary.put("id", teachingClass.getId());
         summary.put("teacherId", teachingClass.getTeacherId());
         summary.put("teacherName", teacherName);
@@ -371,7 +402,7 @@ public class ClassController {
         summary.put("status", teachingClass.getStatus());
         summary.put("inviteCode", teachingClass.getInviteCode());
         summary.put("createdAt", teachingClass.getCreatedAt());
-        summary.put("studentCount", classStudentRepository.findByClassIdAndDeletedFalse(teachingClass.getId()).size());
+        summary.put("studentCount",Math.toIntExact(count));
         return summary;
     }
 
@@ -394,8 +425,8 @@ public class ClassController {
             return new LinkedHashMap<>();
         }
         try {
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            return mapper.readValue(json, LinkedHashMap.class);
+            Map<String, Object> info = COURSE_INFO.readValue(json, LinkedHashMap.class);
+            return info == null ? new LinkedHashMap<>() : info;
         } catch (Exception e) {
             return new LinkedHashMap<>();
         }
@@ -412,9 +443,11 @@ public class ClassController {
             String prerequisite,
             String textbook,
             String description,
-            String coverUrl
+            String coverUrl,
+            Long teacherId
     ) {
         LinkedHashMap<String, Object> info = new LinkedHashMap<>();
+        info.put("courseKey", PythonCourse.key(teacherId));
         if (courseName != null) info.put("courseName", courseName);
         if (courseCode != null) info.put("courseCode", courseCode);
         if (department != null) info.put("department", department);

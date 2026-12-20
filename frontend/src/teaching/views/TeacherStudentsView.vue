@@ -1,548 +1,373 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import type { UploadFile, UploadUserFile } from 'element-plus'
-import {
-  deleteTeacherStudent,
-  downloadTeacherStudentImportTemplate,
-  exportTeacherStudents,
-  getTeacherStudent,
-  getTeacherStudents,
-  importTeacherStudents,
-  searchAllStudents,
-  updateTeacherStudent,
-} from '../api/teacherStudents'
-import type { TeacherStudent } from '../api/teacherStudents'
+import { publishTeachingChange } from '../flow/changes'
+import { computed, inject, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Delete, Download, Plus, Refresh, Search, Upload, User } from '@element-plus/icons-vue'
 import { confirmDanger } from '../../utils/confirm'
-import { getClasses, joinFoundationStudent, type TeachingClass } from '../api/classes'
-import {
-  Delete,
-  Download,
-  Plus,
-  Refresh,
-  Search,
-  Upload,
-} from '@element-plus/icons-vue'
+import { removeClassStudent, type TeachingClass } from '../api/classes'
+import { createTeacherStudent, deleteTeacherStudent, exportTeacherStudents, getTeacherStudent,
+  updateTeacherStudent, type TeacherStudent } from '../api/teacherStudents'
+import { useCompactList } from '../management/useCompactList'
+import { download, readRooms, readRoster, roomLabel } from '../management/data'
+import TeachingPageHeader from '../components/TeachingPageHeader.vue'
+import ListPager from '../management/ListPager.vue'
+import EnrollmentDialog from '../management/EnrollmentDialog.vue'
+import StudentImport from '../management/StudentImport.vue'
+import RosterCheck from '../management/RosterCheck.vue'
 
-type StudentItem = TeacherStudent
-
-const schoolOptions = ['东北大学']
-const collegeOptions = ['软件学院', '计算机科学与工程学院']
-
-const studentList = ref<StudentItem[]>([])
-const searchKeyword = ref('')
-const selectedClass = ref('全部')
-const selectedMajor = ref('全部')
-const currentPage = ref(1)
-const pageSize = ref(10)
-const isLoading = ref(false)
-const detailDialogVisible = ref(false)
-const editDialogVisible = ref(false)
-const addDialogVisible = ref(false)
-const selectedStudent = ref<StudentItem | null>(null)
-const selectedStudents = ref<StudentItem[]>([])
-const studentImportDialogVisible = ref(false)
-const studentImportFileList = ref<UploadUserFile[]>([])
-
-const editForm = reactive({
-  name: '',
-  studentNo: '',
-  email: '',
-  school: '',
-  college: '',
-  className: '',
-  major: '',
+const route = useRoute()
+const router = useRouter()
+const toast = inject<(message: string) => void>('showTeacherToast')
+const rooms = ref<TeachingClass[]>([])
+const roster = ref<TeacherStudent[]>([])
+const target = computed(() => rooms.value.find((r) => String(r.id) === route.query.classId))
+const scoped = computed(() => route.query.classId !== undefined)
+const unavailable = computed(() => scoped.value && !target.value)
+const canEditRoster = computed(() => scoped.value ? target.value?.status === 'OPEN' : rooms.value.some((r) => r.status === 'OPEN'))
+const search = ref('')
+const major = ref('')
+const selected = ref<TeacherStudent[]>([])
+const compact = useCompactList(() => { selected.value = [] })
+const table = ref<{ clearSelection: () => void }>()
+const page = ref(1)
+const size = ref(10)
+const loading = ref(true)
+const busy = ref(false)
+const exporting = ref(false)
+const error = ref('')
+const notice = ref('')
+const importing = ref(false)
+const checkRoll = ref(route.query.tool === 'check')
+function localTool(id: string) {
+  if (id === 'roster' && !busy.value && canEditRoster.value) importing.value = true
+  if (id === 'check') checkRoll.value = true
+}
+const adding = ref(false)
+const mode = ref<'detail' | 'edit' | 'new'>('detail')
+const dialog = ref(false)
+const student = ref<TeacherStudent>()
+const issue = ref('')
+const detailLoading = ref(false)
+const form = reactive({ name: '', studentNo: '', email: '', school: '', college: '', major: '' })
+const majors = computed(() => [...new Set(roster.value.map((s) => s.major).filter(Boolean))])
+const filtered = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  return roster.value.filter((s) => (!major.value || s.major === major.value) && (!query ||
+    [s.name, s.studentNo, s.email, s.school, s.college, s.className].some((field) => field?.toLowerCase().includes(query))))
 })
-
-const showTeacherToast = inject<(message: string) => void>('showTeacherToast')
-
-const classOptions = computed(() => [
-  '全部',
-  ...Array.from(new Set(studentList.value.map((student) => student.className).filter(Boolean))),
-])
-
-const majorOptions = computed(() => [
-  '全部',
-  ...Array.from(new Set(studentList.value.map((student) => student.major).filter(Boolean))),
-])
-
-async function fetchStudents() {
-  isLoading.value = true
+const shown = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
+const scopeLabel = computed(() => target.value ? roomLabel(target.value) : '本人所有开放的 Python 教学班')
+watch([search, major], () => { page.value = 1 })
+watch(shown, () => { selected.value = [] })
+let version = 0
+function reset() {
+  search.value = ''
+  major.value = ''
+  page.value = 1
+}
+function switchRoom(id?: number) {
+  if (busy.value) return
+  const query = { ...route.query, classId: id || undefined, action: undefined }
+  void router.replace({ path: route.path, query })
+}
+async function load() {
+  const turn = ++version
+  roster.value = []
+  selected.value = []
+  error.value = ''
+  loading.value = true
   try {
-    const res = await getTeacherStudents({
-      page: 1,
-      pageSize: 1000,
-      keyword: searchKeyword.value.trim() || undefined,
-      major: selectedMajor.value === '全部' ? undefined : selectedMajor.value,
-    })
-    studentList.value = res.data.records
-    const maxPage = Math.max(1, Math.ceil(filteredStudents.value.length / pageSize.value))
-    if (currentPage.value > maxPage) {
-      currentPage.value = maxPage
+    const list = await readRooms()
+    if (turn !== version) return
+    rooms.value = list
+    if (unavailable.value || !list.length) return
+    const students = await readRoster(target.value?.id)
+    if (turn !== version) return
+    roster.value = students
+    if (major.value && !majors.value.includes(major.value)) major.value = ''
+    if (route.query.action === 'import' && canEditRoster.value) {
+      importing.value = true
+      const { action, ...query } = route.query
+      void router.replace({ path: route.path, query })
     }
-  } finally {
-    isLoading.value = false
-  }
-}
-
-const filteredStudents = computed(() => {
-  const keyword = searchKeyword.value.trim().toLowerCase()
-
-  return studentList.value.filter((student) => {
-    const matchesKeyword = !keyword || [student.name, student.studentNo, student.email, student.school, student.college]
-      .some((value) => value.toLowerCase().includes(keyword))
-    const matchesClass = selectedClass.value === '全部' || student.className === selectedClass.value
-    const matchesMajor = selectedMajor.value === '全部' || student.major === selectedMajor.value
-
-    return matchesKeyword && matchesClass && matchesMajor
-  })
-})
-
-const pagedStudents = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  return filteredStudents.value.slice(start, start + pageSize.value)
-})
-
-watch([searchKeyword, selectedClass, selectedMajor], () => {
-  currentPage.value = 1
-})
-
-watch(filteredStudents, (students) => {
-  const maxPage = Math.max(1, Math.ceil(students.length / pageSize.value))
-  if (currentPage.value > maxPage) {
-    currentPage.value = maxPage
-  }
-})
-
-const handleSearch = async () => {
-  currentPage.value = 1
-  await fetchStudents()
-  showTeacherToast?.('搜索条件已更新')
-}
-
-const handleReset = async () => {
-  searchKeyword.value = ''
-  selectedClass.value = '全部'
-  selectedMajor.value = '全部'
-  currentPage.value = 1
-  await fetchStudents()
-  showTeacherToast?.('筛选条件已重置')
-}
-
-// ── 从学生库添加（替换原来的"新增学生"） ──
-const allStudents = ref<TeacherStudent[]>([])
-const addClassOptions = ref<TeachingClass[]>([])
-const addSelectedClassId = ref<number | null>(null)
-const addSelectedStudents = ref<TeacherStudent[]>([])
-const addStudentSearchKeyword = ref('')
-const addStudentLoading = ref(false)
-const addStudentSubmitting = ref(false)
-
-const filteredAddStudents = computed(() => {
-  const keyword = addStudentSearchKeyword.value.trim().toLowerCase()
-  if (!keyword) return allStudents.value
-  return allStudents.value.filter((s) =>
-    [s.name, s.studentNo, s.email, s.school, s.college, s.major].some((v) => v.toLowerCase().includes(keyword))
-  )
-})
-
-const openAddDialog = async () => {
-  addSelectedStudents.value = []
-  addStudentSearchKeyword.value = ''
-  addSelectedClassId.value = null
-  addStudentLoading.value = true
-  try {
-    const [studentsRes, classesRes] = await Promise.all([
-      searchAllStudents(),
-      getClasses({ pageSize: 100 }),
-    ])
-    allStudents.value = studentsRes.data || []
-    addClassOptions.value = (classesRes.data.records || []).filter(
-      (c: TeachingClass) => c.status === 'OPEN'
-    )
-    if (addClassOptions.value.length > 0) {
-      addSelectedClassId.value = addClassOptions.value[0].id
-    }
-    addDialogVisible.value = true
   } catch {
-    allStudents.value = []
-    addClassOptions.value = []
-    showTeacherToast?.('加载学生数据失败，请确认后端已启动')
+    if (turn === version) error.value = '学生名单加载失败，请重新加载。'
   } finally {
-    addStudentLoading.value = false
+    if (turn === version) loading.value = false
   }
 }
-
-const submitAddStudentsToClass = async () => {
-  if (!addSelectedClassId.value) {
-    showTeacherToast?.('请选择目标班级')
-    return
-  }
-  if (!addSelectedStudents.value.length) {
-    showTeacherToast?.('请选择要加入的学生')
-    return
-  }
-  addStudentSubmitting.value = true
-  let successCount = 0
-  for (const student of addSelectedStudents.value) {
+watch(() => route.query.classId, () => {
+  dialog.value = false
+  adding.value = false
+  importing.value = false
+  notice.value = ''
+  reset()
+  void load()
+}, { immediate: true })
+async function remove(items: TeacherStudent[]) {
+  if (!items.length || !canEditRoster.value || busy.value) return
+  const room = target.value
+  const list = [...items]
+  const names = list.slice(0, 2).map((s) => s.name + '（' + s.studentNo + '）').join('、')
+  const scope = scopeLabel.value
+  await confirmDanger('将' + names + (list.length > 2 ? '等 ' + list.length + ' 名学生' : '') +
+    '从「' + scope + '」移除。' + (room ? '其他教学班的名单不变。' : '如只需移除一个班的成员，请先筛选教学班。') +
+    '学生账号会保留。', async () => {
+    if (busy.value || target.value?.id !== room?.id || !canEditRoster.value) return
+    busy.value = true
     try {
-      await joinFoundationStudent(addSelectedClassId.value, student.foundationStudentId ?? student.id)
-      successCount++
-    } catch {
-      // 单个失败不影响其他
-    }
-  }
-  addStudentSubmitting.value = false
-  addDialogVisible.value = false
-  showTeacherToast?.(`已将 ${successCount} 名学生加入班级`)
-  if (successCount > 0) await fetchStudents()
+      const failed: string[] = []
+      for (const s of list) {
+        try {
+          if (room) await removeClassStudent(room.id, s.id)
+          else await deleteTeacherStudent(s.id)
+        } catch { failed.push(s.name) }
+      }
+      if (list.length > failed.length) publishTeachingChange('classes')
+      notice.value = '已从「' + scope + '」移除 ' + (list.length - failed.length) + ' 名学生。' +
+        (failed.length ? failed.length + ' 名未移除，请核对名单。' + failed.slice(0, 5).join('、') : '')
+      await load()
+    } finally { busy.value = false }
+  }, room ? '仅从本班移除' : '从所有开放教学班移除')
 }
-
-const downloadBlobResponse = (response: { data: Blob; headers?: Record<string, string> }, fallbackFilename: string) => {
-  const disposition = response.headers?.['content-disposition'] || response.headers?.['Content-Disposition'] || ''
-  const filenameMatch = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition)
-  const filename = filenameMatch?.[1] ? decodeURIComponent(filenameMatch[1]) : filenameMatch?.[2] || fallbackFilename
-  const url = URL.createObjectURL(response.data)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-const selectedClassIdForExport = () => {
-  if (selectedClass.value === '全部') return undefined
-  return studentList.value.find((student) => student.className === selectedClass.value)?.classId
-}
-
-const exportStudents = async () => {
-  const response = await exportTeacherStudents({
-    keyword: searchKeyword.value.trim() || undefined,
-    classId: selectedClassIdForExport(),
-    major: selectedMajor.value === '全部' ? undefined : selectedMajor.value,
-  })
-  downloadBlobResponse(response, 'students.csv')
-  showTeacherToast?.('学生列表导出已开始下载')
-}
-
-const downloadStudentImportTemplate = async () => {
-  const response = await downloadTeacherStudentImportTemplate()
-  downloadBlobResponse(response, 'student-import-template.csv')
-}
-
-const openStudentImportDialog = () => {
-  studentImportFileList.value = []
-  studentImportDialogVisible.value = true
-}
-
-const handleStudentImportFileChange = async (uploadFile: UploadFile) => {
-  if (!uploadFile.raw) return
+async function exportResults() {
+  if (unavailable.value || !filtered.value.length) return
+  exporting.value = true
   try {
-    const res = await importTeacherStudents(uploadFile.raw)
-    studentImportDialogVisible.value = false
-    studentImportFileList.value = []
-    currentPage.value = 1
-    await fetchStudents()
-    const errors = res.data.errors?.length ? `，跳过 ${res.data.skippedCount} 条：${res.data.errors.slice(0, 3).join('；')}` : ''
-    showTeacherToast?.(`已导入 ${res.data.successCount} 名学生${errors}`)
+    const response = await exportTeacherStudents({ classId: target.value?.id, keyword: search.value.trim() || undefined, major: major.value || undefined })
+    download(response.data, 'students.csv')
+    toast?.('已开始下载筛选结果')
   } catch {
-    studentImportFileList.value = []
+    notice.value = '导出失败，请重试。'
+  } finally {
+    exporting.value = false
   }
 }
-const handleSelectionChange = (rows: StudentItem[]) => {
-  selectedStudents.value = rows
+function enrolled(id: number, message: string) {
+  publishTeachingChange('classes')
+  notice.value = message
+  if (id === target.value?.id || !scoped.value) void load()
 }
-
-const openDetail = async (student: StudentItem) => {
-  selectedStudent.value = student
-  detailDialogVisible.value = true
+let request = 0
+async function showStudent(nextMode: typeof mode.value, item?: TeacherStudent) {
+  const turn = ++request
+  mode.value = nextMode
+  student.value = item
+  dialog.value = true
+  issue.value = ''
+  detailLoading.value = false
+  for (const key of Object.keys(form) as (keyof typeof form)[]) form[key] = item?.[key] ?? ''
+  if (nextMode !== 'detail' || !item) return
+  detailLoading.value = true
   try {
-    const studentRes = await getTeacherStudent(student.id)
-    selectedStudent.value = studentRes.data
+    const result = await getTeacherStudent(item.id)
+    if (request === turn && result.data.id === item.id)
+      student.value = { ...item, ...result.data, className: item.className, classId: item.classId }
   } catch {
-    showTeacherToast?.('学生详情加载失败，请稍后重试')
+    if (request === turn) issue.value = '详情加载失败，暂显示名单信息。'
+  } finally {
+    if (request === turn) detailLoading.value = false
   }
 }
-
-const openEdit = (student: StudentItem) => {
-  selectedStudent.value = student
-  Object.assign(editForm, {
-    name: student.name,
-    studentNo: student.studentNo,
-    email: student.email,
-    school: student.school,
-    college: student.college,
-    className: student.className,
-    major: student.major,
-  })
-  editDialogVisible.value = true
-}
-
-const saveEdit = async () => {
-  if (selectedStudent.value) {
-    const res = await updateTeacherStudent(selectedStudent.value.id, {
-      name: editForm.name,
-      email: editForm.email,
-      school: editForm.school,
-      college: editForm.college,
-      major: editForm.major,
-    })
-    Object.assign(selectedStudent.value, res.data)
+async function saveStudent() {
+  if (busy.value) return
+  if (!form.name.trim() || !form.studentNo.trim()) {
+    issue.value = '请填写姓名和学号。'
+    return
   }
-  editDialogVisible.value = false
-  showTeacherToast?.('学生信息已保存')
+  if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    issue.value = '请检查邮箱地址。'
+    return
+  }
+  busy.value = true
+  issue.value = ''
+  try {
+    const { studentNo, ...details } = form
+    if (mode.value === 'new' && target.value?.status === 'OPEN') {
+      await createTeacherStudent({ ...details, studentNo: studentNo.trim(), classId: target.value.id })
+      reset()
+      search.value = studentNo.trim()
+    } else if (mode.value === 'edit' && student.value) {
+      await updateTeacherStudent(student.value.id, details)
+    } else return
+    dialog.value = false
+    toast?.(mode.value === 'new' ? '学生已加入本班' : '学生信息已保存')
+    publishTeachingChange('classes')
+    await load()
+  } catch {
+    issue.value = mode.value === 'new' ? '新增失败。已有学号可从学生库添加。' : '未能保存，请核对后重试。'
+  } finally {
+    busy.value = false
+  }
 }
-
-const handleDelete = async (student: StudentItem) => {
-  await deleteTeacherStudent(student.id)
-  studentList.value = studentList.value.filter((item) => item.id !== student.id)
-  selectedStudents.value = selectedStudents.value.filter((item) => item.id !== student.id)
-  showTeacherToast?.(`${student.name}已从当前列表移除`)
-}
-
-const handleBatchDelete = async () => {
-  if (!selectedStudents.value.length) return
-
-  const ids = new Set(selectedStudents.value.map((student) => student.id))
-  await Promise.all(selectedStudents.value.map((student) => deleteTeacherStudent(student.id)))
-  studentList.value = studentList.value.filter((student) => !ids.has(student.id))
-  showTeacherToast?.(`已批量删除 ${ids.size} 名学生`)
-  selectedStudents.value = []
-}
-
-onMounted(() => {
-  void fetchStudents()
-})
 </script>
 
 <template>
-  <div class="student-page">
-    <h1 class="page-title">学生管理</h1>
-
-    <el-card class="filter-card" shadow="never">
-      <el-form class="filter-form" label-position="top">
-        <el-form-item label="学生信息">
-          <el-input
-            v-model="searchKeyword"
-            class="student-search"
-            placeholder="搜索姓名 / 学号 / 邮箱"
-            :prefix-icon="Search"
-            clearable
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="班级">
-          <el-select v-model="selectedClass" class="student-filter">
-            <el-option v-for="option in classOptions" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="专业">
-          <el-select v-model="selectedMajor" class="student-filter">
-            <el-option v-for="option in majorOptions" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
-        <div class="filter-actions">
-          <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
-          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+  <div ref="host" class="student-page teaching-page manage-view">
+    <TeachingPageHeader title="学生管理" :course-id="rooms[0]?.id" :class-id="target?.id" @local="localTool"
+      :description="target ? roomLabel(target) + ' · 查看、导入或核对本班名单' : '选班后可核对学号、导入名单或从学生库添加成员。'"
+      :loading="loading" :error="error" @retry="load">
+      <RouterLink class="route-link" to="/teacher/classes">班级管理</RouterLink>
+      <template v-if="!loading && !error && canEditRoster">
+        <el-button :icon="Upload" :disabled="busy" @click="importing = true">批量导入</el-button>
+        <el-button type="primary" :icon="Plus" :disabled="busy" @click="adding = true">从学生库添加</el-button>
+      </template>
+    </TeachingPageHeader>
+    <div v-if="notice" class="inline-notice panel-heading" role="status">
+      {{ notice }}<el-button type="primary" link @click="notice = ''">关闭</el-button>
+    </div>
+    <el-skeleton v-if="loading && !rooms.length" :rows="6" animated />
+    <section v-else-if="!error && !rooms.length" class="surface empty-state">
+      <el-icon><User /></el-icon>
+      <h2>还没有教学班</h2>
+      <p>先开课并创建教学班，再从学生库添加成员或导入 CSV 名单。</p>
+      <RouterLink class="route-link primary" to="/teacher/courses?action=create">开设课程</RouterLink>
+    </section>
+    <section v-else-if="rooms.length && !error" class="surface">
+      <div class="panel-heading">
+        <div>
+          <h2>学生名单</h2>
+          <span v-if="!loading && !unavailable" class="subtext" aria-live="polite">
+            {{ target ? '本班' : '跨班去重后' }}共 {{ roster.length }} 人
+            <template v-if="search || major"> · 匹配 {{ filtered.length }} 人</template>
+          </span>
         </div>
-      </el-form>
-    </el-card>
-
-    <el-card class="table-card" shadow="never">
-      <div class="table-toolbar">
-        <el-button type="primary" :icon="Plus" @click="openAddDialog">新增学生</el-button>
-        <el-button :icon="Upload" @click="openStudentImportDialog">批量导入</el-button>
-        <el-button :icon="Download" @click="exportStudents">导出</el-button>
-        <el-button
-          plain
-          type="danger"
-          :icon="Delete"
-          :disabled="!selectedStudents.length"
-          @click="confirmDanger(
-            `确认移除选中的 ${selectedStudents.length} 名学生吗？`,
-            handleBatchDelete,
-            '批量移除学生',
-          )"
-        >
-          批量删除{{ selectedStudents.length ? ` (${selectedStudents.length})` : '' }}
-        </el-button>
+        <div class="button-row">
+          <el-button v-if="target && canEditRoster" :icon="Plus" :disabled="busy || loading" @click="showStudent('new')">新建学生并入班</el-button>
+          <el-button :icon="Download" :disabled="loading || !filtered.length" :loading="exporting" @click="exportResults">导出筛选结果</el-button>
+        </div>
       </div>
-
-        <el-table
-        class="student-table"
-        :data="pagedStudents"
-        v-loading="isLoading"
-        row-key="id"
-        empty-text="暂无学生数据"
-        @selection-change="handleSelectionChange"
-      >
-        <el-table-column type="selection" width="54" align="center" />
-        <el-table-column prop="name" label="姓名" min-width="120" />
-        <el-table-column prop="studentNo" label="学号" min-width="140" />
-        <el-table-column prop="email" label="邮箱" min-width="220" />
-        <el-table-column prop="school" label="学校" min-width="150" />
-        <el-table-column prop="college" label="学院" min-width="210" />
-        <el-table-column prop="major" label="专业" min-width="190" align="center" />
-        <el-table-column prop="className" label="班级" min-width="150" align="center" />
-        <el-table-column label="操作" min-width="190" align="center" fixed="right">
-          <template #default="{ row }">
-            <div class="table-actions">
-              <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
-              <el-button plain type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button plain type="danger" size="small" @click="confirmDanger(
-                `确认将学生“${row.name}”从当前教师的班级中移除吗？`,
-                () => handleDelete(row),
-                '移除学生',
-              )">删除</el-button>
+      <div class="filter-strip">
+        <el-select :model-value="target?.id || (scoped ? undefined : 0)" :disabled="busy" aria-label="筛选教学班"
+          placeholder="请选择教学班" filterable @change="switchRoom">
+          <el-option label="全部教学班" :value="0" />
+          <el-option v-for="r in rooms" :key="r.id" :label="roomLabel(r) + (r.status === 'OPEN' ? '' : '（未开放）')" :value="r.id" />
+        </el-select>
+        <el-input v-model="search" :disabled="busy" aria-label="搜索学生" :prefix-icon="Search" placeholder="姓名、学号、邮箱或院系" clearable />
+        <el-select v-model="major" :disabled="busy || loading" aria-label="筛选专业" placeholder="全部专业" filterable clearable>
+          <el-option v-for="value in majors" :key="value" :value="value" />
+        </el-select>
+        <el-button v-if="scoped || search || major" :icon="Refresh" type="primary" link :disabled="busy"
+          @click="reset(); switchRoom()">重置</el-button>
+      </div>
+      <div v-if="!loading && unavailable" class="empty-state">
+        <h2>原教学班不可用</h2>
+        <p>请重新选择教学班，或前往班级管理核对班号。</p>
+        <el-button type="primary" @click="switchRoom()">查看全部学生</el-button>
+      </div>
+      <template v-else>
+        <RosterCheck v-if="!loading && target" :key="target.id" :room="scopeLabel" :roster="roster" :busy="busy"
+          :open="checkRoll" @toggle="checkRoll = $event"
+          @lookup="major = ''; search = $event" />
+        <div v-else-if="!loading && !scoped && rooms.length" class="roster-hint">
+          {{ checkRoll ? '核对外部名单前，请先在上方选择一个教学班。' : '选择一个教学班后，可粘贴学号核对两份名单。' }}
+        </div>
+        <div v-if="!canEditRoster && !loading" class="read-only">
+          当前没有可编辑的开放班。可查看或导出这份名单。
+          <RouterLink :to="'/teacher/courses/' + rooms[0].id + '/classes'">管理教学班</RouterLink>
+        </div>
+        <div v-if="selected.length" class="selection-bar">
+          <span aria-live="polite">已选 {{ selected.length }} 人 · {{ scopeLabel }}</span>
+          <div class="button-row">
+            <el-button link type="primary" :disabled="busy" @click="selected = []; table?.clearSelection()">取消选择</el-button>
+            <el-button type="danger" plain :icon="Delete" :loading="busy" @click="remove(selected)">批量移除</el-button>
+          </div>
+        </div>
+        <div v-if="compact && shown.length" class="mobile-list">
+          <article v-for="s in shown" :key="s.id" :class="{ selected: selected.some(item => item.id === s.id) }">
+            <div class="button-row">
+              <el-checkbox v-if="canEditRoster" :model-value="selected.some(item => item.id === s.id)" :disabled="busy"
+                :aria-label="'选择 ' + s.name + ' ' + s.studentNo"
+                @change="selected = $event ? [...selected,s] : selected.filter(item => item.id !== s.id)" />
+              <button class="quiet-link person" type="button" @click="showStudent('detail',s)">{{ s.name }}</button>
+              <span class="subtext">{{ s.studentNo }}</span>
+            </div>
+            <span class="subtext">{{ [s.major, s.college, target ? '' : s.className].filter(Boolean).join(' · ') }}</span>
+            <span v-if="s.email" class="subtext">{{ s.email }}</span>
+            <div class="row-actions">
+              <el-button link type="primary" @click="showStudent('detail',s)">详情</el-button>
+              <template v-if="canEditRoster">
+                <el-button link type="primary" :disabled="busy" @click="showStudent('edit',s)">编辑</el-button>
+                <el-button link type="danger" :disabled="busy" @click="remove([s])">{{ target ? '移出本班' : '跨班移除' }}</el-button>
+              </template>
+            </div>
+          </article>
+        </div>
+        <el-table v-else ref="table" :data="shown" row-key="id" v-loading="loading || busy"
+          @selection-change="selected = $event">
+          <el-table-column v-if="canEditRoster" type="selection" align="center" width="42" />
+          <el-table-column label="姓名 / 学号" min-width="132">
+            <template #default="{ row }">
+              <button class="quiet-link person" type="button" @click="showStudent('detail', row)">{{ row.name || '学生 #' + row.id }}</button>
+              <span class="subtext">{{ row.studentNo || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="专业 / 院系" min-width="160">
+            <template #default="{ row }">{{ row.major || '—' }}<span class="subtext">{{ row.college || row.school || '—' }}</span></template>
+          </el-table-column>
+          <el-table-column v-if="!target" label="教学班" min-width="135">
+            <template #default="{ row }">{{ row.className || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="邮箱" min-width="170">
+            <template #default="{ row }">{{ row.email || '未填写' }}</template>
+          </el-table-column>
+          <el-table-column label="操作" :width="canEditRoster ? 192 : 84" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button link type="primary" @click="showStudent('detail', row)">详情</el-button>
+                <template v-if="canEditRoster">
+                  <el-button link type="primary" @click="showStudent('edit', row)">编辑</el-button>
+                  <el-button link type="danger" @click="remove([row])">{{ target ? '移出本班' : '跨班移除' }}</el-button>
+                </template>
+              </div>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div v-if="!loading" class="empty-state">
+              <el-icon><User /></el-icon>
+              <h2>{{ search || major ? '没有符合条件的学生' : '名单中还没有学生' }}</h2>
+              <el-button v-if="search || major" link type="primary" @click="reset">清除搜索和专业筛选</el-button>
+              <p v-else-if="canEditRoster">可从学生库添加已有学生，也可批量导入新学号。</p>
             </div>
           </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="student-pagination">
-        <span class="total-text">共 {{ filteredStudents.length }} 条</span>
-        <el-config-provider :locale="zhCn">
-          <el-pagination
-            v-model:current-page="currentPage"
-            v-model:page-size="pageSize"
-            background
-            layout="sizes, prev, pager, next, jumper"
-            :total="filteredStudents.length"
-            :page-sizes="[5, 10, 20, 50]"
-          />
-        </el-config-provider>
-      </div>
-    </el-card>
-
-    <el-dialog v-model="studentImportDialogVisible" title="批量导入学生" width="680px" class="student-detail-dialog">
-      <div class="excel-import-panel">
-        <div class="import-panel-heading">
-          <div>
-            <strong>使用学生导入模板</strong>
-            <p>导入字段与学生管理列表一致。请保留表头后再填写学生数据。</p>
-          </div>
-          <el-button :icon="Download" @click="downloadStudentImportTemplate">下载导入模板</el-button>
-        </div>
-        <el-upload
-          v-model:file-list="studentImportFileList"
-          drag
-          :auto-upload="false"
-          :limit="1"
-          :on-change="handleStudentImportFileChange"
-          accept=".csv"
-        >
-          <el-icon class="upload-icon"><Upload /></el-icon>
-          <div class="el-upload__text">拖拽 Excel 文件到此处，或点击选择文件</div>
-          <template #tip>
-            <div class="el-upload__tip">支持 csv，字段需与导入模板保持一致。</div>
-          </template>
-        </el-upload>
-      </div>
-      <template #footer>
-        <el-button @click="studentImportDialogVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
-    <el-dialog v-model="detailDialogVisible" title="学生详情" width="680px" class="student-detail-dialog">
-      <div v-if="selectedStudent" class="detail-dialog-content">
-        <section class="detail-section detail-section-main">
-          <h3>基础信息</h3>
-          <div class="detail-info-grid">
-            <p><span>姓名</span>{{ selectedStudent.name }}</p>
-            <p><span>学号</span>{{ selectedStudent.studentNo }}</p>
-            <p><span>邮箱</span>{{ selectedStudent.email }}</p>
-            <p><span>学校</span>{{ selectedStudent.school }}</p>
-            <p><span>学院</span>{{ selectedStudent.college }}</p>
-            <p><span>专业</span>{{ selectedStudent.major }}</p>
-            <p><span>班级</span>{{ selectedStudent.className }}</p>
-          </div>
-        </section>
-      </div>
-      <template #footer>
-        <div class="dialog-actions">
-          <el-button @click="detailDialogVisible = false">关闭</el-button>
-        </div>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="editDialogVisible" title="编辑学生" width="520px">
-      <el-form class="edit-form" :model="editForm" label-width="82px">
-        <el-form-item label="姓名">
-          <el-input v-model="editForm.name" />
-        </el-form-item>
-        <el-form-item label="学号">
-          <el-input v-model="editForm.studentNo" />
-        </el-form-item>
-        <el-form-item label="邮箱">
-          <el-input v-model="editForm.email" />
-        </el-form-item>
-        <el-form-item label="学校">
-          <el-select v-model="editForm.school" class="form-select">
-            <el-option v-for="option in schoolOptions" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="学院">
-          <el-select v-model="editForm.college" class="form-select">
-            <el-option v-for="option in collegeOptions" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="班级">
-          <el-select v-model="editForm.className" class="form-select">
-            <el-option v-for="option in classOptions.slice(1)" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="专业">
-          <el-select v-model="editForm.major" class="form-select">
-            <el-option v-for="option in majorOptions.slice(1)" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="editDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveEdit">保存</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="addDialogVisible" title="从学生库添加" width="760px">
-      <div class="add-student-picker">
-        <div class="picker-toolbar">
-          <div class="picker-class-select">
-            <label>目标班级</label>
-            <el-select v-model="addSelectedClassId" placeholder="请选择班级" class="class-picker-select">
-              <el-option v-for="cls in addClassOptions" :key="cls.id" :label="cls.className" :value="cls.id" />
-            </el-select>
-          </div>
-          <div class="picker-search">
-            <label>搜索学生</label>
-            <el-input v-model="addStudentSearchKeyword" placeholder="按姓名/学号/邮箱搜索" clearable :prefix-icon="Search" />
-          </div>
-        </div>
-
-        <el-table
-          :data="filteredAddStudents"
-          v-loading="addStudentLoading"
-          row-key="id"
-          max-height="400"
-          empty-text="暂无学生数据"
-          @selection-change="addSelectedStudents = $event"
-        >
-          <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="name" label="姓名" min-width="110" />
-          <el-table-column prop="studentNo" label="学号" min-width="130" />
-          <el-table-column prop="email" label="邮箱" min-width="180" />
-          <el-table-column prop="college" label="学院" min-width="150" />
-          <el-table-column prop="major" label="专业" min-width="120" />
         </el-table>
-        <div class="picker-footer-info">
-          <span>已选 {{ addSelectedStudents.length }} 名学生</span>
-          <span>共 {{ filteredAddStudents.length }} 条</span>
+        <ListPager v-model:page="page" v-model:size="size" :total="filtered.length" unit="名学生" />
+      </template>
+    </section>
+    <p v-if="!loading && !error && canEditRoster" class="subtext help">
+      {{ target ? '移出本班只变更当前教学班的名单。' : '跨班移除会影响本人所有开放的教学班。只调整一个班时，请先筛选教学班。' }}
+    </p>
+    <EnrollmentDialog v-model="adding" :rooms="rooms" :room="target" @saved="enrolled" />
+    <StudentImport v-model="importing" @imported="load" />
+    <el-dialog v-model="dialog" :title="mode === 'new' ? '新建学生并入班' : mode === 'detail' ? '学生详情' : '编辑学生'"
+      width="min(590px,94vw)" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
+      <div v-if="mode === 'new'" class="inline-notice">新学号将加入「{{ scopeLabel }}」。已有学号请从学生库添加。</div>
+      <dl v-if="mode === 'detail' && student" class="detail-grid" v-loading="detailLoading">
+        <div><dt>姓名</dt><dd>{{ student.name }}</dd></div>
+        <div><dt>学号</dt><dd>{{ student.studentNo }}</dd></div>
+        <div><dt>学校</dt><dd>{{ student.school || '—' }}</dd></div>
+        <div><dt>院系</dt><dd>{{ student.college || '—' }}</dd></div>
+        <div><dt>专业</dt><dd>{{ student.major || '—' }}</dd></div>
+        <div><dt>邮箱</dt><dd>{{ student.email || '—' }}</dd></div>
+        <div class="full"><dt>教学班</dt><dd>{{ target ? roomLabel(target) : student.className }}</dd></div>
+      </dl>
+      <el-form v-else :disabled="busy" label-position="top" @submit.prevent="saveStudent">
+        <div class="field-grid">
+          <el-form-item label="姓名" required><el-input v-model="form.name" /></el-form-item>
+          <el-form-item label="学号" required><el-input v-model="form.studentNo" :readonly="mode === 'edit'" /></el-form-item>
+          <el-form-item label="学校"><el-input v-model="form.school" /></el-form-item>
+          <el-form-item label="院系"><el-input v-model="form.college" /></el-form-item>
+          <el-form-item label="专业"><el-input v-model="form.major" /></el-form-item>
+          <el-form-item label="邮箱"><el-input v-model="form.email" type="email" /></el-form-item>
         </div>
-      </div>
+        <p v-if="mode === 'edit'" class="subtext">修改学生档案会更新各教学班中显示的个人信息，学号和班级不变。</p>
+      </el-form>
+      <div v-if="issue" role="alert" class="inline-notice">{{ issue }}</div>
       <template #footer>
-        <el-button @click="addDialogVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!addSelectedClassId || !addSelectedStudents.length" :loading="addStudentSubmitting" @click="submitAddStudentsToClass">
-          加入班级
+        <el-button :disabled="busy" @click="dialog = false">{{ mode === 'detail' ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="mode === 'detail' && canEditRoster" :disabled="detailLoading" type="primary" @click="showStudent('edit', student)">编辑学生</el-button>
+        <el-button v-else-if="mode !== 'detail'" type="primary" :loading="busy" @click="saveStudent">
+          {{ mode === 'new' ? '新建并入班' : '保存修改' }}
         </el-button>
       </template>
     </el-dialog>
@@ -550,388 +375,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.student-page {
-  min-height: calc(100vh - 56px);
-  padding: 24px 28px 28px;
-  background: #f2f6fb;
-  box-sizing: border-box;
-  color: #14213d;
-}
-
-.page-title {
-  margin: 0 0 20px;
-  color: #14213d;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0;
-}
-
-.filter-card,
-.table-card {
-  border: 1px solid #e9eef6;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
-}
-
-.filter-card {
-  margin-bottom: 22px;
-}
-
-.filter-card :deep(.el-card__body) {
-  padding: 26px 28px;
-}
-
-.filter-form {
-  display: grid;
-  grid-template-columns: minmax(260px, 1.2fr) minmax(200px, 0.9fr) minmax(220px, 0.9fr) auto;
-  align-items: end;
-  gap: 18px 24px;
-}
-
-.filter-form :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-
-.filter-form :deep(.el-form-item__label) {
-  color: #14213d;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.filter-form :deep(.el-input__wrapper),
-.filter-form :deep(.el-select__wrapper) {
-  min-height: 44px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #dce4f0 inset;
-}
-
-.student-search,
-.student-filter {
-  width: 100%;
-}
-
-.filter-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 14px;
-}
-
-.filter-actions :deep(.el-button),
-.table-toolbar :deep(.el-button) {
-  height: 44px;
-  border-radius: 5px;
-  font-weight: 700;
-}
-
-.filter-actions :deep(.el-button) {
-  width: 86px;
-}
-
-.filter-actions :deep(.el-button--primary),
-.table-toolbar :deep(.el-button--primary),
-.dialog-actions :deep(.el-button--primary),
-.student-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-button-bg-color: #2fb8aa;
-  --el-button-border-color: #2fb8aa;
-  --el-button-hover-bg-color: #26a79a;
-  --el-button-hover-border-color: #26a79a;
-  background-color: #2fb8aa;
-  border-color: #2fb8aa;
-}
-
-.excel-import-panel {
-  padding: 2px 0 4px;
-}
-
-.import-panel-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.excel-import-panel strong {
-  display: block;
-  margin-bottom: 8px;
-  color: #14213d;
-  font-size: 16px;
-}
-
-.excel-import-panel p {
-  margin: 0;
-  color: #64748b;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.excel-import-panel :deep(.el-upload-dragger) {
-  border-radius: 8px;
-  background: #f8fbff;
-}
-
-.upload-icon {
-  margin-bottom: 8px;
-  color: #2fb8aa;
-  font-size: 32px;
-}
-.table-card {
-  overflow: hidden;
-}
-
-.table-card :deep(.el-card__body) {
-  padding: 0;
-  overflow-x: auto;
-}
-
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 22px 24px;
-  border-bottom: 1px solid #edf1f7;
-}
-
-.table-toolbar :deep(.el-button) {
-  padding: 0 20px;
-}
-
-.student-table {
-  width: 100%;
-  min-width: 1280px;
-}
-
-.student-table :deep(.el-table__header th) {
-  height: 56px;
-  color: #14213d;
-  background: #fbfcff;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.student-table :deep(.el-table__row) {
-  height: 64px;
-}
-
-.student-table :deep(.el-table__cell) {
-  color: #14213d;
-  border-color: #edf1f7;
-}
-
-.table-actions {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-.table-actions :deep(.el-button) {
-  min-width: 52px;
-  height: 32px;
-  margin-left: 0;
-  border-radius: 5px;
-  font-weight: 700;
-}
-
-.student-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 24px 26px 26px;
-  border-top: 1px solid #edf1f7;
-}
-
-.total-text {
-  flex-shrink: 0;
-  color: #14213d;
-  font-size: 15px;
-}
-
-.student-pagination :deep(.el-pagination) {
-  --el-pagination-font-size: 14px;
-  --el-pagination-button-width: 36px;
-  --el-pagination-button-height: 36px;
-  --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: #2fb8aa;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.student-pagination :deep(.el-select__wrapper),
-.student-pagination :deep(.el-input__wrapper) {
-  height: 36px;
-  min-height: 36px;
-}
-
-.detail-dialog-content {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.detail-section {
-  padding: 16px 18px;
-  border: 1px solid #e6edf3;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.detail-section-main {
-  grid-column: 1 / -1;
-  background: #fbfcff;
-}
-
-.detail-section h3 {
-  margin: 0 0 12px;
-  color: #1e293b;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.detail-section p {
-  margin: 0 0 8px;
-  color: #475569;
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.detail-section p:last-child {
-  margin-bottom: 0;
-}
-
-.detail-section span {
-  display: inline-block;
-  min-width: 86px;
-  color: #64748b;
-}
-
-.detail-info-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 18px;
-}
-
-.detail-info-grid p {
-  min-width: 0;
-  margin: 0;
-  word-break: break-word;
-}
-
-.detail-info-grid span {
-  display: block;
-  min-width: 0;
-  margin-bottom: 3px;
-  font-size: 13px;
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.edit-form {
-  padding: 4px 8px 0 0;
-}
-
-/* ── 从学生库添加对话框 ── */
-.add-student-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.picker-toolbar {
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
-}
-.picker-class-select {
-  flex: 0 0 240px;
-}
-.picker-class-select label,
-.picker-search label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #374151;
-}
-.class-picker-select { width: 100%; }
-.picker-search { flex: 1; }
-.picker-footer-info {
-  display: flex;
-  justify-content: space-between;
-  color: #6b7280;
-  font-size: 13px;
-  padding: 0 4px;
-}
-
-.form-select {
-  width: 100%;
-}
-
-@media (max-width: 1280px) {
-  .filter-form {
-    grid-template-columns: repeat(2, minmax(220px, 1fr));
-  }
-
-  .filter-actions {
-    justify-content: flex-start;
-  }
-}
-
-@media (max-width: 760px) {
-  .student-page {
-    padding: 18px;
-  }
-
-  .filter-form {
-    grid-template-columns: 1fr;
-  }
-
-  .table-toolbar,
-  .student-pagination {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .table-toolbar {
-    padding: 18px;
-  }
-
-  .table-toolbar :deep(.el-button),
-  .filter-actions :deep(.el-button) {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .filter-actions {
-    width: 100%;
-    flex-direction: column;
-  }
-
-  .student-pagination :deep(.el-pagination) {
-    justify-content: flex-start;
-  }
-
-  .detail-dialog-content,
-  .detail-info-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .dialog-actions {
-    flex-direction: column;
-  }
-
-  .dialog-actions :deep(.el-button) {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  :global(.student-detail-dialog) {
-    width: calc(100vw - 32px);
-  }
-}
+.roster-hint { margin:10px 0 14px;padding:9px 14px;font-size:13px;color:#386e62;background:#edf7f3;border-radius:8px }
+.person.quiet-link { font-weight:600;overflow-wrap:anywhere;color:#153841 }
+.help { margin:16px 3px }
+.read-only { padding:12px 20px;background:#fff5e3;color:#805307 }
 </style>

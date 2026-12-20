@@ -26,6 +26,8 @@ export interface KnowledgeEdgeRecord {
 }
 
 export interface KnowledgeGraphData {
+  courseId: number
+  graphVersion: number
   nodes: KnowledgeNodeRecord[]
   edges: KnowledgeEdgeRecord[]
 }
@@ -44,7 +46,7 @@ export interface AiKnowledgeGraphDraftNode {
 export interface AiKnowledgeGraphDraftEdge {
   sourceCode: string
   targetCode: string
-  relationType: 'CONTAINS' | 'PREREQUISITE' | 'RELATED'
+  relationType: 'CONTAINS' | 'PREREQUISITE' | 'RELATED' | 'EXPLAINS'
   weight?: number
 }
 
@@ -53,60 +55,87 @@ export interface AiKnowledgeGraphDraft {
   edges: AiKnowledgeGraphDraftEdge[]
 }
 
-export function getKnowledgeGraph(courseId: number) {
+export function getKnowledgeGraph(courseId: number, signal?: AbortSignal) {
   return request.get<any, { code: number; data: KnowledgeGraphData }>('/api/knowledge/graph', {
     params: { courseId },
+    ...(signal ? { signal, skipGlobalErrorMessage: true } : {}),
   })
 }
 
-export function createKnowledgeNode(data: {
-  courseId: number
-  catalogNodeId?: number
-  nodeName: string
-  nodeCode?: string
-  description?: string
-  difficulty: string
-  level: number
-  parentId?: number
-}) {
-  return request.post<any, { code: number; data: KnowledgeNodeRecord }>('/api/knowledge/nodes', data)
+export function createKnowledgeNode(
+  data: {
+    courseId: number
+    catalogNodeId?: number
+    nodeName: string
+    nodeCode?: string
+    description?: string
+    difficulty: string
+    level: number
+    parentId?: number
+  },
+  expectedVersion?: number,
+) {
+  return request.post<any, { code: number; data: KnowledgeNodeRecord }>('/api/knowledge/nodes', data, {
+    params: { expectedVersion },
+  })
 }
 
-export function updateKnowledgeNode(nodeId: number, data: {
-  courseId?: number
-  catalogNodeId?: number
-  nodeName?: string
-  nodeCode?: string
-  description?: string
-  difficulty?: string
-  level?: number
-  parentId?: number
-}) {
-  return request.put<any, { code: number; data: KnowledgeNodeRecord }>(`/api/knowledge/nodes/${nodeId}`, data)
+export function updateKnowledgeNode(
+  nodeId: number,
+  data: {
+    courseId?: number
+    catalogNodeId?: number
+    nodeName?: string
+    nodeCode?: string
+    description?: string
+    difficulty?: string
+    level?: number
+    parentId?: number
+  },
+  expectedVersion?: number,
+) {
+  return request.put<any, { code: number; data: KnowledgeNodeRecord }>(`/api/knowledge/nodes/${nodeId}`, data, {
+    params: { expectedVersion },
+  })
 }
 
-export function deleteKnowledgeNode(nodeId: number) {
-  return request.delete<any, { code: number }>(`/api/knowledge/nodes/${nodeId}`)
+export function deleteKnowledgeNode(nodeId: number, expectedVersion?: number) {
+  return request.delete<any, { code: number }>(`/api/knowledge/nodes/${nodeId}`, {
+    params: { expectedVersion },
+  })
 }
 
-export function createKnowledgeEdge(data: {
-  sourceNodeId: number
-  targetNodeId: number
-  relationType: string
-  weight?: number
-}) {
-  return request.post<any, { code: number; data: KnowledgeEdgeRecord }>('/api/knowledge/edges', data)
+export function createKnowledgeEdge(
+  data: {
+    sourceNodeId: number
+    targetNodeId: number
+    relationType: string
+    weight?: number
+  },
+  expectedVersion?: number,
+) {
+  return request.post<any, { code: number; data: KnowledgeEdgeRecord }>('/api/knowledge/edges', data, {
+    params: { expectedVersion },
+  })
 }
 
-export function updateKnowledgeEdge(edgeId: number, data: {
-  relationType?: string
-  weight?: number
-}) {
-  return request.put<any, { code: number; data: KnowledgeEdgeRecord }>(`/api/knowledge/edges/${edgeId}`, data)
+export function updateKnowledgeEdge(
+  edgeId: number,
+  data: {
+    relationType?: string
+    weight?: number
+  },
+  expectedVersion?: number,
+) {
+  return request.put<any, { code: number; data: KnowledgeEdgeRecord }>(`/api/knowledge/edges/${edgeId}`, data, {
+    params: { expectedVersion },
+  })
 }
 
-export function deleteKnowledgeEdge(edgeId: number) {
-  return request.delete<any, { code: number }>(`/api/knowledge/edges/${edgeId}`)
+export function deleteKnowledgeEdge(edgeId: number, expectedVersion?: number) {
+  return request.delete<any, { code: number }>(`/api/knowledge/edges/${edgeId}`, {
+    params: { expectedVersion },
+  })
 }
 
 export interface TeacherCourse {
@@ -114,28 +143,70 @@ export interface TeacherCourse {
   courseName: string
   className: string
   semester: string
+  classes: { id: number; className: string; status: string }[]
 }
 
 export function getTeacherCourses() {
   return request.get<any, { code: number; data: TeacherCourse[] }>('/api/knowledge/courses')
 }
 
+export interface LocalReview {
+  units: number
+  matchedUnits: number
+  excluded: number
+  matches: { code: string; kind: 'OPERATION' | 'MENTION'; occurrences: number; detail?: string | null }[]
+  links: {
+    sourceCode: string
+    targetCode: string
+    kind: 'FLOW' | 'SEQUENCE'
+    reason: string
+  }[]
+}
+
 export interface GraphPreview {
+  localReview?: LocalReview | null
+  omittedSuggestions?: number
   id: string
+  reused: string[]
+  existingEdgeIndexes: number[]
+  graphVersion: number
+  expiresAt: string
   draft: AiKnowledgeGraphDraft
 }
 
-export function generateKnowledgeGraphDraft(courseId: number, file: File) {
+export interface GraphSelection {
+  nodeCodes: string[]
+  edgeIndexes: number[]
+}
+
+export function generateKnowledgeGraphDraft(courseId: number, file: File, guidance?: string) {
   const data = new FormData()
   data.append('courseId', String(courseId))
   data.append('file', file)
-  return request.post<any, { code: number; data: GraphPreview }>(
-    '/api/ai/knowledge-graph-draft', data, { timeout: 210000, skipGlobalErrorMessage: true },
+  if (guidance?.trim()) data.append('guidance', guidance.trim())
+  return request.post<any, { code: number; data: GraphPreview }>('/api/ai/knowledge-graph-draft', data, {
+    timeout: 210000,
+    skipGlobalErrorMessage: true,
+  })
+}
+
+// A separate endpoint keeps a legacy model-only backend from forwarding local uploads to a model.
+export function extractLocalGraph(courseId: number, file: File) {
+  const data = new FormData()
+  data.append('courseId', String(courseId))
+  data.append('file', file)
+  return request.post<unknown, { code: number; data: GraphPreview }>(
+    '/api/ai/knowledge-graph-draft/local',
+    data,
+    { timeout: 90000, skipGlobalErrorMessage: true },
   )
 }
 
-export function confirmKnowledgeGraph(id: string, courseId: number) {
-  return request.post('/api/ai/knowledge-graph-draft/' + encodeURIComponent(id) + '/confirm', null, {
-    params: { courseId }, skipGlobalErrorMessage: true,
+export function confirmKnowledgeGraph(id: string, courseId: number, selection?: GraphSelection) {
+  const path = '/api/ai/knowledge-graph-draft/' + encodeURIComponent(id)
+  const body = selection ? { nodeCodes: selection.nodeCodes, edgeIndexes: selection.edgeIndexes } : null
+  return request.post(path + (selection ? '/confirm-selection' : '/confirm'), body, {
+    params: { courseId },
+    skipGlobalErrorMessage: true,
   })
 }

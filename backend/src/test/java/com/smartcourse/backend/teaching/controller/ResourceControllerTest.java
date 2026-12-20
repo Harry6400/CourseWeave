@@ -154,8 +154,12 @@ class ResourceControllerTest {
         otherTeacherResource.setResourceType("PDF");
         otherTeacherResource.setFileName("other.pdf");
 
+        var teacher = new User();
+        teacher.setUserType("TEACHER");
+        teacher.setStatus("ENABLED");
+        when(userRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(teacher));
         when(teachingClassRepository.findByTeacherIdAndDeletedFalse(2L)).thenReturn(List.of(ownClass));
-        when(courseResourceRepository.findAll()).thenReturn(List.of(ownResource, otherTeacherResource));
+        when(courseResourceRepository.accessibleCandidates(any(),any(),any())).thenReturn(List.of(ownResource, otherTeacherResource));
 
         PageResult<CourseResource> page = controller
                 .listResources("Bearer user-2", null, null, null, 1, 10)
@@ -184,10 +188,12 @@ class ResourceControllerTest {
         User student = new User();
         student.setId(8L);
         student.setUserType("STUDENT");
+        student.setStatus("ENABLED");
 
         ClassStudent relation = new ClassStudent();
         relation.setClassId(10L);
         relation.setStudentId(8L);
+        relation.setStatus("ACTIVE");
 
         CourseResource ownClassResource = new CourseResource();
         ownClassResource.setId(201L);
@@ -207,7 +213,7 @@ class ResourceControllerTest {
 
         when(userRepository.findByIdAndDeletedFalse(8L)).thenReturn(Optional.of(student));
         when(classStudentRepository.findByStudentIdAndDeletedFalse(8L)).thenReturn(List.of(relation));
-        when(courseResourceRepository.findAll()).thenReturn(List.of(ownClassResource, otherClassResource));
+        when(courseResourceRepository.accessibleCandidates(any(),any(),any())).thenReturn(List.of(ownClassResource, otherClassResource));
 
         PageResult<CourseResource> page = controller
                 .listResources("Bearer user-8", null, null, null, 1, 10)

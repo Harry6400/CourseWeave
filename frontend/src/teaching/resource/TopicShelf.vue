@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { chapters } from '../brain/topics'
+import type { Index } from '../graph/topology'
+import type { MaterialCoverage } from './materialPath'
+const props = defineProps<{ graph:Index; coverage:MaterialCoverage; selected?:number; partial:boolean; scope:string; scoped:boolean }>()
+const emit = defineEmits<{ choose:[id:number]; upload:[id:number] }>()
+const course = computed(() => chapters(props.graph))
+const target = ref<number>()
+watch([course, () => props.selected], () => {
+  target.value = course.value.byPoint.get(props.selected ?? -1)?.id ?? course.value.groups[0]?.id
+}, {immediate:true})
+const unit = computed(() => course.value.groups.find(g => g.id === target.value))
+const rows = computed(() => unit.value?.points.map(p => ({
+  node:p, count:props.coverage.count(p.id),
+})) ?? [])
+const empty = computed(() => rows.value.filter(row => !row.count))
+const gap = computed(() => empty.value.find(row => row.node.id === props.selected) ?? empty.value[0])
+const showMissing = ref(false)
+</script>
+<template>
+  <section v-if="unit" class="shelf" aria-label="逐单元检查选材">
+    <header>
+      <b>按单元找资料</b>
+      <select v-model="target" aria-label="选材单元">
+        <option v-for="g in course.groups" :key="g.id" :value="g.id">{{ g.number }}　{{ g.label }}</option>
+      </select>
+      <span>{{ scope }} · 已关联 {{ partial ? '≥' : '' }}{{ rows.length-empty.length }}/{{ rows.length }} 点</span>
+      <label><input type="checkbox" v-model="showMissing"/>只看未匹配</label>
+    </header>
+    <div class="row">
+      <button v-for="r in showMissing ? empty : rows" :key="r.node.id" type="button"
+        :aria-pressed="selected===r.node.id" :class="{ found:r.count }" @click="emit('choose',r.node.id)">
+        <strong>{{ r.node.nodeName }}</strong>
+        <small>{{ r.count ? (partial?'≥':'') + r.count + ' 份' : '未匹配' }}</small>
+      </button>
+      <span v-if="showMissing && !empty.length">本单元每个点都已匹配可见资料。</span>
+    </div>
+    <footer>
+      <span>{{ partial ? '仅核对到部分已发布资料，未匹配的点仍需确认。' : '按已发布、班级可见的关联标记统计。选点后查看资料与先修搭配。' }}</span>
+      <button v-if="gap && !partial && scoped" type="button" @click="emit('upload',gap.node.id)">
+        为「{{ gap.node.nodeName }}」补资料
+      </button>
+      <span v-else-if="!scoped && empty.length">选定可见班级后可按缺口上传。</span>
+    </footer>
+  </section>
+</template>
+<style scoped>
+.shelf{padding:15px 18px;background:linear-gradient(110deg,#eef8f2,#f5f9fb);border-radius:12px;color:#1b4542;font-size:13px;min-width:0;line-height:1.6}
+header,footer,label{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header>b{font-size:15px}
+header>span,footer{font-size:12px;color:#516f75}
+label,footer button{margin-left:auto}
+input{accent-color:#10715b}
+button,select{cursor:pointer;font:inherit;text-align:left;color:#105f54;background:white;border-radius:7px;border:1px solid #c9e1d8;padding:5px 8px;max-width:100%}
+.row{margin:11px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr));gap:6px}
+.row button{padding:9px;border-color:#dde9e4;color:#2d4450;display:flex;flex-direction:column;gap:5px;justify-content:space-between;min-width:0;overflow-wrap:anywhere}
+.row button:hover,footer button:hover{border-color:#04765f}
+strong{font-size:13px;font-weight:600}
+small{font-size:12px;color:#687e84}
+.found small{color:#00715d;font-weight:600}
+.row button[aria-pressed=true],button[aria-pressed=true] small{background:#086954;color:white}
+</style>
