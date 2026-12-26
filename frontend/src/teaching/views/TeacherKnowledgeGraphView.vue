@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowDown,
@@ -446,6 +447,8 @@ watch(graph, () => {
 })
 onMounted(() => window.addEventListener('keydown', keyboard))
 onUnmounted(() => window.removeEventListener('keydown', keyboard))
+useTeachingContext(() => !resourcesView.value && course.value && !preview.value && !error.value
+  ? { courseId: course.value.id, classId: room.value?.id, python: true } : undefined)
 </script>
 
 <template>
@@ -1070,8 +1073,9 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
   max-width: 160px;
   overflow-wrap: anywhere;
 }
-.resource-map-link,
-.room-link {
+.head p { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; line-height: 1.6; }
+.head .resource-map-link,
+.head .room-link {
   max-width: 100%;
   border: none;
   padding: 2px 6px;

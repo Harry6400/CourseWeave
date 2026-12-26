@@ -2,7 +2,7 @@
 import { Refresh } from '@element-plus/icons-vue'
 import FindButton from '../navigation/FindButton.vue'
 
-defineProps<{ title: string; description?: string; loading?: boolean; error?: string; courseId?: number; classId?: number }>()
+defineProps<{ title: string; description?: string; loading?: boolean; error?: string; courseId?: number; classId?: number; ordinary?: boolean }>()
 defineEmits<{ retry: []; local: [id: string] }>()
 </script>
 
@@ -12,7 +12,7 @@ defineEmits<{ retry: []; local: [id: string] }>()
       <slot name="trail" />
       <div class="module-title">
         <h1>{{ title }}</h1>
-        <FindButton :course-id="courseId" :class-id="classId" @local="$emit('local',$event)"/>
+        <FindButton :ordinary="ordinary" :course-id="courseId" :class-id="classId" @local="$emit('local',$event)"/>
       </div>
       <p v-if="description" aria-live="polite">{{ loading ? '正在加载…' : description }}</p>
     </div>

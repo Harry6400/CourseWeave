@@ -74,6 +74,10 @@ export function directory(scope: Scope): Entry[] {
   add(1, 'extract', '从材料构图', '知识图谱', 'AI提取 知识抽取 生成知识图谱 从材料增补 导入图谱 从课件生成图谱', 'knowledge-graph', { ...room, tool: 'extract' })
   add(1, 'references', '知识点引用', '知识图谱', '知识点使用情况 引用来源 引文出处', 'knowledge-graph', { ...room, tool: 'references' })
   add(1, 'recovery', '最近删除的知识点', '知识图谱', '回收站 恢复知识点 误删 找回 删除记录', 'knowledge-graph', { ...room, tool: 'recovery' })
+  for (const item of rows) {
+    if (courseId && item.id === 'course') item.to.query = { courseId, ...room }
+    if (item.id === 'catalog' && classId) item.to.query = room
+  }
   // Course-specific tools such as the Python lesson planner reject a class from another course.
   if (scope.ordinary && courseId) {
     return rows.filter(item => !['/teacher/studio', '/teacher/ask', '/teacher/planner', '/teacher/radar'].includes(item.to.path)

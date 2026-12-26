@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import FindButton from '../navigation/FindButton.vue'
+import { isPython } from '../course'
+import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { MagicStick, Plus, Refresh, Search } from '@element-plus/icons-vue'
@@ -35,6 +38,7 @@ const resourcesFailed = ref(false)
 const emptyGraph = () => graphModel({ nodes: [], edges: [] }, [])
 const graph = ref(emptyGraph())
 const hasNodes = computed(() => !!graph.value.nodes.length)
+const filtersExpanded = ref(false)
 const selectedLevel = ref(0)
 const keyword = ref('')
 const applied = ref('')
@@ -260,6 +264,10 @@ async function remove(edge?: GraphEdge) {
 function resetLayout() {
   confirmPrimary('清除此浏览器中当前课程保存的节点位置？知识点和关系将保留。', () => chart.value?.reset(), '重排', '重排知识图谱')
 }
+useTeachingContext(() => course.value && !loadError.value ? {
+  courseId: course.value.id, python: isPython(course.value.courseName),
+  classId: course.value.classes?.find(c => String(c.id) === (route.query.lessonClass ?? route.query.classId) && c.status === 'OPEN')?.id,
+} : undefined)
 </script>
 
 <template>
@@ -267,12 +275,18 @@ function resetLayout() {
     <header class="page-heading">
       <div>
         <h1>课程与资源关系图</h1>
+        <FindButton v-if="course" :course-id="course.id" ordinary />
         <p>按课程梳理知识点，核对前置关系与教学材料。</p>
       </div>
-      <el-button :disabled="saving" @click="emit('back')">返回 Python 图谱</el-button>
+      <div class="graph-links">
+        <button class="compact-filter" :aria-expanded="filtersExpanded" @click="filtersExpanded = !filtersExpanded">
+          {{ filtersExpanded ? '收起筛选' : applied || selectedLevel ? '已筛选 · 调整' : '切换课程与筛选' }}
+        </button>
+        <el-button v-if="courses.some(c => isPython(c.courseName))" :disabled="saving" @click="emit('back')">Python 全课图谱</el-button>
+      </div>
     </header>
-    <section class="filter-panel">
-      <el-form class="filter-form" label-position="top" @submit.prevent="applied = keyword">
+    <section class="filter-panel" :class="{ expanded: filtersExpanded }">
+      <el-form class="filter-form" label-position="top" @submit.prevent="applied = keyword; filtersExpanded = false">
         <el-form-item label="课程">
           <el-select v-model="courseId" placeholder="请选择课程" :disabled="!courses.length || saving" @change="changeCourse">
             <el-option v-for="item in courses" :key="item.id" :label="item.courseName" :value="item.id" />
@@ -1121,5 +1135,17 @@ function resetLayout() {
   .graph-create-actions :deep(.el-button) { padding-inline: 4px; }
   .graph-title h2 { white-space: normal; overflow-wrap: anywhere; }
   .graph-stats { gap: 8px; }
+}
+.compact-filter { display: none; }
+.graph-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@container (max-width: 720px) {
+  .compact-filter { display: inline-flex; padding: 8px 10px; align-items: center; font-size: 14px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--blue); }
+  .filter-panel:not(.expanded) { display: none; }
+  .page-heading { gap: 12px; }
+  .filter-actions :deep(.el-button), .graph-create-actions :deep(.el-button) { width: auto; flex: 1; padding: 6px; margin: 0; }
+  .graph-toolbar { gap: 12px; padding: 16px; }
+  .view-tools { flex-wrap: wrap; gap: 10px; }
+  .graph-create-actions { flex-wrap: wrap; }
+  .graph-title h2 { white-space: normal; overflow-wrap: anywhere; }
 }
 </style>

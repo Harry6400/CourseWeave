@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, ref, shallowRef, watch } from 'vue'
 import { routeLocationKey, routerKey } from 'vue-router'
 import {
@@ -55,7 +56,7 @@ const graphLink = computed(() => ({
 function select(id: number) {
   if (!openClasses.value.some((c) => c.id === id)) return
   requested.value = String(id)
-  if (router && route) void router.replace({ path: route.path, query: { ...route.query, classId: id } })
+  if (router && route) void router.replace({ path: route.path, query: { ...route.query, classId: id, lessonClass: undefined, time: undefined, catalogNodeId: route.query.lessonClass ? undefined : route.query.catalogNodeId } })
 }
 watch(
   () => route?.query.classId,
@@ -101,6 +102,8 @@ async function load() {
   }
 }
 onMounted(load)
+useTeachingContext(() => course.value && !allCourses.value
+  ? { courseId: course.value.id, classId: room.value, python: true } : undefined)
 </script>
 
 <template>

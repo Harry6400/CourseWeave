@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, inject, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import FindButton from '../navigation/FindButton.vue'
@@ -145,6 +146,8 @@ function applySelection(selection: Parameters<typeof useSelection>[0]) {
   pane.value = 'design'
 }
 const rehearsal = inject('teachingRehearsal', false)
+useTeachingContext(() => ready.value && course.value
+  ? { courseId: course.value.id, classId: classId.value || undefined, python: true } : undefined)
 </script>
 <template>
   <main class="studio" v-loading="busy">
@@ -220,7 +223,7 @@ const rehearsal = inject('teachingRehearsal', false)
       @apply="applySelection"
     />
     <el-tabs :key="epoch" v-if="ready && classId && course" v-model="pane" class="studio-tabs">
-      <p class="purpose">{{ purpose[pane] }}</p>
+      <p class="purpose">{{ purpose[pane] }}<span v-if="pane === 'design'">保存后仅更新本班备课记录，不会发布给学生。</span></p>
       <el-tab-pane label="任务设计" name="design">
         <template #label
           ><el-icon><EditPen /></el-icon>任务设计</template
@@ -684,4 +687,10 @@ const rehearsal = inject('teachingRehearsal', false)
     font-size: 12px;
   }
 }
+.studio .purpose span { display: inline-block; color: var(--muted); }
+.studio [aria-label="本班保存版本"] { margin: -6px 0 12px; color: var(--muted); }
+.studio [aria-label="本班保存版本"] > .el-button { color: var(--blue); font-size: 13px; }
+.studio .studio-tabs > .el-tabs__header .el-tabs__item { transition: color .13s, background-color .15s; }
+.studio .studio-tabs .el-tab-pane:not([style*="display: none"]) { animation: lesson-pane .16s ease-out; }
+@keyframes lesson-pane { from { opacity: .65; transform: translateY(2px); } }
 </style>

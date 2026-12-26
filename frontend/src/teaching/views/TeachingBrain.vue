@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import FindButton from '../navigation/FindButton.vue'
@@ -130,6 +131,8 @@ const notice = computed(() => {
   if (error.value) return { message: error.value }
   if (problem.value) return { message: problem.value }
 })
+useTeachingContext(() => overview.value?.rooms[0] && !failed.value
+  ? { courseId: overview.value.rooms[0].id, classId: room.value, python: true } : undefined)
 </script>
 
 <template>

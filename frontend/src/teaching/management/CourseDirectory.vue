@@ -41,8 +41,8 @@ function choose(id: number) {
 </script>
 
 <template>
-  <details ref="directory" open class="surface directory">
-    <summary>跨课程查找与导出 · {{ rows.length }} 门课</summary>
+  <details ref="directory" class="surface directory">
+    <summary>查找其他课程与批量导出 · {{ rows.length }} 门课</summary>
     <div class="filters">
       <input v-model="query" type="search" aria-label="查找课程" placeholder="课程名、编号、教师或院系" />
       <select v-model="department" aria-label="按院系筛选课程">
@@ -69,7 +69,7 @@ function choose(id: number) {
 </template>
 
 <style scoped>
-.directory{padding:14px 20px;color:var(--blue);font-size:14px}
+.directory{margin-bottom:16px;padding:14px 20px;color:var(--blue);font-size:14px}
 summary{cursor:pointer;font-weight:600}
 .filters,.matches button{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .filters{margin:15px 0}

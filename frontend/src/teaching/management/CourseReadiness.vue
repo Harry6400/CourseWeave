@@ -6,13 +6,13 @@ import { courseInfo, roomLabel } from './data'
 import { isPython } from '../course'
 
 const props = defineProps<{
-  id:number; rooms:TeachingClass[]; metadata:unknown[][]; catalog:unknown
+  id:number; initialRoom?:number; rooms:TeachingClass[]; metadata:unknown[][]; catalog:unknown
 }>()
-const emit = defineEmits<{ edit:[] }>()
+const emit = defineEmits<{ edit:[]; room:[id:number] }>()
 const catalog = computed(() => Array.isArray(props.catalog) ? props.catalog.filter(item =>
   item && typeof item === 'object' && typeof item.title === 'string' && item.title.trim()) : [])
 const open = computed(() => props.rooms.filter(r => r.status === 'OPEN'))
-const lookup = ref<number>()
+const lookup = ref(props.initialRoom)
 const room = computed(() => open.value.find(r => r.id === lookup.value) ?? open.value[0])
 const missing = computed(() => props.metadata.filter(([,value]) => !String(value ?? '').trim()).map(([label]) => label))
 const tasks = computed(() => {
@@ -26,7 +26,7 @@ const tasks = computed(() => {
       path:undefined, action:'编辑课程资料' },
     { name:'教学目录', ok:!!catalog.value.length && !unlisted,
       detail:catalog.value.length + ' 个目录项', info:!catalog.value.length ? '先规划章节和节次' : unlisted ? unlisted + ' 项未发布' : '目录项均已发布',
-      path:'/teacher/courses/' + props.id + '/catalog', action:'课程目录' },
+      path:{path:'/teacher/courses/' + props.id + '/catalog',query:{classId:lookup.value ? focus?.id : undefined}}, action:'课程目录' },
     { name:'开设教学班', ok:!!focus, info:focus ? focus.semester || '学期待补充' : '还没有开放班',
       detail:open.value.length + ' 个开放班', path:'/teacher/courses/' + props.id + '/classes', action:'管理分班' },
     { name:'班级名单', ok:count != null && count > 0, detail:count == null ? '人数待核对' : count + ' 人',
@@ -39,10 +39,10 @@ const tasks = computed(() => {
   <section class="readiness" aria-label="开课核对">
     <header>
       <h2>开课核对</h2>
-      <select v-if="room" :value="room.id" @change="lookup = Number(($event.target as HTMLSelectElement).value)" aria-label="开课核对教学班">
+      <select v-if="room" :value="room.id" @change="lookup = Number(($event.target as HTMLSelectElement).value); emit('room',lookup)" aria-label="开课核对教学班">
         <option v-for="r in open" :key="r.id" :value="r.id">{{ roomLabel(r) }}</option>
       </select>
-      <RouterLink v-if="room && (!courseInfo(room).courseName || isPython(courseInfo(room).courseName))" :to="{path:'/teacher/workbench',query:{ classId:room.id }}">进入本班工作台<el-icon><ArrowRight/></el-icon></RouterLink>
+      <RouterLink v-if="room" :to="{path:'/teacher/workbench',query:!courseInfo(room).courseName || isPython(courseInfo(room).courseName) ? {classId:room.id} : {view:'schedule', courseId:id, lessonClass:room.id}}">进入本班工作台<el-icon><ArrowRight/></el-icon></RouterLink>
     </header>
     <ol>
       <li v-for="(t,i) in tasks" :key="t.name" :class="{ok:t.ok}">

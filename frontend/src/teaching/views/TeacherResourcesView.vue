@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import TeachingPageHeader from '../components/TeachingPageHeader.vue'
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import VideoTrackingPanel from '../resource/VideoTrackingPanel.vue'
@@ -390,6 +391,7 @@ const typeOptions: Array<{ label: string; value: ResourceType | '全部类型' }
 
 const keyword = ref('')
 type Group = 'all' | ResourceStatus | 'unlinked'
+const showFilters = ref(false)
 const selectedGroup = ref<Group>('all')
 const selectedRoom = ref<number | 'all'>('all')
 const oldestFirst = ref(false)
@@ -1219,10 +1221,12 @@ const resetFilters = () => {
   selectedCatalogId.value = '全部目录'
   selectedType.value = '全部类型'
 }
+useTeachingContext(() => currentCourse.value && !loadError.value
+  ? { courseId: currentCourse.value.id, classId: filterRoom.value?.id, python: isPython(currentCourse.value.name) } : undefined)
 </script>
 <template>
   <div class="resource-page teaching-page">
-    <TeachingPageHeader title="教学资源" :course-id="currentCourse?.id" :class-id="filterRoom?.id" @local="resourceTool"
+    <TeachingPageHeader title="教学资源" :ordinary="!!currentCourse && !isPython(currentCourse.name)" :course-id="currentCourse?.id" :class-id="filterRoom?.id" @local="resourceTool"
       description="查找或上传课程资料，按知识点检查各班能看到的内容。"
       :loading="loading" :error="loadError" @retry="initialize">
       <template v-if="currentCourse">
@@ -1269,10 +1273,13 @@ const resetFilters = () => {
           <el-button type="primary" :icon="Plus" @click="openUploadDialog()" :disabled="loading || !canUpload">上传资源</el-button>
         </div>
       </div>
-      <form class="resource-filters" aria-label="筛选课程资源" @submit.prevent>
+      <form class="resource-filters" :class="{expanded:showFilters}" aria-label="筛选课程资源" @submit.prevent>
         <el-input v-model="keyword" type="search" aria-label="搜索资源" placeholder="搜索标题、文件名或知识点" clearable>
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
+        <button class="toggle-filters" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">
+          {{ showFilters ? '收起筛选' : filtered ? '调整筛选' : '筛选与导出' }}
+        </button>
         <el-select :model-value="selectedRoom" class="room-filter" aria-label="按可见班级筛选" @change="changeRoom">
           <el-option label="全部班级" value="all"/>
           <el-option v-for="room in roomStats" :key="room.id" :label="roomLabel(room)" :value="room.id">
@@ -1318,6 +1325,8 @@ const resetFilters = () => {
       </div>
       <div v-else-if="filtered && !loading" class="library-notice" role="status">
         <span v-if="filterRoom">{{ roomLabel(filterRoom) }} 可见 · </span>
+        <span v-if="selectedCatalogId !== '全部目录'">{{ catalogOptions.find(c => c.id === selectedCatalogId)?.label }} · </span>
+        <span v-if="selectedType !== '全部类型'">{{ typeOptions.find(item => item.value === selectedType)?.label }} · </span>
         <span v-if="topic">{{ topic.nodeName }} · </span>
         <span v-if="selectedGroup === 'draft'">草稿仅教师可见 · </span>
         <span>共找到 {{ totalCount }} 份资料</span>
@@ -2174,5 +2183,15 @@ const resetFilters = () => {
   :global(.resource-dialog .el-dialog__footer .el-button), :global(.resource-preview-dialog .el-dialog__footer .el-button) {
     padding-inline: 9px;
   }
+}
+.toggle-filters { display: none; }
+@container library (max-width: 610px) {
+  .library .resource-filters { grid-template-columns: minmax(0,1fr) auto; }
+  .library .resource-filters > .el-input { grid-column: 1; }
+  .toggle-filters { display: block; border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; background: var(--wash); color: var(--blue); font-size: 13px; }
+  .library .resource-filters:not(.expanded) > :is(.el-select, .filter-tools) { display: none; }
+  .library .resource-filters.expanded > :is(.el-select, .filter-tools) { grid-column: 1 / -1; grid-row: auto; }
+  .library .resource-filters.expanded { grid-template-columns: minmax(0,1fr) auto; }
+  .library .resource-filters:not(.expanded) { grid-template-columns: minmax(0,1fr) auto; }
 }
 </style>

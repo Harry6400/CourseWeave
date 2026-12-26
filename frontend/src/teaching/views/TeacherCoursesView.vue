@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Collection, Download, Edit, Plus, School, Upload, User } from '@element-plus/icons-vue'
@@ -20,7 +21,14 @@ const teacher = useUserStore()
 const toast = inject<(message: string) => void>('showTeacherToast')
 const allRooms = ref<TeachingClass[]>([])
 const courses = computed(() => allRooms.value.filter(room => room.courseId === room.id))
-const selected = ref<number>()
+const selected = ref(Number(route.query?.courseId) || undefined)
+const roomFocus = ref(Number(route.query?.classId) || undefined)
+function chooseCourse(id: number) {
+  selected.value = id
+  roomFocus.value = undefined
+  coverBroken.value = false
+  void router.replace({ query: { courseId: id } })
+}
 const course = computed(() => courses.value.find(item => item.id === selected.value)
   ?? courses.value.find(item => isPython(classCourseName(item))) ?? courses.value[0])
 const title = computed(() => course.value ? classCourseName(course.value) : COURSE_NAME)
@@ -146,7 +154,7 @@ async function save() {
     }
     const editing = creating.value ? undefined : course.value
     if (editing) await updateClass(editing.id, payload)
-    else selected.value = (await createClass({ ...payload, className: className.trim() })).data.id
+    else chooseCourse((await createClass({ ...payload, className: className.trim() })).data.id)
     publishTeachingChange('classes')
     visible.value = false
     toast?.(editing ? '课程信息已保存' : '课程和首个教学班已创建')
@@ -163,11 +171,13 @@ function exportCourse() {
     [title.value, course.value?.semester ?? '', ...metadata.value.map(([, value]) => String(value ?? '')), rooms.value.map(roomLabel).join('、')],
   ])
 }
+useTeachingContext(() => course.value && !error.value
+  ? { courseId: course.value.id, python: isPython(title.value), classId: opened.value.find(c => c.id === roomFocus.value)?.id } : undefined)
 </script>
 
 <template>
   <div class="teaching-page manage-view course-page">
-    <TeachingPageHeader title="课程管理" description="核对开课准备，完善课程档案、章节和教学班。" :course-id="course?.id" :loading="loading" :error="error" @retry="load">
+    <TeachingPageHeader title="课程管理" :ordinary="!isPython(title)" :class-id="roomFocus" description="同一门课共用目录和图谱，各班分别管理名单与资料。" :course-id="course?.id" :loading="loading" :error="error" @retry="load">
       <template v-if="course && !error && !loading">
         <el-button :icon="Plus" @click="openForm(true)">开设课程</el-button>
         <el-button :icon="Download" @click="exportCourse">导出课程信息</el-button>
@@ -184,7 +194,7 @@ function exportCourse() {
       </section>
       <template v-else>
         <CourseDirectory v-if="courses.length > 1" :rooms="allRooms" :current="course.id"
-          @select="selected = $event; coverBroken = false" />
+          @select="chooseCourse($event)" />
         <section class="surface course-summary">
           <img v-if="info.coverUrl && !coverBroken" :src="String(info.coverUrl)" alt="课程封面" @error="coverBroken = true" />
           <div v-else class="course-mark" aria-hidden="true"><el-icon><Collection /></el-icon></div>
@@ -192,16 +202,16 @@ function exportCourse() {
             <span class="term">{{ course.semester || '未设置学期' }}</span>
             <h2>{{ title }}</h2>
             <el-select v-if="courses.length > 1" aria-label="切换课程" :model-value="course.id" filterable
-              @change="selected = $event; coverBroken = false">
+              @change="chooseCourse($event)">
               <el-option v-for="item in courses" :key="item.id" :value="item.id" :label="classCourseName(item) + ' · #' + item.id" />
             </el-select>
             <p v-if="info.description || info.courseDescription" class="subtext">{{ info.description || info.courseDescription }}</p>
           </div>
           <div class="course-links">
-            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id } }">班级对照</RouterLink>
+            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id, classId: roomFocus } }">班级对照</RouterLink>
           </div>
         </section>
-        <CourseReadiness :key="course.id" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
+        <CourseReadiness :key="course.id" :initial-room="roomFocus" @room="roomFocus = $event" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
         <div class="course-columns">
           <section class="surface profile">
             <h2><el-icon><School /></el-icon>课程信息</h2>

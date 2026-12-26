@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { publishTeachingChange } from '../flow/changes'
 import TeachingPageHeader from '../components/TeachingPageHeader.vue'
-import { computed, inject, reactive, ref, watch } from 'vue'
-import { COURSE_NAME } from '../course'
+import { computed, inject, nextTick, reactive, ref, watch } from 'vue'
+import { isDraft, readScope, scopeLabel } from '../flow/materialScope'
+import { COURSE_NAME, isPython } from '../course'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, type UploadFile, type UploadUserFile } from 'element-plus'
 import {
@@ -246,12 +248,24 @@ const chineseNumber = (value: number) => {
   return String(value)
 }
 
-const selectNode = (node: CatalogNode) => {
+const chapterPanel = ref<HTMLElement>()
+const chapterTree = ref<HTMLElement>()
+function jumpTo(target?: HTMLElement) {
+  if (!target) return
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'start' })
+}
+const selectNode = async (node: CatalogNode) => {
   if (locked.value) return
   isAddingKnowledgePoint.value = false
   selectedNodeId.value = node.id
   isEditingDetail.value = false
   newKnowledgePoint.value = ''
+  if (route.query?.catalogNodeId !== String(node.id))
+    void router.replace({ query: { ...route.query, catalogNodeId: node.id } })
+  await nextTick()
+  if (chapterPanel.value && chapterTree.value && chapterPanel.value.offsetTop > chapterTree.value.offsetTop)
+    jumpTo(chapterPanel.value)
 }
 
 const isNodeSelected = (nodeId: number) => selectedNodeIds.value.includes(nodeId)
@@ -321,9 +335,10 @@ const selectedDetail = computed(() => {
     ? [selectedNode.value, ...descendantNodes(selectedNode.value.id)]
     : [selectedNode.value]
   const ids = nodeIdSet(nodes)
-  const linkedResources = courseResources.value
-    .filter((resource) => resource.catalogNodeId != null && ids.has(Number(resource.catalogNodeId)))
-    .map(resourceLabel)
+  const resourceLinks = courseResources.value
+    .filter(resource => resource.catalogNodeId != null && ids.has(Number(resource.catalogNodeId)))
+  const names = new Set(resourceLinks.map(resourceLabel))
+  const legacyNames = uniqueList(nodes.flatMap(node => node.resources)).filter(name => !names.has(name))
   const pointLinks = [...new Map(nodes.flatMap(directPoints).map(point => [point.id, point])).values()]
   const direct = directPoints(selectedNode.value)
   const candidates = selectedNode.value.knowledgePoints.filter(name => !direct.some(node => node.nodeName === name))
@@ -331,9 +346,9 @@ const selectedDetail = computed(() => {
   return {
     ...selectedNode.value,
     published: nodes.every((node) => node.published),
-    resources: uniqueList([...nodes.flatMap((node) => node.resources), ...linkedResources]),
+    resources: [...resourceLinks.map(resourceLabel), ...legacyNames],
     candidates, direct,
-    resourceLinks: courseResources.value.filter((item) => item.catalogNodeId != null && ids.has(Number(item.catalogNodeId))),
+    resourceLinks, legacyNames,
     pointLinks,
     subtree: nodes,
     publishedCount: nodes.filter((item) => item.published).length,
@@ -736,12 +751,23 @@ const handleBatchDelete = async () => {
   }
 }
 
+const byVersion = computed(() => new Map(editionsList.value.map(record => [record.id, record])))
+function audience(file: CourseResource) {
+  if (!coverageReady.value) return '发布范围待核对'
+  const edition = byVersion.value.get(file.id)
+  if (isDraft(edition)) return '草稿'
+  return scopeLabel(readScope(edition, file.classId), teachingClasses.value)
+}
+const activeRoom = computed(() => teachingClasses.value.find(c => c.status === 'OPEN' && String(c.id) === route.query?.classId))
+useTeachingContext(() => catalogReady.value ? {
+  courseId: courseId.value, classId: activeRoom.value?.id, catalogNodeId: selectedNode.value?.id, python: isPython(courseName.value),
+} : undefined)
 </script>
 
 <template>
   <div class="course-catalog-page teaching-page manage-view">
-    <TeachingPageHeader title="课程目录" :course-id="courseId" :description="courseName + ' · 按章、节组织资料和知识点'" :error="loadError" :loading="loading" @retry="loadCatalogNodes">
-      <template #trail><RouterLink to="/teacher/courses"><el-icon><ArrowLeft /></el-icon>课程管理</RouterLink></template>
+    <TeachingPageHeader title="课程目录" :ordinary="!isPython(courseName)" :class-id="activeRoom?.id" :course-id="courseId" :description="courseName + ' · 按章、节组织资料和知识点'" :error="loadError" :loading="loading" @retry="loadCatalogNodes">
+      <template #trail><RouterLink :to="{ path: '/teacher/courses', query: { courseId, classId: activeRoom?.id } }"><el-icon><ArrowLeft /></el-icon>课程管理</RouterLink></template>
       <template v-if="catalogReady">
         <RouterLink class="route-link" :to="'/teacher/courses/' + courseId + '/classes'">教学班管理</RouterLink>
         <el-button :icon="Upload" :disabled="locked" @click="openOutlineImportDialog">从大纲导入</el-button>
@@ -761,7 +787,7 @@ const handleBatchDelete = async () => {
         <progress :max="currentNodes.length" :value="publishedCount" aria-label="已发布的章和节"></progress>
         <span aria-live="polite">已发布 {{ publishedCount }} / {{ currentNodes.length }}</span>
         <RouterLink class="quiet-link" :to="{ path: '/teacher/compare', query: { courseId, catalogNodeId: selectedNode?.id, classId: route.query?.classId } }">班级对照</RouterLink>
-        <RouterLink class="quiet-link" :to="{path:'/teacher/knowledge-graph', query:{courseId}}">知识图谱</RouterLink>
+        <RouterLink class="quiet-link" :to="{path:'/teacher/knowledge-graph', query:{courseId,classId:activeRoom?.id}}">知识图谱</RouterLink>
       </div>
       <div v-if="selectedNodeIds.length" class="selection-bar">
         <span aria-live="polite">已选 {{ selectedNodeIds.length }} 项（含勾选的下级）</span>
@@ -776,7 +802,7 @@ const handleBatchDelete = async () => {
         </div>
       </div>
       <div class="catalog-grid">
-        <section class="surface toc">
+        <section ref="chapterTree" tabindex="-1" class="surface toc">
           <div class="panel-heading"><h2>章节</h2><span class="subtext">勾选后可批量操作</span></div>
           <div class="lookup">
             <el-input v-model="search" clearable :prefix-icon="Search" aria-label="搜索章节" placeholder="输入章节名或编号" />
@@ -801,7 +827,8 @@ const handleBatchDelete = async () => {
             </section>
           </div>
         </section>
-        <section v-if="selectedDetail" class="surface chapter-detail" aria-label="所选章节详情">
+        <section v-if="selectedDetail" ref="chapterPanel" tabindex="-1" class="surface chapter-detail" aria-label="所选章节详情">
+          <button class="back-tree" @click="jumpTo(chapterTree)"><el-icon><ArrowLeft /></el-icon>返回章节列表</button>
           <div class="subtext">
             {{ selectedDetail.nodeType === '章' ? '章及下属小节' : '小节' }} · 编号 {{ selectedDetail.code || '未设置' }}
           </div>
@@ -812,7 +839,7 @@ const handleBatchDelete = async () => {
           </div>
           <h2 v-else>{{ selectedDetail.title }}</h2>
           <div class="button-row" v-if="!isEditingDetail">
-            <el-button type="primary" :disabled="locked" @click="toggleSelectedPublishStatus">
+            <el-button :type="selectedDetail.published ? 'default' : 'primary'" :disabled="locked" @click="toggleSelectedPublishStatus">
               {{ selectedDetail.published ? '撤销发布' : selectedDetail.nodeType === '章' ? '发布整章' : '发布本节' }}
             </el-button>
             <el-button :icon="Edit" :disabled="locked" @click="startInlineEdit">修改标题</el-button>
@@ -845,7 +872,7 @@ const handleBatchDelete = async () => {
             <p v-else-if="!selectedDetail.pointLinks.length" class="subtext">可选择已有知识点，或输入名称在全课图谱中新建并关联。</p>
             <div v-else class="chips">
               <span v-for="point in selectedDetail.pointLinks" :key="point.id">
-                <RouterLink :to="{ path: '/teacher/knowledge-graph', query: { courseId, nodeId: point.id, v: graphVersion } }">
+                <RouterLink :to="{ path: '/teacher/knowledge-graph', query: { courseId, classId: activeRoom?.id, nodeId: point.id, v: graphVersion } }">
                   {{ point.nodeName }}{{ selectedDetail.direct.some(p => p.id === point.id) ? '' : ' · 子节' }}
                 </RouterLink>
                 <button v-if="graphVersion != null && selectedDetail.direct.some(p => p.id === point.id)"
@@ -863,16 +890,16 @@ const handleBatchDelete = async () => {
           <section class="detail-block">
             <div class="panel-heading">
               <h3>教学资源 <span v-if="resourcesReady">{{ selectedDetail.resources.length }}</span></h3>
-              <RouterLink to="/teacher/resources">管理资源</RouterLink>
+              <RouterLink :to="{ path: '/teacher/resources', query: { courseId, classId: activeRoom?.id } }">管理资源</RouterLink>
             </div>
             <p v-if="!resourcesReady" class="subtext">资源读取不完整，请重新加载后核对。</p>
             <p v-else-if="!selectedDetail.resources.length" class="subtext">在教学资源中上传或编辑资料，选择本章节即可关联。</p>
             <RouterLink v-for="file in selectedDetail.resourceLinks" :key="file.id" class="material"
               :to="{ path: '/teacher/resources', query: { resourceId: file.id } }">
-              <el-icon><Document /></el-icon>{{ resourceLabel(file) }}
+              <el-icon><Document /></el-icon><span>{{ resourceLabel(file) }}</span> <small>{{ audience(file) }}</small>
             </RouterLink>
-            <div v-for="name in selectedDetail.resources.filter(item => !selectedDetail?.resourceLinks.some(r => resourceLabel(r) === item))"
-              :key="name" class="subtext">{{ name }}</div>
+            <div v-for="name in selectedDetail.legacyNames"
+              :key="name" class="subtext">{{ name }} · 旧目录记录</div>
           </section>
           <section class="detail-block" v-if="selectedDetail.pointLinks.length">
             <h3>各班有哪些课后资料？</h3>
@@ -1045,5 +1072,20 @@ const handleBatchDelete = async () => {
   .tree { padding-inline:6px }
   .progress-row { padding:12px }
   .progress-row progress { order:3;flex-basis:100% }
+}
+.back-tree { display: none; }
+.chapter-detail, .toc { scroll-margin-top: 12px; }
+.material { justify-content: flex-start; border-radius: 6px; padding-inline: 6px; }
+.material:hover { background: var(--wash); }
+.material small { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; max-width: 46%; }
+.material span { flex: 1; }
+.progress-row progress { appearance: none; height: 6px; border: 0; background: var(--soft); border-radius: 10px; overflow: hidden; }
+.progress-row progress::-webkit-progress-bar { background: var(--soft); }
+.progress-row progress::-webkit-progress-value { background: var(--blue); border-radius: 10px; }
+.item, .material, .item button { transition: color .13s, background-color .13s; }
+@container management (max-width: 840px) {
+  .back-tree { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; background: none; color: var(--blue); border: 0; padding: 5px 0; }
+  .progress-row { flex-wrap: wrap; gap: 12px; justify-content: flex-start; }
+  .progress-row h2 { margin-right: auto; }
 }
 </style>

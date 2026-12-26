@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { publishTeachingChange } from '../flow/changes'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -219,11 +220,15 @@ async function saveStudent() {
     busy.value = false
   }
 }
+useTeachingContext(() => target.value?.courseId ? {
+  courseId: target.value.courseId, classId: target.value.status === 'OPEN' ? target.value.id : undefined,
+  python: target.value.courseId === python.value?.id,
+} : undefined)
 </script>
 
 <template>
   <div ref="host" class="student-page teaching-page manage-view">
-    <TeachingPageHeader title="学生管理" :course-id="target?.courseId ?? python?.id ?? rooms[0]?.id" :class-id="target?.id" @local="localTool"
+    <TeachingPageHeader title="学生管理" :ordinary="!!target && target.courseId !== python?.id" :course-id="target?.courseId ?? python?.id ?? rooms[0]?.id" :class-id="target?.id" @local="localTool"
       :description="target ? roomLabel(target) + ' · 查看、导入或核对本班名单' : '选班后可核对学号、导入名单或从学生库添加成员。'"
       :loading="loading" :error="error" @retry="load">
       <RouterLink class="route-link" to="/teacher/classes">班级管理</RouterLink>
