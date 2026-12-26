@@ -965,97 +965,91 @@ const openSmartPaper = () => {
 
 <template>
   <div class="exam-page">
-    <h1 class="page-title">题库组卷</h1>
-
-    <el-card class="filter-card" shadow="never">
-      <el-form class="filter-form" label-position="top">
-        <el-form-item :label="activeTab === 'questions' ? '题目信息' : '试卷信息'">
-          <el-input
-            v-model="searchKeyword"
-            :placeholder="activeTab === 'questions' ? '搜索题干 / 解析关键词' : '搜索试卷名称 / 课程 / 班级'"
-            :prefix-icon="Search"
-            clearable
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="课程">
-          <el-select v-model="selectedCourse">
-            <el-option v-for="option in courseOptions" :key="option" :label="option" :value="option" />
-          </el-select>
-        </el-form-item>
+    <h1 class="exam-title">题库组卷</h1>
+    <el-card class="table-card" shadow="never">
+      <header class="exam-tools">
+        <div class="toolbar-tabs" role="group" aria-label="题库组卷视图切换">
+          <button type="button" :aria-pressed="activeTab === 'questions'" @click="switchTab('questions')">题库管理</button>
+          <button type="button" :aria-pressed="activeTab === 'papers'" @click="switchTab('papers')">题库组卷</button>
+        </div>
+        <div v-if="activeTab === 'questions'" class="toolbar-actions">
+          <el-button type="primary" :icon="Plus" @click="openCreateQuestion">新增题目</el-button>
+          <el-button :icon="Upload" @click="openImport">批量导入</el-button>
+          <el-button v-if="selectedQuestions.length" :icon="Document" :disabled="!selectedQuestions.length" @click="addSelectedToBasket">加入组卷</el-button>
+          <el-button aria-label="导出" title="导出题目" :icon="Download" @click="exportQuestions" />
+          <el-button v-if="selectedQuestions.length" plain type="danger" :icon="Delete" :disabled="!selectedQuestions.length" @click="confirmDanger(
+            `确认删除选中的 ${selectedQuestions.length} 道题目吗？删除后无法恢复。`,
+            batchDeleteQuestions,
+            '批量删除题目',
+          )">批量删除</el-button>
+        </div>
+        <div v-else class="toolbar-actions">
+          <el-button type="primary" :icon="Plus" @click="openPaperDialog">手动组卷</el-button>
+          <el-button :icon="Document" @click="openSmartPaper">自动组卷</el-button>
+          <el-button class="ai-paper-button" :icon="MagicStick" @click="openAiPaperDialog">AI组卷</el-button>
+          <el-button aria-label="导出" title="导出试卷" :icon="Download" @click="showTeacherToast?.(`已导出 ${filteredPapers.length} 张试卷`)" />
+          <el-button v-if="selectedPapers.length" plain type="danger" :icon="Delete" :disabled="!selectedPapers.length" @click="confirmDanger(
+            `确认删除选中的 ${selectedPapers.length} 张试卷吗？删除后无法恢复。`,
+            batchDeletePapers,
+            '批量删除试卷',
+          )">批量删除</el-button>
+        </div>
+      </header>
+      <el-form class="exam-filters" :class="{ papers: activeTab === 'papers' }" @submit.prevent>
+        <el-input
+          v-model="searchKeyword"
+          :aria-label="activeTab === 'questions' ? '题目信息' : '试卷信息'"
+          :placeholder="activeTab === 'questions' ? '题干或解析关键词' : '试卷名称、课程或班级'"
+          :prefix-icon="Search"
+          clearable
+          @keyup.enter="handleSearch"
+        />
+        <el-select v-model="selectedCourse" aria-label="课程">
+          <el-option v-for="option in courseOptions" :key="option" :label="option === '全部' ? '全部课程' : option" :value="option" />
+        </el-select>
         <template v-if="activeTab === 'questions'">
-          <el-form-item label="章节">
-            <el-select v-model="selectedChapter">
-              <el-option v-for="option in chapterOptions" :key="option" :label="option" :value="option" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="题型">
-            <el-select v-model="selectedType">
-              <el-option v-for="option in typeOptions" :key="option.value" :label="option.label" :value="option.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="难度">
-            <el-select v-model="selectedDifficulty">
-              <el-option v-for="option in difficultyOptions" :key="option.value" :label="option.label" :value="option.value" />
-            </el-select>
-          </el-form-item>
-        </template>
-        <el-form-item v-else label="状态">
-          <el-select v-model="selectedPaperStatus">
-            <el-option v-for="option in paperStatusOptions" :key="option.value" :label="option.label" :value="option.value" />
+          <el-select v-model="selectedChapter" aria-label="章节">
+            <el-option v-for="option in chapterOptions" :key="option" :label="option === '全部' ? '全部章节' : option" :value="option" />
           </el-select>
-        </el-form-item>
-        <div class="filter-actions">
-          <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
-          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+          <el-select v-model="selectedType" aria-label="题型">
+            <el-option v-for="option in typeOptions" :key="option.value" :label="option.value === '全部' ? '全部题型' : option.label" :value="option.value" />
+          </el-select>
+          <el-select v-model="selectedDifficulty" aria-label="难度">
+            <el-option v-for="option in difficultyOptions" :key="option.value" :label="option.value === '全部' ? '全部难度' : option.label" :value="option.value" />
+          </el-select>
+        </template>
+        <el-select v-else v-model="selectedPaperStatus" aria-label="状态">
+          <el-option v-for="option in paperStatusOptions" :key="option.value" :label="option.value === '全部' ? '全部状态' : option.label" :value="option.value" />
+        </el-select>
+        <div class="exam-query">
+          <el-button type="primary" plain :icon="Search" @click="handleSearch">搜索</el-button>
+          <el-button :icon="Refresh" aria-label="重置" title="重置筛选" @click="handleReset" />
         </div>
       </el-form>
-    </el-card>
-
-    <el-card class="table-card" shadow="never">
 
       <template v-if="activeTab === 'questions'">
-        <div class="table-toolbar">
-          <div class="toolbar-actions">
-            <el-button type="primary" :icon="Plus" @click="openCreateQuestion">新增题目</el-button>
-            <el-button :icon="Upload" @click="openImport">批量导入</el-button>
-            <el-button :icon="Document" :disabled="!selectedQuestions.length" @click="addSelectedToBasket">加入组卷</el-button>
-            <el-button :icon="Download" @click="exportQuestions">导出</el-button>
-            <el-button plain type="danger" :icon="Delete" :disabled="!selectedQuestions.length" @click="confirmDanger(
-              `确认删除选中的 ${selectedQuestions.length} 道题目吗？删除后无法恢复。`,
-              batchDeleteQuestions,
-              '批量删除题目',
-            )">批量删除</el-button>
-          </div>
-          <div class="toolbar-tabs" aria-label="题库组卷视图切换">
-            <button type="button" class="active" aria-pressed="true" @click="switchTab('questions')">题库管理</button>
-            <button type="button" @click="switchTab('papers')">题库组卷</button>
-          </div>
-        </div>
-
-        <el-table class="exam-table" :data="pagedQuestions" row-key="id" empty-text="未找到题目，可调整筛选、新增题目或批量导入" @selection-change="handleQuestionSelectionChange">
-          <el-table-column type="selection" width="54" align="center" />
-          <el-table-column label="题目内容" min-width="260">
+        <el-table class="exam-table questions" :data="pagedQuestions" row-key="id" @selection-change="handleQuestionSelectionChange">
+          <template #empty><el-icon aria-hidden="true"><Document /></el-icon>未找到题目，可调整筛选、新增题目或批量导入</template>
+          <el-table-column type="selection" width="44" align="center" />
+          <el-table-column label="题目内容" min-width="190">
             <template #default="{ row }">
               <div class="question-cell" v-html="row.stem"></div>
             </template>
           </el-table-column>
-          <el-table-column label="题型" width="112" align="center">
-            <template #default="{ row }"><span class="type-tag" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span></template>
+          <el-table-column label="题型与难度" width="100" align="center">
+            <template #default="{ row }">
+              <span class="type-tag" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
+              <small class="cell-note">{{ getDifficultyMeta(row.difficulty).label }}</small>
+            </template>
           </el-table-column>
-          <el-table-column prop="course" label="所属课程" min-width="190" />
-          <el-table-column prop="chapter" label="章节" min-width="150" />
-          <el-table-column label="难度" width="92" align="center">
-            <template #default="{ row }"><span class="difficulty-tag" :class="getDifficultyMeta(row.difficulty).className">{{ getDifficultyMeta(row.difficulty).label }}</span></template>
+          <el-table-column label="课程与章节" min-width="144">
+            <template #default="{ row }">{{ row.course }}<small class="cell-note">{{ row.chapter }}</small></template>
           </el-table-column>
-          <el-table-column label="引用数" width="96" align="center">
-            <template #default="{ row }">{{ row.usageCount }} 次</template>
+          <el-table-column label="引用 / 成功率" width="106" align="center">
+            <template #default="{ row }">{{ row.usageCount }} 次<small class="cell-note">{{ row.successRate }}%</small></template>
           </el-table-column>
-          <el-table-column label="成功率" width="96" align="center">
-            <template #default="{ row }"><span class="success-rate-text">{{ row.successRate }}%</span></template>
-          </el-table-column>
-          <el-table-column prop="updatedAt" label="更新时间" min-width="145" />
-          <el-table-column label="操作" min-width="200" align="center" fixed="right">
+          <el-table-column prop="updatedAt" label="更新时间" width="118" />
+          <el-table-column label="操作" width="156" align="center" fixed="right">
             <template #default="{ row }">
               <div class="table-actions">
                 <el-button plain type="primary" size="small" @click="openQuestionDetail(row)">预览</el-button>
@@ -1070,57 +1064,41 @@ const openSmartPaper = () => {
           </el-table-column>
         </el-table>
 
-        <div class="exam-pagination">
+        <div class="exam-pagination exam-footer">
           <span class="total-text">共 {{ filteredQuestions.length }} 条</span>
           <el-config-provider :locale="zhCn">
-            <el-pagination v-model:current-page="currentPage" v-model:page-size="pageSize" background layout="sizes, prev, pager, next, jumper" :total="filteredQuestions.length" :page-sizes="[5, 10, 20, 50]" />
+            <el-pagination v-if="filteredQuestions.length > 5" v-model:current-page="currentPage" v-model:page-size="pageSize" background :layout="filteredQuestions.length > 5 * pageSize ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'" :total="filteredQuestions.length" :page-sizes="[5, 10, 20, 50]" />
           </el-config-provider>
         </div>
       </template>
 
       <template v-else>
-        <div class="table-toolbar">
-          <div class="toolbar-actions">
-            <el-button type="primary" :icon="Plus" @click="openPaperDialog">手动组卷</el-button>
-            <el-button :icon="Document" @click="openSmartPaper">自动组卷</el-button>
-            <el-button class="ai-paper-button" :icon="MagicStick" @click="openAiPaperDialog">AI组卷</el-button>
-            <el-button :icon="Download" @click="showTeacherToast?.(`已导出 ${filteredPapers.length} 张试卷`)">导出</el-button>
-            <el-button plain type="danger" :icon="Delete" :disabled="!selectedPapers.length" @click="confirmDanger(
-              `确认删除选中的 ${selectedPapers.length} 张试卷吗？删除后无法恢复。`,
-              batchDeletePapers,
-              '批量删除试卷',
-            )">批量删除</el-button>
-          </div>
-          <div class="toolbar-tabs" aria-label="题库组卷视图切换">
-            <button type="button" @click="switchTab('questions')">题库管理</button>
-            <button type="button" class="active" aria-pressed="true" @click="switchTab('papers')">题库组卷</button>
-          </div>
-        </div>
-
-        <el-table class="exam-table" :data="pagedPapers" row-key="id" empty-text="未找到试卷，可调整筛选或开始组卷" @selection-change="handlePaperSelectionChange">
-          <el-table-column type="selection" width="54" align="center" />
-          <el-table-column label="试卷名称" min-width="260">
+        <el-table class="exam-table papers" :data="pagedPapers" row-key="id" @selection-change="handlePaperSelectionChange">
+          <template #empty><el-icon aria-hidden="true"><Document /></el-icon>未找到试卷，可调整筛选或开始组卷</template>
+          <el-table-column type="selection" width="44" align="center" />
+          <el-table-column label="试卷名称" min-width="136">
             <template #default="{ row }">
               <div class="question-cell">
                 <strong>{{ row.title }}</strong>
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="questionCount" label="题目数" width="100" align="center" />
-          <el-table-column prop="totalScore" label="总分" width="90" align="center" />
-          <el-table-column prop="course" label="所属课程" min-width="210" />
-          <el-table-column label="题型" min-width="190">
+          <el-table-column label="题量 / 总分" width="100" align="center">
+            <template #default="{ row }">{{ row.questionCount }} 题<small class="cell-note">{{ row.totalScore }} 分</small></template>
+          </el-table-column>
+          <el-table-column prop="course" label="所属课程" min-width="108" />
+          <el-table-column label="题型" min-width="92">
             <template #default="{ row }">
               <div class="paper-type-list">
                 <span v-for="type in getPaperTypes(row)" :key="type">{{ type }}</span>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="110" align="center">
+          <el-table-column label="状态" width="92" align="center">
             <template #default="{ row }"><span class="status-tag" :class="getPaperStatusMeta(row.status).className">{{ getPaperStatusMeta(row.status).label }}</span></template>
           </el-table-column>
-          <el-table-column prop="createdAt" label="创建时间" min-width="150" />
-          <el-table-column label="操作" min-width="210" align="center" fixed="right">
+          <el-table-column prop="createdAt" label="创建时间" width="118" />
+          <el-table-column label="操作" width="156" align="center" fixed="right">
             <template #default="{ row }">
               <div class="table-actions">
                 <el-button plain type="primary" size="small" @click="openPaperDetail(row)">预览</el-button>
@@ -1135,10 +1113,10 @@ const openSmartPaper = () => {
           </el-table-column>
         </el-table>
 
-        <div class="exam-pagination">
+        <div class="exam-pagination exam-footer">
           <span class="total-text">共 {{ filteredPapers.length }} 条</span>
           <el-config-provider :locale="zhCn">
-            <el-pagination v-model:current-page="paperCurrentPage" v-model:page-size="pageSize" background layout="sizes, prev, pager, next, jumper" :total="filteredPapers.length" :page-sizes="[5, 10, 20, 50]" />
+            <el-pagination v-if="filteredPapers.length > 5" v-model:current-page="paperCurrentPage" v-model:page-size="pageSize" background :layout="filteredPapers.length > 5 * pageSize ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'" :total="filteredPapers.length" :page-sizes="[5, 10, 20, 50]" />
           </el-config-provider>
         </div>
       </template>
@@ -1355,73 +1333,80 @@ const openSmartPaper = () => {
   color: var(--ink);
 }
 
-.page-title {
-  margin: 0 0 20px;
-  color: var(--ink);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0;
+.exam-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-.filter-card,
-.table-card {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(36, 58, 95, 0.06);
-}
-
-.filter-card {
-  margin-bottom: 22px;
-}
-
-.filter-card :deep(.el-card__body) {
-  padding: 26px 28px;
-}
-
-.filter-form {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.2fr) minmax(190px, 0.8fr) minmax(170px, 0.7fr) minmax(150px, 0.65fr) minmax(140px, 0.6fr) auto;
-  align-items: end;
-  gap: 18px 24px;
-}
-
-.filter-form :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-
-.filter-form :deep(.el-form-item__label) {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.filter-form :deep(.el-input__wrapper),
-.filter-form :deep(.el-select__wrapper) {
-  min-height: 44px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #dce4f0 inset;
-}
-
-.filter-actions {
+.exam-tools, .toolbar-tabs, .toolbar-actions, .exam-query {
   display: flex;
-  justify-content: flex-end;
-  gap: 14px;
+  align-items: center;
+  gap: 8px;
 }
 
-.filter-actions :deep(.el-button),
-.table-toolbar :deep(.el-button) {
-  height: 44px;
-  border-radius: 5px;
-  font-weight: 700;
+.exam-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
 }
 
-.filter-actions :deep(.el-button) {
-  width: 86px;
+.toolbar-tabs { gap: 18px; }
+.toolbar-tabs button {
+  position: relative;
+  height: 34px;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--muted);
 }
 
-.filter-actions :deep(.el-button--primary),
-.table-toolbar :deep(.el-button--primary),
+.toolbar-tabs button[aria-pressed=true], .toolbar-tabs button:hover { color: var(--blue); }
+.toolbar-tabs button[aria-pressed=true] { font-weight: 600; }
+.toolbar-tabs button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  bottom: -11px;
+  inset-inline: 0;
+  height: 3px;
+  background: currentColor;
+}
+
+.toolbar-actions { flex-wrap: wrap; }
+.exam-tools :deep(.el-button), .exam-query :deep(.el-button) {
+  margin: 0;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.exam-tools :deep(.el-button[aria-label]), .exam-query :deep(.el-button[aria-label]) {
+  width: 32px;
+  padding: 0;
+  font-size: 16px;
+}
+
+.exam-filters {
+  display: grid;
+  grid-template-columns: minmax(168px, 1.65fr) minmax(124px, 1.25fr) minmax(112px, 1fr) repeat(2, minmax(106px, .82fr)) auto;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.exam-filters.papers { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(120px, .7fr) auto; }
+.exam-filters > * { min-width: 0; }
+.exam-filters :deep(:is(.el-select__wrapper,.el-input__wrapper)) {
+  min-height: 32px;
+  padding-inline: 10px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.cell-note { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; }
+
 .exam-dialog :deep(.el-button--primary),
 .exam-detail-dialog :deep(.el-button--primary),
 .exam-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
@@ -1434,84 +1419,24 @@ const openSmartPaper = () => {
 }
 
 .table-card :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
   padding: 0;
-  overflow-x: auto;
+  min-height: clamp(350px, calc(100dvh - var(--topbar-height, 48px) - 42px), 800px);
 }
 
-.toolbar-tabs {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex: 1;
-  min-height: 44px;
-}
-
-.toolbar-tabs button {
-  height: 36px;
-  padding: 0 18px;
-  border: 1px solid #dce4f0;
-  border-radius: 6px;
-  background: #ffffff;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: color .15s, background .15s;
-}
-
-.toolbar-tabs button.active {
-  border-color: var(--blue);
-  background: var(--soft);
-  color: var(--blue);
-}
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 22px 24px;
-  border-bottom: 1px solid var(--line);
-}
-
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.table-toolbar :deep(.el-button) {
-  padding: 0 20px;
-}
-
-.table-toolbar :deep(.ai-paper-button) {
-  border-color: var(--line);
-  background: var(--soft);
-  color: var(--blue);
-}
-
-.table-toolbar :deep(.ai-paper-button:hover) {
-  border-color: var(--blue);
-  background: var(--soft);
-  color: var(--blue-dark);
-}
-.exam-table {
-  width: 100%;
-  min-width: 0;
-}
-
-.exam-table :deep(.el-table__header th) {
-  height: 56px;
-  color: var(--ink);
-  background: #fbfcff;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.exam-table :deep(.el-table__row) {
-  height: 64px;
-}
+.exam-table { width: 100%; min-width: 0; flex: 1 0 auto; }
+.exam-table :deep(.el-table__inner-wrapper::before) { display: none; }
+.exam-table :deep(.el-table__empty-block) { min-height: clamp(166px, 38dvh, 360px); }
+.exam-table :deep(.el-table__empty-text) { width: auto; line-height: 1.7; padding: 18px; color: var(--muted); }
+:global(#app .workspace-body .exam-table .el-table__cell) { padding-block: 8px; }
+.exam-table :deep(.cell) { padding-inline: 6px; }
+.exam-table :deep(.el-table__cell:last-child .cell) { padding-inline: 3px; }
+.exam-table :deep(.el-table__cell:last-child .table-actions) { gap: 2px; }
+.exam-table :deep(.el-table__cell:last-child .table-actions .el-button) { padding-inline: 6px; }
+.exam-table :deep(.el-table__empty-text) { display: inline-flex; flex-direction: column; align-items: center; gap: 10px; }
+.exam-table :deep(.el-table__empty-text .el-icon) { font-size: 28px; color: #8397b5; }
+.exam-table :deep(.el-table__row) { height: 60px; }
 
 .exam-table :deep(.el-table__cell) {
   color: var(--ink);
@@ -1733,33 +1658,20 @@ const openSmartPaper = () => {
 
 .exam-pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  padding: 24px 26px 26px;
+  gap: 10px;
+  padding: 11px 16px;
   border-top: 1px solid var(--line);
 }
 
-.total-text {
-  flex-shrink: 0;
-  color: var(--ink);
-  font-size: 15px;
-}
-
+.total-text { font-size: 13px; color: var(--muted); }
 .exam-pagination :deep(.el-pagination) {
-  --el-pagination-font-size: 14px;
-  --el-pagination-button-width: 36px;
-  --el-pagination-button-height: 36px;
-  --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: var(--blue);
+  --el-pagination-font-size: 13px;
+  --el-pagination-button-width: 30px;
+  --el-pagination-button-height: 30px;
   flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.exam-pagination :deep(.el-select__wrapper),
-.exam-pagination :deep(.el-input__wrapper) {
-  height: 36px;
-  min-height: 36px;
 }
 
 .question-form,
@@ -2333,24 +2245,69 @@ const openSmartPaper = () => {
   padding: 12px 24px 20px;
 }
 
-@media (max-width: 1480px) {
-  .filter-form {
-    grid-template-columns: repeat(3, minmax(180px, 1fr));
+/* Narrow panes keep each stem, its metadata and its actions together. */
+@container (max-width: 888px) {
+  .exam-table :deep(:is(.el-table__header, .el-table__body, .el-table__empty-block)) { display: block; width: 100% !important; }
+  .exam-table :deep(:is(thead, tbody)) { display: block; width: 100%; }
+  .exam-table :deep(.el-scrollbar__view) { width: 100% !important; min-width: 100%; }
+  .exam-table :deep(tr) {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    height: auto;
   }
-
-  .table-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
+  .exam-table :deep(.el-table__header tr) { background: var(--wash); }
+  .exam-table :deep(.el-table__body tr) { height: auto; padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); }
+  .exam-table :deep(tr .el-table__cell) {
+    min-width: 0;
+    position: static;
+    padding: 4px 0 !important;
+    text-align: left;
+    border: 0;
   }
-
-  .toolbar-tabs {
-    justify-content: flex-start;
-  }
+  .exam-table :deep(tr .el-table__cell:first-child) { text-align: center; }
+  .exam-table :deep(tr .el-table__cell:nth-child(2)) { grid-column: 2 / -1; }
+  .exam-table :deep(th:nth-child(n+3)) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .exam-table :deep(td:nth-child(odd):not(:first-child)) { grid-column-start: 2; }
+  .exam-table :deep(td:nth-child(n+3)) { font-size: 12px; color: var(--muted); }
+  .exam-table :deep(td.el-table-fixed-column--right::before) { display: none; }
+  .exam-table :deep(tr td:last-child) { grid-column: 2 / -1; }
+  .exam-table :deep(.table-actions) { justify-content: flex-end; }
+  .exam-table :deep(.cell-note) { display: inline; margin-left: 6px; }
+  .exam-table.questions :deep(td:nth-child(5) .cell::before) { content: '引用 '; }
+  .exam-table.questions :deep(td:nth-child(5) .cell-note::before) { content: '成功率 '; }
+  .exam-table.questions :deep(td:nth-child(6) .cell::before) { content: '更新 '; }
+  .exam-table.papers :deep(td:nth-child(7) .cell::before) { content: '创建 '; }
+  .exam-table.papers :deep(tr td:nth-child(7)) { grid-column: 2 / -1; }
 }
-
+@container (max-width: 845px) {
+  .exam-filters:not(.papers) { grid-template-columns: 1fr 1fr 1fr; }
+  .exam-query { justify-content: flex-end; }
+}
+@container (max-width: 680px) {
+  .exam-tools { padding: 10px 12px; gap: 12px; }
+  .toolbar-tabs { width: 100%; border-bottom: 1px solid var(--line); }
+  .toolbar-tabs button[aria-pressed=true]::after { bottom: -1px; }
+  .exam-filters, .exam-filters.papers, .exam-filters:not(.papers) { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 10px 12px; }
+  .exam-filters > .el-input, .exam-query { grid-column: 1 / -1; }
+  .exam-query .el-button:first-child { flex: 1; }
+  .exam-pagination :deep(.el-pagination) { gap: 4px; }
+  .exam-table :deep(.el-table__empty-block) { max-width: calc(100vw - 28px); }
+}
+@container (max-width: 442px) {
+  .toolbar-actions { width: 100%; gap: 6px; }
+  .exam-tools :deep(.el-button:not([aria-label])) { flex: 1; padding-inline: 5px; }
+  .exam-tools :deep(.el-button:not([aria-label]):nth-child(n+2) .el-icon) { display: none; }
+  .exam-tools :deep(.el-button .el-icon + span) { margin-left: 4px; }
+  .exam-table :deep(.el-table__body tr) { grid-template-columns: 34px minmax(0,1fr); }
+  .exam-table :deep(td:nth-child(n+3)) { grid-column: 2 / -1; padding-block: 1px !important; }
+  .exam-table.questions :deep(td:nth-child(5)), .exam-table.questions :deep(td:nth-child(6)) { display: inline-flex; }
+}
+@media (pointer: coarse) {
+  .exam-tools :deep(.el-button), .exam-query :deep(.el-button), .toolbar-tabs button { min-height: 40px; min-width: 40px; }
+  .exam-filters :deep(:is(.el-select__wrapper,.el-input__wrapper)) { min-height: 40px; }
+}
 @media (max-width: 900px) {
-  .exam-page { padding: 18px; }
-  .filter-form,
   .question-form,
   .question-scope-line,
   .paper-form,
@@ -2364,33 +2321,6 @@ const openSmartPaper = () => {
     grid-template-columns: 1fr;
   }
 
-  .toolbar-actions,
-  .toolbar-tabs,
-  .ai-section-title,
-  .exam-pagination {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .toolbar-actions :deep(.el-button),
-  .toolbar-tabs button,
-  .filter-actions :deep(.el-button) {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .filter-actions {
-    width: 100%;
-    flex-direction: column;
-  }
-}
-
-.toolbar-actions { gap: 10px; }
-.toolbar-tabs { background: var(--wash); padding: 4px; border-radius: 8px; gap: 3px; }
-.toolbar-tabs button { border: none; font-weight: 500; padding: 7px 14px; border-radius: 6px; background: transparent; }
-.toolbar-tabs button.active { color: var(--blue); background: white; box-shadow: 0 1px 4px #15204620; }
-@container (max-width: 680px) {
-  .toolbar-tabs { order: -1; flex-direction: row; }
-  .toolbar-actions { flex-direction: row; flex-wrap: wrap; }
+  .ai-section-title { align-items: stretch; flex-direction: column; }
 }
 </style>
