@@ -5,13 +5,14 @@ import { useUserStore } from '../../stores/user'
 
 import { Fold, Expand, ArrowDown, Grid, Aim, Guide, ChatLineRound, Reading, Close } from '@element-plus/icons-vue'
 import { contextKey, teachingDestination, type TeachingContext } from '../../teaching/navigation/context'
+import { COURSE_NAME } from '../../teaching/course'
 import { menu as teaching } from '../../teaching/routes'
 import { menu as assessment } from '@assessment-routes'
 
 const planning = ['/teacher/radar', '/teacher/ask', '/teacher/planner', '/teacher/studio']
 const groups = computed(() => [
   { title: '教学工作', items: teaching.filter(item => !planning.includes(item.path) && !['building','users'].includes(item.icon)) },
-  { title: '备课与课堂', items: teaching.filter(item => planning.includes(item.path)) },
+  { title: '备课与课堂', dedicated: true, items: teaching.filter(item => planning.includes(item.path)) },
   { title: '班级与学生', items: teaching.filter(item => ['building','users'].includes(item.icon)) },
   { title: '教学评估', items: assessment },
 ].filter(group => group.items.length))
@@ -39,6 +40,7 @@ function handleCommand(cmd: string) {
 
 const teachingContext = shallowRef<TeachingContext>()
 const lastLesson = shallowRef<TeachingContext>()
+const switchingCourse = computed(() => teachingContext.value?.python === false)
 provide(contextKey, teachingContext)
 provide('teacherTools', '#teacher-tools')
 watch(teachingContext, state => {
@@ -65,6 +67,12 @@ const detailTitle = computed(() => route.name === 'teacher-course-catalog' ? '�
   : route.name === 'teacher-course-classes' ? '教学班管理' : '')
 const section = computed(() => groups.value.find(g => g.items.some(i => active(i.path)))?.title || '个人中心')
 const title = computed(() => [...teaching, ...assessment].find(item => active(item.path))?.label || '个人中心')
+const pageTitle = computed(() => {
+  if (route.name !== 'teacher-workbench') return detailTitle.value || title.value
+  const overview = route.query.view === 'overview' ||
+    (route.query.classId !== undefined && route.query.view !== 'schedule')
+  return overview ? '课程概览' : '教学日程'
+})
 const closeNav = () => { mobileNav.value = false }
 watch(mobileNav, open => {
   if (open) {
@@ -72,11 +80,11 @@ watch(mobileNav, open => {
     ;(activeLink ?? navigation.value?.querySelector<HTMLElement>('nav a'))?.focus()
   } else if (viewport.matches) toggle.value?.focus({ preventScroll: true })
 }, { flush: 'post' })
-watch(() => route.path, () => {
+watch([() => route.path, pageTitle], () => {
   closeNav()
   main.value?.scrollTo(0, 0)
   navigation.value?.querySelector('a.active')?.scrollIntoView({ block: 'nearest' })
-  document.title = (detailTitle.value || title.value) + ' · 文枢'
+  document.title = pageTitle.value + ' · 文枢'
 }, { immediate: true, flush: 'post' })
 provide('teacherTopbar', '#teacher-context')
 const toastMessage = ref('')
@@ -105,9 +113,10 @@ onUnmounted(() => window.clearTimeout(toastTimer))
       <button v-if="mobileNav" class="nav-close" aria-label="收起菜单" @click="closeNav"><el-icon><Close /></el-icon></button>
       <nav aria-label="教师端导航">
         <div v-for="group in groups" :key="group.title" class="group">
-          <div class="group-title">{{ group.title }}</div>
+          <div class="group-title">{{ group.title }}<span v-if="group.dedicated && switchingCourse" :title="COURSE_NAME"> · Python 课</span></div>
           <RouterLink v-for="item in group.items" :key="item.path" :to="destination(item.path)" @click="closeNav"
-            :class="{ active: active(item.path) }" :aria-label="item.label" :title="item.label"
+            :class="{ active: active(item.path) }" :aria-label="item.label" :title="group.dedicated && switchingCourse ? item.label + ' · ' + COURSE_NAME : item.label"
+            :aria-description="group.dedicated && switchingCourse ? '前往' + COURSE_NAME : undefined"
             :aria-current="active(item.path) ? 'page' : undefined">
             <span class="menu-icon" aria-hidden="true">
               <Grid v-if="item.icon === 'compare'" />
