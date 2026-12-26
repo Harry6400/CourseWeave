@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
+import { contextKey } from './context'
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { Search, Close } from '@element-plus/icons-vue'
 import { isShortcut } from './shortcut'
 
 const FeatureIndex = defineAsyncComponent(() => import('./FeatureIndex.vue'))
-defineProps<{ courseId?: number; classId?: number; ordinary?: boolean }>()
+const props = defineProps<{ courseId?: number; classId?: number; ordinary?: boolean }>()
+const context = inject(contextKey, undefined)
+const scope = computed(() => {
+  const current = context?.value
+  const { classId, courseId, ordinary } = props
+  if (!current || current.courseId !== courseId || classId !== current.classId) return props
+  return { courseId, ordinary, classId, catalogNodeId: current.catalogNodeId }
+})
 const emit = defineEmits<{ local: [id: string] }>()
 const uid = useId()
 const tools = inject('teacherTools', '')
@@ -43,7 +51,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut))
         <div class="modal-title"><h2 :id="uid">查找教学功能</h2>
           <button type="button" aria-label="关闭功能索引" @click="close"><el-icon><Close/></el-icon></button>
         </div>
-        <FeatureIndex compact :scope="{ courseId, classId, ordinary }" @close="close" @local="emit('local', $event)" />
+        <FeatureIndex compact :scope="scope" @close="close" @local="emit('local', $event)" />
       </div>
     </dialog>
   </Teleport>

@@ -3,6 +3,7 @@ import type { KnowledgeNodeRecord } from './api/knowledge'
 import { getAllResources, type CourseResource } from './api/resources'
 import { getKnowledgeGraph } from './api/knowledge'
 import { editions, type EditionSummary } from './api/editions'
+import { lessonTitle } from './catalogLabels'
 import { materialCoverage } from './materialCoverage'
 
 type Chapter = { id: number; title: string; code?: string; parentId?: number; knowledgeNodeIds?: number[] }
@@ -14,7 +15,8 @@ export function catalogOf(course?: TeachingClass): Chapter[] {
     if (!Array.isArray(info?.catalogNodes)) return []
     return info.catalogNodes.filter((c: Chapter) => c && Number.isSafeInteger(Number(c.id)) && Number(c.id) > 0)
       .map((c: Chapter) => ({
-        id: Number(c.id), title: String(c.title || '未命名章节'), code: String(c.code || ''),
+        id: Number(c.id), code: String(c.code || ''),
+        title: lessonTitle(String(c.title || '未命名章节'), String(c.code || ''), !!Number(c.parentId)),
         parentId: Number(c.parentId) || undefined,
         knowledgeNodeIds: Array.isArray(c.knowledgeNodeIds) ? c.knowledgeNodeIds.map(Number) : [],
       }))

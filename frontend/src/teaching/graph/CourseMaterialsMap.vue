@@ -264,9 +264,11 @@ async function remove(edge?: GraphEdge) {
 function resetLayout() {
   confirmPrimary('清除此浏览器中当前课程保存的节点位置？知识点和关系将保留。', () => chart.value?.reset(), '重排', '重排知识图谱')
 }
+const lessonClass = computed(() => course.value?.classes?.find(c =>
+  String(c.id) === (route.query.lessonClass ?? route.query.classId) && c.status === 'OPEN')?.id)
 useTeachingContext(() => course.value && !loadError.value ? {
   courseId: course.value.id, python: isPython(course.value.courseName),
-  classId: course.value.classes?.find(c => String(c.id) === (route.query.lessonClass ?? route.query.classId) && c.status === 'OPEN')?.id,
+  classId: lessonClass.value,
 } : undefined)
 </script>
 
@@ -275,7 +277,7 @@ useTeachingContext(() => course.value && !loadError.value ? {
     <header class="page-heading">
       <div>
         <h1>课程与资源关系图</h1>
-        <FindButton v-if="course" :course-id="course.id" ordinary />
+        <FindButton v-if="course" :course-id="course.id" :class-id="lessonClass" ordinary />
         <p>按课程梳理知识点，核对前置关系与教学材料。</p>
       </div>
       <div class="graph-links">

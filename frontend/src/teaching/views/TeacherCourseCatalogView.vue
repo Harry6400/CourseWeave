@@ -4,6 +4,7 @@ import { publishTeachingChange } from '../flow/changes'
 import TeachingPageHeader from '../components/TeachingPageHeader.vue'
 import { computed, inject, nextTick, reactive, ref, watch } from 'vue'
 import { isDraft, readScope, scopeLabel } from '../flow/materialScope'
+import { catalogPrefix } from '../catalogLabels'
 import { COURSE_NAME, isPython } from '../course'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, type UploadFile, type UploadUserFile } from 'element-plus'
@@ -239,14 +240,6 @@ const generatedNodeCode = computed(() => {
   return `${chapterCode}.${nextSectionNumber.value}`
 })
 
-const chineseNumber = (value: number) => {
-  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
-  if (value < 10) return digits[value]
-  if (value < 20) return `十${value % 10 ? digits[value % 10] : ''}`
-  if (value < 100) return `${digits[Math.floor(value / 10)]}十${value % 10 ? digits[value % 10] : ''}`
-  return String(value)
-}
-
 const chapterPanel = ref<HTMLElement>()
 const chapterTree = ref<HTMLElement>()
 function jumpTo(target?: HTMLElement) {
@@ -385,9 +378,7 @@ const saveNode = async () => {
   }
 
   const code = generatedNodeCode.value
-  const title = nodeForm.nodeType === '章'
-    ? `第${code}章 ${nodeName}`
-    : `${code} 第${chineseNumber(nextSectionNumber.value)}节 ${nodeName}`
+  const title = catalogPrefix(code, nodeForm.nodeType === '节') + nodeName
 
   const newNode: CatalogNode = {
     id: nextNodeId(),
