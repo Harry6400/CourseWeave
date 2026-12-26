@@ -3,7 +3,7 @@ import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowRight, Collection, Share, User, Calendar, Clock, Plus, CopyDocument, ArrowLeft, EditPen, CircleCheck, Warning, Files, Guide } from '@element-plus/icons-vue'
 import { getAllClasses, classCourseName, type TeachingClass } from '../api/classes'
-import { catalogOf, compareMaterials, dateKey, loadPlanning, readLessons, weekOf, type Lesson } from '../planning'
+import { catalogOf, compareMaterials, dateKey, lessonDesign, loadPlanning, readLessons, weekOf, type Lesson } from '../planning'
 import { isPython } from '../course'
 import { useTeachingChanges } from '../flow/changes'
 import FindButton from '../navigation/FindButton.vue'
@@ -102,6 +102,11 @@ function switchRoom(id: number) {
 const allTopics = ref(false)
 watch([activeId, focusId], () => { allTopics.value = false })
 const coverage = computed(() => focus.value?.cells.find(c => c.id === activeId.value))
+const design = computed(() => {
+  if (!trusted.value || !python.value || !anchor.value || !snapshot.value || !coverage.value ||
+      current.value?.status !== 'OPEN') return
+  return lessonDesign(anchor.value.id, current.value.id, snapshot.value.graphVersion, coverage.value.rows.map(r => r.point.id))
+})
 const missing = computed(() => coverage.value?.missing ?? [])
 const status = computed(() => {
   if (missingChapter.value) return '原章节已变更，请重新选择'
@@ -281,7 +286,8 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
               <option v-for="c in chapters" :key="c.id" :value="c.id">{{ c.code }}　{{ c.title }}</option>
             </select>
             <div class="actions">
-              <RouterLink :to="catalog"><el-icon><EditPen /></el-icon>{{ current.status !== 'OPEN' ? '查看目录' : focus ? '进入备课' : '编排目录' }}</RouterLink>
+              <RouterLink v-if="design" :to="design" title="选择本节知识点，带入本班教学设计"><el-icon><EditPen /></el-icon>按本节备课</RouterLink>
+              <RouterLink v-else :to="catalog"><el-icon><EditPen /></el-icon>{{ current.status !== 'OPEN' ? '查看目录' : focus ? '进入备课' : '编排目录' }}</RouterLink>
               <RouterLink :to="compare"><el-icon><CopyDocument /></el-icon>班级对照</RouterLink>
             </div>
           </div>

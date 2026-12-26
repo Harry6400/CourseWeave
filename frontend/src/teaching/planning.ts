@@ -29,7 +29,7 @@ export async function loadPlanning(courseId: number, classes: TeachingClass[]) {
   if (result.data.courseId !== courseId || !Array.isArray(versions.data) || !Array.isArray(result.data.nodes))
     throw Error('无法核对课程资料')
   const ids = new Set(classes.filter(c => c.courseId === courseId).map(c => c.id))
-  return { graph: result.data.nodes, files: resources.filter(f => ids.has(f.classId)), versions: versions.data }
+  return { graphVersion: result.data.graphVersion, graph: result.data.nodes, files: resources.filter(f => ids.has(f.classId)), versions: versions.data }
 }
 
 export function compareMaterials(course: TeachingClass, classes: TeachingClass[], graph: KnowledgeNodeRecord[],
@@ -51,6 +51,13 @@ export function compareMaterials(course: TeachingClass, classes: TeachingClass[]
     })
     return { ...chapter, cells }
   })
+}
+
+// The studio re-reads this graph and asks for confirmation before changing the editor.
+export function lessonDesign(courseId: number, classId: number, version: number, ids: number[]) {
+  if (!Number.isSafeInteger(version) || version < 0 || !ids.length || ids.length > 100 ||
+    ![courseId, classId, ...ids].every(id => Number.isSafeInteger(id) && id > 0) || new Set(ids).size !== ids.length) return
+  return { path: '/teacher/studio', query: { map: courseId, classId, v: version, topics: ids.join(',') } }
 }
 
 export type Lesson = { date: string; time: string; classId: number; chapterId: number; room: string }

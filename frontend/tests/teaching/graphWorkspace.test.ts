@@ -166,6 +166,27 @@ it('takes the full prerequisite set to a chosen class, preserves existing choice
   }
 })
 
+it('lets the teacher narrow a chapter before appending without changing saved topics', async () => {
+  const { wrapper, click, router } = await openWorkspace('/teacher/studio?map=91&v=3&classId=92&topics=1,2,7')
+  try {
+    const boxes = () => document.querySelectorAll<HTMLInputElement>('.topic-choice input[type=checkbox]')
+    expect(boxes()).toHaveLength(3)
+    await click('清空选择')
+    await click('追加知识点')
+    expect(document.querySelector('.topic-choice [role=alert]')?.textContent).toContain('至少选择')
+    boxes()[1].click()
+    await flushPromises()
+    await click('追加知识点')
+    expect(router.currentRoute.value.query).toEqual({ classId: '92' })
+    expect(api.put).not.toHaveBeenCalled()
+    api.put.mockResolvedValueOnce({ data: { revision: 3 } })
+    await click('保存本班记录')
+    expect(api.put.mock.calls[0][1].content.draft.knowledgeNodeIds).toEqual([9, 1, 2])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('rejects stale transfers before displaying class selection', async () => {
   const { wrapper, router } = await openWorkspace('/teacher/studio?map=91&v=1&topics=7&tab=keep')
   try {

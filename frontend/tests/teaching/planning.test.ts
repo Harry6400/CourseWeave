@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compareMaterials, readLessons, weekOf } from '../../src/teaching/planning'
+import { compareMaterials, lessonDesign, readLessons, weekOf } from '../../src/teaching/planning'
 import type { TeachingClass } from '../../src/teaching/api/classes'
 import type { KnowledgeNodeRecord } from '../../src/teaching/api/knowledge'
 import type { CourseResource } from '../../src/teaching/api/resources'
@@ -70,4 +70,14 @@ it('keeps the correct destination for ordinary courses without passing those roo
   expect(link('graph')?.query).toEqual({ courseId: 7 })
   expect(link('upload')?.query).toEqual({ courseId: 7, classId: 8, action: 'upload' })
   expect(link('planner')).toBeUndefined()
+})
+
+it('offers the studio only a complete, current set of chapter topics for review', () => {
+  expect(lessonDesign(7, 8, 4, [9, 2])).toEqual({
+    path: '/teacher/studio', query: { map: 7, classId: 8, v: 4, topics: '9,2' },
+  })
+  for (const ids of [[], [1, 1], [-1], [0], Array.from({ length: 101 }, (_, i) => i + 1)]) {
+    expect(lessonDesign(7, 8, 4, ids)).toBeUndefined()
+  }
+  expect(lessonDesign(7, 8, NaN, [1])).toBeUndefined()
 })

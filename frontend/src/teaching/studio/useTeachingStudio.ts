@@ -12,6 +12,7 @@ import { roomFiles, confirmMaterials, selectionIds } from './design/materialRequ
 import { publishTeachingChange } from '../flow/changes'
 import { getClasses } from '../api/classes'
 import { studio, downloadJson, type Mode } from '../api/studio'
+import TopicSelection from './TopicSelection.vue'
 import { isPython } from '../course'
 import { fresh, restoreData, type Notebook } from './lesson'
 import { useLessonHistory } from './library/useLessonHistory'
@@ -245,33 +246,22 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
     } else {
       const target = ref(classId.value!)
       const original = JSON.stringify(book.value.draft)
-      const message = h('div', [
-        h('label', '选择备课班级'),
-        h(
-          'select',
-          {
-            'aria-label': '选择备课班级',
-            style:
-              'display:block;width:100%;margin:8px 0 16px;padding:8px;border-radius:7px;border:1px solid #c7d9dd;background:white',
-            onChange: (e: Event) => {
-              target.value = Number((e.target as HTMLSelectElement).value)
-            },
-          },
-          classes.value.map((c) =>
-            h('option', { value: c.id, selected: c.id === target.value }, c.className + ' · #' + c.id),
-          ),
-        ),
-        h('strong', '追加到该班当前设计，保留原有选点'),
-        h(() => h('div', { style: 'max-height:160px;overflow:auto;overflow-wrap:anywhere;margin:8px 0' },
-          ids.map((id) => {
-            const status = target.value !== classId.value ? '切班后去重' :
-              book.value.draft.knowledgeNodeIds.includes(id) ? '已有' : '新增'
-            return h('p', status + '　' + confirmed.get(id))
-          }))),
-        h('small', '仅修改编辑区，核对后再保存。'),
-      ])
+      let chosen = ids
+      const message = h(TopicSelection, {
+        rooms: classes.value,
+        initialRoom: target.value,
+        topics: ids.map(id => ({
+          id, name: confirmed.get(id)!, existing: book.value.draft.knowledgeNodeIds.includes(id),
+        })),
+        onRoom: (id: number) => { target.value = id },
+        onSelection: (selected: number[]) => { chosen = selected },
+      })
       if (
         await ElMessageBox.confirm(message, '从知识图谱带入备课', {
+          customClass: 'cw-topic-confirm',
+          beforeClose(action, _instance, done) {
+            if (action !== 'confirm' || chosen.length) done()
+          },
           confirmButtonText: '追加知识点',
           cancelButtonText: '保持原稿',
         }).then(
@@ -282,7 +272,7 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
         if (reviewRequest.signal.aborted || path !== route.fullPath || JSON.stringify(book.value.draft) !== original) return
         if (target.value !== classId.value) await load(target.value)
         const draft = book.value.draft
-        const merged = [...new Set([...draft.knowledgeNodeIds, ...ids])]
+        const merged = [...new Set([...draft.knowledgeNodeIds, ...chosen])]
         if (
           ready.value &&
           !reviewRequest.signal.aborted && path === route.fullPath &&
