@@ -66,3 +66,27 @@
   .auth-panel { padding: 24px 18px; }
   .auth-panel .code-btn { padding: 0 8px; }
 }
+
+.auth-art { height: auto; }
+.auth-panel .visibility-btn { padding: 10px; margin-right: -8px; font-size: 18px; }
+.auth-panel .visibility-btn:hover, .auth-panel .code-btn:enabled:hover { background: #e3ecfd; color: var(--blue-dark); }
+.auth-panel .reveal svg { stroke: none; fill: currentColor; }
+.auth-panel :is(.input-wrapper,.forgot-field,.register-field):has([aria-invalid=true]) {
+  border-color: #bd3540; box-shadow: 0 0 0 3px #fff1f2;
+}
+.auth-panel .submit-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.auth-panel .spinner { display: inline-block; border: 2px solid #ffffff80; border-top-color: white;
+  border-radius: 50%; width: 16px; height: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-panel .spinner { animation: submitting .75s linear infinite; }
+  @keyframes submitting { to { transform: rotate(1turn); } }
+}
+@media (max-width: 600px) {
+  .auth-panel :is(input:not([type=checkbox]),select) { font-size: 16px; }
+  .auth-panel .code-row { gap: 6px; }
+}
+@media (max-width: 370px) {
+  .auth-panel .register-field, .auth-panel .forgot-field { padding-inline: 8px; gap: 6px; }
+  .auth-panel .code-row .field-icon { display: none; }
+  .auth-panel .code-btn { padding-inline: 6px; font-size: 13px; }
+}

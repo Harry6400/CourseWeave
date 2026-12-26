@@ -29,3 +29,10 @@ router.beforeEach((to) => {
 })
 
 export default router
+
+const authTitles: Record<string, string> = {
+  '/login': '教师登录', '/register': '教师注册', '/forgot-password': '忘记密码',
+}
+router.afterEach((to, _, failure) => {
+  if (!failure && authTitles[to.path]) document.title = authTitles[to.path] + ' · 文枢'
+})

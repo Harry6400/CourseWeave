@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFieldFeedback } from './fieldFeedback'
 import { isAxiosError } from 'axios'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,19 +16,14 @@ const password = ref('')
 const remember = ref(true)
 const show = ref(false)
 const isSubmitting = ref(false)
-const errorMessage = ref('')
-const accountInput = ref<HTMLInputElement>()
-const passwordInput = ref<HTMLInputElement>()
+const formRoot = ref<HTMLFormElement>()
+const { errorMessage, clearError, flag, feedback } = useFieldFeedback(formRoot)
 
 async function handleSubmit() {
   if (isSubmitting.value) return
-  errorMessage.value = ''
-  if (!account.value.trim() || !password.value.trim()) {
-    errorMessage.value = !account.value.trim() ? '请填写教师工号' : '请填写密码'
-    const field = !account.value.trim() ? accountInput : passwordInput
-    field.value?.focus()
-    return
-  }
+  clearError()
+  if (!account.value.trim()) return flag('account', '请填写教师工号')
+  if (!password.value.trim()) return flag('password', '请填写密码')
   isSubmitting.value = true
   try {
     const user = await userStore.login({ username: account.value.trim(), password: password.value }, remember.value)
@@ -78,26 +74,26 @@ async function handleSubmit() {
           <p v-if="destination">登录后将继续打开你刚才访问的教师页面。</p>
           <p v-else>首次使用文枢？<RouterLink to="/register">注册教师账号</RouterLink></p>
         </header>
-        <form class="login-form" @submit.prevent="handleSubmit" @input="errorMessage = ''">
+        <form ref="formRoot" novalidate @input="clearError" class="login-form" @submit.prevent="handleSubmit">
           <label for="teacher-id">教师工号</label>
           <div class="input-wrapper">
-            <input id="teacher-id" ref="accountInput" v-model="account" name="account" autocomplete="username"
-              aria-required="true" placeholder="请输入教师工号">
+            <input id="teacher-id" ref="accountInput" v-model="account" name="account" v-bind="feedback('account')" autocomplete="username" autocapitalize="off" spellcheck="false"
+              placeholder="请输入教师工号">
           </div>
           <label for="teacher-password">密码</label>
           <div class="input-wrapper">
             <input id="teacher-password" ref="passwordInput" v-model="password" :type="show ? 'text' : 'password'"
-              name="password" autocomplete="current-password" aria-required="true" placeholder="请输入密码">
+              name="password" v-bind="feedback('password')" autocomplete="current-password" placeholder="请输入密码">
             <button type="button" class="visibility-btn" :aria-label="show ? '隐藏密码' : '显示密码'"
               :title="show ? '隐藏密码' : '显示密码'" @click="show = !show">
               <el-icon><Hide v-if="show"/><View v-else/></el-icon>
             </button>
           </div>
           <div class="form-actions">
-            <label class="remember-box"><input v-model="remember" type="checkbox">保持登录</label>
+            <label class="remember-box"><input v-model="remember" name="remember" type="checkbox">保持登录</label>
             <RouterLink :to="{path:'/forgot-password', query:{next:destination}}">忘记密码？</RouterLink>
           </div>
-          <div v-if="errorMessage" class="error-msg" role="alert">{{ errorMessage }}</div>
+          <div v-if="errorMessage" id="auth-problem" class="error-msg" role="alert">{{ errorMessage }}</div>
           <button type="submit" class="submit-btn" :disabled="isSubmitting">
             <el-icon v-if="isSubmitting" class="is-loading"><Loading /></el-icon>
             {{ isSubmitting ? '正在登录…' : destination ? '登录并继续' : '进入工作台' }}
