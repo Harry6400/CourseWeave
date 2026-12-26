@@ -150,7 +150,7 @@ useTeachingContext(() => ready.value && course.value
   ? { courseId: course.value.id, classId: classId.value || undefined, python: true } : undefined)
 </script>
 <template>
-  <main class="studio" v-loading="busy">
+  <div class="studio" v-loading="busy">
     <header class="studio-head">
       <div>
         <div class="studio-title"><h1>教学设计</h1>
@@ -390,7 +390,7 @@ useTeachingContext(() => ready.value && course.value
         ><el-button type="primary" @click="remember()">确认更新</el-button></template
       >
     </el-dialog>
-  </main>
+  </div>
 </template>
 <style>
 .studio-private.el-overlay {

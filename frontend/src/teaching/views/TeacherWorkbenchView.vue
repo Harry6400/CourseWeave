@@ -107,7 +107,7 @@ useTeachingContext(() => course.value && !allCourses.value
 </script>
 
 <template>
-  <main class="overview" :aria-busy="loading">
+  <div class="overview" :aria-busy="loading">
     <el-skeleton v-if="loading || (!data && !failed)" :rows="8" animated />
     <el-result v-else-if="failed" icon="warning" title="课程概览加载失败">
       <template #extra><el-button @click="load">重新加载</el-button></template>
@@ -294,7 +294,7 @@ useTeachingContext(() => course.value && !allCourses.value
       </details>
     </template>
     </template>
-  </main>
+  </div>
 </template>
 
 <style scoped>

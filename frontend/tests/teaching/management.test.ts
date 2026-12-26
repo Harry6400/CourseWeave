@@ -87,6 +87,22 @@ it('renders one course profile with real counts and separate same-name preparati
   ])
 })
 
+it('requires a new choice after following an unavailable course, room, or chapter', async () => {
+  const missingCourse = await render('courses?courseId=404')
+  expect(missingCourse.view.text()).toContain('原课程已不可用')
+  expect(missingCourse.view.text()).not.toContain('编辑课程')
+  const missingRoom = await render('courses?courseId=31&classId=999')
+  expect(missingRoom.view.text()).toContain('原教学班已变更')
+  expect(missingRoom.view.text()).not.toContain('进入本班工作台')
+  const missingChapter = await render('courses/31/catalog?catalogNodeId=999')
+  expect(missingChapter.view.text()).toContain('原章节已变更')
+  expect(missingChapter.view.find('.chapter-detail').exists()).toBe(false)
+  await missingChapter.view.get('.item button').trigger('click')
+  await flushPromises()
+  expect(missingChapter.view.get('.chapter-detail').text()).toContain('表达式')
+  expect(api.put).not.toHaveBeenCalled()
+})
+
 it('filters by room and protects the original course even on a compact list', async () => {
   width = 284
   const { view, click } = await render('classes')

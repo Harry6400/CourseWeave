@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPython } from '../course'
 import { publishTeachingChange } from '../flow/changes'
 import { inject, onMounted, ref, watch } from 'vue'
 import { routeLocationKey, routerKey } from 'vue-router'
@@ -62,7 +63,7 @@ onMounted(load)
 
 <template>
   <div ref="host" class="class-page teaching-page manage-view">
-    <TeachingPageHeader title="班级管理" :course-id="course?.id" @local="id => compare = id === 'compare'"
+    <TeachingPageHeader title="班级管理" :ordinary="!!course && !isPython(classCourseName(course))" :course-id="course?.id" @local="id => compare = id === 'compare'"
       description="新建教学班，邀请学生加入，或按学期查看已有班级。" :loading="loading" :error="error" @retry="load">
       <template v-if="course">
         <RouterLink class="route-link" :to="'/teacher/courses/' + course.id + '/classes'">邀请与分班</RouterLink>

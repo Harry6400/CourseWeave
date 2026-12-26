@@ -453,7 +453,7 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
 
 <template>
   <CourseMaterialsMap v-if="resourcesView" :preferred="course?.id" @back="returnToPython" />
-  <main v-else class="atlas" :class="{ wide }" v-loading="busy">
+  <div v-else class="atlas" :class="{ wide }" v-loading="busy">
     <header v-if="!wide || !graph || error" class="head">
       <div>
         <div class="headline">
@@ -1059,7 +1059,7 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
       />
       <GraphImportDialog v-model="importOpen" :course-id="course.id" @confirmed="saved()" />
     </template>
-  </main>
+  </div>
 </template>
 <style scoped src="../graph/workspace.css"></style>
 

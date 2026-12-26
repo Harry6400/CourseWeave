@@ -19,7 +19,7 @@ const router = useRouter()
 const toast = inject<(text: string) => void>('showTeacherToast')
 const roster = ref<TeachingClass[]>([])
 const courses = computed(() => roster.value.filter(c => c.id === c.courseId))
-const course = computed(() => route.query.courseId
+const course = computed(() => route.query.courseId !== undefined
   ? courses.value.find(c => c.id === Number(route.query.courseId)) : courses.value[0])
 const classes = computed(() => roster.value.filter(c => c.courseId === course.value?.id))
 const graph = ref<KnowledgeNodeRecord[]>([])
@@ -32,7 +32,12 @@ const saving = ref(false)
 const confirmation = ref<CourseResource>()
 const gapsOnly = computed({
   get: () => route.query.gaps === '1',
-  set: value => { void router.replace({ query: { ...route.query, gaps: value ? '1' : undefined } }) },
+  set: value => {
+    const next = value && position.value < 0 ? issues.value[0] : undefined
+    const query = next ? { ...route.query, catalogNodeId: next.chapterId, classId: next.classId, nodeId: undefined }
+      : route.query
+    void router.replace({ query: { ...query, gaps: value ? '1' : undefined } })
+  },
 })
 const matrix = computed(() => course.value && !loading.value && !error.value ? compareMaterials(course.value, classes.value, graph.value, files.value, versions.value) : [])
 function cellLabel(group: ReturnType<typeof compareMaterials>[number]['cells'][number]) {
@@ -55,14 +60,16 @@ function nextGap() {
   const next = issues.value[(position.value + 1) % issues.value.length]
   if (next) void choose(next.chapterId, next.classId)
 }
-const chapter = computed(() => rows.value.find(c => c.id === Number(route.query.catalogNodeId))
-  ?? rows.value.find(r => r.cells.some(c => !c.archived && c.missing.length)) ?? rows.value[0])
-const target = computed(() => route.query.classId ? classes.value.find(c => c.id === Number(route.query.classId))
+const chapter = computed(() => route.query.catalogNodeId !== undefined
+  ? rows.value.find(c => c.id === Number(route.query.catalogNodeId))
+  : rows.value.find(r => pending.value.has(r.id)) ?? rows.value[0])
+const target = computed(() => route.query.classId !== undefined ? classes.value.find(c => c.id === Number(route.query.classId))
   : classes.value.find(c => c.status === 'OPEN' && chapter.value?.cells.some(cell => cell.id === c.id && cell.missing.length))
     ?? classes.value[0])
 const cell = computed(() => chapter.value?.cells.find(c => c.id === target.value?.id))
-const selected = computed(() => cell.value?.rows.find(r => r.point.id === Number(route.query.nodeId))
-  ?? cell.value?.rows.find(r => !r.files.length) ?? cell.value?.rows[0])
+const selected = computed(() => route.query.nodeId !== undefined
+  ? cell.value?.rows.find(r => r.point.id === Number(route.query.nodeId))
+  : cell.value?.rows.find(r => !r.files.length) ?? cell.value?.rows[0])
 const compactTopics = computed(() => (cell.value?.rows.length ?? 0) > 4)
 const candidates = computed(() => selected.value && target.value?.status === 'OPEN' && !cell.value?.unknown && !selected.value.files.length
   ? reusableFiles(files.value, target.value.id, selected.value.point.id, versions.value) : [])
@@ -98,14 +105,21 @@ function backToGrid() {
   button?.focus({ preventScroll: true })
   button?.scrollIntoView({ block: 'center', inline: 'nearest' })
 }
+function showDetail() {
+  const panel = detail.value
+  const table = panel?.previousElementSibling as HTMLElement | null
+  if (panel && table && panel.offsetTop > table.offsetTop) {
+    panel.focus({ preventScroll: true })
+    panel.scrollIntoView({ block: 'start' })
+  } else {
+    grid.value?.querySelector('td [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
 async function choose(id: number, classId: number, nodeId?: number) {
   if (saving.value) return
   await router.replace({ query: { courseId: course.value?.id, catalogNodeId: id, classId, nodeId, gaps: route.query.gaps } })
   await nextTick()
-  if (!nodeId && detail.value && detail.value.offsetTop > (detail.value.previousElementSibling as HTMLElement)?.offsetTop) {
-    detail.value.focus({ preventScroll: true })
-    detail.value.scrollIntoView({ block: 'start' })
-  }
+  if (!nodeId) showDetail()
 }
 
 let request = 0
@@ -128,7 +142,13 @@ async function load() {
   } catch {
     if (seq === request) error.value = true
   } finally {
-    if (seq === request) loading.value = false
+    if (seq === request) {
+      loading.value = false
+      if (seq === 1 && route.query.nodeId && selected.value) {
+        await nextTick()
+        showDetail()
+      }
+    }
   }
 }
 watch(() => route.query.courseId, (id, previous) => {
@@ -158,7 +178,9 @@ async function copy() {
     const sameCell = cls.id === target.value?.id && chapterId === chapter.value?.id
     files.value = [data, ...files.value]
     if (!sameCell) return
+    // If this was the last gap in a filtered row, show the refreshed result before moving on.
     await router.replace({ query: { ...route.query, courseId: course.value?.id, classId: cls.id,
+      gaps: chapterId && pending.value.has(chapterId) ? route.query.gaps : undefined,
       catalogNodeId: chapterId, nodeId: point.id } })
     toast?.('已加入' + cls.className + ' · ' + point.nodeName)
   } catch {
@@ -213,6 +235,7 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
               <button :disabled="saving" :aria-pressed="gapsOnly" @click="gapsOnly = true">{{ needsCheck ? '只看待核对' : '只看缺口' }}</button>
             </div>
           </div>
+          <p v-if="!chapter && rows.length" class="stale" role="status">原章节已变更或不在当前筛选中，请重新选择。</p>
           <div ref="grid" class="scroller" v-if="rows.length" tabindex="0" aria-label="按班级和章节横向滚动">
             <table aria-label="各班章节资料对照">
               <thead><tr><th scope="col">授课内容</th>
@@ -252,8 +275,10 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
             <b>{{ target.className }}</b>
             <h2 aria-live="polite">{{ chapter.code }}　{{ chapter.title }}</h2>
             <p v-if="cell.unknown" class="alert">{{ cell.unknown }} 份旧资料的关联无法读取，请先核对。</p>
-            <select v-if="compactTopics" class="topic-picker" aria-label="选择要核对的知识点" :value="selected?.point.id"
+            <p v-if="!selected && route.query.nodeId !== undefined" role="status" class="stale">这个知识点已不在本节，请重新选择。</p>
+            <select v-if="compactTopics" class="topic-picker" aria-label="选择要核对的知识点" :value="selected?.point.id ?? ''"
               @change="choose(chapter.id, target.id, Number(($event.target as HTMLSelectElement).value))">
+              <option v-if="!selected" disabled value="">请选择知识点</option>
               <option v-for="r in cell.rows" :key="r.point.id" :value="r.point.id">
                 {{ r.point.nodeName }} · {{ r.files.length ? r.files.length + ' 份资料' : cell.archived ? '无资料' : cell.unknown ? '待核对' : '待补' }}
               </option>
@@ -347,10 +372,12 @@ td button:focus-visible { outline-offset: -4px; }
 td button[aria-pressed=true], th.pinned { color: var(--blue); background: var(--soft); }
 td button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--blue); font-weight: 600; }
 .meter { display: flex; gap: 3px; }
-i { width: 14px; height: 7px; border-radius: 2px; background: #dae1ef; }
-i.filled { background: #6489df; }
+.meter i { width: 14px; height: 7px; border-radius: 2px; background: #dae1ef; }
+.meter i.filled { background: #6489df; }
 footer, .back { display: block; border-top: 1px solid var(--line); padding: 16px 22px; }
 .no-gap { padding: 22px; }
+.stale { padding: 12px 16px; background: #fff8ea; color: #85490e; margin: 0 0 10px; }
+aside:focus-visible { outline-offset: -3px; }
 aside b, a { color: var(--blue); text-decoration: none; }
 aside h2 { font-size: 21px; margin: 10px 0; }
 .topic-picker { width: 100%; padding: 9px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 7px; }
@@ -410,7 +437,7 @@ td button:hover { box-shadow: inset 0 0 0 1px #88a6eb; }
 @container (max-width: 560px) {
   .scroller { scroll-padding-left: 113px; }
   .toolbar { padding: 14px; }
-  .segment { flex: 1; }
+  .segment { flex: 1 0 100%; }
   .segment button { flex: 1; white-space: nowrap; }
   .paper { padding: 12px; }
 }

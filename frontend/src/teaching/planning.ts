@@ -70,6 +70,7 @@ export function readLessons(key: string): Lesson[] {
   try {
     const entries = JSON.parse(localStorage.getItem(key) || '[]')
     return Array.isArray(entries) ? entries.filter(l => l && /^\d{4}-\d{2}-\d{2}$/.test(l.date)
+      && weekOf(l.date).includes(l.date) && l.classId > 0 && l.chapterId > 0
       && typeof l.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.time) && typeof l.room === 'string'
       && Number.isSafeInteger(l.classId) && Number.isSafeInteger(l.chapterId)) : []
   } catch { return [] }

@@ -40,7 +40,8 @@ it('uses local calendar dates across a week that spans two years', () => {
 
 it('ignores broken schedule entries and keeps teachers separate', () => {
   const lesson = { classId: 7, chapterId: 101, time: '08:30', room: 'B102', date: '2026-12-19' }
-  localStorage.setItem('a', JSON.stringify([lesson, null, { ...lesson, time: '24:00' }]))
+  localStorage.setItem('a', JSON.stringify([lesson, null, { ...lesson, time: '24:00' },
+    { ...lesson, date: '2026-02-30' }, { ...lesson, classId: -1 }, { ...lesson, chapterId: 0 }]))
   localStorage.setItem('b', 'broken')
   expect(readLessons('a')).toEqual([lesson])
   expect(readLessons('b')).toEqual([])

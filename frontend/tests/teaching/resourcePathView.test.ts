@@ -51,6 +51,16 @@ async function start(search: string, extra: Record<string, unknown> = {}) {
   await flushPromises()
   return router
 }
+it('does not open an upload in another course when a link has gone stale', async () => {
+  const router = await start('?courseId=404&action=upload')
+  expect(screen.text()).toContain('原课程已不可用')
+  expect(api.get.mock.calls.some(([url]) => url === '/api/resources')).toBe(false)
+  await screen.get('[aria-label="重新选择资源课程"]').setValue('91')
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ courseId: '91' })
+  expect(screen.text()).not.toContain('原课程已不可用')
+  expect(api.post).not.toHaveBeenCalled()
+})
 const locate = query + '&action=locate&resourceId=11&edition=2'
 it('opens the precise confirmed page and preserves the original class filter on close', async () => {
   const router = await start(locate + '&fragment=4')

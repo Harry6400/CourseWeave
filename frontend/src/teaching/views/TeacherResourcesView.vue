@@ -277,13 +277,14 @@ async function loadClasses() {
     const requested = route.query.courseId
     let preferred = courseOptions.value.find(course => String(course.id) === requested)
     const file = route.query.resourceId
-    if (!requested && typeof file === 'string' && /^[1-9]\d*$/.test(file) && courseOptions.value.length > 1) {
+    if (requested === undefined && typeof file === 'string' && /^[1-9]\d*$/.test(file) && courseOptions.value.length > 1) {
       try {
         const { data } = await getResourceDetail(Number(file))
         preferred = courseOptions.value.find(course => course.rooms.some(room => room.id === data.classId))
       } catch { /* The ordinary detail loader will display a stale or unavailable link. */ }
     }
-    selectedCourse.value = preferred?.id ?? courseOptions.value.find(course => isPython(course.name))?.id ?? courseOptions.value[0]?.id
+    selectedCourse.value = requested !== undefined ? preferred?.id
+      : preferred?.id ?? courseOptions.value.find(course => isPython(course.name))?.id ?? courseOptions.value[0]?.id
     catalogOptions.value = currentCourse.value?.catalogNodes ?? []
   } catch {
     loadError.value = '课程信息加载失败。'
@@ -619,14 +620,14 @@ function toggleSelection(row: TeachingResource) {
 
 const emptyTitle = computed(() => {
   if (loadError.value) return '资料暂不可用'
-  if (!currentCourse.value) return '先开设 Python 课程'
+  if (!currentCourse.value) return courseOptions.value.length ? '原课程已不可用' : '先开设 Python 课程'
   if (resources.value.length && filtered.value) return '没有符合当前筛选条件的资料'
   if (!canUpload.value) return '当前没有开放的教学班'
   return '添加第一份课程资料'
 })
 const emptyHint = computed(() => {
   if (loadError.value) return '重新加载后再查看资料。'
-  if (!currentCourse.value) return '开课后，可以为各教学班准备和发布不同资料。'
+  if (!currentCourse.value) return courseOptions.value.length ? '请重新选择课程，再核对资料和发布范围。' : '开课后，可以为各教学班准备和发布不同资料。'
   if (resources.value.length && filtered.value) return '试试其他关键词、教学班或文件类型。'
   if (!canUpload.value) return '开放教学班后，可上传资料和保存草稿。'
   return '可以先保存讲义、Notebook 或课程视频，核对知识点后再按班发布。'
@@ -771,7 +772,7 @@ const clearActionQuery = () => {
 }
 
 const openInitialResourceAction = () => {
-  if (loading.value || (loadError.value && !currentCourse.value) || saving.value) return
+  if (loading.value || (!currentCourse.value && (loadError.value || courseOptions.value.length)) || saving.value) return
   if (citation.value) {
     if (citation.value.request) selectedRoom.value = citation.value.request.classId
     return
@@ -1239,6 +1240,11 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         <button v-if="canUpload && topicIndex" type="button" class="match-toggle" :aria-expanded="matchOpen"
           @click="resourceTool(matchOpen ? 'resources' : 'match')">{{ matchOpen ? '收起选材' : '按知识点选材' }}</button>
       </template>
+      <select v-else-if="!loading && !loadError && courseOptions.length" aria-label="重新选择资源课程" class="course-picker"
+        @change="changeCourse(Number(($event.target as HTMLSelectElement).value))">
+        <option value="" selected disabled>选择课程</option>
+        <option v-for="course in courseOptions" :key="course.id" :value="course.id">{{ course.name }} #{{ course.id }}</option>
+      </select>
       <RouterLink v-else-if="!loading && !loadError" to="/teacher/courses?action=create">开设课程</RouterLink>
     </TeachingPageHeader>
 

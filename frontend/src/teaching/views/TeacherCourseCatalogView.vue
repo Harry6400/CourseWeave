@@ -180,7 +180,7 @@ const loadCatalogNodes = async () => {
     resourcesReady.value = resourceResult.status === 'fulfilled'
     knowledgeReady.value = knowledgeResult.status === 'fulfilled'
     catalogNodes.value = storedNodes
-    selectedNodeId.value = currentNodes.value.find((node) => node.id === selectedNodeId.value)?.id ?? currentNodes.value[0]?.id ?? null
+    selectedNodeId.value ??= currentNodes.value[0]?.id ?? null
     catalogReady.value = true
     if (hasBlocks.value) {
       loadError.value = '部分关联资料或知识点未能加载。'
@@ -203,14 +203,13 @@ watch(courseId, () => {
   nodeDialogVisible.value = false
   reuseTarget.value = null
   outlineImportDialogVisible.value = false
-  selectedNodeId.value = Number(route.query?.catalogNodeId) || null
+  selectedNodeId.value = route.query?.catalogNodeId === undefined ? null : Number(route.query.catalogNodeId)
   void loadCatalogNodes()
 }, { immediate: true })
 
 const selectedNode = computed(() => {
-  const fallback = currentNodes.value[0] ?? null
-  if (!selectedNodeId.value) return fallback
-  return currentNodes.value.find((node) => node.id === selectedNodeId.value) ?? fallback
+  if (selectedNodeId.value === null) return currentNodes.value[0] ?? null
+  return currentNodes.value.find((node) => node.id === selectedNodeId.value) ?? null
 })
 
 const chapterOptions = computed(() => currentNodes.value.filter((node) => node.nodeType === '章'))
@@ -759,6 +758,9 @@ function audience(file: CourseResource) {
   return scopeLabel(readScope(edition, file.classId), teachingClasses.value)
 }
 const activeRoom = computed(() => teachingClasses.value.find(c => c.status === 'OPEN' && String(c.id) === route.query?.classId))
+const graphTarget = computed(() => isPython(courseName.value)
+  ? { courseId: courseId.value, classId: activeRoom.value?.id }
+  : { courseId: courseId.value, lessonClass: activeRoom.value?.id })
 useTeachingContext(() => catalogReady.value ? {
   courseId: courseId.value, classId: activeRoom.value?.id, catalogNodeId: selectedNode.value?.id, python: isPython(courseName.value),
 } : undefined)
@@ -787,7 +789,7 @@ useTeachingContext(() => catalogReady.value ? {
         <progress :max="currentNodes.length" :value="publishedCount" aria-label="已发布的章和节"></progress>
         <span aria-live="polite">已发布 {{ publishedCount }} / {{ currentNodes.length }}</span>
         <RouterLink class="quiet-link" :to="{ path: '/teacher/compare', query: { courseId, catalogNodeId: selectedNode?.id, classId: route.query?.classId } }">班级对照</RouterLink>
-        <RouterLink class="quiet-link" :to="{path:'/teacher/knowledge-graph', query:{courseId,classId:activeRoom?.id}}">知识图谱</RouterLink>
+        <RouterLink class="quiet-link" :to="{path:'/teacher/knowledge-graph', query:graphTarget}">知识图谱</RouterLink>
       </div>
       <div v-if="selectedNodeIds.length" class="selection-bar">
         <span aria-live="polite">已选 {{ selectedNodeIds.length }} 项（含勾选的下级）</span>
@@ -801,6 +803,7 @@ useTeachingContext(() => catalogReady.value ? {
           </el-button>
         </div>
       </div>
+      <div v-if="!selectedNode" class="inline-notice" role="status">原章节已变更，请从章节列表中重新选择。</div>
       <div class="catalog-grid">
         <section ref="chapterTree" tabindex="-1" class="surface toc">
           <div class="panel-heading"><h2>章节</h2><span class="subtext">勾选后可批量操作</span></div>
@@ -872,7 +875,7 @@ useTeachingContext(() => catalogReady.value ? {
             <p v-else-if="!selectedDetail.pointLinks.length" class="subtext">可选择已有知识点，或输入名称在全课图谱中新建并关联。</p>
             <div v-else class="chips">
               <span v-for="point in selectedDetail.pointLinks" :key="point.id">
-                <RouterLink :to="{ path: '/teacher/knowledge-graph', query: { courseId, classId: activeRoom?.id, nodeId: point.id, v: graphVersion } }">
+                <RouterLink :to="{ path: '/teacher/knowledge-graph', query: { ...graphTarget, nodeId: point.id, v: graphVersion } }">
                   {{ point.nodeName }}{{ selectedDetail.direct.some(p => p.id === point.id) ? '' : ' · 子节' }}
                 </RouterLink>
                 <button v-if="graphVersion != null && selectedDetail.direct.some(p => p.id === point.id)"

@@ -32,8 +32,9 @@ async function load() {
       activeId.value = 0
       slot.value = undefined
     }
-    if (requested && activeId.value && Number(route.query.catalogNodeId)) {
-      focusId.value = Number(route.query.catalogNodeId)
+    if (activeId.value && route.query.catalogNodeId !== undefined) {
+      const chapter = Number(route.query.catalogNodeId)
+      focusId.value = Number.isSafeInteger(chapter) && chapter > 0 ? chapter : -1
       slot.value = today.value.find(l => l.classId === activeId.value && l.chapterId === focusId.value && l.time === route.query.time)
     }
   } catch {
@@ -98,6 +99,8 @@ function switchRoom(id: number) {
     slot.value = today.value.find(l => l.classId === id && l.chapterId === focus.value?.id)
   } else selectDay(day.value, id)
 }
+const allTopics = ref(false)
+watch([activeId, focusId], () => { allTopics.value = false })
 const coverage = computed(() => focus.value?.cells.find(c => c.id === activeId.value))
 const missing = computed(() => coverage.value?.missing ?? [])
 const status = computed(() => {
@@ -214,7 +217,7 @@ watch([day, activeId, focusId, slot], () => {
   if (loading.value || !current.value || route.name !== 'teacher-workbench') return
   void router.replace({ query: { view: 'schedule', courseId: anchor.value?.id, date: day.value,
     classId: python.value ? activeId.value : undefined, lessonClass: python.value ? undefined : activeId.value,
-    catalogNodeId: focus.value?.id, time: slot.value?.time } })
+    catalogNodeId: focusId.value || focus.value?.id, time: slot.value?.time } })
 })
 function refreshSchedule(event: StorageEvent) {
   if (event.key !== key.value) return
@@ -266,7 +269,7 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
       </div>
       <div class="cols" v-if="current && anchor">
         <div>
-          <div class="cover">
+          <div class="cover" :class="{ selectable: chapters.length }">
             <div class="eyeline"><el-icon><Clock /></el-icon>
               {{ slot ? slot.time + (slot.room ? '　·　' + slot.room : '') : (current.semester || '课程目录') + '　·　自由备课' }}
             </div>
@@ -290,13 +293,17 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
               <b>{{ status }}</b>
               <span v-if="trusted && coverage?.rows.length && !coverage.archived && !coverage.unknown">{{ coverage.rows.length - missing.length }} / {{ coverage.rows.length }} 已关联资料</span>
             </div>
-            <div v-if="trusted && coverage?.rows.length && !coverage.archived" class="topics">
-              <RouterLink v-for="row in coverage.rows" :key="row.point.id"
+            <div v-if="trusted && coverage?.rows.length && !coverage.archived" class="topics" :class="{ compact: coverage.rows.length > 4 }">
+              <RouterLink v-for="row in allTopics ? coverage.rows : coverage.rows.slice(0,4)" :key="row.point.id"
+                :aria-label="row.point.nodeName + (row.files.length ? '，有 ' + row.files.length + ' 份资料' : coverage.unknown ? '，待核对' : '，去补充资料')"
                 :class="{ gap: !row.files.length }" :to="{ ...compare, query: { ...context, nodeId: row.point.id } }">
                 <el-icon><CircleCheck v-if="row.files.length"/><Warning v-else /></el-icon>
                 <span>{{ row.point.nodeName }}</span>
-                <small>{{ row.files.length ? row.files.length + ' 份' : coverage.unknown ? '核对' : '去补充' }}</small>
+                <small v-if="row.files.length || coverage.rows.length <= 4">{{ row.files.length ? row.files.length + ' 份' : coverage.unknown ? '核对' : '去补充' }}</small>
               </RouterLink>
+              <button v-if="coverage.rows.length > 4" :aria-expanded="allTopics" @click="allTopics = !allTopics">
+                {{ allTopics ? '收起' : '其余 ' + (coverage.rows.length - 4) + ' 项' }} <el-icon><ArrowRight /></el-icon>
+              </button>
             </div>
             <RouterLink v-else-if="trusted && current.status === 'OPEN'" :to="catalog" class="setup">
               {{ focus ? '去目录关联知识点' : '打开课程目录' }} <el-icon><ArrowRight /></el-icon>
@@ -450,8 +457,8 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 .slot b { border-left: 3px solid var(--line); padding-left: 12px; text-align: left; }
 .slot button[aria-pressed=false] { color: var(--muted); }
 .slot button[aria-pressed=true] b { border-color: var(--blue); }
-.chapters { max-height: 246px; overflow: auto; }
-.chapters button { width: 100%; text-align: left; padding: 12px; font-size: 14px; color: var(--ink); border-radius: 7px; }
+.chapters { max-height: 268px; overflow: auto; scrollbar-width: thin; }
+.chapters button { width: 100%; text-align: left; padding: 11px 12px; font-size: 14px; color: var(--ink); border-radius: 7px; }
 .chapters .sub { padding-left: 32px; font-size: 13px; color: var(--muted); }
 .chapters button[aria-pressed=true] { color: var(--blue); background: var(--soft); font-weight: 600; }
 .lesson-form { margin-top: 20px; display: grid; gap: 14px; }
@@ -466,9 +473,15 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 .summary .el-icon { font-size: 18px; color: var(--blue); }
 .summary .ok { color: #187962; }
 .summary span, .chapter-label { margin-left: auto; font-size: 13px; color: var(--muted); }
-.topics { margin: 14px 0 5px; flex-wrap: wrap; max-height: 150px; overflow: auto; padding: 4px; margin-inline: -4px; }
+.topics { margin: 14px 0 5px; flex-wrap: wrap; padding: 4px; margin-inline: -4px; }
 .topics a { padding: 8px 12px; border-radius: 7px; color: #136650; background: #edf8f4; border: 1px solid #cceadd; font-size: 14px; max-width: 100%; }
 .topics .gap { color: #8a4a0c; background: #fff7e8; border-color: #f3d9a9; }
+.topics .gap span { overflow-wrap: anywhere; }
+.topics.compact .gap { background: #fff; color: var(--ink); border-color: var(--line); }
+.topics.compact .gap .el-icon { color: #a25c13; }
+.topics button { padding: 10px 7px; gap: 4px; }
+.topics button i { transform: rotate(90deg); }
+.topics button[aria-expanded=true] i { transform: rotate(-90deg); }
 .topics small { color: inherit; border-left: 1px solid #17254426; padding-left: 9px; white-space: nowrap; }
 .topics a:hover, .task:hover { text-decoration: none; background: var(--soft); color: var(--blue); border-color: #bdcff8; }
 .setup { padding: 12px 0 6px; }
@@ -511,7 +524,7 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 @container (max-width: 785px) {
   .compact-chapter { display: block; margin-top: 15px; padding: 7px; width: 64%; border: 1px solid #ffffff80; background: #2045a3; color: white; border-radius: 7px; }
   .cols { margin-top: 14px; }
-  .cover h2 { display: none; }
+  .cover.selectable h2 { display: none; }
   .cover p { margin-top: 6px; }
   .actions { margin-top: 16px; }
 }
@@ -520,15 +533,21 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
   .chapter-label { font-size: 12px; }
   .task { padding: 8px; align-items: start; gap: 8px; }
   .task > .el-icon:first-child { padding: 5px; }
-  .context { gap: 4px; }
   .tools small { font-size: 12px; }
-  .context select:first-child { max-width: 49%; }
   .month { gap: 4px; }
   .month button { padding: 7px 4px; }
 }
 @media (max-width: 620px) {
+  .title .brief { margin-left: 0; }
+  .context { gap: 5px; }
+  .context select:first-child { flex: 1; max-width: none; }
+  .context select:last-child { max-width: 56%; padding-inline: 4px; flex-shrink: 0; }
+  .topics.compact a { padding-inline: 9px; }
+  .date { gap: 5px; }
+  .context select, .context select:first-child { font-size: 13px; padding: 8px 0; }
+}
+@media (max-width: 370px) {
   .title { width: 100%; }
   .title .brief { margin-left: auto; }
-  .context select, .context select:first-child { font-size: 13px; padding: 6px 0; }
 }
 </style>

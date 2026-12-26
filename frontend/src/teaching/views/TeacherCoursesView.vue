@@ -21,21 +21,28 @@ const teacher = useUserStore()
 const toast = inject<(message: string) => void>('showTeacherToast')
 const allRooms = ref<TeachingClass[]>([])
 const courses = computed(() => allRooms.value.filter(room => room.courseId === room.id))
-const selected = ref(Number(route.query?.courseId) || undefined)
-const roomFocus = ref(Number(route.query?.classId) || undefined)
+const selected = ref(route.query?.courseId === undefined ? undefined : Number(route.query.courseId))
+const roomFocus = ref(route.query?.classId === undefined ? undefined : Number(route.query.classId))
 function chooseCourse(id: number) {
   selected.value = id
   roomFocus.value = undefined
   coverBroken.value = false
   void router.replace({ query: { courseId: id } })
 }
-const course = computed(() => courses.value.find(item => item.id === selected.value)
-  ?? courses.value.find(item => isPython(classCourseName(item))) ?? courses.value[0])
+const course = computed(() => selected.value !== undefined
+  ? courses.value.find(item => item.id === selected.value)
+  : courses.value.find(item => isPython(classCourseName(item))) ?? courses.value[0])
 const title = computed(() => course.value ? classCourseName(course.value) : COURSE_NAME)
 const rooms = computed(() => allRooms.value.filter(room => room.courseId === course.value?.id))
 const creating = ref(false)
 const info = computed(() => course.value ? courseInfo(course.value) : {})
 const opened = computed(() => rooms.value.filter((room) => room.status === 'OPEN'))
+const chosenRoom = computed(() => opened.value.find(r => r.id === roomFocus.value))
+const staleRoom = computed(() => roomFocus.value !== undefined && !chosenRoom.value)
+function chooseRoom(id: number) {
+  roomFocus.value = id
+  void router.replace({ query: { courseId: course.value?.id, classId: id } })
+}
 const preview = computed(() => [...opened.value, ...rooms.value.filter((r) => r.status !== 'OPEN')].slice(0, 6))
 const largest = computed(() => Math.max(1, ...rooms.value.map((room) => room.studentCount ?? 0)))
 const departments = ref<string[]>([])
@@ -172,12 +179,12 @@ function exportCourse() {
   ])
 }
 useTeachingContext(() => course.value && !error.value
-  ? { courseId: course.value.id, python: isPython(title.value), classId: opened.value.find(c => c.id === roomFocus.value)?.id } : undefined)
+  ? { courseId: course.value.id, python: isPython(title.value), classId: chosenRoom.value?.id } : undefined)
 </script>
 
 <template>
   <div class="teaching-page manage-view course-page">
-    <TeachingPageHeader title="课程管理" :ordinary="!isPython(title)" :class-id="roomFocus" description="同一门课共用目录和图谱，各班分别管理名单与资料。" :course-id="course?.id" :loading="loading" :error="error" @retry="load">
+    <TeachingPageHeader title="课程管理" :ordinary="!isPython(title)" :class-id="chosenRoom?.id" description="同一门课共用目录和图谱，各班分别管理名单与资料。" :course-id="course?.id" :loading="loading" :error="error" @retry="load">
       <template v-if="course && !error && !loading">
         <el-button :icon="Plus" @click="openForm(true)">开设课程</el-button>
         <el-button :icon="Download" @click="exportCourse">导出课程信息</el-button>
@@ -186,7 +193,14 @@ useTeachingContext(() => course.value && !error.value
     </TeachingPageHeader>
     <el-skeleton v-if="loading" :rows="7" animated />
     <template v-else-if="!error">
-      <section v-if="!course" class="surface empty-state">
+      <section v-if="!course && courses.length" class="surface empty-state">
+        <h2>原课程已不可用</h2>
+        <p>请从当前账号的课程中重新选择。</p>
+        <el-select aria-label="重新选择课程" placeholder="选择课程" @change="chooseCourse($event)">
+          <el-option v-for="item in courses" :key="item.id" :value="item.id" :label="classCourseName(item) + ' #' + item.id" />
+        </el-select>
+      </section>
+      <section v-else-if="!course" class="surface empty-state">
         <el-icon><Collection /></el-icon>
         <h2>{{ COURSE_NAME }}</h2>
         <p>填写课程信息，同时创建第一个教学班。其他班级可以共用课程目录和知识图谱，分别管理名单和教案。</p>
@@ -208,10 +222,14 @@ useTeachingContext(() => course.value && !error.value
             <p v-if="info.description || info.courseDescription" class="subtext">{{ info.description || info.courseDescription }}</p>
           </div>
           <div class="course-links">
-            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id, classId: roomFocus } }">班级对照</RouterLink>
+            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id, classId: chosenRoom?.id } }">班级对照</RouterLink>
           </div>
         </section>
-        <CourseReadiness :key="course.id" :initial-room="roomFocus" @room="roomFocus = $event" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
+        <section v-if="staleRoom" class="surface inline-notice" role="status">
+          原教学班已变更或不属于本课，请重新选择。
+          <el-button type="primary" link @click="chooseCourse(course.id)">查看本课的开放班级</el-button>
+        </section>
+        <CourseReadiness v-else :key="course.id" :initial-room="chosenRoom?.id" @room="chooseRoom" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
         <div class="course-columns">
           <section class="surface profile">
             <h2><el-icon><School /></el-icon>课程信息</h2>
