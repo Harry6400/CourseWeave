@@ -51,14 +51,14 @@ async function save() {
 <template>
   <el-dialog v-model="open" :title="edge ? '编辑关系' : '新增关系'" width="min(500px,94vw)"
     append-to-body :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
-    <el-form label-position="top" :disabled="saving">
+    <el-form class="relation-fields" label-position="top" :disabled="saving">
       <el-form-item label="另一知识点">
-        <el-select v-model="otherId" filterable placeholder="按名称或编码查找">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="otherId" filterable placeholder="按名称或编码查找">
           <el-option v-for="item in otherNodes" :key="item.id" :value="item.id" :label="item.name + ' · ' + (item.code || '#' + item.id)" />
         </el-select>
       </el-form-item>
       <el-form-item label="关系类型">
-        <el-radio-group v-model="type">
+        <el-radio-group v-model="type" class="relation-types" aria-label="关系类型">
           <el-radio-button v-for="kind in types" :key="kind" :value="kind">{{ relationLabels[kind] || kind }}</el-radio-button>
         </el-radio-group>
       </el-form-item>
@@ -69,7 +69,7 @@ async function save() {
           <span>{{ verb }}</span>
           <strong>{{ to?.name || '待选择' }}</strong>
         </div>
-        <el-button v-if="type !== 'RELATED'" text type="primary" @click="reversed = !reversed">交换方向</el-button>
+        <el-button v-if="type !== 'RELATED'" plain type="primary" @click="reversed = !reversed">交换方向</el-button>
       </div>
       <p v-if="type === 'CONTAINS' || edge?.relationType === 'CONTAINS'">改变包含关系会同步更新上级知识点和下级层次。</p>
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
@@ -82,8 +82,18 @@ async function save() {
 </template>
 
 <style scoped>
-.relation-preview { background: var(--soft); color: var(--blue); display: flex; align-items: center; justify-content: space-between; border-radius: 8px; gap: 8px; padding: 14px 16px; margin-bottom: 12px; }
+.relation-fields :deep(.el-form-item__label) { color: var(--ink); font-weight: 600; }
+.relation-fields :deep(.el-select__wrapper) { min-height: 40px; border-radius: 8px; }
+.relation-types { display: grid; width: 100%; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.relation-types :deep(.el-radio-button__inner) {
+  width: 100%; padding: 12px 2px; font-size: 14px;
+}
+.relation-preview { background: var(--soft); color: var(--blue); display: flex; align-items: center; justify-content: space-between; border-radius: 8px; gap: 12px; padding: 14px 16px; margin-bottom: 6px; }
 .relation-preview > div { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
-.relation-preview span { font-size: 13px; }
+.relation-preview span { font-size: 13px; color: var(--muted); }
+.relation-preview .el-button { min-height: 38px; }
+@media (max-width: 400px) {
+  .relation-preview { align-items: stretch; flex-direction: column; }
+}
 p { color: var(--muted); line-height: 1.6; font-size: 13px; }
 </style>

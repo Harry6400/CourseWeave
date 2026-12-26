@@ -192,7 +192,12 @@ function save() {
       <p v-if="notice" role="status">{{ notice }}</p>
       <template v-if="!pendingMatch">
         <slot v-if="editable" name="impact" :item="data" :positions="selected" />
-        <p>本地匹配 {{ data.hits.length }} 处，已确认 {{ data.confirmed.length }} 处。<template v-if="editable">保存后仅保留本次勾选的引用。{{ changed ? '保存或撤销修改后可切换版本与重新匹配。' : '' }}</template></p>
+        <div class="match-summary">
+          <strong>推荐 {{ data.hits.length }} 处，已确认 {{ data.confirmed.length }} 处</strong>
+          <span v-if="editable">保存后仅保留本次勾选的引用。</span>
+          <p v-if="data.hits.length">同一知识点的相同摘录会合并，每个知识点最多推荐 4 处。<template v-if="format === 'video'">点时间回听原片，再勾选要保留的讲解。</template></p>
+          <p v-if="editable && changed">保存或撤销修改后可切换版本与重新匹配。</p>
+        </div>
         <details v-if="editable && (changed || preview.removed.length)" :open="!!preview.removed.length">
           <summary aria-live="polite">保存预览 · 新增 {{ preview.added.length }} 处，移除 {{ preview.removed.length }} 处，保留 {{ preview.kept.length }} 处</summary>
           <p v-if="purpose !== originalPurpose">引用用途从「{{ originalPurpose }}」改为「{{ purpose }}」。</p>
@@ -244,6 +249,11 @@ header b { font-size: 16px }
 header span { color: #805210 }
 .review-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 14px }
 .review-tools :deep(.el-button), header :deep(.el-button) { margin: 0; min-height: 34px }
+.match-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 14px 0 12px; }
+.match-summary strong { color: var(--ink); }
+.match-summary p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
+.edition details { margin-bottom: 12px; }
+.edition summary { cursor: pointer; padding: 6px 0; color: var(--blue-dark); }
 .hits { max-height: 33vh; overflow: auto; margin-bottom: 14px }
 .hits > div { border-top: 1px solid var(--line); padding: 10px 14px }
 .hits .selected { background: var(--soft) }

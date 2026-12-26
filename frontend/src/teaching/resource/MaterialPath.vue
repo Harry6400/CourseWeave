@@ -167,7 +167,7 @@ watch(
         </div>
       </template>
       <div class="picker">
-        <el-select
+        <el-select popper-class="teaching-options" :show-arrow="false"
           filterable
           :model-value="focus.id"
           size="small"

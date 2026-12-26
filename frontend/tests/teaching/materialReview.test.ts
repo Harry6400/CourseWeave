@@ -54,6 +54,8 @@ it('shows video hits chronologically while saving the original server positions'
   const hits = [11, 2, 4].map(second => ({ ...hit(second), second, location: second + ' 秒' }))
   const video = { ...record, fileName: '片段.mp4', hits, confirmed: [] }
   await start(video)
+  expect(screen.get('.match-summary').text()).toContain('推荐 3 处，已确认 0 处')
+  expect(screen.get('.match-summary').text()).toContain('相同摘录会合并，每个知识点最多推荐 4 处')
   expect(screen.findAll('.hits button').map(button => button.text())).toEqual(
     ['2 秒 · 定位原片', '4 秒 · 定位原片', '11 秒 · 定位原片'],
   )

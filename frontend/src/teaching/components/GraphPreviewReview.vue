@@ -116,7 +116,7 @@ watch([page, tab, search, filter], () => {
         aria-label="检索预览"
         :placeholder="tab === 'points' ? '搜索知识点、引文、页码或段落' : '搜索两端知识点或关系类型'"
       />
-      <el-select v-if="tab !== 'map'" v-model="filter" aria-label="筛选状态">
+      <el-select popper-class="teaching-options" :show-arrow="false" v-if="tab !== 'map'" v-model="filter" aria-label="筛选状态">
         <el-option v-for="label in filters" :key="label" :value="label" />
       </el-select>
     </div>

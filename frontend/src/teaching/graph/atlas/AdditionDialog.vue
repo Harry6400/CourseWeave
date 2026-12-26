@@ -171,7 +171,7 @@ onUnmounted(() => request?.abort())
           没有可直接补入的知识点。仍可从材料提取或手动新增。
         </p>
         <div class="filters">
-          <el-select v-model="group" aria-label="按单元查看">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="group" aria-label="按单元查看">
             <el-option value="" label="全部单元" />
             <el-option v-for="u in units" :key="u.code" :value="u.code" :label="u.name" />
           </el-select>

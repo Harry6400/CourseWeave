@@ -139,7 +139,7 @@ function rollback(){
     </details>
     <div class="fields">
       <label class="field">核准样例
-        <el-select v-model="index" aria-label="核准样例" placeholder="选择相同的测试材料">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="index" aria-label="核准样例" placeholder="选择相同的测试材料">
           <el-option v-for="(s,i) in lab.samples" :key="i" :label="s.title" :value="i"/>
         </el-select>
       </label>

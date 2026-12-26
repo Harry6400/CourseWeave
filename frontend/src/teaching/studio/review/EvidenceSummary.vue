@@ -69,7 +69,7 @@ const cohorts=computed(()=>report.value ? [
   <p>同一作业、同一知识点，每个代号取最近新增的一条观察。更正保留原顺序，仅匹配该条观察的复测。</p>
   <div v-if="notice" class="note">{{ notice }}</div>
   <div v-else class="tools">
-    <el-select v-model="selected" aria-label="汇总知识点" placeholder="选择作业知识点" style="max-width:260px">
+    <el-select popper-class="teaching-options" :show-arrow="false" v-model="selected" aria-label="汇总知识点" placeholder="选择作业知识点" style="max-width:260px">
       <el-option v-for="n in options" :key="n.id" :label="n.nodeName" :value="n.id"/>
     </el-select>
     <el-button :disabled="!selected||busy" :loading="loading" type="primary" @click="summarize">生成本班汇总</el-button>

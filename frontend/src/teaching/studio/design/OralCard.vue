@@ -39,7 +39,7 @@ function start(){
 <template>
   <p>准备时间从制卡计到首次开始，可手动修正。重试只保留最近一次判断。</p>
   <div class="tools">
-    <el-select v-model="selected" placeholder="选择本次任务关联的知识点" style="max-width:260px" :disabled="running">
+    <el-select popper-class="teaching-options" :show-arrow="false" v-model="selected" placeholder="选择本次任务关联的知识点" style="max-width:260px" :disabled="running">
       <el-option v-for="topic in topics" :key="topic" :value="topic"/>
     </el-select>
     <el-popconfirm v-if="card.questions.length" title="替换原卡片及判断？" @confirm="generate">
@@ -60,7 +60,7 @@ function start(){
       <el-radio v-for="r in reasons" :key="r" :value="r">{{ r }}</el-radio>
     </el-radio-group>
     <div v-if="step" class="note">追问 · 40 秒　{{ card.questions[step] }}<br>收尾 · 20 秒　{{ card.questions[4] }}</div>
-    <el-select v-if="step" v-model="card.outcome" :value-on-clear="''" placeholder="这次追问能否区分误解？" clearable>
+    <el-select popper-class="teaching-options" :show-arrow="false" v-if="step" v-model="card.outcome" :value-on-clear="''" placeholder="这次追问能否区分误解？" clearable>
       <el-option v-for="o in ['能够区分','未能区分','待复核']" :key="o" :value="o"/>
     </el-select>
     <details><summary>编辑问题与分支</summary>

@@ -290,12 +290,12 @@ useTeachingContext(() => course.value && !loadError.value ? {
     <section class="filter-panel" :class="{ expanded: filtersExpanded }">
       <el-form class="filter-form" label-position="top" @submit.prevent="applied = keyword; filtersExpanded = false">
         <el-form-item label="课程">
-          <el-select v-model="courseId" placeholder="请选择课程" :disabled="!courses.length || saving" @change="changeCourse">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="courseId" placeholder="请选择课程" :disabled="!courses.length || saving" @change="changeCourse">
             <el-option v-for="item in courses" :key="item.id" :label="item.courseName" :value="item.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="图谱层级">
-          <el-select v-model="selectedLevel">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="selectedLevel">
             <el-option label="全部层级" :value="0" />
             <el-option v-for="level in levels" :key="level" :label="'第 ' + level + ' 层'" :value="level" />
           </el-select>
@@ -393,8 +393,10 @@ useTeachingContext(() => course.value && !loadError.value ? {
         </div>
       </template>
       <template #footer>
-        <el-button type="primary" plain :disabled="saving || loading" @click="editNode()">编辑知识点</el-button>
-        <el-button type="danger" plain :disabled="saving || loading" @click="remove()">删除知识点</el-button>
+        <div class="node-detail-actions">
+          <el-button type="danger" text :disabled="saving || loading" @click="remove()">删除知识点</el-button>
+          <el-button type="primary" :disabled="saving || loading" @click="editNode()">编辑知识点</el-button>
+        </div>
       </template>
       <div v-if="active" v-loading="loading || saving">
         <p v-if="active.description" class="node-description">{{ active.description }}</p>
@@ -442,14 +444,14 @@ useTeachingContext(() => course.value && !loadError.value ? {
           <el-form-item label="知识点名称" required><el-input v-model="form.name" maxlength="128" placeholder="例如，多键内连接" /></el-form-item>
           <el-form-item label="知识点编码"><el-input v-model="form.code" maxlength="64" placeholder="选填，课程内唯一" /></el-form-item>
           <el-form-item label="上级知识点">
-            <el-select v-model="form.parent" filterable>
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="form.parent" filterable>
               <el-option label="无上级" :value="0" />
               <el-option v-if="form.id && staleParent" label="原上级已不可用" :value="currentParent" disabled />
               <el-option v-for="node in others" :key="node.id" :label="node.name" :value="node.rawId" />
             </el-select>
           </el-form-item>
           <el-form-item label="难度">
-            <el-select v-model="form.difficulty">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="form.difficulty">
               <el-option v-for="item in ['入门', '基础', '进阶', '综合']" :key="item" :label="item" :value="item" />
             </el-select>
           </el-form-item>
@@ -831,17 +833,9 @@ useTeachingContext(() => course.value && !loadError.value ? {
 .empty-graph-icon span:nth-child(2) { right: 8px; top: 9px; }
 .empty-graph-icon span:nth-child(3) { right: 7px; bottom: 8px; }
 
-.node-form-dialog :deep(.el-dialog) {
-  border-radius: 9px;
-}
-
-.node-form-dialog :deep(.el-dialog__body) {
-  padding: 18px 24px 6px;
-}
-
 .node-form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 0 16px;
 }
 
@@ -852,26 +846,27 @@ useTeachingContext(() => course.value && !loadError.value ? {
 }
 
 .node-form :deep(.el-input__wrapper),
-.node-form :deep(.el-select__wrapper),
-.node-form :deep(.el-textarea__inner) {
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px var(--line) inset;
+.node-form :deep(.el-select__wrapper) {
+  min-height: 40px;
+  border-radius: 8px;
 }
 
-.node-detail-dialog :deep(.el-dialog) {
-  border-radius: 10px;
-  overflow: hidden;
+.node-form :deep(.el-textarea__inner) { border-radius: 8px; }
+
+.node-detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 6px;
 }
 
-.node-detail-dialog :deep(.el-dialog__header) {
-  margin: 0;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--wash);
-}
-
-.node-detail-dialog :deep(.el-dialog__body) {
-  padding: 18px 24px 24px;
-}
+.node-detail-actions .el-button { margin: 0; min-height: 40px; }
+.node-detail-actions .el-button--danger { color: #af3333; }
+.node-detail-actions .el-button--danger.is-disabled { color: var(--el-disabled-text-color); }
 
 .node-dialog-head {
   display: grid;
@@ -1020,6 +1015,9 @@ useTeachingContext(() => course.value && !loadError.value ? {
 }
 
 .relation-link { flex: 1; min-width: 0; padding: 8px 0; border-radius: 5px; }
+.relation-line > div { display: flex; justify-content: flex-end; align-items: center; gap: 18px; }
+.relation-line .el-button { min-height: 36px; margin: 0; }
+.relation-line .el-button--danger { color: #af3333; }
 .relation-link em {
   padding: 3px 7px;
   border-radius: 5px;
@@ -1109,7 +1107,7 @@ useTeachingContext(() => course.value && !loadError.value ? {
 
   .node-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
   .relation-line { align-items: stretch; flex-direction: column; gap: 4px; }
-  .relation-line > div { text-align: right; }
+  .relation-line > div { border-top: 1px solid var(--wash); padding-top: 4px; }
   .relation-link { flex-wrap: wrap; }
   .graph-create-actions, .graph-create-empty > div:last-child { flex-wrap: wrap; }
   .graph-create-empty > div:last-child { justify-content: center; }
@@ -1118,10 +1116,6 @@ useTeachingContext(() => course.value && !loadError.value ? {
   .graph-create-actions {
     grid-column: auto;
     grid-row: auto;
-  }
-
-  .node-form-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .graph-canvas-wrap {

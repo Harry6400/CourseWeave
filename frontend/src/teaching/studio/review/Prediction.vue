@@ -133,7 +133,7 @@ watch([book, () => book.value.draft, () => book.value.draft.title, () => props.t
       <div class="flow">
         <div class="fields">
           <label class="field">知识点
-            <el-select v-model="round.topic" aria-label="预测知识点" filterable placeholder="选择知识点">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="round.topic" aria-label="预测知识点" filterable placeholder="选择知识点">
               <el-option v-for="n in topics" :key="n" :value="n"/>
             </el-select>
           </label>

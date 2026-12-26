@@ -88,7 +88,7 @@ function record(item: Retest, outcome: Retest['outcome']) {
           <p>变式作答证据</p>
           <el-input v-model="item.evidence" type="textarea" aria-label="变式作答证据" autosize placeholder="记录脱敏事实，再选择结果保存" />
           <div class="tools" style="margin-top:10px">
-            <el-select :model-value="item.outcome" style="width:175px" aria-label="复测结果"
+            <el-select popper-class="teaching-options" :show-arrow="false" :model-value="item.outcome" style="width:175px" aria-label="复测结果"
               @change="(v: Retest['outcome'])=>record(item,v)">
               <el-option v-for="v in outcomes" :key="v" :value="v"/>
             </el-select>
