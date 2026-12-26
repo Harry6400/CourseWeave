@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { chapters } from '../brain/topics'
 import type { Index } from '../graph/topology'
@@ -22,11 +23,9 @@ const showMissing = ref(false)
   <section v-if="unit" class="shelf" aria-label="逐单元检查选材">
     <header>
       <b>按单元找资料</b>
-      <select v-model="target" aria-label="选材单元">
-        <option v-for="g in course.groups" :key="g.id" :value="g.id">{{ g.number }}　{{ g.label }}</option>
-      </select>
+      <TeachingSelect v-model="target" label="选材单元" :options="course.groups.map(g => ({ value: g.id, label: g.number + ' ' + g.label }))" />
       <span>{{ scope }} · 已关联 {{ partial ? '≥' : '' }}{{ rows.length-empty.length }}/{{ rows.length }} 点</span>
-      <label><input type="checkbox" v-model="showMissing"/>只看未匹配</label>
+      <label><input data-teaching-field type="checkbox" v-model="showMissing"/>只看未匹配</label>
     </header>
     <div class="row">
       <button v-for="r in showMissing ? empty : rows" :key="r.node.id" type="button"
@@ -52,7 +51,7 @@ header>b{font-size:15px}
 header>span,footer{font-size:12px;color:var(--blue)}
 label,footer button{margin-left:auto}
 input{accent-color:var(--blue)}
-button,select{cursor:pointer;font:inherit;text-align:left;color:var(--blue-dark);background:white;border-radius:7px;border:1px solid #b8ccf5;padding:5px 8px;max-width:100%}
+button{cursor:pointer;font:inherit;text-align:left;color:var(--blue-dark);background:white;border-radius:7px;border:1px solid #b8ccf5;padding:5px 8px;max-width:100%}
 .row{margin:11px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr));gap:6px}
 .row button{padding:9px;border-color:#dce7fc;color:#394968;display:flex;flex-direction:column;gap:5px;justify-content:space-between;min-width:0;overflow-wrap:anywhere}
 .row button:hover,footer button:hover{border-color:var(--blue)}

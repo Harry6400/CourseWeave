@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, reactive } from 'vue'
 import { topics, type TopicId, type Input } from './catalog'
 import { trace } from './traces'
@@ -38,9 +39,8 @@ function apply() {
     </div>
     <label v-if="task.options.length"
       >对照方式
-      <select v-model="draft.mode">
-        <option v-for="[value, label] in task.options" :key="value" :value="value">{{ label }}</option>
-      </select>
+      <TeachingSelect label="对照方式" v-model="draft.mode"
+        :options="task.options.map(([value, label]) => ({ value, label }))" />
     </label>
     <label
       >{{ task.first }}<input v-model="draft.first" maxlength="80" autocomplete="off" spellcheck="false"
@@ -74,8 +74,8 @@ function apply() {
   margin: 16px 0;
   font-weight: 600;
 }
-.lab-editor input,
-.lab-editor select {
+.lab-editor .teaching-select { width: 100%; }
+.lab-editor input {
   width: 100%;
   border: 1px solid #ced9ed;
   border-radius: 8px;

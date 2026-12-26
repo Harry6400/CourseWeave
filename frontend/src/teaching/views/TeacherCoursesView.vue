@@ -196,7 +196,7 @@ useTeachingContext(() => course.value && !error.value
       <section v-if="!course && courses.length" class="surface empty-state">
         <h2>原课程已不可用</h2>
         <p>请从当前账号的课程中重新选择。</p>
-        <el-select aria-label="重新选择课程" placeholder="选择课程" @change="chooseCourse($event)">
+        <el-select popper-class="teaching-options" :show-arrow="false" aria-label="重新选择课程" placeholder="选择课程" @change="chooseCourse($event)">
           <el-option v-for="item in courses" :key="item.id" :value="item.id" :label="classCourseName(item) + ' #' + item.id" />
         </el-select>
       </section>
@@ -215,7 +215,7 @@ useTeachingContext(() => course.value && !error.value
           <div class="identity">
             <span class="term">{{ course.semester || '未设置学期' }}</span>
             <h2>{{ title }}</h2>
-            <el-select v-if="courses.length > 1" aria-label="切换课程" :model-value="course.id" filterable
+            <el-select popper-class="teaching-options" :show-arrow="false" v-if="courses.length > 1" aria-label="切换课程" :model-value="course.id" filterable
               @change="chooseCourse($event)">
               <el-option v-for="item in courses" :key="item.id" :value="item.id" :label="classCourseName(item) + ' · #' + item.id" />
             </el-select>
@@ -281,7 +281,7 @@ useTeachingContext(() => course.value && !error.value
           <el-form-item label="课程编号" required><el-input v-model="form.courseCode" placeholder="例如 PY101" /></el-form-item>
           <el-form-item label="授课教师" required><el-input v-model="form.teacher" disabled placeholder="填写授课教师姓名" /></el-form-item>
           <el-form-item label="学期" required>
-            <el-select v-model="form.semester" filterable allow-create default-first-option>
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="form.semester" filterable allow-create default-first-option>
               <el-option v-for="term in terms" :key="term" :value="term" />
             </el-select>
           </el-form-item>
@@ -295,7 +295,7 @@ useTeachingContext(() => course.value && !error.value
           <summary>院系、教材、先修课程、简介与封面（选填）</summary>
           <div class="field-grid">
             <el-form-item label="开课院系">
-              <el-select v-model="form.department" filterable allow-create default-first-option clearable placeholder="输入或选择院系">
+              <el-select popper-class="teaching-options" :show-arrow="false" v-model="form.department" filterable allow-create default-first-option clearable placeholder="输入或选择院系">
                 <el-option v-for="department in departments" :key="department" :value="department" />
               </el-select>
             </el-form-item>

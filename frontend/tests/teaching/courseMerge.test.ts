@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { afterEach, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { ElButton } from 'element-plus'
@@ -31,8 +32,8 @@ it('exports each course once, with its own classrooms and the selected semester 
   const page = mount(CourseDirectory, { props: { rooms: [first, other, second], current: 3 }, global })
   expect(page.findAll('.matches button')).toHaveLength(2)
   await page.get('input').setValue('code1')
-  await page.get('select[aria-label="按院系筛选课程"]').setValue('计算机')
-  await page.get('select[aria-label="按学期筛选课程"]').setValue('春')
+  await selectField(page, '按院系筛选课程').choose('计算机')
+  await selectField(page, '按学期筛选课程').choose('春')
   await page.get('.filters button').trigger('click')
   expect(click).toHaveBeenCalledOnce()
   const blob = vi.mocked(sink).mock.calls[0] as unknown as [Blob]

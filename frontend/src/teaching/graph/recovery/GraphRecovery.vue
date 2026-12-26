@@ -150,7 +150,7 @@ function relation(type: string) {
             <div class="relation-head">
               <strong>关系 · {{ preview.edges.length }}</strong>
               <label v-if="conflicts.length">
-                <input v-model="onlyConflicts" type="checkbox" @change="count = 20" />只看冲突
+                <input data-teaching-field v-model="onlyConflicts" type="checkbox" @change="count = 20" />只看冲突
               </label>
             </div>
             <p v-if="!preview.edges.length">本次没有可预览的关系。</p>

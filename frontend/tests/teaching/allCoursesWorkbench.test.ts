@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -76,7 +77,7 @@ it('keeps the chosen Python class and loads only aggregate counts when switching
   expect(page.get('a[href*="resourceId=42"]').text()).toContain('Java 课件')
   expect(page.get('a[href*="allCourses=true"]').attributes('href')).toContain('/teacher/students')
   await tabs[0].trigger('click')
-  expect((page.get('select').element as HTMLSelectElement).value).toBe('17')
+  expect(selectField(page, '切换工作台教学班').value).toBe(17)
   expect(page.findAll('nav strong').map(n => n.text())).toEqual(['2', '7', '2', '4'])
   expect(page.text()).not.toContain('Java 课件')
   expect(request.get).toHaveBeenCalledTimes(2)

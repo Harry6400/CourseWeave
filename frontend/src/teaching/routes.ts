@@ -1,3 +1,5 @@
+import 'dayjs/locale/zh-cn'
+import './components/fields.css'
 import type { RouteRecordRaw } from 'vue-router'
 
 const brain = [

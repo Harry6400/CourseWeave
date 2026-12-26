@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref } from 'vue'
 import { classCourseName, type TeachingClass } from '../api/classes'
 import { courseInfo, exportSheet, roomLabel } from './data'
@@ -45,12 +46,10 @@ function choose(id: number) {
     <summary>查找其他课程与批量导出 · {{ rows.length }} 门课</summary>
     <div class="filters">
       <input v-model="query" type="search" aria-label="查找课程" placeholder="课程名、编号、教师或院系" />
-      <select v-model="department" aria-label="按院系筛选课程">
-        <option value="">全部院系</option><option v-for="name in faculties" :key="name">{{ name }}</option>
-      </select>
-      <select v-model="semester" aria-label="按学期筛选课程">
-        <option value="">全部学期</option><option v-for="name in terms" :key="name">{{ name }}</option>
-      </select>
+      <TeachingSelect v-model="department" label="按院系筛选课程"
+        :options="[{ value: '', label: '全部院系' }, ...faculties.map(value => ({ value, label: value }))]" />
+      <TeachingSelect v-model="semester" label="按学期筛选课程"
+        :options="[{ value: '', label: '全部学期' }, ...terms.map(value => ({ value, label: value }))]" />
       <el-button :disabled="!results.length" @click="exportSheet('课程列表', [headings, ...results.map(item => item.cells)])">
         导出 {{ results.length }} 门课程
       </el-button>
@@ -73,8 +72,9 @@ function choose(id: number) {
 summary{cursor:pointer;font-weight:600}
 .filters,.matches button{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .filters{margin:15px 0}
-input,select{border:1px solid #b8ccf5;border-radius:7px;min-width:0;max-width:100%;padding:8px;background:white;color:inherit;font:inherit}
+input{border:1px solid #b8ccf5;border-radius:7px;min-width:0;max-width:100%;padding:8px;background:white;color:inherit;font:inherit}
 input{flex:1 1 210px}
+.filters .teaching-select { flex: 1 1 148px; max-width: 100%; }
 .matches{max-height:300px;overflow:auto}
 .matches button{border:none;border-top:1px solid var(--soft);background:white;color:inherit;font:inherit;cursor:pointer;width:100%;justify-content:space-between;padding:12px;text-align:left;overflow-wrap:anywhere}
 .matches button:hover,.matches button[aria-current=true]{background:var(--soft)}

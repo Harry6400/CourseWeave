@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, ref } from 'vue'
 import type { LessonPreview } from '../../api/lessonLibrary'
 import type { Draft } from '../lesson'
@@ -17,6 +18,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{ previous: [] }>()
 const compare = ref<'none' | 'current' | 'previous'>('none')
+const comparisonOptions = computed(() => [
+  { value: 'none' as const, label: '单独预览' },
+  { value: 'current' as const, label: '与当前草稿对照' },
+  ...(props.previousEdition ? [{ value: 'previous' as const, label: '与第 ' + props.previousEdition + ' 版对照' }] : []),
+])
 const other = computed(() =>
   compare.value === 'current'
     ? props.current
@@ -106,11 +112,8 @@ const plan = computed(() => props.value.plan)
   </section>
   <div class="compare">
     <h4>教学内容</h4>
-    <select v-model="compare" aria-label="对照教案" @change="chooseComparison">
-      <option value="none">单独预览</option>
-      <option value="current">与当前草稿对照</option>
-      <option v-if="previousEdition" value="previous">与第 {{ previousEdition }} 版对照</option>
-    </select>
+    <TeachingSelect v-model="compare" label="对照教案" @change="chooseComparison"
+      :options="comparisonOptions" />
   </div>
   <p v-if="compare === 'previous' && comparing" aria-live="polite">正在读取上一版…</p>
   <p v-else-if="compare === 'previous' && comparisonError" role="alert" class="changed">
@@ -209,13 +212,7 @@ h4 {
 .compare {
   margin: 18px 0 10px;
 }
-.compare select {
-  padding: 6px 8px;
-  border: 1px solid #ced9ed;
-  border-radius: 5px;
-  color: #394968;
-  background: white;
-}
+.compare .teaching-select { --picker-width: 184px; }
 .differences {
   padding: 10px 12px;
   border-left: 3px solid #486fd0;

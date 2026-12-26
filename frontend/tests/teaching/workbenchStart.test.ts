@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -26,7 +27,7 @@ const empty = {
   partial: false,
 }
 const node = { id: 1, courseId: 10, status: 'CONFIRMED', nodeName: '双表连接' }
-const selector = '[aria-label="切换工作台教学班"]'
+const selector = '切换工作台教学班'
 
 async function render(data: unknown, hint = '') {
   get.mockResolvedValueOnce({ data })
@@ -63,9 +64,9 @@ it('guides a first lesson on an empty map and keeps every same-name class link i
   expect(screen.get('details').text()).toContain('试用双表案例')
   expect(screen.text()).not.toContain('全课资料关联')
   expect(screen.get('.term').text()).toBe('春季')
-  expect(screen.findAll(selector + ' option').map((o) => o.text())).toEqual(['#20 · 实训班', '#21 · 实训班'])
+  expect(selectField(screen, selector).labels).toEqual(['#20 · 实训班', '#21 · 实训班'])
   checkLinks(21)
-  await screen.get(selector).setValue('20')
+  await selectField(screen, selector).choose(20)
   await flushPromises()
   expect(router.currentRoute.value.query.classId).toBe('20')
   expect(screen.get('.term').text()).toBe('秋季')
@@ -83,7 +84,7 @@ it.each(['10', '99', '20&classId=21', ''])('requires a new selection for an unus
   const { screen, checkLinks } = await render(empty, '?classId=' + id)
   expect(screen.find('a[href*="action=upload"],a[href*="/studio"]').exists()).toBe(false)
   expect(screen.text()).not.toContain('准备第一课')
-  await screen.get('[aria-label="重新选择工作台教学班"]').setValue('21')
+  await selectField(screen, '重新选择工作台教学班').choose(21)
   await flushPromises()
   checkLinks(21)
 })
@@ -102,7 +103,7 @@ it('offers management of the original course when all classes are archived', asy
   const { screen } = await render({ ...empty, rooms: rooms.slice(0, 1) }, '?classId=10')
   expect(screen.text()).toContain('没有开放的教学班')
   expect(screen.get('header a.primary').attributes('href')).toBe('/teacher/courses/10/classes')
-  expect(screen.find('select,a[href*="action=upload"],a[href*="/studio"]').exists()).toBe(false)
+  expect(screen.find('.teaching-select,a[href*="action=upload"],a[href*="/studio"]').exists()).toBe(false)
 })
 
 it.each([
@@ -117,7 +118,7 @@ it.each([
   expect(screen.text()).not.toContain('准备第一课')
   expect(screen.text()).not.toContain('待关联')
   expect(screen.find('[aria-label="本班备课建议"]').exists()).toBe(false)
-  await screen.get(selector).setValue('21')
+  await selectField(screen, selector).choose(21)
   await flushPromises()
   checkLinks(21)
   expect(get).toHaveBeenCalledOnce()

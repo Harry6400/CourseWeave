@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { MagicStick, ArrowRight } from '@element-plus/icons-vue'
 import type { Draft } from '../lesson'
@@ -36,14 +37,8 @@ function fill() {
   <aside v-if="item && seed && draft.type === 'HOMEWORK'" class="seed" aria-label="图谱备课示例">
     <header>
       <el-icon><MagicStick /></el-icon>图谱例题
-      <select
-        v-if="examples.length > 1"
-        aria-label="选择例题"
-        :value="item.topic"
-        @change="chosen = ($event.target as HTMLSelectElement).value"
-      >
-        <option v-for="option in examples" :key="option.topic">{{ option.topic }}</option>
-      </select>
+      <TeachingSelect v-if="examples.length > 1" label="选择例题" :model-value="item.topic"
+        :options="examples.map(e => ({ value: e.topic, label: e.topic }))" @change="chosen = $event" />
       <span v-else>{{ item.topic }}</span>
     </header>
     <b>{{ item.question }}</b>
@@ -96,15 +91,7 @@ header span {
   color: var(--muted);
   font-size: 13px;
 }
-select {
-  max-width: 75%;
-  background: white;
-  border: 1px solid #b8ccf5;
-  border-radius: 6px;
-  padding: 5px;
-  color: var(--blue);
-  cursor: pointer;
-}
+.teaching-select { max-width: 75%; }
 summary {
   cursor: pointer;
   margin: 5px 0;

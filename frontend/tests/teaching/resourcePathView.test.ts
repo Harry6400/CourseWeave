@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -55,7 +56,7 @@ it('does not open an upload in another course when a link has gone stale', async
   const router = await start('?courseId=404&action=upload')
   expect(screen.text()).toContain('原课程已不可用')
   expect(api.get.mock.calls.some(([url]) => url === '/api/resources')).toBe(false)
-  await screen.get('[aria-label="重新选择资源课程"]').setValue('91')
+  await selectField(screen, '重新选择资源课程').choose(91)
   await flushPromises()
   expect(router.currentRoute.value.query).toEqual({ courseId: '91' })
   expect(screen.text()).not.toContain('原课程已不可用')
@@ -151,11 +152,11 @@ it('selects materials only for this lesson and shows uncovered points without bo
 
 it('keeps selected topic when changing from pooled materials to a specific classroom', async () => {
   const router = await start('')
-  expect(screen.find('select[aria-label="选择备课班级"]').exists()).toBe(false)
+  expect(screen.find('[role=combobox][aria-label="选择备课班级"]').exists()).toBe(false)
   await screen.get('button.match-toggle').trigger('click')
-  const picker = screen.get('select[aria-label="选择备课班级"]')
+  const picker = selectField(screen, '选择备课班级')
   expect(screen.find('.selection a[href^="/teacher/studio"]').exists()).toBe(false)
-  await picker.setValue('92')
+  await picker.choose(92)
   await flushPromises()
   expect(router.currentRoute.value.query).toEqual({ nodeId: '7', classId: '92', courseId: '91', v: '3' })
   expect(screen.get('.selection a[href^="/teacher/studio"]').text()).toContain('带 2 份资料备课')

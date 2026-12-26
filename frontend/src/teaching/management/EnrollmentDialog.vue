@@ -118,7 +118,7 @@ async function save() {
     <div class="inline-notice" v-if="room">添加至 <strong>{{ roomLabel(room) }}</strong></div>
     <el-form v-else label-position="top" @submit.prevent>
       <el-form-item label="目标教学班" required>
-        <el-select v-model="targetId" filterable :disabled="saving" placeholder="请选择一个开放的教学班">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="targetId" filterable :disabled="saving" placeholder="请选择一个开放的教学班">
           <el-option v-for="r in choices" :key="r.id" :value="r.id" :label="roomLabel(r)" />
         </el-select>
       </el-form-item>
@@ -132,10 +132,10 @@ async function save() {
       <div class="lookup">
         <el-input v-model="query" :disabled="saving" :prefix-icon="Search" clearable aria-label="搜索名单"
           :placeholder="source === 'student' ? '姓名、学号或邮箱' : '行政班名称'" />
-        <el-select v-model="college" :disabled="saving" placeholder="全部院系" aria-label="筛选院系" filterable clearable>
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="college" :disabled="saving" placeholder="全部院系" aria-label="筛选院系" filterable clearable>
           <el-option v-for="name in colleges" :key="name" :value="name" />
         </el-select>
-        <el-select v-model="major" :disabled="saving" placeholder="全部专业" aria-label="筛选专业" filterable clearable>
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="major" :disabled="saving" placeholder="全部专业" aria-label="筛选专业" filterable clearable>
           <el-option v-for="name in majors" :key="name" :value="name" />
         </el-select>
       </div>

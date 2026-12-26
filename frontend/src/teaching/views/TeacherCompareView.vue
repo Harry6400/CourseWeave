@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { isPython } from '../course'
 import { useTeachingContext } from '../navigation/context'
 import { computed, inject, nextTick, ref, watch } from 'vue'
@@ -205,11 +206,9 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
         <div class="title-line"><h1 class="page-title">班级对照</h1>
           <FindButton :ordinary="!!course && !isPython(classCourseName(course))" :course-id="course?.id" :class-id="target?.status === 'OPEN' ? target.id : undefined" />
         </div>
-        <select v-if="courses.length" aria-label="切换课程" :value="course?.id || ''" :disabled="saving"
-          @change="router.replace({ query: { courseId: ($event.target as HTMLSelectElement).value } })">
-          <option disabled value="">请选择课程</option>
-          <option v-for="c in courses" :key="c.id" :value="c.id">{{ classCourseName(c) }}</option>
-        </select>
+        <TeachingSelect v-if="courses.length" label="切换课程" :model-value="course?.id" :disabled="saving"
+          placeholder="请选择课程" :options="courses.map(c => ({ value: c.id, label: classCourseName(c) }))"
+          @change="router.replace({ query: { courseId: $event } })" />
       </div>
       <div class="actions" v-if="course">
         <el-button :icon="User" @click="router.push('/teacher/courses/' + course.id + '/classes')">管理教学班</el-button>
@@ -276,13 +275,10 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
             <h2 aria-live="polite">{{ chapter.code }}　{{ chapter.title }}</h2>
             <p v-if="cell.unknown" class="alert">{{ cell.unknown }} 份旧资料的关联无法读取，请先核对。</p>
             <p v-if="!selected && route.query.nodeId !== undefined" role="status" class="stale">这个知识点已不在本节，请重新选择。</p>
-            <select v-if="compactTopics" class="topic-picker" aria-label="选择要核对的知识点" :value="selected?.point.id ?? ''"
-              @change="choose(chapter.id, target.id, Number(($event.target as HTMLSelectElement).value))">
-              <option v-if="!selected" disabled value="">请选择知识点</option>
-              <option v-for="r in cell.rows" :key="r.point.id" :value="r.point.id">
-                {{ r.point.nodeName }} · {{ r.files.length ? r.files.length + ' 份资料' : cell.archived ? '无资料' : cell.unknown ? '待核对' : '待补' }}
-              </option>
-            </select>
+            <TeachingSelect v-if="compactTopics" class="topic-picker" label="选择要核对的知识点" :model-value="selected?.point.id"
+              placeholder="请选择知识点" :options="cell.rows.map(r => ({ value: r.point.id,
+                label: r.point.nodeName + ' · ' + (r.files.length ? r.files.length + ' 份资料' : cell?.archived ? '无资料' : cell?.unknown ? '待核对' : '待补') }))"
+              @change="choose(chapter.id, target.id, $event)" />
             <div class="tabs" v-else-if="cell.rows.length">
               <button v-for="r in cell.rows" :key="r.point.id" :aria-pressed="r.point.id === selected?.point.id"
                 @click="choose(chapter.id, target.id, r.point.id)">{{ r.point.nodeName }}</button>
@@ -347,7 +343,7 @@ header > div { min-width: 0; max-width: 100%; }
 header .el-button { margin: 0; }
 h1, h2 { margin: 0; }
 h2 { font-size: 18px; font-weight: 600; }
-select { margin-top: 7px; color: var(--muted); background: transparent; border: none; max-width: 100%; cursor: pointer; }
+
 .spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 29%); gap: 22px; align-items: start; }
 section, aside { background: white; border: 1px solid var(--line); border-radius: 13px; min-width: 0; overflow: hidden; }
 .toolbar, aside { padding: 22px 24px; }
@@ -380,7 +376,8 @@ footer, .back { display: block; border-top: 1px solid var(--line); padding: 16px
 aside:focus-visible { outline-offset: -3px; }
 aside b, a { color: var(--blue); text-decoration: none; }
 aside h2 { font-size: 21px; margin: 10px 0; }
-.topic-picker { width: 100%; padding: 9px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 7px; }
+header .teaching-select { margin-top: 9px; --picker-width: 282px; }
+.teaching-select.topic-picker { width: 100%; }
 .paper + .paper, .paper + article { margin-top: 12px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--line); }
 .tabs button { padding: 12px 0; border-bottom: 3px solid transparent; }
@@ -407,7 +404,7 @@ aside h2 { font-size: 21px; margin: 10px 0; }
 .title-line { gap: 14px; }
 .toolbar small { display: block; margin-top: 4px; }
 .toolbar { padding-block: 17px; }
-select { font-size: 14px; }
+
 .scroller { scroll-padding: 64px 0 0 190px; }
 .scroller:focus-visible { outline-offset: -3px; }
 aside { scroll-margin-top: 12px; padding: 18px 20px; }

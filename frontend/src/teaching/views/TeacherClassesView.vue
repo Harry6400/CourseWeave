@@ -3,7 +3,7 @@ import { isPython } from '../course'
 import { publishTeachingChange } from '../flow/changes'
 import { inject, onMounted, ref, watch } from 'vue'
 import { routeLocationKey, routerKey } from 'vue-router'
-import { CopyDocument, Delete, Download, Plus, School, Upload } from '@element-plus/icons-vue'
+import { Switch, CopyDocument, Delete, Download, Plus, School, Upload } from '@element-plus/icons-vue'
 import { classCourseName, type TeachingClass } from '../api/classes'
 import TeachingPageHeader from '../components/TeachingPageHeader.vue'
 import { exportSheet, roomLabel, roomStatus } from '../management/data'
@@ -89,12 +89,12 @@ onMounted(load)
         </div>
       </div>
       <RoomFilters v-model:search="search" v-model:status="status" :options="options" @reset="reset" />
-      <details v-if="rooms.filter(r => r.status === 'OPEN').length > 1" class="compare-rooms"
+      <details v-if="rooms.filter(r => r.status === 'OPEN').length > 1" class="compare-rooms roster-panel"
         :open="compare" @toggle="compare = ($event.target as HTMLDetailsElement).open">
-        <summary>跨班核对人数与重复成员</summary>
+        <summary><el-icon aria-hidden="true"><Switch /></el-icon>跨班核对人数与重复成员<span>共同成员只计一次</span></summary>
         <RoomCompare :rooms="rooms"/>
       </details>
-      <p v-else-if="compare" role="status">需要两个开放的教学班才能核对共同成员。</p>
+      <p v-else-if="compare" class="roster-panel" role="status">需要两个开放的教学班才能核对共同成员。</p>
       <div v-if="selected.length" class="selection-bar">
         <span aria-live="polite">已选 {{ selected.length }} 个教学班</span>
         <div class="button-row">
@@ -128,7 +128,7 @@ onMounted(load)
         <el-table-column label="教学班 / 学期" min-width="200">
           <template #default="{ row }">
             <button class="quiet-link name" type="button" @click="showDetails(row)">{{ row.className }}</button>
-            <span class="subtext">#{{ row.id }} · {{ classCourseName(row) }} · {{ row.semester || '未设置学期' }}</span>
+            <span class="subtext">#{{ row.id }} · {{ classCourseName(row) }} · <span class="term">{{ row.semester || '未设置学期' }}</span></span>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="94" align="center">
@@ -150,7 +150,7 @@ onMounted(load)
             <span v-else class="subtext">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column label="操作" width="209">
           <template #default="{ row }">
             <div class="row-actions">
               <RouterLink :to="{ path: '/teacher/students', query: { classId: row.id } }">管理名单</RouterLink>
@@ -196,9 +196,11 @@ onMounted(load)
   </div>
 </template>
 <style scoped>
-.compare-rooms{margin:8px 0 14px;color:var(--blue);font-size:13px}
-.compare-rooms summary{cursor:pointer;font-weight:600;line-height:2.2}
+p.roster-panel { padding: 12px 16px }
+.compare-rooms summary span { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 5px; }
+@container management (max-width: 520px) { .compare-rooms summary span { display: none; } }
 .name.quiet-link { font-weight:600;text-align:left;overflow-wrap:anywhere;color:var(--ink) }
+.term { display: inline-block; max-width: 100%; }
 .code.quiet-link { font:600 14px Consolas,monospace;letter-spacing:0.6px }
 .help { margin:16px 3px }
 .room-list :deep(.el-table__cell .cell) { overflow-wrap:anywhere }

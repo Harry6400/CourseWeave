@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   ArrowRight,
@@ -34,18 +35,17 @@ const exampleTopics = computed(() => {
   const names = new Set(pickedExamples(nodes, nodes.map(n => n.id)).map(e => e.topic))
   return nodes.filter(n => names.has(n.nodeName.trim()))
 })
-const examples = ref<HTMLSelectElement>()
+const examples = ref<{ focus: () => void }>()
 watch(() => props.exampleRequest, request => {
   if (request) void nextTick(() => examples.value?.focus())
 }, { immediate: true })
-function openExample(e: Event) {
-  const picker = e.target as HTMLSelectElement
-  const node = props.index.byId.get(Number(picker.value))
+const exampleOptions = computed(() => exampleTopics.value.map(n => ({ value: n.id, label: n.nodeName })))
+function openExample(id: number) {
+  const node = props.index.byId.get(id)
   if (node) {
     ask(node.nodeName, node.id, node.id)
     openedTopic.value = node.id
   }
-  picker.value = ''
 }
 const turns = shallowRef<Question[]>([])
 const cursor = ref(0)
@@ -165,10 +165,8 @@ const count = (n: number | undefined, partial: boolean) =>
         <p v-if="stale" role="status">已收起上次的回答和引文。请刷新后再提问。</p>
         <p v-else-if="prior" role="status">当前追问中的“它”仍指「{{ prior.nodeName }}」。清空输入即可改为当前推荐。</p>
         <div v-if="!stale" class="chips">
-          <select v-if="exampleTopics.length" ref="examples" aria-label="选择 Python 课堂例题" @change="openExample">
-            <option disabled selected value="">从 {{ exampleTopics.length }} 道例题提问</option>
-            <option v-for="n in exampleTopics" :key="n.id" :value="n.id">{{ n.nodeName }}</option>
-          </select>
+          <TeachingSelect v-if="exampleTopics.length" ref="examples" label="选择 Python 课堂例题"
+            :placeholder="(exampleTopics.length > 8 ? '搜索 ' : '选择 ') + exampleTopics.length + ' 道例题'" :options="exampleOptions" @change="openExample" />
           <span v-else-if="exampleRequest" role="status">当前没有可匹配的已确认 Python 例题。</span>
           <button
             v-for="text in suggestions"

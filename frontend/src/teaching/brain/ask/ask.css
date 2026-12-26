@@ -1,13 +1,7 @@
-.ask .chips select {
-  width: min(190px, 100%);
-  padding: 7px 9px;
-  border-radius: 8px;
-  background: var(--soft);
-  color: var(--blue-dark);
-  border: 1px solid #b8ccf5;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
+.ask .chips .teaching-select { width: min(100%, 215px); }
+.ask .prompt > .chips { gap: 10px; margin-top: 15px; }
+@container (max-width: 540px) {
+  .ask .prompt .chips .teaching-select { width: 100%; }
 }
 .ask {
 
@@ -111,7 +105,7 @@ input {
 form:focus-within,
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #42b5a75e;
+  outline: 3px solid #486fd0;
   outline-offset: 2px;
 }
 .primary {

@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { afterEach, expect, it } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { enableAutoUnmount, mount, RouterLinkStub } from '@vue/test-utils'
@@ -41,7 +42,7 @@ it('projects the same units from overview parents and graph edges, retaining ung
       path: '/teacher/' + p, query: { courseId, classId: 3, nodeId: rag.id, v: graphVersion },
     })),
   )
-  await page.get('[aria-label="工作台选择单元"]').setValue('')
+  await selectField(page, '工作台选择单元').choose(0)
   expect(page.emitted('select')).toEqual([[loose.id]])
 })
 
@@ -64,15 +65,15 @@ it('filters follow-up rows without changing the active lesson target or guessing
 
 it('opens a chosen example, checks predictions locally and clears the previous answer on change', async () => {
   const page = mount(CourseAsk, { global, props: { index, report } })
-  const picker = page.get('[aria-label="选择 Python 课堂例题"]')
-  await picker.setValue(String(rag.id))
+  const picker = selectField(page, '选择 Python 课堂例题')
+  await picker.choose(rag.id)
   expect(page.get('.worked details').attributes('open')).toBeDefined()
   expect(page.find('samp').exists()).toBe(false)
   await page.get('textarea').setValue(card.result)
   await page.get('.reveal').trigger('click')
   expect(page.text()).toContain('预测文本与示例一致')
   expect(page.get('samp').text()).toBe(card.result.trim())
-  await picker.setValue(String(nodes[0].id))
+  await picker.choose(nodes[0].id)
   expect((page.get('textarea').element as HTMLTextAreaElement).value).toBe('')
   expect(page.find('samp').exists()).toBe(false)
 })
@@ -118,7 +119,7 @@ it('previews a stale lesson without editing and appends a current linked route o
   await page.setProps({ version: graphVersion })
   await page.get('footer button:not(.apply)').trigger('click')
   expect(page.emitted('rehearse')).toEqual([[rag.nodeName]])
-  await page.get('[aria-label="预演时长"]').setValue('30')
+  await selectField(page, '预演时长').choose(30)
   await page.get('.modes button:nth-child(2)').trigger('click')
   await page.get('.apply').trigger('click')
   const text = lessonRoutes(card, 30)[1].text

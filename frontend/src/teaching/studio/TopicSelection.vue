@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref } from 'vue'
 
 const props = defineProps<{
@@ -11,8 +12,8 @@ const room = ref(props.initialRoom)
 const available = props.topics.map(t => t.id)
 const chosen = ref(available)
 const all = computed(() => chosen.value.length === available.length)
-function selectRoom(event: Event) {
-  room.value = Number((event.target as HTMLSelectElement).value)
+function selectRoom(id: number) {
+  room.value = id
   emit('room', room.value)
 }
 function update(ids: number[]) {
@@ -26,9 +27,8 @@ function update(ids: number[]) {
 <template>
   <div class="topic-choice">
     <label>选择备课班级
-      <select aria-label="选择备课班级" :value="room" @change="selectRoom">
-        <option v-for="c in rooms" :key="c.id" :value="c.id">{{ c.className }} · #{{ c.id }}</option>
-      </select>
+      <TeachingSelect label="选择备课班级" :model-value="room" @change="selectRoom"
+        :options="rooms.map(r => ({ value: r.id, label: r.className + ' · #' + r.id }))" />
     </label>
     <div class="quantity">
       <strong aria-live="polite">已选 {{ chosen.length }} / {{ topics.length }} 个知识点</strong>
@@ -36,7 +36,7 @@ function update(ids: number[]) {
     </div>
     <div class="checklist" role="group" aria-label="带入本班的知识点">
       <label v-for="item in topics" :key="item.id">
-        <input type="checkbox" :checked="chosen.includes(item.id)"
+        <input data-teaching-field type="checkbox" :checked="chosen.includes(item.id)"
           @change="update(($event.target as HTMLInputElement).checked ? [...chosen, item.id] : chosen.filter(id => id !== item.id))">
         <span>{{ item.name }}</span>
         <small v-if="item.existing && room === initialRoom">原稿已有</small>
@@ -53,7 +53,7 @@ function update(ids: number[]) {
 :global(.cw-topic-confirm .el-message-box__title) { font-weight: 600; color: var(--ink); }
 :global(.cw-topic-confirm .el-message-box__btns .el-button) { min-height: 38px; }
 .topic-choice { color: var(--ink); font-size: 14px; line-height: 1.6; }
-select { display: block; width: 100%; padding: 9px; margin-top: 6px; font: inherit; border: 1px solid #c6d5f3; border-radius: 8px; background: white; color: var(--ink); }
+.topic-choice .teaching-select { display: block; width: 100%; margin-top: 8px; }
 .quantity, .checklist label { display: flex; align-items: center; gap: 10px; }
 .quantity { margin: 14px 0 7px; justify-content: space-between; }
 .quantity strong { font-weight: 600; }
@@ -70,7 +70,7 @@ small { font-size: 13px; color: var(--muted); }
 .topic-choice p[role=alert] { color: #a34817; }
 @media (max-width: 470px) {
   :global(.cw-topic-confirm.el-message-box) { padding: 16px; }
-  select { font-size: 16px; }
+  .topic-choice :deep(.el-select__input) { font-size: 16px; }
   .checklist label { min-height: 44px; }
 }
 </style>

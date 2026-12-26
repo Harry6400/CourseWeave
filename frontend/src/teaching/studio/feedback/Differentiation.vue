@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import type { KnowledgeNodeRecord } from '../../api/knowledge'
 import { dimensions, type Notebook } from '../lesson'
@@ -32,8 +33,8 @@ watch(scope, () => {
 
 const choice = computed(() => edits.value.get(primary.value.alias)
   ?? { action: primary.value.focus, proof: primary.value.focus })
-function revise(key: 'action' | 'proof', event: Event) {
-  edits.value.set(primary.value.alias, { ...choice.value, [key]: (event.target as HTMLSelectElement).selectedIndex })
+function revise(key: 'action' | 'proof', index: number) {
+  edits.value.set(primary.value.alias, { ...choice.value, [key]: index })
 }
 const page = computed(() => primary.value
   ? studentPage(topic.value, primary.value.focus, choice.value.action, choice.value.proof) : '')
@@ -53,10 +54,8 @@ function loaded(event: Event) {
     <div class="tools">
       <h2>同题对读</h2>
       <label v-if="topics.length">知识点
-        <select v-model="topic" aria-label="反馈知识点">
-          <option disabled value="">选择知识点</option>
-          <option v-for="item in topics" :value="item" :key="item">{{ item }}</option>
-        </select>
+        <TeachingSelect label="反馈知识点" placeholder="选择知识点" :model-value="topic || undefined"
+          :options="topics.map(value => ({ value, label: value }))" @change="topic = $event" />
       </label>
       <el-button link type="primary" @click="emit('open','学习证据')">查看学习证据</el-button>
       <el-button link type="primary" @click="emit('open','一周复测')">去一周复测</el-button>
@@ -86,16 +85,14 @@ function loaded(event: Event) {
           <th scope="col">观察依据</th>
           <th scope="col">
             <label>制卡对象
-              <select aria-label="制卡对象" :value="primary.alias" @change="first=($event.target as HTMLSelectElement).value">
-                <option v-for="s in choices" :key="s.alias" :value="s.alias">{{ s.alias }}</option>
-              </select>
+              <TeachingSelect label="制卡对象" :model-value="primary.alias" @change="first = $event"
+                :options="choices.map(s => ({ value: s.alias, label: s.alias }))" />
             </label>
           </th>
           <th v-if="partner" scope="col">
             <label>对读对象
-              <select aria-label="对读对象" :value="partner.alias" @change="second=($event.target as HTMLSelectElement).value">
-                <option v-for="s in others" :key="s.alias" :value="s.alias">{{ s.alias }}</option>
-              </select>
+              <TeachingSelect label="对读对象" :model-value="partner.alias" @change="second = $event"
+                :options="others.map(s => ({ value: s.alias, label: s.alias }))" />
             </label>
           </th>
         </tr></thead>
@@ -130,9 +127,8 @@ function loaded(event: Event) {
           <h3>核改给 {{ primary.alias }} 的一句建议</h3>
           <label v-for="key in (['action','proof'] as const)" :key="key" class="fragment">
             {{ key==='action' ? '练习动作' : '验证方式' }}
-            <select :value="choice[key]" @change="revise(key,$event)">
-              <option v-for="(item,i) in guides" :key="i" :value="i">{{ item[key] }}</option>
-            </select>
+            <TeachingSelect :label="key === 'action' ? '练习动作' : '验证方式'" :model-value="choice[key]"
+              :options="guides.map((item, value) => ({ value, label: item[key] }))" @change="revise(key, $event)" />
           </label>
           <el-button link type="primary" :disabled="!edits.has(primary.alias)" @click="edits.delete(primary.alias)">还原建议</el-button>
           <p>修改只在本页暂存。切班、离开工具或证据变化时清空。请核对预览后单独交给学生。</p>
@@ -156,8 +152,8 @@ function loaded(event: Event) {
 .feedback h2,.feedback h3{margin:0}
 .feedback h3{margin-bottom:10px}
 .feedback .tools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-select,.filters button{font:inherit;max-width:100%;border:1px solid #b8ccf5;border-radius:6px;background:#fff;padding:5px 10px;color:var(--blue-dark);cursor:pointer}
-select{min-width:0;text-overflow:ellipsis}
+.filters button{font:inherit;max-width:100%;border:1px solid #b8ccf5;border-radius:6px;background:#fff;padding:5px 10px;color:var(--blue-dark);cursor:pointer}
+
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
 .filters [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}
 summary{color:var(--blue);cursor:pointer;font-size:13px}
@@ -166,16 +162,16 @@ caption{text-align:left;color:var(--muted);padding-bottom:6px}
 th,td{border-bottom:1px solid #dce7fc;text-align:left;padding:6px 10px;vertical-align:top;white-space:pre-line}
 th:first-child{width:7em}
 thead{background:var(--soft)}
-th select{margin-left:8px;max-width:60%}
+th .teaching-select{margin-left:8px;max-width:60%}
 td b{color:var(--blue)}
 .difference{background:var(--soft);font-weight:600}
 .fragment{display:block;margin-bottom:10px}
-.fragment select{display:block;margin-top:4px;width:100%}
+.fragment .teaching-select{display:block;margin-top:4px;width:100%}
 iframe{box-sizing:border-box;width:100%;height:260px;border:1px solid #b8ccf5;border-radius:10px;margin-bottom:8px}
 .feedback .split>*{min-width:0}
 @container (max-width:650px){
   th,td{padding:6px 4px}
   th:first-child{width:4.2em}
-  th select{display:block;max-width:100%;width:100%;margin:4px 0 0;padding:5px 2px}
+  th .teaching-select{display:block;max-width:100%;width:100%;margin:4px 0 0}
 }
 </style>

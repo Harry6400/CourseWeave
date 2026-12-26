@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { useTeachingContext } from '../navigation/context'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -103,9 +104,8 @@ async function load() {
 }
 void load()
 
-function selectRoom(event: Event) {
-  const id = (event.target as HTMLSelectElement).value
-  if (rooms.value.some((r) => String(r.id) === id))
+function selectRoom(id: number) {
+  if (rooms.value.some(r => r.id === id))
     void router.replace({ path: route.path, query: { classId: id } })
 }
 const notice = computed(() => {
@@ -145,10 +145,8 @@ useTeachingContext(() => overview.value?.rooms[0] && !failed.value
         <p class="guide">{{ page.guide }}</p>
       </div>
       <div class="picker">
-        <select v-if="rooms.length" :value="room ?? ''" aria-label="选择教学班" @change="selectRoom">
-          <option v-if="!room" disabled value="">选择教学班</option>
-          <option v-for="r in rooms" :key="r.id" :value="r.id">{{ r.className }} · #{{ r.id }}</option>
-        </select>
+        <TeachingSelect v-if="rooms.length" :model-value="room" label="选择教学班" placeholder="选择教学班"
+          :options="rooms.map(r => ({ value: r.id, label: r.className + ' · #' + r.id }))" @change="selectRoom" />
         <button type="button" :disabled="loading" @click="load">
           <el-icon><Refresh /></el-icon>刷新
         </button>
@@ -233,7 +231,6 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 .picker button,
-.picker select,
 .empty button,
 .empty a {
   background: white;
@@ -252,7 +249,7 @@ h1 {
   flex-shrink: 0;
   gap: 6px;
 }
-.picker select {
+.picker .teaching-select {
   max-width: min(305px, 56vw);
   font-weight: 550;
 }
@@ -307,11 +304,10 @@ h1 {
     width: 100%;
     gap: 6px;
   }
-  .picker select {
+  .picker .teaching-select {
     flex: 1;
   }
-  .picker button,
-  .picker select {
+  .picker button {
     padding: 0 7px;
     font-size: 13px;
   }

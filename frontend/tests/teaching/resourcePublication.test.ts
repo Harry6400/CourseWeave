@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import ElementPlus from 'element-plus'
@@ -156,7 +157,7 @@ it('单班外链沿用可见范围和旧接口，不创建文件草稿', async (
 
 it('切换课程只显示当前课的班级，重置既有筛选', async () => {
   const { router } = await mountPage('?classId=92', detail)
-  await wrapper.get('select[aria-label="切换资源课程"]').setValue('90')
+  await selectField(wrapper, '切换资源课程').choose(90)
   await flushPromises()
   expect(router.currentRoute.value.query).toEqual({ courseId: '90' })
   expect(wrapper.find('table').exists()).toBe(false)

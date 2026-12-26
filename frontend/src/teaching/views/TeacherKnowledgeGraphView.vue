@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { useTeachingContext } from '../navigation/context'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
@@ -243,9 +244,8 @@ const localImpact = computed(() =>
 const { moving: motion } = useGraphMotion()
 const { step: waveStep, total: waveTotal, seek: seekImpact, current: layerTopics,
   playing: wavePlaying, togglePlay } = useTraversal(localImpact, motion)
-function selectChain(event: Event) {
+function selectChain(id: number) {
   const wave = localImpact.value
-  const id = Number((event.target as HTMLSelectElement).value)
   if (!wave || wave.issue || !layerTopics.value.includes(id)) return
   if (wave.direction === 'before') showPath(wave.origin, id)
   else showPath(id, wave.origin)
@@ -658,20 +658,20 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
               >
               <el-form label-position="top" size="small">
                 <el-form-item label="所属章节">
-                  <el-select v-model="chapter" filterable @change="filterChanged">
+                  <el-select popper-class="teaching-options" :show-arrow="false" v-model="chapter" filterable @change="filterChanged">
                     <el-option label="全部章节" :value="-1" /><el-option label="未关联章节" :value="0" />
                     <el-option v-for="s in sections" :key="s.id" :value="s.id" :label="s.title" />
                   </el-select>
                 </el-form-item>
                 <el-form-item label="知识难度"
-                  ><el-select v-model="difficulty" @change="filterChanged"
+                  ><el-select popper-class="teaching-options" :show-arrow="false" v-model="difficulty" @change="filterChanged"
                     ><el-option label="全部难度" value="" /><el-option
                       v-for="s in difficulties"
                       :key="s"
                       :value="s" /></el-select
                 ></el-form-item>
                 <el-form-item label="关系类型"
-                  ><el-select v-model="relation" @change="filterChanged"
+                  ><el-select popper-class="teaching-options" :show-arrow="false" v-model="relation" @change="filterChanged"
                     ><el-option label="全部关系" value="" /><el-option
                       v-for="(label, k) in relations"
                       :key="k"
@@ -731,13 +731,8 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
               <el-icon><Back /></el-icon>全课
             </button>
             <template v-if="lens === 'unit' && unit">
-              <select
-                :value="unit.id"
-                aria-label="切换图谱主题"
-                @change="openUnit(Number(($event.target as HTMLSelectElement).value))"
-              >
-                <option v-for="u in partition.units" :key="u.id" :value="u.id">{{ u.label }}</option>
-              </select>
+              <TeachingSelect :model-value="unit.id" label="切换图谱主题" @change="openUnit"
+                :options="partition.units.map(u => ({ value: u.id, label: u.label }))" />
               <button v-if="active" class="back" @click="explore('near', active.id)">看跨主题关联</button>
             </template>
             <template v-else-if="lens === 'near'">
@@ -750,7 +745,7 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
               </button>
             </template>
             <template v-else-if="lens === 'path'">
-              <el-select
+              <el-select popper-class="teaching-options" :show-arrow="false"
                 v-model="from"
                 size="small"
                 filterable
@@ -891,7 +886,7 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
                 <el-button v-if="motion && waveTotal > 1" link @click="togglePlay">
                   {{ wavePlaying ? '暂停推演' : '播放推演' }}
                 </el-button>
-                <input
+                <input data-teaching-field
                   aria-label="推演层数"
                   class="wave-control"
                   type="range"
@@ -902,12 +897,9 @@ useTeachingContext(() => !resourcesView.value && course.value && !preview.value 
                 />
                 <span>{{ waveStep }} / {{ waveTotal }} 层 · {{ direction === 'before' ? '先修' : '后续' }}
                   {{ localImpact.depth.size - 1 }} 点</span>
-                <select aria-label="本层知识点" value="" @focus="seekImpact(waveStep)" @change="selectChain">
-                  <option value="" disabled>查看本层 {{ layerTopics.length }} 点的先修链</option>
-                  <option v-for="id in layerTopics" :key="id" :value="id">
-                    {{ index.byId.get(id)?.nodeName }} · {{ code(index.byId.get(id)!) }}
-                  </option>
-                </select>
+                <TeachingSelect label="本层知识点" :placeholder="'查看本层 ' + layerTopics.length + ' 点的先修链'"
+                  :options="layerTopics.map(value => ({ value, label: index.byId.get(value)?.nodeName + ' · ' + code(index.byId.get(value)!) }))"
+                  @focus="seekImpact(waveStep)" @change="selectChain" />
               </template>
               <el-button v-if="canTraceBefore && direction !== 'before'" link type="primary"
                 @click="direction = 'before'">回溯先修</el-button>

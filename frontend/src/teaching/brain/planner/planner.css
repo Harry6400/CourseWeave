@@ -41,22 +41,13 @@
   color: var(--green);
   font-size: 17px;
 }
-select,
 button,
 a {
   font: inherit;
   cursor: pointer;
   color: var(--green);
 }
-select {
-  width: 100%;
-  height: 39px;
-  border-radius: 9px;
-  padding: 0 9px;
-  color: #394968;
-  background: #fff;
-  border: 1px solid #b8ccf5;
-}
+.settings .teaching-select { width: 100%; }
 button {
   border: 0;
   background: transparent;
@@ -64,7 +55,6 @@ button {
 }
 button:focus-visible,
 a:focus-visible,
-select:focus-visible,
 summary:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;

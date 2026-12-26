@@ -1,0 +1,134 @@
+/* Keep the teleported menu scoped to this control, including inside a dialog. */
+.teaching-select.el-select {
+  width: var(--picker-width, 206px);
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+  --el-select-input-focus-border-color: var(--blue);
+}
+.teaching-select .el-select__wrapper {
+  color: var(--ink);
+  font: 500 14px/1.5 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  min-height: 38px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #bdceec inset;
+}
+.teaching-select .el-select__wrapper.is-hovering:not(.is-disabled) { box-shadow: 0 0 0 1px #829ede inset }
+.teaching-select .el-select__wrapper.is-focused {
+  outline: 2px solid #355cc1; outline-offset: 0;
+  box-shadow: 0 0 0 4px rgb(37 80 188 / 9%);
+}
+.teaching-select .el-select__wrapper.is-focused input:focus-visible { outline: none }
+.teaching-select .el-select__wrapper.is-disabled .el-select__placeholder { color: var(--muted) }
+.teaching-select .el-select__placeholder { color: var(--ink); font-weight: 500; }
+.teaching-select .el-select__placeholder.is-transparent { color: var(--muted) }
+.teaching-select .el-select__caret, .teaching-select .el-select__prefix { color: #59729c }
+.teaching-options.el-popper {
+  max-width: calc(100vw - 20px);
+  border-radius: 11px;
+  border: 1px solid #d6e0f4;
+  box-shadow: 0 5px 12px #2038640b, 0 12px 32px #2038641a;
+  overflow: hidden;
+}
+.teaching-options .el-select-dropdown { max-width: min(420px, 100vw - 22px); }
+.teaching-options .el-select-dropdown__wrap { max-height: min(276px, 45dvh); overscroll-behavior: contain; }
+.teaching-options .el-select-dropdown__list { padding: 5px }
+.teaching-options .el-select-dropdown__item {
+  display: flex; align-items: center; height: auto; min-height: 38px;
+  padding: 8px 35px 8px 12px; border-radius: 7px; cursor: pointer;
+  line-height: 1.55; white-space: normal; overflow-wrap: anywhere; color: #334665;
+}
+.teaching-options .el-select-dropdown__item.is-hovering { background: #f2f5fa; color: var(--ink) }
+.teaching-options .el-select-dropdown__item.is-selected { color: var(--blue-dark); background: #e9f0ff; font-weight: 600 }
+.teaching-options .el-select-dropdown__item.is-selected.is-hovering { background: #dce8ff }
+.teaching-options .el-select-dropdown:not(.is-multiple) .el-select-dropdown__item.is-selected::after {
+  content: ""; position: absolute; right: 15px; top: 50%; width: 10px; height: 5px;
+  border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-72%) rotate(-45deg);
+}
+.teaching-options .el-select-dropdown__empty { padding: 16px 18px; color: var(--muted); font-size: 13px; }
+@media (pointer: coarse) {
+  .teaching-options .el-select-dropdown__item { min-height: 44px }
+}
+
+/* Calendars use the same Monday-first locale as the weekly teaching strip. */
+.teaching-calendar.el-popper, .teaching-time.el-popper {
+  --el-datepicker-text-color: #334665;
+  --el-datepicker-inrange-bg-color: #edf3ff;
+  border: 1px solid #d6e0f4; border-radius: 12px;
+  box-shadow: 0 5px 12px #2038640b, 0 12px 32px #2038641a;
+}
+.teaching-calendar .el-date-picker { width: min(328px, 100vw - 24px); }
+.teaching-calendar .el-picker-panel__body-wrapper, .teaching-time .el-time-panel {
+  max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
+}
+.teaching-calendar .el-picker-panel { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.teaching-calendar .el-picker-panel__content { width: auto; margin: 8px 14px 14px; }
+.teaching-calendar .el-date-picker__header { display: flex; align-items: center; justify-content: center; margin: 10px 12px; }
+.teaching-calendar .el-date-picker__header-label { font-size: 15px; font-weight: 600; padding: 0 3px; }
+.teaching-calendar .el-picker-panel__icon-btn { width: 32px; height: 32px; margin: 0; font-size: 15px; border-radius: 7px; }
+.teaching-calendar .el-picker-panel__icon-btn:hover { background: var(--soft); }
+.teaching-calendar .el-date-picker__prev-btn { margin-right: auto; }
+.teaching-calendar .el-date-picker__next-btn { margin-left: auto; }
+.teaching-calendar .el-date-picker__header :is(button,span):focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.teaching-calendar.el-popper.is-light { border-radius: 12px; overflow: hidden; }
+.teaching-calendar .el-date-table th { color: var(--muted); font-weight: 500; font-size: 13px; }
+.teaching-calendar .el-date-table td { padding: 2px 0; font-size: 14px; }
+.teaching-calendar .el-date-table td .el-date-table-cell { height: 36px; }
+.teaching-calendar .el-date-table td .el-date-table-cell__text {
+  width: 34px; height: 34px; line-height: 34px; border-radius: 9px;
+}
+.teaching-calendar .el-date-table td.available:not(.current):hover .el-date-table-cell__text { background: var(--soft); }
+.teaching-calendar td.has-lesson .el-date-table-cell__text::after {
+  content: ""; position: absolute; width: 4px; height: 4px; background: currentColor; border-radius: 50%;
+  left: calc(50% - 2px); bottom: 2px;
+}
+.teaching-time .el-time-panel { width: min(222px, 100vw - 24px); }
+.teaching-time .el-time-spinner__item { font-size: 14px; }
+.teaching-time .el-time-spinner__item.is-active { color: var(--blue-dark); font-weight: 600; }
+.teaching-time .el-time-panel__footer { height: auto; padding: 6px 12px; }
+.teaching-time .el-time-panel__btn { font-size: 14px; min-height: 32px; padding-inline: 8px; }
+@media (max-height: 650px) {
+  .teaching-calendar .el-date-table td .el-date-table-cell { height: 30px; }
+  .teaching-calendar .el-date-table td .el-date-table-cell__text { height: 30px; line-height: 30px; }
+}
+
+.teaching-options .el-select-dropdown__item.is-disabled { color: #7b879e; cursor: not-allowed; }
+.teaching-options .el-select-dropdown__item.is-disabled:hover { background-color: transparent; }
+.teaching-options .el-select-dropdown__item.is-selected.is-disabled { background-color: var(--wash); }
+
+/* Native inputs keep their keyboard, form and high-contrast behavior. */
+input[data-teaching-field] {
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+input[data-teaching-field]:disabled { opacity: .6; cursor: not-allowed; }
+input[data-teaching-field]:focus-visible { outline: 2px solid #355cc1; outline-offset: 3px; }
+input[data-teaching-field][type=file] { min-width: 0; max-width: 100%; color: var(--muted); }
+input[data-teaching-field]::file-selector-button {
+  color: var(--blue-dark); background: white; border: 1px solid #b8ccf5; border-radius: 8px;
+  font: inherit; font-weight: 500; padding: 8px 12px; cursor: inherit; margin-right: 12px;
+}
+input[data-teaching-field]:enabled:hover::file-selector-button { background: var(--soft); }
+@media (forced-colors: none) {
+  input[data-teaching-field]:is([type=checkbox],[type=radio]) {
+    appearance: none; position: relative; flex: none; vertical-align: -3px; width: 17px; height: 17px;
+    border: 1px solid #93a5c6; border-radius: 5px; background: white;
+  }
+  input[data-teaching-field][type=radio] { border-radius: 50%; }
+  input[data-teaching-field]:is([type=checkbox],[type=radio]):hover:enabled { border-color: var(--blue); }
+  input[data-teaching-field]:is([type=checkbox],[type=radio]):checked,
+  input[data-teaching-field][type=checkbox]:indeterminate {
+    background: var(--blue); border-color: var(--blue);
+  }
+  input[data-teaching-field][type=checkbox]:checked::after {
+    content: ""; position: absolute; left: 3px; top: 3px; width: 8px; height: 4px;
+    transform: rotate(-45deg); border: solid white; border-width: 0 0 2px 2px;
+  }
+  input[data-teaching-field][type=checkbox]:indeterminate::after {
+    content: ""; position: absolute; inset: 6.5px 3px; background-color: white; border: 0; transform: none;
+  }
+  input[data-teaching-field][type=radio]:checked::after {
+    content: ""; position: absolute; inset: 4px; background-color: white; border-radius: 50%;
+  }
+}

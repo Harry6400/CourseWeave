@@ -47,7 +47,7 @@ async function save() {
     :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
     <el-form label-position="top" :disabled="busy" @submit.prevent="save">
       <el-form-item v-if="!room && titles.length > 1" label="课程" required>
-        <el-select v-model="course" placeholder="请选择所属课程">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="course" placeholder="请选择所属课程">
           <el-option v-for="title in titles" :key="title" :value="title" />
         </el-select>
       </el-form-item>

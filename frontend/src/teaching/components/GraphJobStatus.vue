@@ -33,7 +33,7 @@ const consent = defineModel<boolean>({ required: true })
         }}
         批向已配置的服务发送课程名称、材料正文和教学侧重，可能产生费用。请人工核对授权和隐私。预检保留 15 分钟。
       </p>
-      <label><input type="checkbox" v-model="consent" /> 已核对本份材料，同意按以上范围发送</label>
+      <label><input data-teaching-field type="checkbox" v-model="consent" /> 已核对本份材料，同意按以上范围发送</label>
     </template>
     <template v-else-if="job.phase === 'FAILED'">
       <p class="reason">{{ job.message }}</p>

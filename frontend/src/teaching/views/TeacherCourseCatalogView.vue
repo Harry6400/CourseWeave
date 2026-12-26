@@ -853,7 +853,7 @@ useTeachingContext(() => catalogReady.value ? {
                 :disabled="locked || graphVersion == null" @click="showKnowledgePointInput">关联知识点</el-button>
             </div>
             <div v-if="isAddingKnowledgePoint" class="title-editor">
-              <el-select v-model="newKnowledgePoint" filterable allow-create default-first-option aria-label="选择知识点"
+              <el-select popper-class="teaching-options" :show-arrow="false" v-model="newKnowledgePoint" filterable allow-create default-first-option aria-label="选择知识点"
                 placeholder="选择已有知识点或输入新名称">
                 <el-option v-for="node in knowledgeCandidateOptions" :key="node.id" :label="node.name + ' · #' + node.id + ' · ' + node.chapter" :value="node.id" />
               </el-select>
@@ -981,13 +981,13 @@ useTeachingContext(() => catalogReady.value ? {
         </el-form-item>
         <div class="field-grid">
           <el-form-item label="章节类型" required>
-            <el-select v-model="nodeForm.nodeType" placeholder="请选择节点类型">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="nodeForm.nodeType" placeholder="请选择节点类型">
               <el-option label="章" value="章" />
               <el-option label="节" value="节" :disabled="!chapterOptions.length" />
             </el-select>
           </el-form-item>
           <el-form-item label="父级章节">
-            <el-select v-model="nodeForm.parentId" clearable :disabled="nodeForm.nodeType === '章'" placeholder="请选择父级章节">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="nodeForm.parentId" clearable :disabled="nodeForm.nodeType === '章'" placeholder="请选择父级章节">
               <el-option v-for="chapter in chapterOptions" :key="chapter.id" :label="chapter.title" :value="chapter.id" />
             </el-select>
           </el-form-item>

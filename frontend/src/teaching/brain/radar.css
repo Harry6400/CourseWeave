@@ -27,15 +27,13 @@
   font-size: 17px;
 }
 button,
-select,
 input {
   font-family: inherit;
   color: inherit;
   font-size: inherit;
   min-width: 0;
 }
-button,
-select {
+button {
   cursor: pointer;
 }
 button {
@@ -164,8 +162,7 @@ footer,
 .toolbar h2 small {
   margin-left: 4px;
 }
-.search,
-select {
+.search {
   padding: 0 10px;
   border-radius: 8px;
   height: 35px;
@@ -428,7 +425,7 @@ footer button:disabled {
     padding: 4px 7px;
   }
   .search,
-  select,
+  .teaching-select,
   .tools {
     max-width: 100%;
     width: 100%;

@@ -112,7 +112,7 @@ async function transfer() {
             >
             <span aria-live="polite">用时 {{ plan.elapsed }} 分 · 余 {{ minutes - plan.elapsed }} 分</span>
           </div>
-          <input
+          <input data-teaching-field
             id="cw-review-time"
             type="range"
             v-model.number="minutes"
@@ -141,7 +141,7 @@ async function transfer() {
           <p v-if="!options.length">没有匹配的先修，试试知识点名称或编码。</p>
           <div v-else class="options">
             <label v-for="n in options.slice(0, visiblePrior)" :key="n.id">
-              <input type="checkbox" v-model="skipped" :value="n.id" :disabled="checking" />
+              <input data-teaching-field type="checkbox" v-model="skipped" :value="n.id" :disabled="checking" />
               {{ n.nodeName }} <small>{{ code(n) }}</small>
             </label>
           </div>

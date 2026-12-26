@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ElDatePicker, ElInput, ElTimePicker } from 'element-plus'
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ArrowRight, Collection, Share, User, Calendar, Clock, Plus, CopyDocument, ArrowLeft, EditPen, CircleCheck, Warning, Files, Guide } from '@element-plus/icons-vue'
+import { ArrowRight, Collection, Share, User, Clock, Plus, CopyDocument, ArrowLeft, EditPen, CircleCheck, Warning, Files, Guide } from '@element-plus/icons-vue'
 import { getAllClasses, classCourseName, type TeachingClass } from '../api/classes'
 import { catalogOf, compareMaterials, dateKey, lessonDesign, loadPlanning, readLessons, weekOf, type Lesson } from '../planning'
 import { isPython } from '../course'
@@ -10,6 +12,10 @@ import FindButton from '../navigation/FindButton.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../../stores/user'
 
+// Allow a tall picker to move past its trigger on short and landscape screens.
+const pickerOptions = {
+  modifiers: [{ name: 'preventOverflow', options: { padding: 10, altAxis: true, tether: false } }],
+}
 const loading = ref(true)
 const failed = ref(false)
 const classes = ref<TeachingClass[]>([])
@@ -130,12 +136,18 @@ const compare = computed(() => ({ name: 'teacher-compare', query: context.value 
 const catalog = computed(() => ({ path: '/teacher/courses/' + anchor.value?.id + '/catalog',
   query: { classId: current.value?.id, catalogNodeId: focus.value?.id } }))
 
+const chapterOptions = computed(() => chapters.value.map(c => ({ value: c.id, label: c.code + '　' + c.title })))
 const requestedDate = String(route.query.date || '')
 const day = ref(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && weekOf(requestedDate).includes(requestedDate)
   ? requestedDate : dateKey(new Date()))
 const week = computed(() => weekOf(day.value))
 const key = computed(() => 'courseweave:lessons:' + teacher.state.user?.id)
 const lessons = ref<Lesson[]>(readLessons(key.value))
+const scheduledDates = computed(() => {
+  const ids = new Set(classes.value.map(c => c.id))
+  return new Set(lessons.value.filter(l => ids.has(l.classId)).map(l => l.date))
+})
+const lessonDay = (date: Date) => scheduledDates.value.has(dateKey(date)) ? 'has-lesson' : ''
 const today = computed(() => lessons.value.filter(l => l.date === day.value && classes.value.some(c => c.id === l.classId))
   .sort((a,b) => a.time.localeCompare(b.time)))
 const lessonName = (lesson: Lesson) => {
@@ -249,12 +261,10 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
     <template v-else-if="!loading">
       <Teleport v-if="topbar" :to="topbar">
         <div class="context" v-if="anchor && current">
-          <select aria-label="选择课程" :value="anchor.id" @change="selectCourse(Number(($event.target as HTMLSelectElement).value))">
-            <option v-for="c in choices" :key="c.id" :value="c.id">{{ classCourseName(c) }}</option>
-          </select>
-          <select aria-label="选择教学班" :value="activeId" @change="switchRoom(Number(($event.target as HTMLSelectElement).value))">
-            <option v-for="c in roster" :key="c.id" :value="c.id">{{ c.className }}{{ c.status === 'OPEN' ? '' : ' · 已归档' }}</option>
-          </select>
+          <TeachingSelect label="选择课程" :model-value="anchor.id" @change="selectCourse"
+            :options="choices.map(c => ({ value: c.id, label: classCourseName(c) }))" />
+          <TeachingSelect label="选择教学班" :model-value="activeId" @change="switchRoom"
+            :options="roster.map(c => ({ value: c.id, label: c.className + (c.status === 'OPEN' ? '' : ' · 已归档') }))" />
         </div>
         <span v-else>教师工作台</span>
       </Teleport>
@@ -264,9 +274,11 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
           <FindButton :ordinary="!python" :course-id="anchor?.id" :class-id="current?.status === 'OPEN' ? current.id : undefined" />
           <RouterLink class="brief" :to="brief">课程概览 <el-icon><ArrowRight /></el-icon></RouterLink>
         </div>
-        <label class="date"><el-icon><Calendar /></el-icon>{{ Number(day.slice(5,7)) }} 月 {{ Number(day.slice(-2)) }} 日，周{{ '一二三四五六日'[week.indexOf(day)] }}
-          <input aria-label="选择日期" type="date" :value="day" @change="selectDay(($event.target as HTMLInputElement).value)">
-        </label>
+        <div class="date">
+          <ElDatePicker type="date" aria-label="选择日期" :model-value="day" :editable="false"
+            value-format="YYYY-MM-DD" format="M 月 D 日，ddd" placement="bottom-end" :fallback-placements="['top-end', 'bottom-start']" :clearable="false" :cell-class-name="lessonDay"
+            :popper-options="pickerOptions" :show-arrow="false" popper-class="teaching-calendar" @update:model-value="selectDay($event)" />
+        </div>
       </header>
       <div class="refresh" role="status" v-if="stale || unavailable">
         {{ stale ? '其他页面更新了课程数据。' : '未能核对图谱或资料的发布范围。' }}
@@ -280,11 +292,8 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
             </div>
             <h2 :key="focus?.id" aria-live="polite">{{ missingChapter ? '原章节已变更' : focus?.title || classCourseName(anchor) }}</h2>
             <p>{{ focus?.code && (!slot || slot.chapterId === focus.id) ? '第 ' + focus.code + ' ' + (focus.parentId ? '节' : '章') + '　/　' : '' }}{{ current.className }}</p>
-            <select v-if="chapters.length" class="compact-chapter" aria-label="选择备课章节" :value="focus?.id ?? ''"
-              @change="chooseChapter(Number(($event.target as HTMLSelectElement).value))">
-              <option disabled value="">请选择章节</option>
-              <option v-for="c in chapters" :key="c.id" :value="c.id">{{ c.code }}　{{ c.title }}</option>
-            </select>
+            <TeachingSelect v-if="chapters.length" class="compact-chapter" label="选择备课章节" placeholder="请选择章节"
+              :model-value="focus?.id" :options="chapterOptions" @change="chooseChapter" />
             <div class="actions">
               <RouterLink v-if="design" :to="design" title="选择本节知识点，带入本班教学设计"><el-icon><EditPen /></el-icon>按本节备课</RouterLink>
               <RouterLink v-else :to="catalog"><el-icon><EditPen /></el-icon>{{ current.status !== 'OPEN' ? '查看目录' : focus ? '进入备课' : '编排目录' }}</RouterLink>
@@ -372,10 +381,8 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
         </div>
       </div>
       <el-empty v-else-if="choices.length" description="原教学班已不可用，请重新选择。">
-        <select aria-label="重新选择教学班" @change="selectDay(day, Number(($event.target as HTMLSelectElement).value))">
-          <option disabled selected>选择教学班</option>
-          <option v-for="c in classes" :key="c.id" :value="c.id">{{ classCourseName(c) }} · {{ c.className }}</option>
-        </select>
+        <TeachingSelect label="重新选择教学班" placeholder="选择教学班" @change="selectDay(day, $event)"
+          :options="classes.map(c => ({ value: c.id, label: classCourseName(c) + ' · ' + c.className }))" />
       </el-empty>
       <section v-else class="panel welcome">
         <el-icon><Collection /></el-icon>
@@ -384,20 +391,40 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
         <el-button type="primary" @click="router.push('/teacher/courses?action=create')">开设课程</el-button>
         <ol><li>编排章节，或从大纲导入</li><li>核对知识点和先修关系</li><li>上传讲义，选择开放班级</li></ol>
       </section>
-      <el-dialog v-model="editing" :title="removing ? '移除课次' : original ? '编辑课次' : '安排课次'" width="430px">
+      <el-dialog v-model="editing" :title="removing ? '移除课次' : original ? '编辑课次' : '安排课次'" class="lesson-dialog" width="470px" :close-on-click-modal="false">
         <p>{{ current?.className }} · 仅保存在本机浏览器，不会通知学生。</p>
         <form v-if="!removing" @submit.prevent="save()" class="lesson-form">
-          <label>章节<select v-model="draft.chapterId" required><option v-for="c in chapters" :key="c.id" :value="c.id">{{ c.code }}　{{ c.title }}</option></select></label>
-          <label>日期<input type="date" v-model="draft.date" required></label>
-          <label>开始时间<input type="time" v-model="draft.time" required></label>
-          <label>教室<input v-model.trim="draft.room" name="room" autocomplete="off" maxlength="40" placeholder="选填"></label>
+          <div class="field">
+            <span>章节</span>
+            <TeachingSelect label="章节" v-model="draft.chapterId" :options="chapterOptions" />
+          </div>
+          <div class="field">
+            <span>日期</span>
+            <ElDatePicker v-model="draft.date" aria-label="课次日期" type="date" :clearable="false"
+              value-format="YYYY-MM-DD" format="YYYY-MM-DD" :popper-options="pickerOptions" :show-arrow="false" popper-class="teaching-calendar" />
+          </div>
+          <div class="field">
+            <span>开始时间</span>
+            <ElTimePicker v-model="draft.time" aria-label="开始时间" :clearable="false"
+              format="HH:mm" value-format="HH:mm" :popper-options="pickerOptions" :show-arrow="false" popper-class="teaching-time" />
+          </div>
+          <div class="field">
+            <span>教室</span>
+            <ElInput v-model.trim="draft.room" aria-label="教室" name="room" autocomplete="off" maxlength="40" placeholder="选填" />
+          </div>
           <p role="alert" v-if="warning">{{ warning }}</p>
-          <el-button type="primary" native-type="submit">保存课次</el-button>
+          <div class="lesson-actions">
+            <el-button @click="editing = false">取消</el-button>
+            <el-button type="primary" native-type="submit">保存课次</el-button>
+          </div>
         </form>
         <template v-else>
           <p>确定移除 {{ draft.date }} {{ draft.time }} 的课次吗？</p>
           <p role="alert" v-if="warning">{{ warning }}</p>
-          <el-button @click="editing = false">取消</el-button><el-button type="danger" @click="save(true)">确认移除</el-button>
+          <div class="lesson-actions">
+            <el-button @click="editing = false">取消</el-button>
+            <el-button type="danger" @click="save(true)">确认移除</el-button>
+          </div>
         </template>
       </el-dialog>
     </template>
@@ -415,16 +442,19 @@ header, .title, .refresh, h2, .context, .plan, .slot, .task, .month, .date, .act
 header, h2, .plan, .slot { justify-content: space-between; }
 button:where(:not(.el-button)), a { color: var(--blue); font-size: 13px; text-decoration: none; border: 0; background: none; padding: 0; cursor: pointer; }
 button:where(:not(.el-button)):hover, a:hover { color: var(--blue-dark); text-decoration: underline; }
-.context select, .date, .lesson-form :is(select,input) {
-  border-radius: 7px; padding: 8px 12px; cursor: pointer; font-weight: 500;
-  font-size: 14px; color: var(--ink); border: 1px solid var(--line); background: white;
+.context { min-width: 0; gap: 12px; max-width: 100%; }
+.context .teaching-select:first-child { --picker-width: 276px; flex: 0 1 276px; }
+.context .teaching-select:last-child { --picker-width: 192px; flex: 0 1 192px; }
+.context :deep(.el-select__placeholder) { color: var(--ink); font-weight: 600; }
+.date :deep(.el-date-editor.el-input) { width: 179px; }
+.date :deep(.el-input__wrapper), .lesson-form :deep(.el-input__wrapper) {
+  border-radius: 8px; padding: 3px 12px; min-height: 38px; box-shadow: inset 0 0 0 1px #bdceec;
 }
-.context select { min-width: 0; max-width: 47%; text-overflow: ellipsis; }
-.context select:first-child { border-color: transparent; font-size: 16px; font-weight: 600; padding-left: 0; }
-.date { position: relative; }
-.date:focus-within { outline: 2px solid var(--blue); }
-.date input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.date :deep(.el-input__wrapper:hover), .lesson-form :deep(.el-input__wrapper:hover) { box-shadow: inset 0 0 0 1px #829ede; }
+.date :deep(.el-input__wrapper:focus-within), .lesson-form :deep(.el-input__wrapper:focus-within) { outline: 2px solid #355cc1; outline-offset: 0; box-shadow: 0 0 0 4px rgb(37 80 188 / 9%); }
+.date :deep(input:focus-visible), .lesson-form :deep(.el-input__wrapper input:focus-visible) { outline: none; }
+.date :deep(.el-input__inner) { color: var(--ink); cursor: pointer; font-weight: 600; }
+.date :deep(.el-input__icon), .lesson-form :deep(.el-input__icon) { color: #59729c; font-size: 16px; }
 h1, h2, p { margin: 0; }
 h2 { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
 h2 a { font-weight: 500; }
@@ -467,12 +497,14 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 .chapters button { width: 100%; text-align: left; padding: 11px 12px; font-size: 14px; color: var(--ink); border-radius: 7px; }
 .chapters .sub { padding-left: 32px; font-size: 13px; color: var(--muted); }
 .chapters button[aria-pressed=true] { color: var(--blue); background: var(--soft); font-weight: 600; }
-.lesson-form { margin-top: 20px; display: grid; gap: 14px; }
-.lesson-form label { display: grid; grid-template-columns: 72px minmax(0,1fr); align-items: center; }
-.lesson-form p { color: #b22a34; }
-.context select:first-child { max-width: 56%; }
-.context { gap: 16px; }
-.compact-chapter { display: none; }
+.lesson-form { margin-top: 22px; display: grid; gap: 16px; }
+.lesson-form .field { display: grid; grid-template-columns: 72px minmax(0,1fr); gap: 10px; align-items: center; }
+.lesson-form .field > span { font-weight: 500; color: var(--ink); }
+.lesson-form .field :deep(.el-date-editor), .lesson-form .field .teaching-select { width: 100%; min-width: 0; }
+.lesson-form [role=alert] { color: #ad3037; }
+.lesson-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap; }
+.lesson-actions .el-button { margin: 0; min-height: 38px; }
+.teaching-select.compact-chapter { display: none; }
 .summary, .topics, .topics a, .chapter-label { display: flex; align-items: center; gap: 8px; }
 .summary { flex-wrap: wrap; padding: 4px 0; }
 .summary b { font-weight: 500; }
@@ -525,10 +557,13 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
   .cover p, .eyeline { font-size: 13px; max-width: 68%; }
   .cover { background-size: 38%; background-position: 104% 46%; }
   .actions a { padding: 9px 12px; }
-  .date { font-size: 13px; padding: 8px; }
+  .date { margin-left: auto; }
 }
 @container (max-width: 785px) {
-  .compact-chapter { display: block; margin-top: 15px; padding: 7px; width: 64%; border: 1px solid #ffffff80; background: #2045a3; color: white; border-radius: 7px; }
+  .teaching-select.compact-chapter { display: block; margin-top: 15px; width: 65%; }
+  .compact-chapter :deep(.el-select__wrapper) { background-color: #163f9f; box-shadow: inset 0 0 0 1px #ffffff99; }
+  .compact-chapter :deep(.el-select__wrapper.is-focused) { outline-color: white; }
+  .compact-chapter :deep(:is(.el-select__placeholder, .el-select__caret, input, .el-select__prefix)) { color: white; }
   .cols { margin-top: 14px; }
   .cover.selectable h2 { display: none; }
   .cover p { margin-top: 6px; }
@@ -545,15 +580,22 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 }
 @media (max-width: 620px) {
   .title .brief { margin-left: 0; }
-  .context { gap: 5px; }
-  .context select:first-child { flex: 1; max-width: none; }
-  .context select:last-child { max-width: 56%; padding-inline: 4px; flex-shrink: 0; }
+  .context { gap: 8px; }
+  .context .teaching-select:first-child, .context .teaching-select:last-child { flex: 1 1 50%; }
+  .context :deep(.el-select__wrapper) { padding-inline: 8px; font-size: 13px; }
   .topics.compact a { padding-inline: 9px; }
-  .date { gap: 5px; }
-  .context select, .context select:first-child { font-size: 13px; padding: 8px 0; }
+  .lesson-form .field { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .lesson-form { gap: 13px; }
+  .lesson-actions .el-button { flex: 1; }
 }
 @media (max-width: 370px) {
   .title { width: 100%; }
   .title .brief { margin-left: auto; }
 }
+</style>
+
+<style>
+.lesson-dialog.el-dialog { padding: clamp(16px, 3vw, 24px); margin-top: min(13vh, 112px); }
+.lesson-dialog .el-dialog__header { padding-bottom: 12px; }
+@media (max-height: 650px) { .lesson-dialog.el-dialog { margin-top: 4vh; } }
 </style>

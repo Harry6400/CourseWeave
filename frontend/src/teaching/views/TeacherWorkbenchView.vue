@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, ref, shallowRef, watch } from 'vue'
 import { routeLocationKey, routerKey } from 'vue-router'
@@ -139,13 +140,8 @@ useTeachingContext(() => course.value && !allCourses.value
         <div v-if="room && !briefGraph" class="room-tools">
           <label>
             当前教学班
-            <select
-              :value="room"
-              aria-label="切换工作台教学班"
-              @change="select(Number(($event.target as HTMLSelectElement).value))"
-            >
-              <option v-for="c in openClasses" :key="c.id" :value="c.id">#{{ c.id }} · {{ c.className }}</option>
-            </select>
+            <TeachingSelect label="切换工作台教学班" :model-value="room" @change="select"
+              :options="openClasses.map(c => ({ value: c.id, label: '#' + c.id + ' · ' + c.className }))" />
           </label>
           <div class="actions links">
             <RouterLink :to="{ path: '/teacher/resources', query: { action: 'upload', classId: room } }">
@@ -177,9 +173,8 @@ useTeachingContext(() => course.value && !allCourses.value
           <div class="term"><el-icon><Collection /></el-icon>{{ current?.semester || '教学工作台' }}</div>
           <h1>{{ COURSE_NAME }}</h1>
           <label>当前教学班
-            <select :value="room" aria-label="切换工作台教学班" @change="select(Number(($event.target as HTMLSelectElement).value))">
-              <option v-for="c in openClasses" :key="c.id" :value="c.id">{{ c.className }} · #{{ c.id }}</option>
-            </select>
+            <TeachingSelect label="切换工作台教学班" :model-value="room" @change="select"
+              :options="openClasses.map(c => ({ value: c.id, label: c.className + ' · #' + c.id }))" />
           </label>
         </div>
         <FeatureIndex :scope="{ courseId: course.id, classId: room, overview: data, stale: !!changed.length, requireClass: true }" />
@@ -197,13 +192,8 @@ useTeachingContext(() => course.value && !allCourses.value
       </div>
       <div v-else-if="!room" class="warning actions" role="alert">
         原教学班已不可用，请另选一个开放班。
-        <select
-          aria-label="重新选择工作台教学班"
-          @change="select(Number(($event.target as HTMLSelectElement).value))"
-        >
-          <option value="">请选择</option>
-          <option v-for="c in openClasses" :key="c.id" :value="c.id">{{ c.className }} · #{{ c.id }}</option>
-        </select>
+        <TeachingSelect label="重新选择工作台教学班" @change="select"
+          :options="openClasses.map(c => ({ value: c.id, label: c.className + ' · #' + c.id }))" />
       </div>
       <FirstLesson v-if="firstLesson && room" :room="room" />
       <div v-else-if="room && !briefGraph && data?.confirmedCount" class="warning" role="status">
@@ -336,7 +326,7 @@ header{
 .home .identity{max-width:65%;margin-bottom:15px}
 .home .course-art{height:180px;width:min(34%,410px);z-index:-1}
 .home label{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--blue)}
-.home select{min-width:0;max-width:min(68%,320px);padding:6px 7px}
+.home .teaching-select { max-width: min(68%, 320px); }
 .home h1{font-size:clamp(22px,2.1vw,29px)}
 .overview-extra{min-width:0}
 .overview-extra summary{cursor:pointer;color:var(--blue);font-weight:600;padding:10px 3px}
@@ -370,9 +360,9 @@ header:not(.compact) .shortcuts{margin-top:12px}
 .sync button{border:0;cursor:pointer;color:var(--blue);font:inherit;font-weight:600;background:none;display:flex;align-items:center;gap:6px;padding:4px}
 .room-tools{display:grid;gap:7px;min-width:0;max-width:100%}
 .room-tools label{display:flex;align-items:center;gap:8px;font-weight:600}
-select,.room-tools button{border:1px solid #b8ccf5;background:white;color:var(--blue);border-radius:8px;padding:8px;max-width:100%;min-width:0;cursor:pointer;font:inherit}
+.room-tools button{border:1px solid #b8ccf5;background:white;color:var(--blue);border-radius:8px;padding:8px;max-width:100%;min-width:0;cursor:pointer;font:inherit}
 .room-tools button{color:var(--forest)}
-a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 .primary,.secondary{border:1px solid #b8ccf5;border-radius:9px;background:white; color:var(--blue);padding:10px 17px;min-height:40px}
 .primary i,.secondary i{font-size:17px}
 .primary,.primary:hover{background:var(--forest);color:white;border-color:transparent;box-shadow:0 3px 7px #156e6215}
@@ -429,7 +419,7 @@ progress{width:100%;height:10px;accent-color:var(--blue);display:block;margin:12
 @container(max-width:430px){
   header,section{padding:16px}
   .room-tools label{flex-wrap:wrap}
-  .room-tools,.room-tools select{width:100%}
+  .room-tools,.room-tools .teaching-select{width:100%}
   .links{gap:6px 14px}
   .shortcuts{display:flex}
   .shortcuts a{flex:1;justify-content:center;padding-inline:6px;min-width:114px}

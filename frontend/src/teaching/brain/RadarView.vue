@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { ArrowRight, Search, ArrowLeft, Connection, Guide, ChatLineRound, Aim } from '@element-plus/icons-vue'
 import { code, type Index } from '../graph/topology'
@@ -147,10 +148,9 @@ function describeRow(row: typeof focus.value) {
             ><el-icon><Search /></el-icon
             ><input type="search" v-model="term" placeholder="知识点名称或编号" aria-label="检索跟进表"
           /></label>
-          <select v-if="options.length" v-model="comparison" aria-label="选择对照班级">
-            <option :value="undefined">＋ 对照其他班</option>
-            <option v-for="r in options" :key="r.id" :value="r.id">{{ r.className }} · #{{ r.id }}</option>
-          </select>
+          <TeachingSelect v-if="options.length" :model-value="comparison ?? 0" label="选择对照班级"
+            :options="[{ value: 0, label: '＋ 对照其他班' }, ...options.map(r => ({ value: r.id, label: r.className + ' · #' + r.id }))]"
+            @change="comparison = $event || undefined" />
         </div>
       </div>
       <div class="filters">

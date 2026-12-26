@@ -202,7 +202,7 @@ onUnmounted(() => request?.abort())
             :key="t.code"
             :class="{ chapter: !t.parentCode, selected: selection.includes(t.code) }"
           >
-            <input
+            <input data-teaching-field
               v-if="t.status === 'MISSING'"
               type="checkbox"
               :aria-label="t.name"

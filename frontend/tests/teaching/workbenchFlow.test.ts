@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, it, expect, vi } from 'vitest'
 import { createRouter, createMemoryHistory, RouterView, routerKey } from 'vue-router'
@@ -150,7 +151,7 @@ it('chooses only upstream citations, by nearest distance then most quotes, indep
 
 it('offers a source-first route without crediting the downstream target with a quote', async () => {
   const { wrapper, routes } = await open()
-  await wrapper.get('[aria-label="切换备课知识点"]').setValue('11')
+  await selectField(wrapper, '切换备课知识点').choose(11)
   expect(wrapper.get('.hint').text()).toContain('多键连接 → 告警分析')
   expect(wrapper.get('[title="查看确认引文"]').text()).toContain('0 条')
   expect(routes()).toContainEqual({
@@ -160,7 +161,7 @@ it('offers a source-first route without crediting the downstream target with a q
   await wrapper.get('.hint button').trigger('click')
   expect(wrapper.get('.decision').text()).toContain('多键连接')
   const limited = await open([record], true)
-  await limited.wrapper.get('[aria-label="切换备课知识点"]').setValue('11')
+  await selectField(limited.wrapper, '切换备课知识点').choose(11)
   expect(limited.wrapper.find('.hint').exists()).toBe(false)
   expect(limited.wrapper.get('[title="查看确认引文"]').text()).toContain('待核对')
 })
@@ -179,7 +180,7 @@ it('can select the second citation and return to it without changing the class o
     plugins: [router], stubs: { ElIcon: true, ElSkeleton: true, ElButton: true, ElResult: true, ElEmpty: true },
   } })
   await flushPromises()
-  await screen.get('[aria-label="切换备课知识点"]').setValue('11')
+  await selectField(screen, '切换备课知识点').choose(11)
   await screen.get('[title="查看确认引文"]').trigger('click')
   await flushPromises()
   await screen.get('[aria-label="下一条确认引文"]').trigger('click')
@@ -223,11 +224,11 @@ it('keeps the selected class and a second update received while refreshing', asy
     },
   })
   await flushPromises()
-  const choose = '[aria-label="切换工作台教学班"]'
-  await wrapper.get(choose).setValue('92')
+  const choose = '切换工作台教学班'
+  await selectField(wrapper, choose).choose(92)
   await flushPromises()
   const notify = api.changes.mock.calls.at(-1)![0]
-  await wrapper.get('[aria-label="切换备课知识点"]').setValue('7')
+  await selectField(wrapper, '切换备课知识点').choose(7)
   await wrapper.get('[title="查看独立复测"]').trigger('click')
   expect(wrapper.text()).toContain('仍需复练 1 人次')
   api.insight.mockResolvedValueOnce({ data: { ...summary, classId: 92, revision: 2,
@@ -255,7 +256,7 @@ it('keeps the selected class and a second update received while refreshing', asy
   resolve(overview)
   await flushPromises()
   expect(wrapper.get('.sync').text()).toContain('图谱')
-  expect((wrapper.get(choose).element as HTMLSelectElement).value).toBe('92')
+  expect(selectField(wrapper, choose).value).toBe(92)
   expect(api.insight.mock.calls.at(-1)?.[1]).toBe(92)
   await wrapper.get('.sync button').trigger('click')
   await flushPromises()
@@ -289,7 +290,7 @@ it('projects just the teacher’s choice and transfers only the marked route to 
   expect(wrapper.get('#project').text()).toBe('7')
   await wrapper.get('#project .exit').trigger('click')
   expect(push).not.toHaveBeenCalled()
-  await wrapper.get('[aria-label="切换备课知识点"]').setValue('11')
+  await selectField(wrapper, '切换备课知识点').choose(11)
   await wrapper.get('.hint button:nth-child(2)').trigger('click')
   expect(wrapper.get('#project').text()).toBe('7,11')
   await wrapper.get('#project .accept').trigger('click')
@@ -352,7 +353,7 @@ it('waits for visible sources, stops at a partial step and clears the previous t
     expect(wrapper.get('.play').text()).toContain('回放依据')
     await vi.advanceTimersByTimeAsync(9000)
     expect(wrapper.get('.detail').text()).toContain('请先核对')
-    await wrapper.get('[aria-label="切换备课知识点"]').setValue('11')
+    await selectField(wrapper, '切换备课知识点').choose(11)
     expect(wrapper.find('.detail').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('班级91的引文')
   } finally {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Connection, Refresh, CopyDocument, Histogram, ArrowRight } from '@element-plus/icons-vue'
@@ -111,14 +112,8 @@ function speak() {
     <TutorAvatar aria-hidden="true" />
     <div>
       <strong>数字助教试讲</strong>
-      <select
-        v-if="matches.length > 1"
-        aria-label="试讲知识点"
-        :value="example?.topic"
-        @change="picked = ($event.target as HTMLSelectElement).value"
-      >
-        <option v-for="entry in matches" :key="entry.topic">{{ entry.topic }}</option>
-      </select>
+      <TeachingSelect v-if="matches.length > 1" label="试讲知识点" :model-value="example?.topic"
+        :options="matches.map(e => ({ value: e.topic, label: e.topic }))" @change="picked = $event" />
       <p v-if="example">{{ example.topic }} · {{ example.question }}</p>
       <p v-else>从下方实验开始，或在任务设计中选择有预测例题的知识点。</p>
       <small>教师控制节奏，学生先预测，再揭晓和换题。支持字幕和设备上的中文语音。</small>
@@ -241,15 +236,7 @@ function speak() {
   font-size: 18px;
   color: var(--blue-dark);
 }
-.tutor-card select {
-  border: 1px solid #b8ccf5;
-  background: #fff;
-  color: var(--blue);
-  padding: 6px 10px;
-  border-radius: 7px;
-  margin-left: 10px;
-  max-width: 95%;
-}
+.tutor-card .teaching-select { margin: 4px 0 4px 10px; max-width: 95%; }
 .tutor-card p {
   font-size: 15px;
   font-weight: 550;

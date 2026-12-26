@@ -1,4 +1,4 @@
-import { computed, h, inject, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -50,6 +50,13 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
   const preference = ref('')
   const memoryOpen = ref(false)
   const stored = ref('')
+  const storedMode = ref<Mode>('OFF')
+  // A cancelled edit must never be carried into the next session or another class.
+  watch(memoryOpen, open => {
+    if (!open) return
+    preference.value = stored.value
+    mode.value = storedMode.value
+  })
   const expires = ref('')
   const api = computed(() => studio(course.value?.id ?? 0, classId.value ?? 0))
   const dirty = computed(() => ready.value && JSON.stringify(book.value) !== saved.value)
@@ -132,7 +139,7 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
       book.value = restoreData(state.data.content, version.value)
       saved.value = JSON.stringify(book.value)
       revision.value = state.data.revision
-      mode.value = state.data.mode
+      storedMode.value = mode.value = state.data.mode
       preference.value = stored.value = state.data.preference
       expires.value = state.data.expiresAt || ''
       ready.value = true
@@ -419,6 +426,16 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
   }
   function remember(clear = false) {
     return safe(async () => {
+      if (clear || mode.value === 'OFF') {
+        if (!stored.value) { memoryOpen.value = false; return }
+        const confirmed = await ElMessageBox.confirm(
+          '删除后，本班后续备课将不再带入这条偏好。已保存的教案保持不变。',
+          '删除本班教学偏好？',
+          { confirmButtonText: '确认删除', cancelButtonText: '保留偏好', type: 'warning' },
+        ).then(() => true, () => false)
+        if (!confirmed) return
+        clear = true
+      }
       const res = await api.value.remember(
         revision.value,
         clear ? 'OFF' : mode.value,
@@ -426,7 +443,7 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
       )
       revision.value = res.data.revision
       stored.value = preference.value = res.data.preference
-      mode.value = res.data.mode
+      storedMode.value = mode.value = res.data.mode
       expires.value = res.data.expiresAt || ''
       memoryOpen.value = false
       ElMessage.success(clear ? '已清除偏好' : '偏好已更新')

@@ -25,7 +25,11 @@ const status = defineModel<string>('status', { required: true })
 .picks button:hover { background:var(--soft) }
 .picks button[aria-pressed=true] { color:var(--blue-dark);background:var(--soft);border-color:#b8ccf5;font-weight:600 }
 b { margin-left:3px;font-size:13px;font-variant-numeric:tabular-nums }
-.room-filters.filter-strip > .el-input { max-width:315px }
+.room-filters.filter-strip > .el-input { max-width: 340px; }
+@container management (min-width: 710px) {
+  .room-filters .picks { width: auto; }
+  .room-filters.filter-strip > .el-input { flex: 1 1 205px; }
+}
 @media(max-width:760px) {
   .room-filters.filter-strip > .el-input { max-width:none }
   .picks button { padding:6px }

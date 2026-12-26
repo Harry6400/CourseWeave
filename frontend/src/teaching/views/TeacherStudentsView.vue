@@ -3,7 +3,7 @@ import { useTeachingContext } from '../navigation/context'
 import { publishTeachingChange } from '../flow/changes'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Delete, Download, Plus, Refresh, Search, Upload, User } from '@element-plus/icons-vue'
+import { InfoFilled, Delete, Download, Plus, Refresh, Search, Upload, User } from '@element-plus/icons-vue'
 import { confirmDanger } from '../../utils/confirm'
 import { isPython } from '../course'
 import { classCourseName, removeClassStudent, type TeachingClass } from '../api/classes'
@@ -262,14 +262,14 @@ useTeachingContext(() => target.value?.courseId ? {
         </div>
       </div>
       <div class="filter-strip">
-        <el-select :model-value="target?.id ?? (scoped ? undefined : allCourses ? 'all' : 0)" :disabled="busy" aria-label="筛选教学班"
+        <el-select popper-class="teaching-options" :show-arrow="false" :model-value="target?.id ?? (scoped ? undefined : allCourses ? 'all' : 0)" :disabled="busy" aria-label="筛选教学班"
           placeholder="请选择教学班" filterable @change="switchRoom">
           <el-option v-if="python || !allCourses" :label="allLabel" :value="0" />
           <el-option v-if="allCourses || (python && rooms.some(r => r.courseId !== python?.id))" label="全部课程的教学班" value="all" />
           <el-option v-for="r in rooms" :key="r.id" :label="roomLabel(r) + ' · ' + classCourseName(r) + (r.status === 'OPEN' ? '' : '（未开放）')" :value="r.id" />
         </el-select>
         <el-input v-model="search" :disabled="busy" aria-label="搜索学生" :prefix-icon="Search" placeholder="姓名、学号、邮箱或院系" clearable />
-        <el-select v-model="major" :disabled="busy || loading" aria-label="筛选专业" placeholder="全部专业" filterable clearable>
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="major" :disabled="busy || loading" aria-label="筛选专业" placeholder="全部专业" filterable clearable>
           <el-option v-for="value in majors" :key="value" :value="value" />
         </el-select>
         <el-button v-if="scoped || allCourses || search || major" :icon="Refresh" type="primary" link :disabled="busy"
@@ -284,7 +284,8 @@ useTeachingContext(() => target.value?.courseId ? {
         <RosterCheck v-if="!loading && target" :key="target.id" :room="scopeLabel" :roster="roster" :busy="busy"
           :open="checkRoll" @toggle="checkRoll = $event"
           @lookup="major = ''; search = $event" />
-        <div v-else-if="!loading && !scoped && rooms.length" class="roster-hint">
+        <div v-else-if="!loading && !scoped && rooms.length" class="roster-hint roster-panel">
+          <el-icon aria-hidden="true"><InfoFilled /></el-icon>
           {{ checkRoll ? '核对外部名单前，请先在上方选择一个教学班。' : '选择一个教学班后，可粘贴学号核对两份名单。' }}
         </div>
         <div v-if="!canEditRoster && !loading" class="read-only">
@@ -318,25 +319,28 @@ useTeachingContext(() => target.value?.courseId ? {
             </div>
           </article>
         </div>
-        <el-table v-else ref="table" :data="shown" row-key="id" v-loading="loading || busy"
+        <el-table v-else ref="table" class="student-list" :data="shown" row-key="id" v-loading="loading || busy"
           @selection-change="selected = $event">
           <el-table-column v-if="canEditRoster" type="selection" :selectable="canRemove" align="center" width="42" />
-          <el-table-column label="姓名 / 学号" min-width="132">
+          <el-table-column label="姓名 / 学号" min-width="116">
             <template #default="{ row }">
               <button class="quiet-link person" type="button" @click="showStudent('detail', row)">{{ row.name || '学生 #' + row.id }}</button>
               <span class="subtext">{{ row.studentNo || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="专业 / 院系" min-width="160">
+          <el-table-column label="专业 / 院系" min-width="116">
             <template #default="{ row }">{{ row.major || '—' }}<span class="subtext">{{ row.college || row.school || '—' }}</span></template>
           </el-table-column>
-          <el-table-column v-if="!target" label="教学班" min-width="135">
+          <el-table-column v-if="!target" label="教学班" min-width="132">
             <template #default="{ row }">{{ row.className || '—' }}</template>
           </el-table-column>
-          <el-table-column label="邮箱" min-width="170">
-            <template #default="{ row }">{{ row.email || '未填写' }}</template>
+          <el-table-column label="邮箱" min-width="190">
+            <template #default="{ row }">
+              <template v-if="row.email?.includes('@')">{{ row.email.split('@')[0] }}<wbr>@{{ row.email.slice(row.email.indexOf('@') + 1) }}</template>
+              <template v-else>{{ row.email || '未填写' }}</template>
+            </template>
           </el-table-column>
-          <el-table-column label="操作" :width="canEditRoster ? 192 : 84" fixed="right">
+          <el-table-column label="操作" :width="canEditRoster ? 206 : 84">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button link type="primary" @click="showStudent('detail', row)">详情</el-button>
@@ -401,7 +405,8 @@ useTeachingContext(() => target.value?.courseId ? {
 </template>
 
 <style scoped>
-.roster-hint { margin:10px 0 14px;padding:9px 14px;font-size:13px;color:var(--blue);background:var(--soft);border-radius:8px }
+.roster-hint { display: flex; align-items: flex-start; gap: 9px; padding: 11px 15px }
+.roster-hint .el-icon { margin-top: 3px; font-size: 16px; color: #4167bd }
 .person.quiet-link { font-weight:600;overflow-wrap:anywhere;color:var(--ink) }
 .help { margin:16px 3px }
 .read-only { padding:12px 20px;background:#fff5e3;color:#805307 }

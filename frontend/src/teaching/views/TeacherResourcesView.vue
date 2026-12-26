@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { useTeachingContext } from '../navigation/context'
 import TeachingPageHeader from '../components/TeachingPageHeader.vue'
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
@@ -52,6 +53,7 @@ import { getKnowledgeGraph } from '../api/knowledge'
 import { confirmDanger, confirmPrimary } from '../../utils/confirm'
 import { useUserStore } from '../../stores/user'
 
+import VideoCaptions from '../components/VideoCaptions.vue'
 import MaterialReview from '../components/MaterialReview.vue'
 import CitationReader from '../resource/CitationReader.vue'
 import { citationRequest } from '../resource/citation'
@@ -64,10 +66,6 @@ const analyze = ref(true)
 const subtitle = ref<File>()
 const transcribe = ref(false)
 const reviewLoading = ref<number>()
-function selectSubtitle(e: Event) {
-  subtitle.value = (e.target as HTMLInputElement).files?.[0]
-  if (subtitle.value) transcribe.value = false
-}
 async function openReview(id: number) {
   if (!currentCourse.value || reviewLoading.value) return
   reviewLoading.value = id
@@ -1224,6 +1222,7 @@ const resetFilters = () => {
 }
 useTeachingContext(() => currentCourse.value && !loadError.value
   ? { courseId: currentCourse.value.id, classId: filterRoom.value?.id, python: isPython(currentCourse.value.name) } : undefined)
+const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id, label: c.name + ' #' + c.id })))
 </script>
 <template>
   <div class="resource-page teaching-page">
@@ -1231,20 +1230,15 @@ useTeachingContext(() => currentCourse.value && !loadError.value
       description="查找或上传课程资料，按知识点检查各班能看到的内容。"
       :loading="loading" :error="loadError" @retry="initialize">
       <template v-if="currentCourse">
-        <select v-if="courseOptions.length > 1" class="course-picker" aria-label="切换资源课程" :value="selectedCourse"
-          :disabled="loading || saving || !!reviewLoading" @change="changeCourse(Number(($event.target as HTMLSelectElement).value))">
-          <option v-for="course in courseOptions" :key="course.id" :value="course.id">{{ course.name }} #{{ course.id }}</option>
-        </select>
+        <TeachingSelect v-if="courseOptions.length > 1" class="course-picker" label="切换资源课程" :model-value="selectedCourse"
+          :disabled="loading || saving || !!reviewLoading" :options="courseChoices" @change="changeCourse" />
         <RouterLink :to="{ path: '/teacher/compare', query: { courseId: currentCourse.id, classId: filterRoom?.id } }">班级对照</RouterLink>
         <RouterLink v-if="!canUpload" :to="'/teacher/courses/'+currentCourse.id+'/classes'">管理教学班</RouterLink>
         <button v-if="canUpload && topicIndex" type="button" class="match-toggle" :aria-expanded="matchOpen"
           @click="resourceTool(matchOpen ? 'resources' : 'match')">{{ matchOpen ? '收起选材' : '按知识点选材' }}</button>
       </template>
-      <select v-else-if="!loading && !loadError && courseOptions.length" aria-label="重新选择资源课程" class="course-picker"
-        @change="changeCourse(Number(($event.target as HTMLSelectElement).value))">
-        <option value="" selected disabled>选择课程</option>
-        <option v-for="course in courseOptions" :key="course.id" :value="course.id">{{ course.name }} #{{ course.id }}</option>
-      </select>
+      <TeachingSelect v-else-if="!loading && !loadError && courseOptions.length" class="course-picker" label="重新选择资源课程"
+        placeholder="选择课程" :options="courseChoices" @change="changeCourse" />
       <RouterLink v-else-if="!loading && !loadError" to="/teacher/courses?action=create">开设课程</RouterLink>
     </TeachingPageHeader>
 
@@ -1286,7 +1280,7 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         <button class="toggle-filters" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">
           {{ showFilters ? '收起筛选' : filtered ? '调整筛选' : '筛选与导出' }}
         </button>
-        <el-select :model-value="selectedRoom" class="room-filter" aria-label="按可见班级筛选" @change="changeRoom">
+        <el-select popper-class="teaching-options" :show-arrow="false" :model-value="selectedRoom" class="room-filter" aria-label="按可见班级筛选" @change="changeRoom">
           <el-option label="全部班级" value="all"/>
           <el-option v-for="room in roomStats" :key="room.id" :label="roomLabel(room)" :value="room.id">
             <div class="room-option">
@@ -1298,11 +1292,11 @@ useTeachingContext(() => currentCourse.value && !loadError.value
             </div>
           </el-option>
         </el-select>
-        <el-select v-model="selectedCatalogId" aria-label="按课程目录筛选">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="selectedCatalogId" aria-label="按课程目录筛选">
           <el-option label="全部目录" value="全部目录" />
           <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
         </el-select>
-        <el-select v-model="selectedType" aria-label="按资源类型筛选">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="selectedType" aria-label="按资源类型筛选">
           <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
         <div class="filter-tools">
@@ -1349,7 +1343,7 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         <thead>
           <tr>
             <th scope="col" class="selection-cell">
-              <input type="checkbox" aria-label="选择本页全部资源" :checked="allChecked"
+              <input data-teaching-field type="checkbox" aria-label="选择本页全部资源" :checked="allChecked"
                 :indeterminate="selectedRows.length > 0 && !allChecked" @change="toggleAll" />
             </th>
             <th scope="col" class="file-cell">资源名称</th>
@@ -1366,7 +1360,7 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         <tbody>
           <tr v-for="row in pagedResources" :key="row.id" :class="{ checked: selectedRows.includes(row) }">
             <td class="selection-cell">
-              <input type="checkbox" :aria-label="'选择资源 ' + row.title" :checked="selectedRows.includes(row)" @change="toggleSelection(row)" />
+              <input data-teaching-field type="checkbox" :aria-label="'选择资源 ' + row.title" :checked="selectedRows.includes(row)" @change="toggleSelection(row)" />
             </td>
             <td class="file-cell">
               <div class="file-summary">
@@ -1471,7 +1465,7 @@ useTeachingContext(() => currentCourse.value && !loadError.value
           <span>{{ currentCourse?.name }}</span>
         </el-form-item>
         <el-form-item label="课程目录">
-          <el-select v-model="resourceForm.catalogId" placeholder="不关联目录" clearable>
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="resourceForm.catalogId" placeholder="不关联目录" clearable>
             <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
           </el-select>
         </el-form-item>
@@ -1482,14 +1476,14 @@ useTeachingContext(() => currentCourse.value && !loadError.value
           <el-input v-model="linkAddress" maxlength="500" placeholder="请输入 HTTP 或 HTTPS 链接" />
         </el-form-item>
         <el-form-item v-else label="资源类型">
-          <el-select v-model="resourceForm.type">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="resourceForm.type">
             <el-option v-for="item in uploadTypes" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
         <fieldset v-if="uploadingLink" class="form-full-row link-classes" :disabled="saving">
           <legend>选择一个教学班发布链接</legend>
           <label v-for="room in openRooms" :key="room.id">
-            <input type="radio" name="linkClass" :value="room.id" :checked="resourceForm.visibleScope[0] === room.id"
+            <input data-teaching-field type="radio" name="linkClass" :value="room.id" :checked="resourceForm.visibleScope[0] === room.id"
               @change="resourceForm.visibleScope = [room.id]">
             {{ roomLabel(room) }}
           </label>
@@ -1508,12 +1502,10 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         :ids="newIds" :scope="resourceForm.visibleScope" :rooms="openRooms" mode="publish" />
       <div v-if="!uploadingLink" class="file-settings">
         <el-checkbox v-model="resourceForm.downloadEnabled" :disabled="saving">允许学生下载</el-checkbox>
-        <el-checkbox v-model="analyze" :disabled="saving">自动分析正文或字幕</el-checkbox>
+        <el-checkbox v-model="analyze" :disabled="saving">{{ resourceForm.type === 'VIDEO' ? '分析视频讲解' : '自动分析正文' }}</el-checkbox>
       </div>
-      <div v-if="resourceForm.type === 'VIDEO' && analyze" class="file-settings">
-        <label>配套字幕 <input type="file" accept=".vtt,.srt" :disabled="saving" @change="selectSubtitle"/></label>
-        <el-checkbox v-model="transcribe" :disabled="saving || !!subtitle">本地 Whisper 转写（需配置）</el-checkbox>
-      </div>
+      <VideoCaptions v-if="resourceForm.type === 'VIDEO' && analyze" v-model:subtitle="subtitle"
+        v-model:transcribe="transcribe" :disabled="saving" />
       <p v-if="hasNotebook(uploadFileList)" class="impact-note">{{ notebookWarning }}</p>
       <template #footer>
         <p v-if="formError" class="save-error" role="alert">{{ formError }}</p>
@@ -1570,13 +1562,13 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         <el-form class="resource-form" label-width="86px" :disabled="saving || !detailEditing" @submit.prevent>
           <el-form-item label="所属课程"><span>{{ currentCourse?.name }}</span></el-form-item>
           <el-form-item label="课程目录">
-            <el-select v-model="editForm.catalogId" placeholder="未关联目录" clearable>
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="editForm.catalogId" placeholder="未关联目录" clearable>
               <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
             </el-select>
           </el-form-item>
           <el-form-item label="资源标题" required><el-input v-model="editForm.title" :maxlength="160" /></el-form-item>
           <el-form-item label="资源类型">
-            <el-select v-model="editForm.type" :disabled="editForm.type === 'LINK' || (!activeResource.edition && !editUploadFileList.length)">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="editForm.type" :disabled="editForm.type === 'LINK' || (!activeResource.edition && !editUploadFileList.length)">
               <el-option v-for="item in typeOptions.slice(1)" :key="item.value" :label="item.label" :value="item.value" :disabled="item.value === 'LINK'" />
             </el-select>
           </el-form-item>
@@ -1615,12 +1607,10 @@ useTeachingContext(() => currentCourse.value && !loadError.value
         <ReplacementImpact v-if="detailEditing && editUploadFileList.length && !separateFile" class="impact-note"
           :resource="activeResource" :rooms="openRooms" :class-id="filterRoom?.id" :disabled="saving" />
         <div v-if="detailEditing && editUploadFileList.length" class="file-settings">
-          <el-checkbox v-model="analyze" :disabled="saving">分析新版正文或字幕</el-checkbox>
-          <template v-if="editForm.type === 'VIDEO' && analyze">
-            <label>配套字幕 <input type="file" accept=".vtt,.srt" :disabled="saving" @change="selectSubtitle"/></label>
-            <el-checkbox v-model="transcribe" :disabled="saving || !!subtitle">本地转写</el-checkbox>
-          </template>
+          <el-checkbox v-model="analyze" :disabled="saving">{{ editForm.type === 'VIDEO' ? '分析新版视频讲解' : '分析新版正文' }}</el-checkbox>
         </div>
+        <VideoCaptions v-if="detailEditing && editUploadFileList.length && editForm.type === 'VIDEO' && analyze"
+          v-model:subtitle="subtitle" v-model:transcribe="transcribe" :disabled="saving" />
         <p v-if="legacyPublicFile" class="impact-note">旧版已知公开链接不受班级授权保护。撤回、替换或修改范围都无法使已分享的链接作废。</p>
         <p v-if="detailEditing && editingNotebook" class="impact-note">{{ notebookWarning }}</p>
         <template v-if="detailEditing && canEditScope">
@@ -1737,7 +1727,13 @@ useTeachingContext(() => currentCourse.value && !loadError.value
   </div>
 </template>
 <style scoped>
-.course-picker { max-width: min(45vw, 260px); border: 1px solid #b8ccf5; color: var(--blue-dark); padding: 7px 9px; border-radius: 8px; background: white }
+.resource-page .course-picker { width: 264px; max-width: 100%; }
+.resource-page :deep(.management-header nav) { width: max-content; min-width: 0; max-width: 100%; gap: 12px; }
+.resource-page :deep(.management-header nav > :is(a,button)) { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 580px) {
+  .resource-page :deep(.management-header nav) { width: 100%; }
+  .resource-page .course-picker { width: 100%; }
+}
 .source-switch { margin-bottom: 10px }
 .link-classes { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid #b8ccf5; border-radius: 9px; padding: 10px; margin: 0 0 16px; color: var(--blue) }
 .link-classes input { accent-color: var(--blue) }
@@ -1955,11 +1951,13 @@ useTeachingContext(() => currentCourse.value && !loadError.value
     border-block-start: 1px solid var(--rule);
   }
   .library-table thead tr { background: var(--wash); padding-block: 8px }
-  .library-table tr :is(td, th) { border: 0; padding: 0; width: auto; text-align: left; min-width: 0 }
+  .library-table tr :is(td, th)[class] { border: 0; padding: 0; width: auto; text-align: left; min-width: 0 }
   .library-table th:is(.association-cell, .audience-cell, .operation-cell) { display: none }
   .library-table .date-cell { grid-column: 4; grid-row: 1; text-align: right }
   .library-table .file-cell { grid-column: 2 / 4; grid-row: 1 }
   .library-table td.association-cell { grid-column: 2 }
+  .library-table .publish-state { white-space: nowrap; }
+  .library-table .selection-cell { justify-self: start; }
   .library-table td.association-cell > * { max-width: calc(100% - 12px) }
   .library-table td.operation-cell { grid-column: 4 }
   .library-table td.audience-cell { padding-right: 8px }

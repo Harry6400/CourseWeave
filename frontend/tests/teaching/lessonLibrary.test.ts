@@ -1,5 +1,6 @@
+import { selectField } from './selectField'
 import { reactive } from 'vue'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { LessonPreview } from '../../src/teaching/api/lessonLibrary'
@@ -112,7 +113,8 @@ function mountDrawer(value = saved(), book: Notebook = reactive(fresh()), includ
   const list = vi.fn().mockResolvedValue({ data: { items, limit: 240, usedChars: 1999, maxChars: 4000000 } })
   const preview = vi.fn().mockResolvedValue({ data: value })
   const api = { list, preview, capture: vi.fn() }
-  const wrapper = mount(LessonLibrary, {
+  const wrapper = new DOMWrapper(document.body)
+  const app = mount(LessonLibrary, {
     props: {
       book,
       room: '第二班',
@@ -122,7 +124,7 @@ function mountDrawer(value = saved(), book: Notebook = reactive(fresh()), includ
       nodes: [{ id: 7, nodeName: '多键连接', courseId: 4, level: 1 }],
       files: [{ id: 11, resourceTitle: '行程表' } as CourseResource],
     },
-    global: { plugins: [ElementPlus], stubs: { teleport: true } },
+    global: { plugins: [ElementPlus] },
     attachTo: document.body,
   })
   const click = async (label: string) => {
@@ -131,11 +133,11 @@ function mountDrawer(value = saved(), book: Notebook = reactive(fresh()), includ
     await button!.trigger('click')
     await flushPromises()
   }
-  return { wrapper, click, list, preview, api, book }
+  return { wrapper, app, click, list, preview, api, book }
 }
 
 it('searches the metadata, displays conflicts and checks the server again before filling the editor', async () => {
-  const { wrapper, click, book, preview, api } = mountDrawer()
+  const { wrapper, app, click, book, preview, api } = mountDrawer()
   await flushPromises()
   expect(wrapper.text()).toContain('图谱已从 V3 变更至 V4')
   expect(wrapper.text()).toContain('已改名或失效')
@@ -148,10 +150,10 @@ it('searches the metadata, displays conflicts and checks the server again before
   await flushPromises()
   expect(wrapper.text()).toContain('旧版要求')
   await click('以此版本新建课次')
-  expect(wrapper.emitted('apply')).toBeUndefined()
+  expect(app.emitted('apply')).toBeUndefined()
   await click('确认使用副本')
   expect(preview).toHaveBeenCalledTimes(3)
-  expect(wrapper.emitted('apply')?.[0][0]).toMatchObject({
+  expect(app.emitted('apply')?.[0][0]).toMatchObject({
     draft: { knowledgeNodeIds: [7], resourceIds: [11], title: '同一天的两条线路' },
     designs: [],
   })
@@ -161,26 +163,26 @@ it('searches the metadata, displays conflicts and checks the server again before
 
 it('does not replace the current draft after a source or editor change during review', async () => {
   const source = saved()
-  const { wrapper, preview, click, book } = mountDrawer(source)
+  const { wrapper, app, preview, click, book } = mountDrawer(source)
   await flushPromises()
   await click('以此版本新建课次')
   preview.mockResolvedValueOnce({ data: { ...copy(source), revision: 5 } })
   await click('确认使用副本')
   expect(wrapper.text()).toContain('原稿未修改')
-  expect(wrapper.emitted('apply')).toBeUndefined()
+  expect(app.emitted('apply')).toBeUndefined()
   await click('重新预览')
   await click('以此版本新建课次')
   book.draft.title = '最新编辑'
   await click('确认使用副本')
   expect(wrapper.text()).toContain('编辑区刚刚发生变化')
-  expect(wrapper.emitted('apply')).toBeUndefined()
+  expect(app.emitted('apply')).toBeUndefined()
   expect(book.draft.title).toBe('最新编辑')
 })
 
 it('blocks a revision conflict and keeps archived classroom activities accessible', async () => {
   const book = reactive(fresh())
   book.designs.push({ ...emptyDraft(), title: '课堂示例', graphVersion: 4, knowledgeNodeIds: [7] })
-  const { wrapper, click } = mountDrawer({ ...saved(), revision: 10 }, book)
+  const { wrapper, app, click } = mountDrawer({ ...saved(), revision: 10 }, book)
   await flushPromises()
   expect(wrapper.text()).toContain('重新载入本班')
   expect(wrapper.text()).not.toContain('以此版本新建')
@@ -191,13 +193,13 @@ it('blocks a revision conflict and keeps archived classroom activities accessibl
   await flushPromises()
   await click('继续备课')
   await click('确认切换课次')
-  expect(wrapper.emitted('apply')?.[0][0]).toMatchObject({ draft: { title: '课堂示例' }, designs: [] })
+  expect(app.emitted('apply')?.[0][0]).toMatchObject({ draft: { title: '课堂示例' }, designs: [] })
   expect(book.designs).toHaveLength(1)
 })
 
 it('fetches the previous edition on demand and compares only teaching content', async () => {
   const source = saved()
-  const { wrapper, preview } = mountDrawer(source, reactive(fresh()), true)
+  const { wrapper, app, preview } = mountDrawer(source, reactive(fresh()), true)
   await flushPromises()
   expect(preview).toHaveBeenCalledTimes(1)
   const old = copy(source)
@@ -205,13 +207,13 @@ it('fetches the previous edition on demand and compares only teaching content', 
   old.summary.edition = 1
   old.draft.goal = '旧目标'
   preview.mockResolvedValueOnce({ data: old })
-  await wrapper.get('select[aria-label="对照教案"]').setValue('previous')
+  await selectField(app, '对照教案').choose('previous')
   await flushPromises()
   expect(preview).toHaveBeenLastCalledWith(300, expect.any(AbortSignal))
   expect(wrapper.text()).toContain('旧目标')
   expect(wrapper.text()).toContain('有变化的项目　学习目标')
   expect(wrapper.text()).not.toContain('不应复用的结果')
-  await wrapper.get('select[aria-label="对照教案"]').setValue('current')
+  await selectField(app, '对照教案').choose('current')
   expect(wrapper.text()).not.toContain('旧目标')
   expect(preview).toHaveBeenCalledTimes(2)
 })

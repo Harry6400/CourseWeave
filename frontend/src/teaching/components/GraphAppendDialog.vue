@@ -65,7 +65,7 @@ async function submit() {
     <section class="import-panel">
       <template v-if="!preview">
         <label for="material">选择一份课程材料</label>
-        <input id="material" type="file" accept=".pptx,.docx,.pdf,.txt,.md" :disabled="busy" @change="selectFile">
+        <input data-teaching-field id="material" type="file" accept=".pptx,.docx,.pdf,.txt,.md" :disabled="busy" @change="selectFile">
         <p>支持 PPTX、文字版 PDF、DOCX 和 UTF-8 文本（TXT、MD）。单份不超过 20 MB。</p>
         <p>生成时会将课程名称和材料正文发送给已配置的模型。请使用可共享的材料，移除个人信息。确认导入前不会修改图谱。</p>
         <p v-if="append">保留已有知识点和关系。同名候选会标出，确认前可逐项取舍。</p>
@@ -82,7 +82,7 @@ async function submit() {
         <div class="review" tabindex="0" aria-label="候选知识点和关系">
           <article v-for="node in preview.draft.nodes" :key="node.code" :class="{ skipped: !accepted.has(node.code) }">
             <label class="pick">
-              <input v-model="selected" type="checkbox" :value="node.code" :disabled="busy || conflicts.has(node.code)">
+              <input data-teaching-field v-model="selected" type="checkbox" :value="node.code" :disabled="busy || conflicts.has(node.code)">
               <strong>{{ node.name }}</strong>
             </label>
             <small>{{ node.code }} · {{ node.difficulty }}

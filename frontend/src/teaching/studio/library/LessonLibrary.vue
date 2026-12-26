@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { Search, Refresh, Reading } from '@element-plus/icons-vue'
 import { taskTypes } from '../lesson'
 import LessonPreviewPanel from './LessonPreviewPanel.vue'
@@ -87,10 +88,8 @@ function time(iso?: string) {
           clearable
         />
         <div class="filters">
-          <select v-model="type" aria-label="课次类型" :disabled="!!pending">
-            <option value="">全部类型</option>
-            <option v-for="(label, key) in taskTypes" :key="key" :value="key">{{ label }}</option>
-          </select>
+          <TeachingSelect v-model="type" label="课次类型" :disabled="!!pending"
+            :options="[{ value: '', label: '全部类型' }, ...Object.entries(taskTypes).map(([value, label]) => ({ value, label }))]" />
           <el-checkbox v-if="tab === 'versions'" :disabled="!!pending" v-model="latest">仅看最新</el-checkbox>
           <el-button circle :icon="Refresh" aria-label="刷新教案库" :disabled="!!pending" @click="refresh" />
         </div>
@@ -280,16 +279,7 @@ header span {
   padding-inline: 11px;
   font-size: 13px;
 }
-.filters select {
-  min-width: 114px;
-  height: 32px;
-  border: 1px solid #ced9ed;
-  border-radius: 5px;
-  padding-inline: 8px;
-  background: #fff;
-  color: #394968;
-  font: inherit;
-}
+.filters .teaching-select { --picker-width: 136px; }
 .filters .el-button {
   margin-left: auto;
 }

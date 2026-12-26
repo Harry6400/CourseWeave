@@ -1,4 +1,5 @@
-import { mount } from '@vue/test-utils'
+import { selectField } from './selectField'
+import { DOMWrapper, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
@@ -125,11 +126,11 @@ describe('Python projection examples', () => {
 })
 
 function project(start: TopicId, remaining = 24) {
-  const wrapper = mount(PythonLab, {
+  const wrapper = new DOMWrapper(document.body)
+  const app = mount(PythonLab, {
     props: { start, remaining },
     global: {
       plugins: [ElementPlus],
-      stubs: { teleport: true },
     },
   })
   const click = async (name: string) => {
@@ -137,12 +138,12 @@ function project(start: TopicId, remaining = 24) {
     expect(button, name + ' · ' + wrapper.text()).toBeDefined()
     await button!.trigger('click')
   }
-  return { wrapper, click }
+  return { wrapper, app, click }
 }
 
 describe('Python classroom stage', () => {
   it('requires a prediction, keeps results hidden until reached, and clears them on a transfer question', async () => {
-    const { wrapper, click } = project('join')
+    const { wrapper, app, click } = project('join')
     try {
       await nextTick()
       expect(wrapper.get('.predict .lab-primary').attributes('disabled')).toBeDefined()
@@ -175,25 +176,25 @@ describe('Python classroom stage', () => {
       await click('开始推演')
       expect(wrapper.find('.board').exists()).toBe(true)
     } finally {
-      wrapper.unmount()
+      app.unmount()
     }
   })
   it('handles invalid edits, changing topics, and content equality distinctly from object identity', async () => {
-    const { wrapper, click } = project('loop')
+    const { wrapper, app, click } = project('loop')
     try {
       await nextTick()
       await click('修改输入')
-      await wrapper.get('input').setValue('abc')
+      await wrapper.get('.lab-editor input:not([role=combobox])').setValue('abc')
       expect(wrapper.get('[role="alert"]').text()).toContain('整数')
       expect(wrapper.get('.lab-editor .lab-primary').attributes('disabled')).toBeDefined()
-      await wrapper.get('input').setValue('0, -9')
+      await wrapper.get('.lab-editor input:not([role=combobox])').setValue('0, -9')
       await wrapper.get('form').trigger('submit')
       expect(wrapper.text()).toContain('0, -9')
       await click('始终一致')
       await click('开始推演')
       await click('定位首次分歧')
       expect(wrapper.text()).toContain('各步观察结果始终一致')
-      await wrapper.get('select').setValue('alias')
+      await selectField(app, '实验主题').choose('alias')
       expect(wrapper.get('.objects svg').attributes('aria-label')).toContain('对象 1')
       expect(wrapper.find('.explain').exists()).toBe(false)
       await click('追加后')
@@ -201,30 +202,30 @@ describe('Python classroom stage', () => {
       expect(wrapper.text()).toContain('到预测位置仍未分歧')
       await click('下一步')
       expect(wrapper.text()).toContain('预测与推演不同')
-      await wrapper.get('select').setValue('group')
+      await selectField(app, '实验主题').choose('group')
       expect(wrapper.find('.group').exists()).toBe(true)
-      expect(wrapper.emitted('append')).toBeUndefined()
+      expect(app.emitted('append')).toBeUndefined()
     } finally {
-      wrapper.unmount()
+      app.unmount()
     }
   })
   it.each([0, 24])(
     'only appends narration on explicit confirmation with room for all steps (%d)',
     async (remaining) => {
-      const { wrapper, click } = project('group', remaining)
+      const { wrapper, app, click } = project('group', remaining)
       try {
         await nextTick()
         await click('生成讲稿')
-        expect(wrapper.emitted('append')).toBeUndefined()
+        expect(app.emitted('append')).toBeUndefined()
         if (!remaining) {
           expect(wrapper.get('.cue .lab-primary').attributes('disabled')).toBeDefined()
           expect(wrapper.text()).toContain('最多 24 步')
         } else {
           await click('确认追加到讲稿')
-          expect(wrapper.emitted('append')).toEqual([[narration(trace('group', defaults('group')))]])
+          expect(app.emitted('append')).toEqual([[narration(trace('group', defaults('group')))]])
         }
       } finally {
-        wrapper.unmount()
+        app.unmount()
       }
     },
   )

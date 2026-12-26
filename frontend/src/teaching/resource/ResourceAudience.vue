@@ -18,11 +18,11 @@ function toggle(id: number) {
     <legend>发布范围</legend>
     <div class="rooms">
       <label v-for="room in open" :key="room.id">
-        <input type="checkbox" :value="room.id" :checked="scope !== '*' && scope.includes(room.id)" @change="toggle(room.id)" />
+        <input data-teaching-field type="checkbox" :value="room.id" :checked="scope !== '*' && scope.includes(room.id)" @change="toggle(room.id)" />
         {{ roomLabel(room) }}
       </label>
       <label>
-        <input type="checkbox" :checked="scope === '*'" :disabled="!open.length" @change="scope = scope === '*' ? [] : '*'" />
+        <input data-teaching-field type="checkbox" :checked="scope === '*'" :disabled="!open.length" @change="scope = scope === '*' ? [] : '*'" />
         全部教学班
       </label>
     </div>

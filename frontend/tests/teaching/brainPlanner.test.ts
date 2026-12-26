@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { enableAutoUnmount, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { GraphInsight } from '../../src/teaching/api/graphInsight'
@@ -98,9 +99,9 @@ it('takes only the selected lesson to the correct class and graph version', asyn
     props: { index, report, initialNode: 7 },
     global: { stubs: { RouterLink: RouterLinkStub, ElIcon: true } },
   })
-  await wrapper.get('[aria-label="路径起点"]').setValue('8')
+  await selectField(wrapper, '路径起点').choose(8)
   expect(wrapper.find('.primary').exists()).toBe(false)
-  await wrapper.get('[aria-label="路径起点"]').setValue('4')
+  await selectField(wrapper, '路径起点').choose(4)
   expect(wrapper.get('.warning').text()).toContain('最短链')
   await wrapper.findAll('.durations button')[0].trigger('click')
   await wrapper.findAll('.periods button')[1].trigger('click')

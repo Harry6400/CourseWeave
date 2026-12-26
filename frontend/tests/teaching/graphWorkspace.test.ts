@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ElementPlus from 'element-plus'
@@ -143,10 +144,15 @@ it('takes the full prerequisite set to a chosen class, preserves existing choice
     await click('先修路径')
     expect(wrapper.findAll('.steps button')).toHaveLength(6)
     await click('整条带入备课')
-    const target = document.querySelector<HTMLSelectElement>('select[aria-label="选择备课班级"]')!
-    expect(target.options).toHaveLength(2)
-    target.value = '92'
-    target.dispatchEvent(new Event('change'))
+    const target = document.querySelector<HTMLInputElement>('[role=combobox][aria-label="选择备课班级"]')!
+    target.closest<HTMLElement>('.el-select__wrapper')!.click()
+    await flushPromises()
+    const list = document.getElementById(target.getAttribute('aria-controls')!)!
+    const options = list.querySelectorAll<HTMLElement>('[role=option]')
+    expect(options).toHaveLength(2)
+    expect(options[1].textContent).toContain('#92')
+    options[1].click()
+    await flushPromises()
     await click('追加知识点')
     expect(wrapper.text()).toContain('实训三班')
     expect(wrapper.text()).toContain('尚未保存')
@@ -190,7 +196,7 @@ it('lets the teacher narrow a chapter before appending without changing saved to
 it('rejects stale transfers before displaying class selection', async () => {
   const { wrapper, router } = await openWorkspace('/teacher/studio?map=91&v=1&topics=7&tab=keep')
   try {
-    expect(document.querySelector('select[aria-label="选择备课班级"]')).toBeNull()
+    expect(document.querySelector('[role=combobox][aria-label="选择备课班级"]')).toBeNull()
     expect(router.currentRoute.value.query).toEqual({ tab: 'keep' })
     expect(wrapper.text()).not.toContain('尚未保存')
     expect(api.put).not.toHaveBeenCalled()
@@ -270,17 +276,17 @@ it('opens a linked unit on the continuous map when explicitly requested', async 
 it('jumps from the unit directory to the ordered AI lessons and a worked example without writing', async () => {
   const { wrapper } = await openWorkspace('/', false, courseSample)
   try {
-    const menu = wrapper.get('select[aria-label="跳转到单元"]')
-    expect(menu.findAll('option')).toHaveLength(15)
+    const menu = selectField(wrapper, '跳转到单元')
+    expect(menu.labels).toHaveLength(14)
     const id = courseSample.nodes.find(n => n.nodeCode === 'PU14')!.id
-    await menu.setValue(String(id))
+    await menu.choose(id)
     await flushPromises()
     expect(wrapper.get('.hub.chosen').text()).toContain('单元 14 · 8 个知识点')
     expect(wrapper.findAll('.leaf.near i.numbered')).toHaveLength(8)
     const rag = wrapper.get('[aria-label="定位检索增强生成 RAG"]')
     expect(rag.get('i').text()).toBe('6')
     await rag.trigger('click')
-    expect(wrapper.get('.directory strong').text()).toBe('大模型与检索问答')
+    expect(wrapper.get('.directory').text()).toContain('大模型与检索问答')
     expect(wrapper.findAll('.leaf i.numbered')).toHaveLength(0)
     expect(wrapper.get('.hub.near').text()).toContain('单元 14')
     expect(wrapper.get('[aria-label="备课提示"]').text()).toContain('检索没命中')
@@ -394,14 +400,14 @@ it('compares two routes from a shared prerequisite and restores the whole closur
     await click('回溯先修')
     expect(wrapper.find('.backwards').exists()).toBe(true)
     expect(wrapper.get('[aria-label="推演层数"]').attributes('max')).toBe('2')
-    expect(wrapper.get('[aria-label="本层知识点"]').text()).toContain('文件读取')
+    expect(selectField(wrapper, '本层知识点').labels.join(' ')).toContain('文件读取')
     await wrapper.get('[aria-label="推演层数"]').setValue('2')
-    expect(wrapper.get('[aria-label="本层知识点"]').text()).toContain('变量与类型')
-    await wrapper.get('[aria-label="本层知识点"]').setValue('1')
+    expect(selectField(wrapper, '本层知识点').labels.join(' ')).toContain('变量与类型')
+    await selectField(wrapper, '本层知识点').choose(1)
     await flushPromises()
     const steps = () => wrapper.findAll('.steps button').map(n => n.text().split(' · ')[1])
     expect(steps()).toEqual(['变量与类型','文件读取','多键连接'])
-    await wrapper.get('[aria-label="变量与类型之后的先修分支"]').setValue('4')
+    await selectField(wrapper, '变量与类型之后的先修分支').choose(4)
     expect(steps()).toEqual(['变量与类型','数据框','多键连接'])
     expect(wrapper.get('.itinerary').text()).toContain('另有 2 个先修点')
     expect(wrapper.get('.itinerary').text()).toContain('文件读取')

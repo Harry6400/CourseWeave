@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref } from 'vue'
 import { ArrowRight, Check } from '@element-plus/icons-vue'
 import type { TeachingClass } from '../api/classes'
@@ -39,9 +40,8 @@ const tasks = computed(() => {
   <section class="readiness" aria-label="开课核对">
     <header>
       <h2>开课核对</h2>
-      <select v-if="room" :value="room.id" @change="lookup = Number(($event.target as HTMLSelectElement).value); emit('room',lookup)" aria-label="开课核对教学班">
-        <option v-for="r in open" :key="r.id" :value="r.id">{{ roomLabel(r) }}</option>
-      </select>
+      <TeachingSelect v-if="room" :model-value="room.id" label="开课核对教学班"
+        :options="open.map(r => ({ value: r.id, label: roomLabel(r) }))" @change="lookup = $event; emit('room', $event)" />
       <RouterLink v-if="room" :to="{path:'/teacher/workbench',query:!courseInfo(room).courseName || isPython(courseInfo(room).courseName) ? {classId:room.id} : {view:'schedule', courseId:id, lessonClass:room.id}}">进入本班工作台<el-icon><ArrowRight/></el-icon></RouterLink>
     </header>
     <ol>
@@ -60,7 +60,7 @@ const tasks = computed(() => {
 .readiness{margin-top:18px;color:var(--ink);padding:18px 21px;background:linear-gradient(110deg,#e3ecff,#f3f7ff);border:1px solid #dce7fc;border-radius:15px;container-type:inline-size}
 header,li>div,a{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 h2{font-size:17px;margin:0}
-select{border:1px solid #b8ccf5;border-radius:7px;max-width:100%;color:var(--blue-dark);padding:6px 8px;background:white;font-size:13px}
+.teaching-select { --picker-width: 225px; }
 header a{margin-left:auto}
 ol{margin:17px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 li{border-radius:10px;padding:13px 14px;background:white;display:grid;gap:6px;font-size:13px}

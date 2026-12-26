@@ -166,7 +166,7 @@ useTeachingContext(() => ready.value && course.value
       </div>
       <div v-if="ready || classes.length" class="tools">
         <LessonReturn v-if="ready && !busy && course && classId" :course-id="course.id" :class-id="classId" :version="version" />
-        <el-select
+        <el-select popper-class="teaching-options" :show-arrow="false"
           aria-label="教学班"
           :model-value="classId"
           style="width: min(235px, 100%)"
@@ -370,29 +370,67 @@ useTeachingContext(() => ready.value && course.value
         />
       </el-tab-pane>
     </el-tabs>
-    <el-dialog v-model="memoryOpen" title="本班教学偏好" width="min(520px,94vw)">
-      <p>只记录教师确认的教学方式。每次生成前可选择是否带入，不保存模型对话。请勿填写个人信息。</p>
-      <el-radio-group v-model="mode"
-        ><el-radio value="OFF">不记忆</el-radio><el-radio value="SHORT">1 小时</el-radio
-        ><el-radio value="LONG">长期</el-radio></el-radio-group
-      >
-      <el-input
-        v-model="preference"
-        type="textarea"
-        :rows="3"
-        :disabled="mode === 'OFF'"
-        maxlength="200"
-        placeholder="例如，先给反例，再让学生解释数据行如何匹配。"
-      />
-      <p v-if="expires">原记录到期时间 {{ new Date(expires).toLocaleString() }}</p>
-      <template #footer
-        ><el-button @click="remember(true)">删除偏好</el-button
-        ><el-button type="primary" @click="remember()">确认更新</el-button></template
-      >
+    <el-dialog v-model="memoryOpen" title="本班教学偏好" class="studio-preferences" width="min(520px,94vw)"
+      :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
+      <div class="preference-fields">
+        <p>每次生成教案前可选择是否带入偏好。只保存你确认的教学方式，不保存对话。请勿填写个人信息。</p>
+        <div>
+          <b>保留时长</b>
+          <el-radio-group v-model="mode" aria-label="偏好保留时长" :disabled="busy">
+            <el-radio value="OFF">不记忆</el-radio>
+            <el-radio value="SHORT">1 小时</el-radio>
+            <el-radio value="LONG">长期</el-radio>
+          </el-radio-group>
+        </div>
+        <div v-if="mode !== 'OFF'">
+          <b>教学方式</b>
+          <el-input v-model="preference" aria-label="教学方式" type="textarea" :rows="3" maxlength="200"
+            :disabled="busy" show-word-limit placeholder="例如，先给反例，再让学生解释数据行如何匹配。" />
+          <p v-if="!preference.trim()" role="status">填写教学方式后即可保存。</p>
+        </div>
+        <p v-else class="memory-note" role="status">
+          {{ stored ? '确认更新时将询问是否删除已保存的偏好。' : '当前未保存偏好。选择「1 小时」或「长期」后可以填写教学方式。' }}
+        </p>
+        <p v-if="expires">原记录到期时间 {{ new Date(expires).toLocaleString() }}</p>
+        <p v-if="error" role="alert">{{ error }}</p>
+      </div>
+      <template #footer>
+        <div class="preference-actions">
+          <el-button v-if="stored && mode !== 'OFF'" type="danger" text :disabled="busy" @click="remember(true)">删除偏好</el-button>
+          <div>
+            <el-button :disabled="busy" @click="memoryOpen = false">取消</el-button>
+            <el-button type="primary" :loading="busy" :disabled="mode !== 'OFF' && !preference.trim()" @click="remember()">
+              {{ mode === 'OFF' && !stored ? '完成' : '确认更新' }}
+            </el-button>
+          </div>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
 <style>
+/* The dialog can render outside the studio tab. Keep its action groups together. */
+.studio-preferences.el-dialog { padding: clamp(18px, 3vw, 24px); }
+.studio-preferences .el-dialog__header { padding: 0 32px 14px 0; }
+.studio-preferences .preference-fields { display: grid; gap: 18px; color: var(--ink); }
+.studio-preferences .preference-fields b { display: block; margin-bottom: 8px; font-size: 14px; }
+.studio-preferences .preference-fields p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); }
+.studio-preferences .preference-fields [role=alert] { color: #ad3037; }
+.studio-preferences .preference-fields .memory-note { padding: 11px 14px; border-radius: 9px; background: var(--wash); }
+.studio-preferences .preference-fields .el-radio-group { gap: 8px 24px; }
+.studio-preferences .preference-fields .el-radio { margin: 0; }
+.studio-preferences .el-textarea + p { margin-top: 6px; font-size: 13px; }
+.studio-preferences .el-dialog__footer { padding-top: 22px; }
+.studio-preferences .preference-actions, .studio-preferences .preference-actions > div {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+}
+.studio-preferences .preference-actions > div { margin-left: auto; }
+.studio-preferences .preference-actions .el-button { min-height: 38px; margin: 0; }
+.studio-preferences .preference-actions .el-button--danger { color: #b5313e; padding-inline: 6px; }
+@media (max-width: 400px) {
+  .studio-preferences .preference-actions > div { width: 100%; }
+  .studio-preferences .preference-actions > div .el-button { flex: 1; }
+}
 .studio-private.el-overlay {
   background: #fff;
 }
@@ -607,6 +645,8 @@ useTeachingContext(() => ready.value && course.value
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.studio .el-dialog__footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.studio .preference-actions { width: 100%; }
 .studio .el-button + .el-button {
   margin-left: 0;
 }

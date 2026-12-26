@@ -15,11 +15,11 @@ const record = {
   hits: [hit(1), hit(2), hit(3)], confirmed: [hit(1), hit(2), hit(4)],
 }
 let screen: VueWrapper
-async function start() {
+async function start(item = record) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', component: MaterialReview, props: { courseId: 91, record } },
+      { path: '/', component: MaterialReview, props: { courseId: 91, record: item } },
       { path: '/other', component: { template: '<main />' } },
     ],
   })
@@ -49,6 +49,21 @@ async function click(label: string) {
 function unloadBlocked() {
   return !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
 }
+
+it('shows video hits chronologically while saving the original server positions', async () => {
+  const hits = [11, 2, 4].map(second => ({ ...hit(second), second, location: second + ' 秒' }))
+  const video = { ...record, fileName: '片段.mp4', hits, confirmed: [] }
+  await start(video)
+  expect(screen.findAll('.hits button').map(button => button.text())).toEqual(
+    ['2 秒 · 定位原片', '4 秒 · 定位原片', '11 秒 · 定位原片'],
+  )
+  await screen.get('.hits input[type=checkbox]').setValue(true)
+  expect(screen.get('details').text()).toContain('新增 · 连接键 · 2 秒')
+  api.post.mockResolvedValueOnce({ data: { ...video, confirmed: [hits[1]] } })
+  await click('保存引用')
+  expect(api.post.mock.lastCall?.[1].positions).toEqual([1])
+  expect(video.hits[0]!.second).toBe(11)
+})
 
 it('retries only matching after graph import, then only the read if the updated edition failed to load', async () => {
   api.post.mockRejectedValueOnce(new Error('匹配超时')).mockResolvedValueOnce({ data: { resultJson: '{"source":"LOCAL"}' } })

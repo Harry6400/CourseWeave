@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
@@ -62,7 +63,7 @@ it('requires a current graph, fills only blank draft fields and sends the select
   try {
     expect(screen.find('button').exists()).toBe(false)
     await screen.setProps({ version: 2 })
-    await screen.get('select').setValue('分组聚合')
+    await selectField(screen, '选择例题').choose('分组聚合')
     await screen.get('button').trigger('click')
     expect(modelValue.title).toBe('保留原题')
     expect(modelValue.goal).toBe('保留原目标')

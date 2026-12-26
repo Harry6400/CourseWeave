@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { DOMWrapper, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { nextTick } from 'vue'
 import JoinLab from '../../src/teaching/studio/JoinLab.vue'
@@ -239,9 +239,10 @@ describe('counterexample controls', () => {
   })
 
   it('keeps diagnosis out of prediction, reopens a reduced run, and does not auto-append a script', async () => {
-    const stage = mount(PythonLab, {
+    const stage = new DOMWrapper(document.body)
+    const app = mount(PythonLab, {
       props: { start: 'join', remaining: 24 },
-      global: { plugins: [ElementPlus], stubs: { teleport: true } },
+      global: { plugins: [ElementPlus] },
     })
     try {
       await nextTick()
@@ -254,9 +255,9 @@ describe('counterexample controls', () => {
       expect(stage.find('.witness').exists()).toBe(false)
       expect(stage.findAll('.choices button')).toHaveLength(4)
       expect(stage.get('.predict .lab-primary').attributes('disabled')).toBeDefined()
-      expect(stage.emitted('append')).toBeUndefined()
+      expect(app.emitted('append')).toBeUndefined()
     } finally {
-      stage.unmount()
+      app.unmount()
     }
   })
 })

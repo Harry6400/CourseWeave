@@ -27,7 +27,7 @@ watch([tab,result],()=>{ page.value = 0 })
 watch(raw,()=>{ tab.value = rows.value.find(r => r.list.length)?.key ?? 'missing' })
 </script>
 <template>
-  <details class="roster-check" :open="open" @toggle="toggle">
+  <details class="roster-check roster-panel" :open="open" @toggle="toggle">
     <summary><el-icon><Finished/></el-icon>核对外部名单 <span>按学号比对 · 仅本页处理</span></summary>
     <div class="compare">
       <label>粘贴学号列，与「{{ room }}」全班核对
@@ -61,10 +61,11 @@ watch(raw,()=>{ tab.value = rows.value.find(r => r.list.length)?.key ?? 'missing
   </details>
 </template>
 <style scoped>
-.roster-check{border:1px solid #d3e7dc;border-radius:11px;background:#f4faf6;padding:12px 16px;margin:14px 0;font-size:13px;line-height:1.6;color:var(--blue)}
-summary{font-weight:650;color:var(--blue);cursor:pointer}
+.roster-check[open] { padding-bottom: 14px }
+.roster-check > :not(summary) { margin-inline: 16px }
+@media (max-width: 540px) { summary span { display: none } }
 summary span{margin-left:8px;font-weight:400;color:var(--muted)}
-.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:20px;margin-top:12px}
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:20px;margin-top:6px}
 textarea{display:block;width:100%;box-sizing:border-box;padding:10px;margin:7px 0 0;border-radius:8px;border:1px solid #b8ccf5;resize:vertical;font:13px/1.6 monospace}
 .tabs,.items{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .items{margin:10px 0}

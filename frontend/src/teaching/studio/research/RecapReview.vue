@@ -91,7 +91,7 @@ function commit(){
         </label>
         <div class="tools">
           <el-checkbox v-model="permission">我已获准使用本次脱敏转写</el-checkbox>
-          <input type="file" aria-label="转写文件" :disabled="!permission||reading" accept=".txt,.srt,.vtt" @change="read"/>
+          <input data-teaching-field type="file" aria-label="转写文件" :disabled="!permission||reading" accept=".txt,.srt,.vtt" @change="read"/>
         </div>
         <label class="field">课堂转写
           <el-input v-model="raw" :disabled="!permission||reading" type="textarea" aria-label="课堂转写" :rows="5" placeholder="粘贴脱敏文本或选择 UTF-8 的 TXT、SRT、VTT 文件。单份不超过 1 MB。" maxlength="250000"/>

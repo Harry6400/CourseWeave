@@ -68,7 +68,7 @@ function change(next: typeof stage.value) {
         <fieldset v-if="!answer">
           <legend>先预测两种方法的结果</legend>
           <label v-for="option in ['配对完全相同', '行数相同，配对不同', '行数不同']" :key="option">
-            <input v-model="prediction" type="radio" name="join-prediction" :value="option" />{{ option }}
+            <input data-teaching-field v-model="prediction" type="radio" name="join-prediction" :value="option" />{{ option }}
           </label>
           <el-button type="primary" :disabled="!prediction" @click="revealed = true">揭示配对</el-button>
         </fieldset>

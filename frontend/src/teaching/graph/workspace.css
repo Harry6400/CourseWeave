@@ -639,7 +639,7 @@ footer small {
 .toolbar .ask:hover {background:#dce7fc}
 .graph-help {line-height:1.65; font-size:13px}
 .graph-help p { margin:8px 0 0 }
-.context select { min-height:32px; max-width:min(100%,220px); background:white; color:var(--blue-dark); border:1px solid #b8ccf5; padding:4px; border-radius:6px }
+.context .teaching-select { --picker-width: 220px; }
 .toolbar { flex-shrink:0 }
 .toolbar .search { height:34px }
 .toolbar .tool-label { font-size:12px }
@@ -685,4 +685,4 @@ footer small {
 }
 
 .wave-control { width: min(128px, 27%); accent-color: var(--teal) }
-footer select { max-width: min(100%, 18em); min-height: 30px; color: inherit; font: inherit; }
+footer .teaching-select { --picker-width: 18em; }

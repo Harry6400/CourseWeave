@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { TeachingClass } from '../api/classes'
 import { readMembership, roomLabel } from './data'
 const props = defineProps<{ rooms: TeachingClass[] }>()
 const available = computed(() => props.rooms.filter(r => r.status === 'OPEN'))
+const options = computed(() => available.value.map(r => ({ value: r.id, label: roomLabel(r) })))
 const a = ref(available.value[0]?.id)
 const b = ref(available.value[1]?.id)
 const left = computed(() => available.value.find(r => r.id === a.value))
@@ -46,13 +48,12 @@ async function compare() {
 <template>
   <section v-if="available.length > 1" class="compare" aria-label="跨班人数核对">
     <div class="switch">
-      <div><b>跨班人数核对</b><small>按学生去重，计算合班人数</small></div>
-      <select aria-label="班级甲" v-model="a"><option v-for="r in available" :key="r.id" :value="r.id">{{ roomLabel(r) }}</option></select>
+      <TeachingSelect label="班级甲" v-model="a" :options="options" />
       <span>与</span>
-      <select aria-label="班级乙" v-model="b"><option v-for="r in available" :key="r.id" :value="r.id">{{ roomLabel(r) }}</option></select>
+      <TeachingSelect label="班级乙" v-model="b" :options="options" />
       <button :disabled="!left || !right || a===b || loading" @click="compare">{{ loading ? '正在核对…' : '核对人数' }}</button>
     </div>
-    <p v-if="a===b">请选择两个不同的教学班。</p>
+    <p v-if="a===b" role="alert">请选择两个不同的教学班。</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else-if="counts" role="status" class="result">
       <div class="legend">
@@ -67,14 +68,20 @@ async function compare() {
   </section>
 </template>
 <style scoped>
-.compare{background:linear-gradient(108deg,#e7f6ed,var(--wash));border-radius:13px;margin:12px 0 18px;padding:14px 17px;color:var(--blue-dark);font-size:14px}
-.switch,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.switch>div{flex:1 0 165px}
-small{font-size:12px;display:block;color:var(--muted);margin-top:4px}
-select,button{background:white;border:1px solid #b8ccf5;color:var(--blue);padding:8px;border-radius:7px;cursor:pointer;font-size:13px;max-width:100%}
-select{min-width:0;flex:1 1 175px}
-button{background:var(--blue);color:white;font-weight:600;padding:9px 14px}
-button:disabled{opacity:.5;cursor:default}
+.compare { padding: 2px 16px 16px; color: var(--ink); font-size: 14px; }
+.switch { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto; gap: 14px; align-items: center; }
+.switch .teaching-select { width: 100%; }
+.switch span { color: var(--muted); }
+.compare [role=alert] { margin-top: 12px; color: #a73930; }
+.legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+small { display: block; color: var(--muted); font-size: 13px; }
+button { border: 0; background: var(--blue); color: white; padding: 9px 18px; border-radius: 8px; font-weight: 600; min-height: 38px; }
+button:hover:enabled { background: var(--blue-dark); }
+button:disabled { opacity: .55; cursor: default; }
+@container management (max-width: 630px) {
+  .switch { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .switch span { display: none; }
+}
 .result{margin-top:15px;padding-top:12px;border-top:1px solid #b8ccf5}
 .legend{font-size:13px}
 strong{margin-left:auto}
