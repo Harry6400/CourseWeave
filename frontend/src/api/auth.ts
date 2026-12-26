@@ -44,7 +44,7 @@ export interface LoginData {
 }
 
 export function login(data: LoginParams) {
-  return request.post<any, { code: number; data: LoginData }>('/api/auth/login', data)
+  return request.post<any, { code: number; data: LoginData }>('/api/auth/login', data, { skipGlobalErrorMessage: true })
 }
 
 export function register(data: RegisterParams) {

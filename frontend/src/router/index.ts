@@ -25,7 +25,7 @@ router.beforeEach((to) => {
   const token = localStorage.getItem('token') || sessionStorage.getItem('token')
   const authenticated = token && readStoredUser()?.userType === 'TEACHER'
   if (publicPaths.has(to.path)) return authenticated ? '/teacher' : true
-  return authenticated ? true : '/login'
+  return authenticated ? true : { path: '/login', query: { next: to.fullPath } }
 })
 
 export default router

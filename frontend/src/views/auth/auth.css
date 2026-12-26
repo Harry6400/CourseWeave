@@ -49,6 +49,8 @@
 .auth-panel .submit-btn { color: white; background: var(--blue); }
 .auth-panel .submit-btn:enabled:hover { background: var(--blue-dark); }
 .auth-panel .code-btn { color: var(--blue); background: var(--soft); }
+.auth-panel .submit-btn, .auth-panel .code-btn { transition: background-color .14s, transform .12s; }
+.auth-panel .submit-btn:active:enabled, .auth-panel .code-btn:active:enabled { transform: scale(.988); }
 .auth-panel button:disabled { cursor: default; opacity: .62; }
 .auth-panel a { color: var(--blue); text-decoration: none; text-align: center; }
 .auth-panel a:hover { text-decoration: underline; }

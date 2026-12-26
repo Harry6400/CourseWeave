@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { sendVerificationCode } from '../../api/auth'
 import { useUserStore } from '../../stores/user'
 
 
 const router = useRouter()
+const route = useRoute()
+const loginPage = computed(() => ({ path: '/login', query: { next: route.query.next } }))
 const userStore = useUserStore()
 
 const isSubmitting = ref(false)
@@ -119,7 +121,7 @@ const handleSubmit = async () => {
     })
 
     ElMessage.success({ message: '注册成功，请登录', duration: 2200 })
-    router.push('/login')
+    router.push(loginPage.value)
   } catch (err: any) {
     errorMessage.value = err?.message || '注册失败，请重试'
   } finally {
@@ -270,7 +272,7 @@ onBeforeUnmount(() => {
             {{ isSubmitting ? '正在提交...' : '立即注册' }}
           </button>
 
-          <a class="login-link" href="/">返回登录</a>
+          <RouterLink class="login-link" :to="loginPage">返回登录</RouterLink>
         </form>
       </section>
     </div>

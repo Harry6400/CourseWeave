@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { resetPassword, sendVerificationCode } from '../../api/auth'
 
 const router = useRouter()
+const route = useRoute()
+const loginPage = computed(() => ({ path: '/login', query: { next: route.query.next } }))
 
 const isSubmitting = ref(false)
 const isSendingCode = ref(false)
@@ -102,7 +104,7 @@ const handleSubmit = async () => {
       confirmPassword: form.confirmPassword,
     })
     ElMessage.success({ message: '密码重置成功，请返回登录', duration: 2200 })
-    router.push('/login')
+    router.push(loginPage.value)
   } catch (err: any) {
     errorMessage.value = err?.message || '密码重置失败，请重试'
   } finally {
@@ -238,7 +240,7 @@ onBeforeUnmount(() => {
             {{ isSubmitting ? '正在重置...' : '重置密码' }}
           </button>
 
-          <a class="login-link" href="/">返回登录</a>
+          <RouterLink class="login-link" :to="loginPage">返回登录</RouterLink>
         </form>
       </section>
     </div>

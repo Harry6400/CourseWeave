@@ -53,7 +53,9 @@ request.interceptors.response.use(
       localStorage.removeItem('user')
       sessionStorage.removeItem('token')
       sessionStorage.removeItem('user')
-      window.location.href = '/login'
+      const { pathname, search, hash } = window.location
+      const next = pathname.startsWith('/teacher/') ? '?next=' + encodeURIComponent(pathname + search + hash) : ''
+      window.location.replace('/login' + next)
       return Promise.reject(error)
     }
 
