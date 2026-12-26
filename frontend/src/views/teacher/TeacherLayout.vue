@@ -108,7 +108,7 @@ onUnmounted(() => window.clearTimeout(toastTimer))
     <a class="skip" :inert="mobileNav" href="#main-content" @click.prevent="main?.focus()">跳到主要内容</a>
     <aside ref="navigation" :role="mobileNav ? 'dialog' : undefined" :aria-modal="mobileNav || undefined" aria-label="教师菜单" id="teacher-menu" :class="{ visible: mobileNav }" class="teacher-sidebar">
       <RouterLink class="brand" :to="destination('/teacher/workbench')" aria-label="文枢工作台" @click="closeNav">
-        <img src="/favicon.svg" alt="" width="32" height="32"><span>文枢</span>
+        <img src="/favicon.svg" alt="" width="27" height="27"><span>文枢</span>
       </RouterLink>
       <button v-if="mobileNav" class="nav-close" aria-label="收起菜单" @click="closeNav"><el-icon><Close /></el-icon></button>
       <nav aria-label="教师端导航">
@@ -187,7 +187,7 @@ onUnmounted(() => window.clearTimeout(toastTimer))
           <span v-if="route.name !== 'teacher-workbench'" class="crumb">
             <span v-if="section !== title">{{ section }}</span>
             <RouterLink v-if="detailTitle" :to="destination('/teacher/courses')">{{ title }}</RouterLink>
-            <b>{{ detailTitle || title }}</b>
+            <b aria-current="page">{{ detailTitle || title }}</b>
           </span>
         </div>
         <div id="teacher-tools"></div>
@@ -214,32 +214,36 @@ onUnmounted(() => window.clearTimeout(toastTimer))
 .skip { position: absolute; left: -1000px; z-index: 150; padding: 12px 20px; color: var(--blue); background: white; }
 .skip:focus { left: 16px; top: 10px; }
 .workspace-body:focus-visible { outline-offset: -3px; }
-.teacher-admin-layout { display: flex; height: 100dvh; color: var(--ink); background: var(--wash); font-size: 14px; }
+.teacher-admin-layout {
+  --topbar-height: 48px;
+  --gutter: clamp(16px, 1.6vw, 32px);
+  --page-pad: 16px var(--gutter) 24px;
+  display: flex; height: 100dvh; color: var(--ink); background: var(--wash); font-size: 14px; }
 .teacher-sidebar {
-  flex: none; display: flex; flex-direction: column; width: 204px; background: white;
+  flex: none; display: flex; flex-direction: column; width: clamp(176px, 15vw, 192px); background: white;
   border-right: 1px solid var(--line); transition: width .17s cubic-bezier(.2,.75,.3,1);
 }
 .brand, nav a, .fold, .user-entry, .teacher-topbar { display: flex; align-items: center; gap: 12px; }
 button, a { background: none; border: none; color: inherit; text-decoration: none; }
-.brand { padding-left: 28px; height: 64px; flex: none; color: var(--blue); font-size: 22px; font-weight: 700; gap: 9px; }
-nav { padding: 10px 14px; flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: #d8e1f3 transparent; }
+.brand { padding-left: 22px; height: var(--topbar-height); flex: none; color: var(--blue); font-size: 19px; font-weight: 700; gap: 9px; }
+nav { padding: 8px 10px; flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: #d8e1f3 transparent; }
 .group + .group { margin-top: 15px; }
 .group-title { margin: 0 15px 8px; font-size: 12px; color: var(--muted); }
 .group:first-child .group-title { display: none; }
-nav a, .fold { font-weight: 500; color: #415171; border-radius: 8px; padding: 0 15px; height: clamp(35px, 4.4vh, 43px); white-space: nowrap; }
+nav a, .fold { font-weight: 500; color: #415171; border-radius: 8px; padding: 0 15px; height: clamp(32px, 4.25vh, 40px); white-space: nowrap; }
 nav a + a { margin-top: 2px; }
 nav a:hover, .fold:hover, .user-entry:hover { background: var(--wash); color: var(--blue); }
 nav a.active { background: var(--soft); color: var(--blue); font-weight: 600; }
-.menu-icon, .fold .el-icon { width: 19px; height: 19px; flex: none; font-size: 19px; }
+.menu-icon, .fold .el-icon { width: 17px; height: 17px; flex: none; font-size: 17px; }
 .menu-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .menu-icon svg[xmlns] { fill: currentColor; stroke: none; }
 .fold { margin: 10px 14px; color: var(--muted); }
 .workspace-shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.teacher-topbar { height: 64px; flex: none; background: white; border-bottom: 1px solid var(--line); padding: 0 var(--gutter); gap: 16px; }
+.teacher-topbar { height: var(--topbar-height); flex: none; background: white; border-bottom: 1px solid var(--line); padding: 0 var(--gutter); gap: 12px; }
 #teacher-context { flex: 1; min-width: 0; color: var(--muted); font-weight: 500; }
-.user-entry { gap: 8px; padding: 5px; border-radius: 8px; color: var(--ink); }
+.user-entry { gap: 7px; padding: 4px; font-size: 13px; border-radius: 8px; color: var(--ink); }
 .user-name { max-width: 110px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.avatar { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--soft); font-weight: 600; color: var(--blue); }
+.avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--soft); font-weight: 600; color: var(--blue); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .workspace-body { overflow: auto; flex: 1; container-type: inline-size; }
 .toast { position: fixed; top: 18px; max-width: 90vw; left: 50%; transform: translateX(-50%); color: white; padding: 11px 20px; border-radius: 9px; background: var(--ink); z-index: 5000; }
@@ -249,7 +253,7 @@ nav a.active { background: var(--soft); color: var(--blue); font-weight: 600; }
 @media (min-width: 901px) {
   .collapsed .teacher-sidebar { width: 76px; }
   .collapsed :is(.menu-label, .group-title, .brand span) { display: none; }
-  .collapsed .brand { padding-left: 22px; }
+  .collapsed .brand { justify-content: center; padding-left: 0; }
 }
 @media (max-width: 900px) {
   .teacher-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 101; visibility: hidden; transform: translateX(-100%); transition: transform .15s ease-in, visibility 0s .15s; }
@@ -257,21 +261,23 @@ nav a.active { background: var(--soft); color: var(--blue); font-weight: 600; }
   .shade { display: block; position: fixed; inset: 0; background: #17254455; z-index: 100; }
   .hamburger { display: grid; place-items: center; font-size: 22px; padding: 6px; }
   .fold, .user-name { display: none; }
-  .teacher-topbar { height: 60px; gap: 8px; padding: 0 12px; }
+  .teacher-admin-layout { --topbar-height: 52px; --gutter: 12px; --page-pad: 12px var(--gutter) 20px; }
+  .teacher-topbar { gap: 8px; padding: 0 12px; }
 }
 .teacher-sidebar { overflow: hidden; }
 #teacher-tools:empty, .nav-close { display: none; }
-.crumb { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-.crumb > * + *::before { content: '/'; margin-right: 12px; color: #98a6bc; font-weight: 400; }
+#teacher-context:has(.crumb) { display: flex; align-items: center; gap: 18px; }
+.crumb { display: flex; align-items: center; gap: 9px; white-space: nowrap; font-size: 13px; }
+.crumb > * + *::before { content: '/'; margin-right: 9px; color: #98a6bc; font-weight: 400; }
 .crumb a:hover { color: var(--blue); }
-.crumb b { color: var(--ink); font-weight: 600; }
+.crumb b { color: var(--ink); font-size: 16px; font-weight: 600; }
 .group-title { letter-spacing: .05em; }
 .brand { letter-spacing: .035em; }
-nav a { position: relative; gap: 13px; }
+nav a { position: relative; gap: 11px; }
 nav a.active::before { content: ''; position: absolute; width: 3px; left: 0; height: 43%; background: var(--blue); border-radius: 4px; }
 nav a, .fold, .user-entry, .shade { transition: color .12s, background-color .14s; }
 nav a:active, .fold:active { background-color: #dfe9fc; }
-.fold { border-top: 1px solid var(--line); border-radius: 0; margin-block: 6px 8px; min-height: 42px; white-space: nowrap; }
+.fold { border-top: 1px solid var(--line); border-radius: 0; margin-block: 4px; min-height: 36px; white-space: nowrap; }
 .menu-label { overflow: hidden; }
 .workspace-body { scrollbar-gutter: stable; overscroll-behavior-y: contain; }
 @media (min-width:901px) {
@@ -280,9 +286,10 @@ nav a:active, .fold:active { background-color: #dfe9fc; }
   .collapsed nav a { height: 39px; }
 }
 @media (min-width:901px) and (max-height:820px) {
-  .group + .group { margin-top: 9px; }
-  .group-title { margin-bottom: 4px; }
-  .teacher-sidebar nav { padding-block: 5px; }
+  .group + .group { margin-top: 7px; }
+  .group-title { margin-bottom: 3px; }
+  .teacher-sidebar nav { padding-block: 4px; }
+  nav a + a { margin-top: 1px; }
 }
 @media (max-width:900px) {
   .teacher-sidebar { width: min(280px,86vw); }
@@ -290,7 +297,7 @@ nav a:active, .fold:active { background-color: #dfe9fc; }
   .nav-close { display: grid; place-items: center; position: absolute; top: 12px; right: 15px; width: 40px; height: 40px; font-size: 19px; }
   .teacher-sidebar nav a { min-height: 44px; }
   .hamburger { width: 40px; height: 40px; }
-  .user-entry { gap: 4px; }
+  .user-entry { gap: 4px; min-height: 40px; }
   .workspace-body { scrollbar-gutter: auto; }
   .shade { animation: shade-in .15s ease-out; }
   @keyframes shade-in { from { opacity: 0; } }
