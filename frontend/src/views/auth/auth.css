@@ -33,12 +33,34 @@
 .auth-panel :is(.input-wrapper,.register-field,.forgot-field):focus-within {
   border-color: var(--blue); box-shadow: 0 0 0 3px var(--soft);
 }
-.auth-panel :is(input:not([type=checkbox]),select) {
+.auth-panel input:not([type=checkbox], .el-select__input) {
   color: inherit; min-width: 0; flex: 1; height: 44px;
   border: 0; outline: none; font: inherit; background: transparent;
 }
 .auth-panel label { white-space: nowrap; }
-.auth-panel svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; }
+.auth-panel :is(.field-icon, .visibility-btn) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; }
+.auth-panel .school-picker { flex: 1; min-width: 0; }
+.auth-panel .school-picker .el-select__wrapper {
+  box-shadow: none; min-height: 44px; padding: 0; background: transparent; font: inherit;
+}
+.auth-panel .school-picker .el-select__placeholder { color: var(--ink); }
+.auth-panel .school-picker .el-select__placeholder.is-transparent, .auth-panel .school-picker .el-select__caret { color: var(--muted); }
+.auth-panel .school-picker input:focus-visible { outline: none; }
+.auth-school-options.el-popper {
+  border: 1px solid var(--line); border-radius: 11px; overflow: hidden;
+  box-shadow: 0 5px 12px #2038640b, 0 12px 32px #2038641a;
+}
+.auth-school-options .el-select-dropdown__list { padding: 5px; }
+.auth-school-options .el-select-dropdown__wrap { max-height: min(318px, 45dvh); overscroll-behavior: contain; }
+.auth-school-options .el-select-dropdown__item {
+  padding: 0 32px 0 12px; height: 40px; line-height: 40px; color: var(--ink); border-radius: 7px;
+}
+.auth-school-options .el-select-dropdown__item.is-hovering { background: var(--wash); }
+.auth-school-options .el-select-dropdown__item.is-selected { color: var(--blue-dark); background: var(--soft); font-weight: 600; }
+.auth-school-options .el-select-dropdown__item.is-selected::after {
+  content: ""; position: absolute; right: 14px; top: 15px; width: 10px; height: 5px;
+  border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
 .auth-panel .field-icon, .auth-panel .visibility-btn { display: flex; color: var(--muted); }
 .auth-panel :is(.code-row,.form-actions,.action-links,.remember-box) { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .auth-panel .form-actions { justify-content: space-between; }
@@ -82,7 +104,8 @@
   @keyframes submitting { to { transform: rotate(1turn); } }
 }
 @media (max-width: 600px) {
-  .auth-panel :is(input:not([type=checkbox]),select) { font-size: 16px; }
+  .auth-panel input:not([type=checkbox], .el-select__input), .auth-panel .school-picker { font-size: 16px; }
+  .auth-school-options .el-select-dropdown__item { height: 44px; line-height: 44px; }
   .auth-panel .code-row { gap: 6px; }
 }
 @media (max-width: 370px) {

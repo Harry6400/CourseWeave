@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useFieldFeedback } from './fieldFeedback'
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watchPostEffect } from 'vue'
 import { View, Hide } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElOption, ElSelect } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { sendVerificationCode } from '../../api/auth'
 import { useUserStore } from '../../stores/user'
@@ -18,6 +18,15 @@ const isSendingCode = ref(false)
 const codeCountdown = ref(0)
 const formRoot = ref<HTMLFormElement>()
 const { errorMessage, clearError, flag, feedback, focusField } = useFieldFeedback(formRoot)
+// ElSelect passes additional attributes to a wrapper. Describe the focusable combobox itself.
+watchPostEffect(() => {
+  const school = formRoot.value?.elements.namedItem('school')
+  if (!(school instanceof HTMLInputElement)) return
+  for (const [name, value] of Object.entries(feedback('school'))) {
+    if (value == null) school.removeAttribute(name)
+    else school.setAttribute(name, String(value))
+  }
+})
 let codeTimer: number | undefined
 
 const form = reactive({
@@ -138,7 +147,7 @@ onBeforeUnmount(() => {
         <h2 class="register-title">教师注册</h2>
 
         <form ref="formRoot" novalidate @input="clearError" class="register-form" @submit.prevent="handleSubmit">
-          <div class="register-field" :class="{ placeholder: !form.school }">
+          <div class="register-field">
             <span class="field-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
                 <path d="M3 10.5 12 4l9 6.5" />
@@ -147,12 +156,11 @@ onBeforeUnmount(() => {
               </svg>
             </span>
             <label for="school">学校</label>
-            <select id="school" v-model="form.school" name="school" v-bind="feedback('school')">
-              <option value="" disabled>请选择学校</option>
-              <option v-for="university in universityOptions" :key="university" :value="university">
-                {{ university }}
-              </option>
-            </select>
+            <ElSelect id="school" name="school" v-model="form.school" placeholder="请选择学校"
+              class="school-picker" popper-class="auth-school-options" :show-arrow="false" :offset="8"
+              @change="clearError">
+              <ElOption v-for="university in universityOptions" :key="university" :value="university" :label="university" />
+            </ElSelect>
           </div>
 
           <div class="register-field">
