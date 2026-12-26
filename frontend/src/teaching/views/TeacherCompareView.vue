@@ -5,6 +5,7 @@ import { useTeachingContext } from '../navigation/context'
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FindButton from '../navigation/FindButton.vue'
+import PageContext from '../components/PageContext.vue'
 import { Document, Right, Upload, Collection, User, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { classCourseName, getAllClasses, type TeachingClass } from '../api/classes'
 import type { KnowledgeNodeRecord } from '../api/knowledge'
@@ -203,7 +204,7 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
   <div class="compare" v-loading="loading">
     <header>
       <div>
-        <div class="title-line"><h1 class="page-title">班级对照</h1>
+        <div class="title-line"><PageContext title="班级对照" note="按章节核对各班资料，定位缺口" />
           <FindButton :ordinary="!!course && !isPython(classCourseName(course))" :course-id="course?.id" :class-id="target?.status === 'OPEN' ? target.id : undefined" />
         </div>
         <TeachingSelect v-if="courses.length" label="切换课程" :model-value="course?.id" :disabled="saving"
@@ -338,31 +339,35 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
 .compare { padding: var(--page-pad); min-height: 340px; overflow-wrap: anywhere; }
 header, .toolbar, .file, .direction, .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 header, .toolbar { justify-content: space-between; }
-header { margin-bottom: 22px; }
+header { margin-bottom: 12px; }
 header > div { min-width: 0; max-width: 100%; }
-header .el-button { margin: 0; }
-h1, h2 { margin: 0; }
-h2 { font-size: 18px; font-weight: 600; }
+header .el-button { margin: 0; font-size: 13px; height: 32px; padding-inline: 11px; }
+header .teaching-select :deep(.el-select__wrapper) { min-height: 32px; font-size: 13px; padding-block: 4px; }
+@media (pointer: coarse) {
+  header .el-button, header .teaching-select :deep(.el-select__wrapper) { min-height: 40px; }
+}
+h2 { margin: 0; }
+h2 { font-size: 16px; font-weight: 600; }
 
-.spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 29%); gap: 22px; align-items: start; }
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 29%); gap: 16px; align-items: start; }
 section, aside { background: white; border: 1px solid var(--line); border-radius: 13px; min-width: 0; overflow: hidden; }
-.toolbar, aside { padding: 22px 24px; }
+.toolbar, aside { padding: 12px 16px; }
 button:where(:not(.el-button)) { color: var(--muted); border: none; background: none; }
 button:where(:not(.el-button)):hover, a:hover { color: var(--blue-dark); background: var(--soft); }
 .segment { background: var(--wash); padding: 4px; border-radius: 8px; }
 .segment button { padding: 6px 12px; font-size: 13px; border-radius: 5px; }
 .segment button[aria-pressed=true] { color: var(--blue); background: white; box-shadow: 0 1px 4px #15204620; }
-.scroller { overflow: auto; max-height: 64vh; }
+.scroller { overflow: auto; max-height: max(340px, calc(100dvh - 270px)); }
 table { border-spacing: 0; width: 100%; text-align: left; }
-td, th { padding: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 163px; height: 58px; }
-th { padding: 14px 20px; font-weight: 500; }
+td, th { padding: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 151px; height: 49px; }
+th { padding: 10px 14px; font-weight: 500; }
 th:first-child { min-width: 190px; position: sticky; left: 0; z-index: 1; background: white; }
 thead th, thead th:first-child { background: var(--wash); color: var(--muted); position: sticky; top: 0; z-index: 2; font-size: 13px; }
 thead th:first-child { z-index: 3; }
 th.child { padding-left: 32px; }
 small, p, footer { font-size: 13px; color: var(--muted); line-height: 1.75; }
 th small { margin-right: 7px; }
-td button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px 18px; width: 100%; height: 100%; }
+td button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 14px; width: 100%; height: 100%; }
 td button:focus-visible { outline-offset: -4px; }
 .gap, .alert { color: #905118; background: #fff9ed; }
 td button[aria-pressed=true], th.pinned { color: var(--blue); background: var(--soft); }
@@ -376,7 +381,7 @@ footer, .back { display: block; border-top: 1px solid var(--line); padding: 16px
 aside:focus-visible { outline-offset: -3px; }
 aside b, a { color: var(--blue); text-decoration: none; }
 aside h2 { font-size: 21px; margin: 10px 0; }
-header .teaching-select { margin-top: 9px; --picker-width: 282px; }
+header .teaching-select { --picker-width: 282px; }
 .teaching-select.topic-picker { width: 100%; }
 .paper + .paper, .paper + article { margin-top: 12px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--line); }
@@ -403,7 +408,7 @@ header .teaching-select { margin-top: 9px; --picker-width: 282px; }
 .title-line, .detail-tools, .detail-tools button { display: flex; align-items: center; gap: 8px; }
 .title-line { gap: 14px; }
 .toolbar small { display: block; margin-top: 4px; }
-.toolbar { padding-block: 17px; }
+.toolbar { padding-block: 11px; }
 
 .scroller { scroll-padding: 64px 0 0 190px; }
 .scroller:focus-visible { outline-offset: -3px; }

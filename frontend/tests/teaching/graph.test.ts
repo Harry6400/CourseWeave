@@ -3,6 +3,8 @@ import {
   indexGraph,
   findNodes,
   vicinity,
+  neighborhood,
+  connectionTo,
   learningPath,
   edgeProblem,
   isPrior,
@@ -17,6 +19,20 @@ const g = indexGraph(nodes, edges, [
   { id: 2, title: '数据分析' },
 ])
 describe('Python graph', () => {
+  it('按最近距离去重，路径沿用原边方向并且不穿过悬空边', () => {
+    const links = [[2, 1], [2, 3], [4, 1], [3, 4], [1, 4], [5, 3], [3, 3], [5, 900]].map(
+      ([sourceNodeId, targetNodeId], id) => ({ id, sourceNodeId: sourceNodeId!, targetNodeId: targetNodeId!, relationType: 'RELATED' }),
+    )
+    const index = indexGraph(nodes, links, [])
+    const area = neighborhood(index, 1, 3)
+    expect(area.layers).toEqual([[2, 4], [3], [5]])
+    expect(connectionTo(area, 5).map(item => item.id)).toEqual([1, 2, 3, 5])
+    expect(connectionTo(area, 5).map(item => item.edge?.id)).toEqual([undefined, 0, 1, 5])
+    expect(connectionTo(area, 900)).toEqual([])
+    expect(connectionTo(neighborhood(index, 1, 2), 5)).toEqual([])
+    expect(connectionTo(area, 1)).toEqual([{ id: 1 }])
+  })
+
   it('ranks and intersects chapter, code and description, discarding dangling edges', () => {
     expect(g.hub.id).toBe(7)
     expect(findNodes(g, '  py07  错配 数据分析 ').map((n) => n.id)).toEqual([7])

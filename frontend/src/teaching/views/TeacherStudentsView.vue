@@ -229,9 +229,19 @@ useTeachingContext(() => target.value?.courseId ? {
 <template>
   <div ref="host" class="student-page teaching-page manage-view">
     <TeachingPageHeader title="学生管理" :ordinary="!!target && target.courseId !== python?.id" :course-id="target?.courseId ?? python?.id ?? rooms[0]?.id" :class-id="target?.id" @local="localTool"
-      :description="target ? roomLabel(target) + ' · 查看、导入或核对本班名单' : '选班后可核对学号、导入名单或从学生库添加成员。'"
+      :description="target ? roomLabel(target) : '选择教学班后可粘贴学号核对名单'"
       :loading="loading" :error="error" @retry="load">
+      <template v-if="rooms.length && !error" #trail>
+        <h2>学生名单</h2>
+        <span v-if="!loading && !unavailable" class="subtext" aria-live="polite">
+          {{ target ? '本班' : '跨班去重后' }}共 {{ roster.length }} 人
+          <template v-if="search || major"> · 匹配 {{ filtered.length }} 人</template>
+        </span>
+      </template>
       <RouterLink class="route-link" to="/teacher/classes">班级管理</RouterLink>
+      <el-button v-if="rooms.length && !error" :icon="Download" :disabled="loading || !filtered.length" :loading="exporting"
+        class="export-roster" title="导出筛选结果" aria-label="导出筛选结果" @click="exportResults">导出名单</el-button>
+      <el-button v-if="target && canEditRoster && !error" :icon="Plus" :disabled="busy || loading" @click="showStudent('new')">新建学生并入班</el-button>
       <template v-if="!loading && !error && canEditRoster">
         <el-button :icon="Upload" :disabled="busy" @click="importing = true">批量导入</el-button>
         <el-button type="primary" :icon="Plus" :disabled="busy" @click="adding = true">从学生库添加</el-button>
@@ -248,19 +258,6 @@ useTeachingContext(() => target.value?.courseId ? {
       <RouterLink class="route-link primary" to="/teacher/courses?action=create">开设课程</RouterLink>
     </section>
     <section v-else-if="rooms.length && !error" class="surface">
-      <div class="panel-heading">
-        <div>
-          <h2>学生名单</h2>
-          <span v-if="!loading && !unavailable" class="subtext" aria-live="polite">
-            {{ target ? '本班' : '跨班去重后' }}共 {{ roster.length }} 人
-            <template v-if="search || major"> · 匹配 {{ filtered.length }} 人</template>
-          </span>
-        </div>
-        <div class="button-row">
-          <el-button v-if="target && canEditRoster" :icon="Plus" :disabled="busy || loading" @click="showStudent('new')">新建学生并入班</el-button>
-          <el-button :icon="Download" :disabled="loading || !filtered.length" :loading="exporting" @click="exportResults">导出筛选结果</el-button>
-        </div>
-      </div>
       <div class="filter-strip">
         <el-select popper-class="teaching-options" :show-arrow="false" :model-value="target?.id ?? (scoped ? undefined : allCourses ? 'all' : 0)" :disabled="busy" aria-label="筛选教学班"
           placeholder="请选择教学班" filterable @change="switchRoom">
@@ -284,9 +281,9 @@ useTeachingContext(() => target.value?.courseId ? {
         <RosterCheck v-if="!loading && target" :key="target.id" :room="scopeLabel" :roster="roster" :busy="busy"
           :open="checkRoll" @toggle="checkRoll = $event"
           @lookup="major = ''; search = $event" />
-        <div v-else-if="!loading && !scoped && rooms.length" class="roster-hint roster-panel">
+        <div v-else-if="!loading && !scoped && rooms.length && checkRoll" class="roster-hint roster-panel">
           <el-icon aria-hidden="true"><InfoFilled /></el-icon>
-          {{ checkRoll ? '核对外部名单前，请先在上方选择一个教学班。' : '选择一个教学班后，可粘贴学号核对两份名单。' }}
+          核对外部名单前，请先在上方选择一个教学班。
         </div>
         <div v-if="!canEditRoster && !loading" class="read-only">
           当前没有可编辑的开放班。可查看或导出这份名单。

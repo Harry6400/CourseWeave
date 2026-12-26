@@ -66,9 +66,10 @@ dialog::backdrop{background:#14234557}
 .surface-index{padding:clamp(14px,3vw,28px)}
 .modal-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
 .modal-title h2{margin:0;font-size:19px}
-button.jump { background:var(--wash); border-color:var(--line); color:#415171; min-height:36px; gap:8px; padding-inline:12px; font-weight:500; transition:background-color .12s, border-color .12s; }
+button.jump { background:var(--wash); border-color:var(--line); color:#415171; min-height:32px; gap:6px; padding:4px 10px; font-weight:500; transition:background-color .12s, border-color .12s; }
 .jump kbd { font:12px system-ui; border-radius:4px; padding:1px 5px; background:white; color:var(--muted); border:1px solid var(--line); }
-.jump i { font-size:17px; }
+.jump i { font-size:16px; }
+@media(pointer:coarse){button.jump{min-height:40px;min-width:40px;justify-content:center}}
 .modal-title button { padding:8px; color:var(--muted); border:0; font-size:18px; }
 @media(max-width:1050px){.jump kbd{display:none}}
 @media(max-width:700px){button.jump{padding:8px;background:transparent;border:0}.jump span{display:none}.jump i{font-size:20px}}

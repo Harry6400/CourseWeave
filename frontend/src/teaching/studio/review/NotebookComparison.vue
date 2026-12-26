@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { DocumentChecked } from '@element-plus/icons-vue'
 import { useTeachingChanges } from '../../flow/changes'
 import type { studio } from '../../api/studio'
 import { restoreData, type Notebook } from '../lesson'
@@ -60,7 +61,9 @@ async function compare(quiet = false) {
 
 <template>
   <section aria-label="本班保存版本">
-    <el-button link :loading="checking" :disabled="busy" @click="compare()">核对保存版本</el-button>
+    <el-button link :loading="checking" :disabled="busy" title="核对保存版本" aria-label="核对保存版本" @click="compare()">
+      <el-icon v-if="!checking" class="check-icon"><DocumentChecked /></el-icon><span class="check-label">核对保存版本</span>
+    </el-button>
     <span v-if="message" role="alert">{{ message }}</span>
     <div v-if="latest && diff" class="note" role="status">
       <strong>本页基于 V{{ revision }} · 已保存 V{{ latest.revision }}</strong>

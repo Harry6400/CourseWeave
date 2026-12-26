@@ -112,8 +112,42 @@ it('moves points with the keyboard, undoes the move and narrows the view to real
     expect(current.attributes('style')).toBe(before)
     await click('查看邻域')
     expect(wrapper.findAll('.point')).toHaveLength(6)
-    await click('2 跳')
+    await click('两步内')
     expect(wrapper.findAll('.point').length).toBeGreaterThan(6)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('同一知识点的三步范围可逐层阅读、搜索、切回完整图及重新定中心', async () => {
+  const { wrapper, click } = await openWorkspace('/?nodeId=1&view=panorama', false, courseSample)
+  try {
+    await click('局部探索')
+    await click('三步内')
+    expect(wrapper.get('.nearby b').text()).toBe('变量与类型')
+    expect(wrapper.get('.range-size').text()).toBe('104 个点 · 264 条关系')
+    expect(wrapper.findAll('.stops').map(column => column.findAll('button').length)).toEqual([11, 44, 48])
+    expect(wrapper.find('.graph-surface').exists()).toBe(false)
+    const target = wrapper.findAll('.stops')[2]!.findAll('button')[2]!
+    await target.trigger('click')
+    expect(wrapper.get('.destination').text()).toBe(target.text())
+    expect(wrapper.findAll('.edge[aria-label]')).toHaveLength(3)
+    expect(wrapper.findAll('.stops .along')).toHaveLength(3)
+    await click('完整连线')
+    expect(wrapper.findAll('.point')).toHaveLength(104)
+    await click('分层查看')
+    expect(wrapper.get('.destination').text()).toBe(target.text())
+    await click('两步内')
+    expect(wrapper.find('.destination').exists()).toBe(false)
+    const search = wrapper.get('input[aria-label="搜索知识点"]')
+    await search.setValue('列表与字典')
+    await search.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.get('.destination').text()).toBe('列表与字典')
+    await click('以所选为中心')
+    expect(wrapper.get('.nearby b').text()).toBe('列表与字典')
+    expect(wrapper.get('.distances [aria-pressed="true"]').text()).toBe('直接相连')
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
   }

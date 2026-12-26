@@ -14,6 +14,8 @@ import KnowledgeTagInput from '../../components/teacher/KnowledgeTagInput.vue'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 import {
   Delete,
+  InfoFilled,
+  View,
   Document,
   FolderOpened,
   MoreFilled,
@@ -600,6 +602,14 @@ const filteredResources = computed(() => {
   return oldestFirst.value ? matches.reverse() : matches
 })
 const totalCount = computed(() => filteredResources.value.length)
+// A single result can show its teaching context without reading the protected file.
+const singleResult = computed(() => totalCount.value === 1 && !loading.value && !loadError.value
+  ? filteredResources.value[0] : undefined)
+const classVisibility = computed(() => {
+  const file = singleResult.value
+  if (!file || file.status !== 'published') return []
+  return openRooms.value.map(room => ({ room, visible: visibleIn(file, room.id) }))
+})
 const pagedResources = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredResources.value.slice(start, start + pageSize.value)
@@ -1227,11 +1237,12 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
 <template>
   <div class="resource-page teaching-page">
     <TeachingPageHeader title="教学资源" :ordinary="!!currentCourse && !isPython(currentCourse.name)" :course-id="currentCourse?.id" :class-id="filterRoom?.id" @local="resourceTool"
-      description="查找或上传课程资料，按知识点检查各班能看到的内容。"
+      description="按教学班核对资料的可见范围"
       :loading="loading" :error="loadError" @retry="initialize">
       <template v-if="currentCourse">
         <TeachingSelect v-if="courseOptions.length > 1" class="course-picker" label="切换资源课程" :model-value="selectedCourse"
           :disabled="loading || saving || !!reviewLoading" :options="courseChoices" @change="changeCourse" />
+        <b v-else class="single-course">{{ currentCourse.name }}</b>
         <RouterLink :to="{ path: '/teacher/compare', query: { courseId: currentCourse.id, classId: filterRoom?.id } }">班级对照</RouterLink>
         <RouterLink v-if="!canUpload" :to="'/teacher/courses/'+currentCourse.id+'/classes'">管理教学班</RouterLink>
         <button v-if="canUpload && topicIndex" type="button" class="match-toggle" :aria-expanded="matchOpen"
@@ -1240,6 +1251,10 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
       <TeachingSelect v-else-if="!loading && !loadError && courseOptions.length" class="course-picker" label="重新选择资源课程"
         placeholder="选择课程" :options="courseChoices" @change="changeCourse" />
       <RouterLink v-else-if="!loading && !loadError" to="/teacher/courses?action=create">开设课程</RouterLink>
+      <div class="add-actions">
+        <el-button :icon="Upload" @click="openBatchDialog" :disabled="loading || !canUpload">批量上传</el-button>
+        <el-button type="primary" :icon="Plus" @click="openUploadDialog()" :disabled="loading || !canUpload">上传资源</el-button>
+      </div>
     </TeachingPageHeader>
 
     <div v-if="actionNotice" class="action-notice" role="alert">
@@ -1268,10 +1283,7 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
             {{ group.label }} <span>{{ group.count }}</span>
           </button>
         </div>
-        <div class="add-actions">
-          <el-button :icon="Upload" @click="openBatchDialog" :disabled="loading || !canUpload">批量上传</el-button>
-          <el-button type="primary" :icon="Plus" @click="openUploadDialog()" :disabled="loading || !canUpload">上传资源</el-button>
-        </div>
+        <span v-if="filtered && !loading" class="match-count" role="status">共找到 {{ totalCount }} 份资料</span>
       </div>
       <form class="resource-filters" :class="{expanded:showFilters}" aria-label="筛选课程资源" @submit.prevent>
         <el-input v-model="keyword" type="search" aria-label="搜索资源" placeholder="搜索标题、文件名或知识点" clearable>
@@ -1302,9 +1314,9 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
         <div class="filter-tools">
           <el-button v-if="filtered" class="clear-filters" link type="primary" @click="resetFilters">清除筛选</el-button>
           <el-button :icon="Refresh" :loading="loading" aria-label="刷新资源" title="刷新资源" @click="initialize" />
-          <el-button :icon="Download" :disabled="!totalCount || loading" @click="exportResources">
-            {{ selectedRows.length ? '导出所选' : '导出清单' }}
-          </el-button>
+          <el-button :icon="Download" :disabled="!totalCount || loading" @click="exportResources"
+            :aria-label="selectedRows.length ? '导出所选' : '导出清单'"
+            :title="selectedRows.length ? '导出所选' : '导出清单'" />
         </div>
       </form>
 
@@ -1323,13 +1335,13 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
           批量删除
         </el-button>
       </div>
-      <div v-else-if="filtered && !loading" class="library-notice" role="status">
+      <div v-else-if="filtered && !loading" class="library-notice filter-caption" :class="{ topic: !!topic }" role="status">
         <span v-if="filterRoom">{{ roomLabel(filterRoom) }} 可见 · </span>
         <span v-if="selectedCatalogId !== '全部目录'">{{ catalogOptions.find(c => c.id === selectedCatalogId)?.label }} · </span>
         <span v-if="selectedType !== '全部类型'">{{ typeOptions.find(item => item.value === selectedType)?.label }} · </span>
         <span v-if="topic">{{ topic.nodeName }} · </span>
         <span v-if="selectedGroup === 'draft'">草稿仅教师可见 · </span>
-        <span>共找到 {{ totalCount }} 份资料</span>
+        <span>{{ totalCount }} 份资料</span>
       </div>
       <div v-else-if="!loading && !canUpload && resources.length" class="library-notice" role="status">
         教学班已归档，资料仅供查看。开放教学班后可编辑和发布。
@@ -1404,12 +1416,16 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
             </td>
             <td class="operation-cell">
               <div class="row-actions">
-                <button type="button" class="text-action" @click="openPreview(row)">预览</button>
+                <button type="button" class="text-action action-icon" aria-label="预览" :title="'预览 · ' + row.title" @click="openPreview(row)">
+                  <el-icon><View /></el-icon><span class="sr-only">预览</span>
+                </button>
                 <button v-if="row.edition" type="button" class="text-action" :disabled="!!reviewLoading" @click="openReview(row.id)">
                   {{ reviewLoading === row.id ? '读取中' : '引用' }}
                 </button>
                 <button v-if="row.status === 'draft' && canUpload" type="button" class="text-action" @click="openDetailDialog(row, true)">发布</button>
-                <button v-else type="button" class="text-action" @click="openDetailDialog(row)">详情</button>
+                <button v-else type="button" class="text-action action-icon" aria-label="详情" :title="'详情 · ' + row.title" @click="openDetailDialog(row)">
+                  <el-icon><InfoFilled /></el-icon><span class="sr-only">详情</span>
+                </button>
                 <el-dropdown trigger="click" placement="bottom-end" :aria-label="row.title + '的更多操作'">
                   <button type="button" class="more-actions" :aria-label="row.title + '的更多操作'"><el-icon><MoreFilled /></el-icon></button>
                   <template #dropdown>
@@ -1438,10 +1454,29 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
         <el-button v-else-if="filtered && resources.length" @click="resetFilters">显示全部资源</el-button>
         <el-button v-else-if="canUpload" type="primary" :icon="Plus" @click="openUploadDialog()">上传第一份资源</el-button>
       </div>
-      <div v-if="totalCount && !loading" class="resource-pagination">
-        <span>共 {{ totalCount }} 份资料</span>
+      <dl v-if="singleResult && !matchOpen" class="single-summary" aria-label="当前资料的文件与发布信息">
+        <template v-if="singleResult.type !== 'LINK'">
+          <dt>原始文件</dt>
+          <dd>{{ singleResult.fileName }}
+            <span class="permission">{{ singleResult.downloadEnabled ? '允许下载' : '未开放下载' }}</span>
+          </dd>
+        </template>
+        <template v-if="classVisibility.length">
+          <dt>开放教学班</dt>
+          <dd class="audience-list">
+            <span v-for="{ room, visible } in classVisibility" :key="room.id">
+              {{ roomLabel(room) }}<b :class="{ visible }">{{ visible ? '可见' : '不可见' }}</b>
+            </span>
+          </dd>
+        </template>
+        <template v-if="singleResult.status === 'draft'">
+          <dt>草稿</dt><dd>当前仅教师可见。发布时可以选择教学班。</dd>
+        </template>
+      </dl>
+      <div v-if="totalCount && !loading" class="resource-pagination footer">
+        <span>{{ filtered ? '当前显示 ' + totalCount + ' 份 · ' : '' }}本课程共 {{ resources.length }} 份资料</span>
         <el-config-provider :locale="zhCn">
-          <el-pagination v-model:current-page="currentPage" v-model:page-size="pageSize" background
+          <el-pagination v-if="totalCount > 5" v-model:current-page="currentPage" v-model:page-size="pageSize" background
             layout="sizes, prev, pager, next" :total="totalCount" :pager-count="5" :page-sizes="[5, 10, 20, 50]" />
         </el-config-provider>
       </div>
@@ -1727,17 +1762,27 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   </div>
 </template>
 <style scoped>
-.resource-page .course-picker { width: 264px; max-width: 100%; }
-.resource-page :deep(.management-header nav) { width: max-content; min-width: 0; max-width: 100%; gap: 12px; }
-.resource-page :deep(.management-header nav > :is(a,button)) { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; }
-@media (max-width: 580px) {
-  .resource-page :deep(.management-header nav) { width: 100%; }
+.resource-page .course-picker { width: min(292px, 100%); flex: 0 1 auto; }
+.resource-page .course-picker :deep(.el-select__wrapper) { min-height:32px; padding: 4px 10px; font-size: 13px; }
+.resource-page :deep(.management-header nav) { width: 100%; gap: 8px; justify-content: flex-start; }
+.resource-page :deep(.management-header nav > :is(a,button)) { min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.single-course { overflow-wrap: anywhere; }
+.add-actions { margin-left: auto; gap: 8px; }
+.add-actions .el-button { margin-left: 0; font-size: 13px; padding-inline: 11px; }
+@container (max-width: 790px) {
   .resource-page .course-picker { width: 100%; }
+}
+@container (max-width: 525px) {
+  .resource-page :deep(.management-header nav) { gap: 4px 8px; }
+  .resource-page :deep(.management-header nav > :is(a,button)) { padding-inline: 5px; }
+  .add-actions { width: 100%; }
+  .add-actions .el-button { flex: 1; }
 }
 .source-switch { margin-bottom: 10px }
 .link-classes { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid #b8ccf5; border-radius: 9px; padding: 10px; margin: 0 0 16px; color: var(--blue) }
 .link-classes input { accent-color: var(--blue) }
-.match-toggle{background:white;border:1px solid #b8ccf5;border-radius:8px;padding:9px 14px;font:inherit;font-size:14px;color:var(--blue);cursor:pointer}
+.match-toggle { background: transparent; border: none; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--blue); cursor: pointer; }
+.match-toggle:hover { background: var(--soft); }
 .match-toggle[aria-expanded=true]{background:var(--soft)}
 .resource-page {
   min-height: 100%;
@@ -1748,7 +1793,10 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
 .library {
 
   --rule: var(--line);
-  --space: clamp(16px, 1.75vw, 28px);
+  --space: clamp(14px, 1.3vw, 22px);
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(350px, calc(100dvh - var(--topbar-height, 48px) - 86px), 820px);
   background: white;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -1780,10 +1828,11 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   gap: 12px;
   border-bottom: 1px solid var(--rule);
 }
-.resource-groups { gap: clamp(16px, 2vw, 30px) }
+.resource-groups { gap: clamp(12px, 1.6vw, 24px) }
+.match-count { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .library .resource-groups button {
   gap: 7px;
-  min-height: 72px;
+  min-height: 48px;
   color: var(--muted);
   border-bottom: 3px solid transparent;
   margin-bottom: -1px;
@@ -1801,25 +1850,31 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
 .library .resource-groups button[aria-pressed=true] { border-color: var(--blue); font-weight: 650; color: var(--blue) }
 .library .resource-groups button:is(:hover, [aria-pressed=true]) span { color: var(--blue); background: var(--soft) }
 .library .resource-groups button:hover { color: var(--blue) }
-.library :deep(.el-button) { min-height: 37px; padding: 0 14px; border-radius: 8px }
-.library .add-actions :deep(.el-button) { height: 39px }
+.library :deep(.el-button) { min-height: 32px; padding: 0 11px; border-radius: 7px; font-size: 13px; }
 .resource-filters {
   display: grid;
-  grid-template-columns: minmax(215px, 2fr) repeat(3, minmax(115px, 1fr)) auto;
+  grid-template-columns: minmax(187px, 1.8fr) minmax(160px, 1.3fr) minmax(110px, 1fr) minmax(110px, .85fr) auto;
   align-items: center;
-  padding: 17px var(--space);
-  gap: 12px;
+  padding: 12px var(--space);
+  gap: 8px;
 }
 .resource-filters > * { min-width: 0 }
 .resource-filters :deep(.el-input__wrapper),
 .resource-filters :deep(.el-select__wrapper) {
-  min-height: 38px;
-  border-radius: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 7px;
   --el-border-color: #ced9ed;
   --el-text-color-placeholder: #72809b;
 }
+.resource-filters :deep(.el-input__inner) { height: 24px; }
 .library .filter-tools { gap: 8px; justify-content: flex-end }
-.library .filter-tools :deep(.el-button) { margin: 0; padding: 0 10px }
+.library .filter-tools :deep(.el-button) { margin: 0; padding: 0; }
+.library .filter-tools :deep(.el-button:not(.is-link)) { width: 32px; font-size: 16px; }
+@container library (min-width: 611px) {
+  .filter-caption:not(.topic) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; }
+}
 .library .filter-tools :deep(.clear-filters) { padding-inline: 3px }
 .room-option { gap: 10px; justify-content: space-between }
 .room-option > span:last-child { font-size: 12px; color: var(--muted) }
@@ -1850,19 +1905,19 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   line-height: 1.5;
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-.library-table :is(td, th) { padding: 14px 10px; border-block: 1px solid var(--rule); box-sizing: border-box }
-.library-table th { background: var(--wash); font-weight: 550; color: var(--muted); padding-block: 11px; text-align: left }
+.library-table :is(td, th) { padding: 10px 8px; border-block: 1px solid var(--rule); box-sizing: border-box }
+.library-table th { background: var(--wash); font-weight: 550; color: var(--muted); padding-block: 9px; font-size: 13px; text-align: left }
 .library-table tr:hover { background: var(--wash) }
 .library-table tr.checked { background: var(--soft) }
-.library-table .selection-cell { text-align: center; width: 48px; padding-right: 0 }
+.library-table .selection-cell { text-align: center; width: 40px; padding-right: 0 }
 .selection-cell input { width: 16px; height: 16px; accent-color: var(--blue); cursor: pointer; vertical-align: middle }
 .library-table .association-cell { width: 21% }
-.library-table .audience-cell { width: 18% }
-.library-table .date-cell { width: 114px; font-variant-numeric: tabular-nums }
-.library-table .operation-cell { width: 204px; padding-right: var(--space); text-align: right }
+.library-table .audience-cell { width: 16% }
+.library-table .date-cell { width: 110px; font-size: 13px; font-variant-numeric: tabular-nums }
+.library-table .operation-cell { width: 168px; padding-right: var(--space); text-align: right }
 .library .date-sort { display: inline-flex; gap: 4px; align-items: center }
 .library .date-sort:hover { color: var(--blue) }
-.file-summary { gap: 13px }
+.file-summary { gap: 10px }
 .file-summary > div { min-width: 0 }
 .library .file-summary .resource-title {
   color: var(--ink);
@@ -1900,7 +1955,7 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
 .publish-state::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50% }
 .publish-state:not(.draft) { color: #126a50; background: #e7f7ef; }
 .publish-state.draft { color: #90530c; background: #fff4de }
-.row-actions { justify-content: flex-end; gap: 9px; white-space: nowrap }
+.row-actions { justify-content: flex-end; gap: 5px; font-size: 13px; white-space: nowrap }
 .library .row-actions button, .library .selected-info .text-action {
   display: inline-flex;
   align-items: center;
@@ -1911,7 +1966,8 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   border-radius: 5px;
   font-weight: 500;
 }
-.library .row-actions .more-actions { font-size: 16px; width: 30px; color: var(--muted) }
+.library .row-actions .action-icon, .library .row-actions .more-actions { font-size: 16px; width: 30px; color: #3d5988; }
+.library .row-actions .action-icon:first-child { color: var(--blue); font-size: 18px; }
 .library .row-actions button:hover { background: var(--soft) }
 .library .row-actions button:disabled { cursor: wait; opacity: .65 }
 :global(.el-dropdown-menu__item.resource-delete) { color: #b04435 }
@@ -1919,28 +1975,52 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
 .resource-empty .el-icon { color: var(--blue); font-size: 34px; background: var(--soft); border-radius: 18px; padding: 15px }
 .resource-empty h2 { margin: 14px 0 6px; font-size: 18px }
 .resource-empty p { color: var(--muted); margin: 0 0 18px; line-height: 1.7 }
+.single-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 11px 22px;
+  padding: 16px;
+  border-radius: 9px;
+  margin: 16px var(--space);
+  background: #f7f9fd;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.single-summary dt, .permission { color: var(--muted); }
+.single-summary dd { margin: 0; overflow-wrap: anywhere; }
+.permission { display: inline-block; margin-left: 10px; }
+.audience-list { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.audience-list b { margin-left: 8px; font-weight: 500; color: #90530c; }
+.audience-list b.visible { color: #087558; }
 .resource-pagination {
-  padding: 16px var(--space);
+  border-top: 1px solid var(--rule);
+  margin-top: auto;
+  font-size: 13px;
+  padding: 11px var(--space);
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
   color: var(--muted);
 }
 .resource-pagination :deep(.el-pagination) { flex-wrap: wrap; row-gap: 8px }
-@container library (max-width: 960px) {
+@container library (max-width: 790px) {
   .resource-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .resource-filters > .el-input { grid-column: span 2 }
   .resource-filters > .filter-tools { grid-area: 1 / 3 }
   .resource-filters:has(.clear-filters) { grid-template-columns: 1fr 1fr minmax(230px,1fr) }
   .library-table .date-cell { width: 105px; padding-inline: 4px }
-  .library-table .operation-cell { width: 180px }
+  .library-table .operation-cell { width: 154px }
   .row-actions { gap: 5px }
 }
-@container library (max-width: 810px) {
-  .library-top { flex-direction: column-reverse; align-items: stretch; padding-top: 15px; gap: 8px }
+@container library (max-width: 700px) {
+  .library-top { align-items: stretch; gap: 8px; }
+  .match-count { display: none; }
+  .resource-groups { width: 100%; }
+}
+@container library (max-width: 752px) {
   .resource-groups { justify-content: space-between; flex-wrap: wrap; gap: 4px 10px }
   .library .resource-groups button { min-height: 46px; gap: 4px }
-  .add-actions { justify-content: flex-end }
   .library-table, .library-table thead, .library-table tbody { display: block }
   .library-table tr {
     display: grid;
@@ -1970,7 +2050,8 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   .library .resource-filters > .room-filter { grid-column: span 2 }
   .resource-groups { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 4px 12px }
   .library .resource-groups button { min-height: 40px }
-  .add-actions .el-button { flex: 1; padding: 0 6px }
+  .single-summary { grid-template-columns: 1fr; padding: 12px; gap: 5px; }
+  .single-summary dt:not(:first-child) { margin-top: 6px; }
 }
 @container library (max-width: 610px) {
   .library-table tr { grid-template-columns: 28px minmax(0, 1fr) minmax(100px, .8fr); row-gap: 12px }
@@ -1997,8 +2078,6 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   .library .resource-groups button { font-size: 13px }
   .library .resource-groups span { padding-inline: 5px }
   .library .filter-tools { flex-wrap: wrap; gap: 5px }
-  .library .add-actions :deep(.el-button) { min-width: 0; margin-left: 0; padding-inline: 5px }
-  .add-actions { gap: 6px }
   .library-table td.date-cell { grid-row: 3; grid-column: 2 / -1 }
   .library-table td.operation-cell { grid-row: 4; grid-column: 2 / -1; justify-self: stretch }
   .row-actions { justify-content: space-between }
@@ -2187,6 +2266,13 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   :global(.resource-dialog .el-dialog__footer .el-button), :global(.resource-preview-dialog .el-dialog__footer .el-button) {
     padding-inline: 9px;
   }
+}
+@media (pointer: coarse) {
+  .resource-page .course-picker :deep(.el-select__wrapper),
+  .resource-filters :deep(:is(.el-input__wrapper,.el-select__wrapper,.el-button)),
+  .resource-page :deep(.management-header nav > :is(a,button)),
+  .library .row-actions button { min-height: 40px; }
+  .library .filter-tools :deep(.el-button:not(.is-link)) { width: 40px; }
 }
 .toggle-filters { display: none; }
 @container library (max-width: 610px) {

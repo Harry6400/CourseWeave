@@ -278,6 +278,18 @@ it('从功能索引批量上传只预选指定开放班，清除一次性操作�
   expect(api.post).not.toHaveBeenCalled()
 })
 
+it('单份发布资料按开放班显示权限，不提前读取文件或把归档班算入可见范围', async () => {
+  await mountPage('?classId=92', detail)
+  const panel = wrapper.get('.single-summary')
+  expect(panel.text()).toContain('group.py')
+  const rows = panel.findAll('.audience-list > span').map(row => row.text())
+  expect(rows).toHaveLength(2)
+  expect(rows.some(text => /#92\s*可见/.test(text))).toBe(true)
+  expect(rows.some(text => /#91\s*不可见/.test(text))).toBe(true)
+  expect(api.get.mock.calls.some(([url]) => String(url).includes('/content'))).toBe(false)
+  expect(api.post).not.toHaveBeenCalled()
+})
+
 it('在按班级找资料后清除筛选，刷新时不恢复已清除的班级', async () => {
   const { router } = await mountPage('?classId=92', detail)
   await click('清除筛选')

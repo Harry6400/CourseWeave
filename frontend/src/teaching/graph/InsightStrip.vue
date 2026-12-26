@@ -59,7 +59,7 @@ button {
 }
 .class-strip {
   background: #fafdfe;
-  padding: 8px 12px;
+  padding: 6px 10px;
   flex-wrap: wrap;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
@@ -74,9 +74,9 @@ button {
   font-size: 12px;
   height: 28px;
 }
-.controls .teaching-select { --picker-width: 195px; }
-.controls .teaching-select :deep(.el-select__wrapper) { min-height: 34px; font-size: 13px; }
-.controls .teaching-select:nth-child(2) { --picker-width: 124px; }
+.controls .teaching-select { --picker-width: 174px; }
+.controls .teaching-select :deep(.el-select__wrapper) { min-height: 32px; padding: 4px 9px; font-size: 13px; }
+.controls .teaching-select:nth-child(2) { --picker-width: 114px; }
 button {
   border: none;
   background: none;
@@ -105,5 +105,13 @@ button[aria-pressed='true'] {
   height: 7px;
   border-radius: 50%;
   background: var(--tone);
+}
+@container (max-width: 490px) {
+  .controls { width: 100%; }
+  .controls .teaching-select:first-child { flex: 1; }
+  .controls .teaching-select:nth-child(2) { --picker-width: 103px; }
+}
+@media (pointer: coarse) {
+  .controls .teaching-select :deep(.el-select__wrapper), button { min-height: 38px; }
 }
 </style>

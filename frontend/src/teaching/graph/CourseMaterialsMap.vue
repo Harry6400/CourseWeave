@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FindButton from '../navigation/FindButton.vue'
+import PageContext from '../components/PageContext.vue'
 import { isPython } from '../course'
 import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -274,41 +275,30 @@ useTeachingContext(() => course.value && !loadError.value ? {
 
 <template>
   <div class="knowledge-page">
-    <header class="page-heading">
-      <div>
-        <h1>课程与资源关系图</h1>
-        <FindButton v-if="course" :course-id="course.id" :class-id="lessonClass" ordinary />
-        <p>按课程梳理知识点，核对前置关系与教学材料。</p>
-      </div>
-      <div class="graph-links">
-        <button class="compact-filter" :aria-expanded="filtersExpanded" @click="filtersExpanded = !filtersExpanded">
-          {{ filtersExpanded ? '收起筛选' : applied || selectedLevel ? '已筛选 · 调整' : '切换课程与筛选' }}
-        </button>
-        <el-button v-if="courses.some(c => isPython(c.courseName))" :disabled="saving" @click="emit('back')">Python 全课图谱</el-button>
-      </div>
-    </header>
-    <section class="filter-panel" :class="{ expanded: filtersExpanded }">
-      <el-form class="filter-form" label-position="top" @submit.prevent="applied = keyword; filtersExpanded = false">
-        <el-form-item label="课程">
-          <el-select popper-class="teaching-options" :show-arrow="false" v-model="courseId" placeholder="请选择课程" :disabled="!courses.length || saving" @change="changeCourse">
-            <el-option v-for="item in courses" :key="item.id" :label="item.courseName" :value="item.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="图谱层级">
-          <el-select popper-class="teaching-options" :show-arrow="false" v-model="selectedLevel">
-            <el-option label="全部层级" :value="0" />
-            <el-option v-for="level in levels" :key="level" :label="'第 ' + level + ' 层'" :value="level" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="知识点">
-          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索名称、编码或简介" @clear="applied = ''" />
-        </el-form-item>
-        <div class="filter-actions">
-          <el-button type="primary" :icon="Search" native-type="submit">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
+    <PageContext title="课程与资源关系图" note="课程与资源关系图 · 拖动布局仅在本机保存" />
+    <FindButton v-if="course" :course-id="course.id" :class-id="lessonClass" ordinary />
+    <header class="map-controls">
+      <button class="compact-filter" :aria-expanded="filtersExpanded" @click="filtersExpanded = !filtersExpanded">
+        {{ filtersExpanded ? '收起筛选' : applied || selectedLevel ? '已筛选 · 调整' : '切换课程与筛选' }}
+      </button>
+      <el-form class="map-search" :class="{ expanded: filtersExpanded }" aria-label="筛选课程关系图"
+        @submit.prevent="applied = keyword; filtersExpanded = false">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="courseId" aria-label="课程" placeholder="请选择课程"
+          :disabled="!courses.length || saving" @change="changeCourse">
+          <el-option v-for="item in courses" :key="item.id" :label="item.courseName" :value="item.id" />
+        </el-select>
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="selectedLevel" aria-label="图谱层级">
+          <el-option label="全部层级" :value="0" />
+          <el-option v-for="level in levels" :key="level" :label="'第 ' + level + ' 层'" :value="level" />
+        </el-select>
+        <el-input v-model="keyword" :prefix-icon="Search" clearable aria-label="知识点" placeholder="搜索名称、编码或简介" @clear="applied = ''" />
+        <div class="map-apply">
+          <el-button type="primary" plain native-type="submit">搜索</el-button>
+          <el-button :icon="Refresh" aria-label="重置" title="重置筛选" @click="resetFilters" />
         </div>
       </el-form>
-    </section>
+      <el-button v-if="courses.some(c => isPython(c.courseName))" :disabled="saving" @click="emit('back')">Python 全课图谱</el-button>
+    </header>
     <section v-if="loadError" class="graph-panel-empty">
       <div class="empty-state" role="alert">
         <strong>{{ loadError }}</strong>
@@ -317,35 +307,29 @@ useTeachingContext(() => course.value && !loadError.value ? {
     </section>
     <section v-else-if="course && courseId" class="graph-panel" v-loading="loading">
       <header class="graph-toolbar">
-        <div class="graph-title">
-          <div class="graph-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-          <div>
-            <h2>{{ course.courseName }}</h2>
-            <p v-if="hasNodes">{{ listView ? '选择知识点，查看关系与资料' : '拖动节点自动保存在本浏览器，点击查看详情' }}</p>
-          </div>
-        </div>
+        <h2 class="compact-name">{{ course.courseName }}</h2>
         <div class="graph-stats" aria-live="polite">
           <span><b>{{ visible.length }}</b> 知识点</span>
           <span><b>{{ visibleEdges.length }}</b> 关系</span>
           <span><b>{{ resourceCount }}</b> 资源</span>
+        </div>
+        <div v-if="hasNodes" class="view-tools">
+          <el-radio-group v-model="listView" aria-label="查看方式" size="small">
+            <el-radio-button :value="false">图谱</el-radio-button>
+            <el-radio-button :value="true">列表</el-radio-button>
+          </el-radio-group>
+          <div v-if="!listView && visible.length" class="canvas-actions">
+            <button type="button" aria-label="缩小" @click="chart?.zoom(0.85)">−</button>
+            <button type="button" class="fit-button" @click="chart?.fit()">适应画布</button>
+            <button type="button" aria-label="放大" @click="chart?.zoom(1.18)">＋</button>
+            <button type="button" class="fit-button" @click="resetLayout">重排布局</button>
+          </div>
         </div>
         <div class="graph-create-actions">
           <el-button :icon="MagicStick" :disabled="loading" @click="importOpen = true">{{ hasNodes ? 'AI 追加知识点' : 'AI 生成图谱' }}</el-button>
           <el-button type="primary" :icon="Plus" :disabled="loading" @click="editNode(true)">新增知识点</el-button>
         </div>
       </header>
-      <div v-if="hasNodes" class="view-tools">
-        <el-radio-group v-model="listView" aria-label="查看方式" size="small">
-          <el-radio-button :value="false">图谱</el-radio-button>
-          <el-radio-button :value="true">列表</el-radio-button>
-        </el-radio-group>
-        <div v-if="!listView && visible.length" class="canvas-actions">
-          <button type="button" aria-label="缩小" @click="chart?.zoom(0.85)">−</button>
-          <button type="button" class="fit-button" @click="chart?.fit()">适应画布</button>
-          <button type="button" aria-label="放大" @click="chart?.zoom(1.18)">＋</button>
-          <button type="button" class="fit-button" @click="resetLayout">重排布局</button>
-        </div>
-      </div>
       <el-alert v-if="resourcesFailed" type="warning" :closable="false">
         资源读取失败，关联数量暂不可用。<el-button link type="primary" @click="loadGraph">重新加载</el-button>
       </el-alert>
@@ -469,47 +453,44 @@ useTeachingContext(() => course.value && !loadError.value ? {
 
 <style scoped>
 .knowledge-page {
-
   container-type: inline-size;
-  min-height: calc(100vh - 56px);
+  height: 100%;
+  min-height: 535px;
   padding: var(--page-pad);
-  background: var(--wash);
-  box-sizing: border-box;
-}
-
-.page-heading {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 16px;
-}
-
-.page-heading h1 {
-  margin: 0 0 7px;
-  color: var(--ink);
-  font-size: 26px;
-  font-weight: 800;
-}
-
-.page-heading p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.filter-actions {
-  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
-
-.filter-actions :deep(.el-button) {
-  height: 42px;
-  border-radius: 5px;
-  font-weight: 700;
+.map-controls, .map-apply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
+.map-controls .el-button, .graph-create-actions .el-button {
+  margin: 0;
+  padding: 0 11px;
+  font-size: 13px;
+  height: 32px;
+  border-radius: 7px;
+}
+.map-apply .el-button[aria-label] { width: 32px; padding: 0; font-size: 16px; }
+.map-search {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(110px, .55fr) minmax(0, 1.2fr) auto;
+  gap: 8px;
+}
+.map-search > * { min-width: 0; }
+.map-search :deep(:is(.el-select__wrapper, .el-input__wrapper)) {
+  font-size: 13px;
+  border-radius: 7px;
+  min-height: 32px;
+  padding-block: 4px;
+}
+.map-search :deep(.el-input__inner) { height: 24px; }
+.compact-filter, .compact-name { display: none; }
 
-.filter-actions :deep(.el-button--primary),
 .graph-create-actions :deep(.el-button--primary),
 .graph-create-empty :deep(.el-button--primary),
 .node-form-dialog :deep(.el-button--primary) {
@@ -519,7 +500,6 @@ useTeachingContext(() => course.value && !loadError.value ? {
   --el-button-hover-border-color: var(--blue);
 }
 
-.filter-panel,
 .graph-panel {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -554,121 +534,15 @@ useTeachingContext(() => course.value && !loadError.value ? {
   color: #72809b;
 }
 
-.filter-panel {
-  margin-bottom: 16px;
-  padding: 14px 20px;
-}
-
-.filter-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .75fr) minmax(0, 1.15fr) auto;
-  align-items: end;
-  gap: 18px 22px;
-}
-
-.filter-form :deep(.el-form-item) {
-  margin: 0;
-}
-
-.filter-form :deep(.el-form-item__label) {
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.filter-form :deep(.el-input__wrapper),
-.filter-form :deep(.el-select__wrapper) {
-  min-height: 42px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px var(--line) inset;
-}
-
-.filter-actions :deep(.el-button) {
-  min-width: 82px;
-}
-
-.graph-panel {
-  overflow: hidden;
-}
-
+.graph-panel { display: flex; flex-direction: column; overflow: hidden; flex: 1; }
 .graph-toolbar {
-  min-height: 68px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--wash);
-}
-
-.graph-title {
-  min-width: 0;
   display: flex;
+  gap: 8px 14px;
   align-items: center;
-  gap: 12px;
-}
-
-.graph-mark {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border-radius: 8px;
-  background: var(--soft);
-}
-
-.graph-mark::before,
-.graph-mark::after {
-  content: "";
-  position: absolute;
-  height: 1px;
-  background: #486fd0;
-  transform-origin: left center;
-}
-
-.graph-mark::before {
-  width: 19px;
-  left: 11px;
-  top: 17px;
-  transform: rotate(-30deg);
-}
-
-.graph-mark::after {
-  width: 17px;
-  left: 12px;
-  top: 20px;
-  transform: rotate(35deg);
-}
-
-.graph-mark span {
-  position: absolute;
-  z-index: 1;
-  width: 8px;
-  height: 8px;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
-  background: #486fd0;
-}
-
-.graph-mark span:nth-child(1) { left: 6px; top: 17px; }
-.graph-mark span:nth-child(2) { right: 6px; top: 7px; }
-.graph-mark span:nth-child(3) { right: 5px; bottom: 6px; }
-
-.graph-title > div:last-child { min-width: 0; }
-
-.graph-title h2 {
-  overflow: hidden;
-  margin: 0 0 4px;
-  color: var(--ink);
-  font-size: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.graph-title p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
 }
 
 .graph-stats {
@@ -693,13 +567,6 @@ useTeachingContext(() => course.value && !loadError.value ? {
   display: flex;
   align-items: center;
   gap: 9px;
-}
-
-.graph-create-actions :deep(.el-button) {
-  height: 36px;
-  margin: 0;
-  border-radius: 5px;
-  font-weight: 700;
 }
 
 .canvas-actions {
@@ -740,7 +607,8 @@ useTeachingContext(() => course.value && !loadError.value ? {
 
 .graph-canvas-wrap {
   position: relative;
-  height: max(390px, calc(100dvh - 414px));
+  flex: 1;
+  min-height: 0;
   background:
     radial-gradient(circle at 1px 1px, rgba(148, 163, 184, .18) 1px, transparent 0) 0 0 / 24px 24px,
     linear-gradient(180deg, #fbfdff 0%, var(--wash) 100%);
@@ -963,8 +831,7 @@ useTeachingContext(() => course.value && !loadError.value ? {
 .view-tools {
   justify-content: space-between;
   flex-wrap: wrap;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--wash);
+  gap: 8px;
 }
 
 .list-view {
@@ -1050,98 +917,55 @@ useTeachingContext(() => course.value && !loadError.value ? {
   font-size: 13px;
 }
 
-@container (max-width: 920px) {
-  .filter-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter-actions {
-    justify-content: flex-end;
-  }
-
-  .graph-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .graph-stats {
-    grid-column: 1;
-    grid-row: 2;
-    padding-left: 52px;
-  }
-
-  .graph-create-actions {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
+@container (max-width: 860px) {
+  .graph-toolbar { gap: 8px; }
+  .graph-stats { gap: 9px; }
+  .graph-stats b { font-size: 14px; }
+  .canvas-actions .fit-button { min-width: 64px; padding-inline: 6px; }
 }
-
-@media (max-width: 800px) {
-  .knowledge-page { padding: 12px; }
+@container (max-width: 725px) {
+  .map-controls { flex-wrap: wrap; justify-content: space-between; }
+  .map-search { order: 1; flex-basis: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  .map-search:not(.expanded) { display: none; }
+  .compact-filter {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 8px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--blue);
+  }
+  .compact-name { display: block; font-size: 15px; margin: 0; overflow-wrap: anywhere; }
+  .graph-toolbar { padding: 10px; }
+  .view-tools { flex-basis: 100%; order: 1; }
+  .graph-create-actions { flex-wrap: wrap; }
+  .graph-create-actions .el-button { padding-inline: 7px; }
+  .graph-stats { flex-wrap: wrap; }
 }
-
 @container (max-width: 610px) {
-  .page-heading {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .graph-create-actions,
-  .graph-create-actions :deep(.el-button),
-  .filter-actions,
-  .filter-actions :deep(.el-button) {
-    width: 100%;
-  }
-
-  .filter-form,
-  .graph-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .graph-stats {
-    grid-column: auto;
-    grid-row: auto;
-    flex-wrap: wrap;
-    padding-left: 0;
-  }
-
   .node-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
   .relation-line { align-items: stretch; flex-direction: column; gap: 4px; }
   .relation-line > div { border-top: 1px solid var(--wash); padding-top: 4px; }
   .relation-link { flex-wrap: wrap; }
   .graph-create-actions, .graph-create-empty > div:last-child { flex-wrap: wrap; }
   .graph-create-empty > div:last-child { justify-content: center; }
-  .view-tools { padding: 10px; }
-
-  .graph-create-actions {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
-  .graph-canvas-wrap {
-    height: 440px;
-  }
 }
-
-@container (max-width: 350px) {
-  .filter-panel, .graph-toolbar { padding: 12px; }
-  .graph-mark { display: none; }
-  .filter-actions, .canvas-actions { flex-wrap: wrap; }
-  .filter-actions :deep(.el-button) { margin: 0; min-width: 0; flex: 1 1 80px; }
-  .graph-create-actions :deep(.el-button) { padding-inline: 4px; }
-  .graph-title h2 { white-space: normal; overflow-wrap: anywhere; }
-  .graph-stats { gap: 8px; }
+@container (max-width: 400px) {
+  .map-search { grid-template-columns: 1fr; }
+  .map-apply, .graph-create-actions { width: 100%; }
+  .map-apply .el-button:first-child, .graph-create-actions .el-button { flex: 1; }
+  .canvas-actions { flex-wrap: wrap; }
 }
-.compact-filter { display: none; }
-.graph-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-@container (max-width: 720px) {
-  .compact-filter { display: inline-flex; padding: 8px 10px; align-items: center; font-size: 14px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--blue); }
-  .filter-panel:not(.expanded) { display: none; }
-  .page-heading { gap: 12px; }
-  .filter-actions :deep(.el-button), .graph-create-actions :deep(.el-button) { width: auto; flex: 1; padding: 6px; margin: 0; }
-  .graph-toolbar { gap: 12px; padding: 16px; }
-  .view-tools { flex-wrap: wrap; gap: 10px; }
-  .graph-create-actions { flex-wrap: wrap; }
-  .graph-title h2 { white-space: normal; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .map-controls :is(.compact-filter, .el-button), .graph-create-actions .el-button, .canvas-actions button,
+  .map-search :deep(:is(.el-select__wrapper, .el-input__wrapper)) { min-height: 40px; }
+}
+@media (max-width: 800px) {
+  .knowledge-page { height: auto; }
+  .graph-canvas-wrap { min-height: 430px; flex: 1 0 54dvh; }
 }
 </style>

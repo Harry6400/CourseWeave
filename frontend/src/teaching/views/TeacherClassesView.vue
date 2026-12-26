@@ -64,8 +64,11 @@ onMounted(load)
 <template>
   <div ref="host" class="class-page teaching-page manage-view">
     <TeachingPageHeader title="班级管理" :ordinary="!!course && !isPython(classCourseName(course))" :course-id="course?.id" @local="id => compare = id === 'compare'"
-      description="新建教学班，邀请学生加入，或按学期查看已有班级。" :loading="loading" :error="error" @retry="load">
+      description="管理教学班、邀请码与班级名单" :loading="loading" :error="error" @retry="load">
+      <template v-if="course && !error" #trail><h2>教学班列表</h2></template>
       <template v-if="course">
+        <el-button v-if="!error" :icon="Download" :disabled="!filtered.length" class="export-roster" title="导出筛选结果" aria-label="导出筛选结果" @click="exportClasses">导出名单</el-button>
+        <el-button v-if="!error" :icon="Upload" @click="importing = true" :disabled="busy || loading">批量导入</el-button>
         <RouterLink class="route-link" :to="'/teacher/courses/' + course.id + '/classes'">邀请与分班</RouterLink>
         <el-button :disabled="busy || loading" :icon="Plus" type="primary" @click="edit()">新建教学班</el-button>
       </template>
@@ -81,13 +84,6 @@ onMounted(load)
       <RouterLink class="route-link primary" to="/teacher/courses?action=create">开设课程</RouterLink>
     </section>
     <section v-else-if="course && !error" class="surface">
-      <div class="panel-heading">
-        <h2>教学班列表</h2>
-        <div class="button-row">
-          <el-button :icon="Upload" @click="importing = true" :disabled="busy">批量导入</el-button>
-          <el-button :icon="Download" :disabled="!filtered.length" @click="exportClasses">导出筛选结果</el-button>
-        </div>
-      </div>
       <RoomFilters v-model:search="search" v-model:status="status" :options="options" @reset="reset" />
       <details v-if="rooms.filter(r => r.status === 'OPEN').length > 1" class="compare-rooms roster-panel"
         :open="compare" @toggle="compare = ($event.target as HTMLDetailsElement).open">

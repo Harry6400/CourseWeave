@@ -3,6 +3,7 @@ import { useTeachingContext } from '../navigation/context'
 import { computed, inject, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import FindButton from '../navigation/FindButton.vue'
+import PageContext from '../components/PageContext.vue'
 import {
   Collection,
   FolderOpened,
@@ -152,18 +153,8 @@ useTeachingContext(() => ready.value && course.value
 <template>
   <div class="studio" v-loading="busy">
     <header class="studio-head">
-      <div>
-        <div class="studio-title"><h1>教学设计</h1>
-          <FindButton :course-id="course?.id" :class-id="classId || undefined" @local="jump"/>
-        </div>
-        <p>
-          {{ COURSE_NAME }} ·
-          <span aria-live="polite" :class="{ unsaved: ready && (dirty || pendingObservation) }">{{
-            !ready ? '按教学班独立备课' : dirty ? '尚未保存' : pendingObservation ? '观察尚未登记'
-              : rehearsal ? '仅本页 · 刷新重置' : '已同步'
-          }}</span>
-        </p>
-      </div>
+      <PageContext title="教学设计" :note="purpose[pane] || COURSE_NAME" />
+      <FindButton :course-id="course?.id" :class-id="classId || undefined" @local="jump" />
       <div v-if="ready || classes.length" class="tools">
         <LessonReturn v-if="ready && !busy && course && classId" :course-id="course.id" :class-id="classId" :version="version" />
         <el-select popper-class="teaching-options" :show-arrow="false"
@@ -175,30 +166,36 @@ useTeachingContext(() => ready.value && course.value
         >
           <el-option v-for="c in classes" :key="c.id" :label="c.className + ' · #' + c.id" :value="c.id" />
         </el-select>
-        <el-button :disabled="!ready" :icon="Collection" @click="openLibrary()">教案库</el-button>
-        <el-dropdown trigger="click" :disabled="!ready">
-          <el-button :disabled="!ready" :icon="FolderOpened">偏好与备份</el-button>
-          <template #dropdown
-            ><el-dropdown-menu>
-              <el-dropdown-item @click="memoryOpen = true">教学偏好</el-dropdown-item>
-              <el-dropdown-item @click="backup">导出本班备份</el-dropdown-item>
-              <el-dropdown-item @click="restoreFile?.click()">从本班备份恢复</el-dropdown-item>
-            </el-dropdown-menu></template
+        <span class="save-state" aria-live="polite" :class="{ unsaved: ready && (dirty || pendingObservation) }">{{
+          !ready ? '按教学班独立备课' : dirty ? '尚未保存' : pendingObservation ? '观察尚未登记'
+            : rehearsal ? '仅本页 · 刷新重置' : '已同步'
+        }}</span>
+        <NotebookComparison v-if="ready && classId && !rehearsal" :key="classId" :api="api"
+          :version="version" :revision="revision" :saved="saved" :current="book" :busy="busy"
+          @reload="load(classId)" @backup="backup" />
+        <div class="studio-actions">
+          <el-button :disabled="!ready" :icon="Collection" @click="openLibrary()">教案库</el-button>
+          <el-dropdown trigger="click" :disabled="!ready">
+            <el-button :disabled="!ready" :icon="FolderOpened">偏好与备份</el-button>
+            <template #dropdown
+              ><el-dropdown-menu>
+                <el-dropdown-item @click="memoryOpen = true">教学偏好</el-dropdown-item>
+                <el-dropdown-item @click="backup">导出本班备份</el-dropdown-item>
+                <el-dropdown-item @click="restoreFile?.click()">从本班备份恢复</el-dropdown-item>
+              </el-dropdown-menu></template
+            >
+          </el-dropdown>
+          <input type="file" accept=".json" hidden ref="restoreFile" @change="restore" />
+          <el-button :disabled="!ready" class="save-book" :icon="CircleCheck" type="primary" @click="save"
+            >保存本班记录</el-button
           >
-        </el-dropdown>
-        <input type="file" accept=".json" hidden ref="restoreFile" @change="restore" />
-        <el-button :disabled="!ready" class="save-book" :icon="CircleCheck" type="primary" @click="save"
-          >保存本班记录</el-button
-        >
+        </div>
       </div>
     </header>
     <div v-if="pendingObservation" class="note" role="status">
       课堂观察尚未登记。填写完成后请点「记录本次证据」或「保存更正」。
       <el-button link type="primary" @click="resumeObservation">返回表单</el-button>
     </div>
-    <NotebookComparison v-if="ready && classId && !rehearsal" :key="classId" :api="api"
-      :version="version" :revision="revision" :saved="saved" :current="book" :busy="busy"
-      @reload="load(classId)" @backup="backup" />
     <el-alert v-if="error" :closable="false" type="warning" :title="error">
       <el-button v-if="ready" link :disabled="busy" @click="refreshSources">刷新资料和图谱，保留修改</el-button>
       <el-button v-if="ready" link @click="backup">备份本地编辑</el-button>
@@ -223,7 +220,7 @@ useTeachingContext(() => ready.value && course.value
       @apply="applySelection"
     />
     <el-tabs :key="epoch" v-if="ready && classId && course" v-model="pane" class="studio-tabs">
-      <p class="purpose">{{ purpose[pane] }}<span v-if="pane === 'design'">保存后仅更新本班备课记录，不会发布给学生。</span></p>
+      <p class="purpose" v-if="pane === 'design'">仅保存本班备课记录，不会发布给学生。</p>
       <el-tab-pane label="任务设计" name="design">
         <template #label
           ><el-icon><EditPen /></el-icon>任务设计</template
@@ -449,25 +446,18 @@ useTeachingContext(() => ready.value && course.value
 }
 .studio .studio-head {
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 .studio .studio-head > .tools {
-  flex: 1 1 580px;
-  justify-content: flex-end;
+  flex: 1 1 auto;
   max-width: 100%;
-  gap: 10px;
+  gap: 8px;
 }
-@media (max-width: 1100px) {
-  .studio .studio-head > .tools {
-    justify-content: flex-start;
-  }
-}
-.studio h1 {
-  font-size: clamp(22px, 2vw, 26px);
-  margin: 0;
-}
-.studio .studio-title{display:flex;align-items:center;gap:14px}
-.studio .purpose{font-size:14px;color:var(--muted);margin:0 0 14px;line-height:1.6}
+.studio .studio-actions { display: flex; gap: 8px; align-items: center; }
+.studio .studio-head .check-icon { display: none; }
+.studio .tools .save-state { color: var(--muted); font-size: 13px; margin-right: auto; }
+.studio .tools .save-state.unsaved { color: #945114; }
+.studio p.purpose { font-size: 13px; margin: 0 0 8px; }
 .studio .unsaved {
   color: #945114;
   font-weight: 600;
@@ -491,9 +481,7 @@ useTeachingContext(() => ready.value && course.value
 .studio .design-context span {
   color: #805012;
 }
-.studio .studio-tabs > .el-tabs__header .el-tabs__item {
-  height: 46px;
-}
+
 .studio .tools > * {
   max-width: 100%;
 }
@@ -545,10 +533,10 @@ useTeachingContext(() => ready.value && course.value
 }
 .studio .studio-tabs > .el-tabs__header {
   background: white;
-  padding: 6px;
+  padding: 4px;
   border: 1px solid #dce7fc;
-  border-radius: 12px;
-  margin-bottom: 16px;
+  border-radius: 10px;
+  margin-bottom: 10px;
 }
 .studio .studio-tabs > .el-tabs__header .el-tabs__nav-wrap {
   padding: 0;
@@ -566,10 +554,10 @@ useTeachingContext(() => ready.value && course.value
   gap: 4px;
 }
 .studio .studio-tabs > .el-tabs__header .el-tabs__item {
-  height: 40px;
-  gap: 7px;
+  height: 34px;
+  gap: 5px;
   color: #394968;
-  font-size: 14px;
+  font-size: 13px;
   padding: 0;
   min-width: 0;
   border-radius: 8px;
@@ -590,12 +578,16 @@ useTeachingContext(() => ready.value && course.value
   outline-offset: -2px;
 }
 .studio .studio-head .el-button {
-  padding: 9px 13px;
-  height: 36px;
+  padding: 0 10px;
+  margin-left: 0;
+  font-size: 13px;
+  height: 32px;
   border-radius: 8px;
 }
 .studio .studio-head .el-select__wrapper {
-  min-height: 36px;
+  min-height: 32px;
+  font-size: 13px;
+  padding-block: 4px;
   border-radius: 8px;
 }
 .studio .studio-head .el-button .el-icon {
@@ -676,35 +668,22 @@ useTeachingContext(() => ready.value && course.value
     padding: 12px;
   }
 }
-@container (max-width:898px) {
+@container (max-width:775px) {
   .studio .studio-tabs > .el-tabs__header .el-tabs__nav {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .studio .studio-head > .tools {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .studio .studio-head > .tools > .el-select {
-    grid-column: 1/3;
-    width: 100% !important;
-  }
-  .studio .studio-head > .tools > .save-book {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .studio .studio-head > .tools .el-button {
-    width: 100%;
-    font-size: 13px;
-    padding-inline: 4px;
-  }
-  .studio .studio-head {
-    gap: 7px;
-  }
+  .studio .studio-head > .tools > .el-select { flex: 1; min-width: 165px; }
+  .studio .studio-head > .tools .el-button { padding-inline: 7px; }
   .studio .split {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
+}
+@container (max-width:650px) {
+  .studio .studio-head > .tools > .el-select { flex: 1 1 0; min-width: 0; }
+  .studio .studio-actions { width: 100%; }
+  .studio .studio-actions > :is(.el-button,.el-dropdown) { flex: 1 1 auto; }
+  .studio .studio-actions .el-dropdown .el-button { width: 100%; }
 }
 @container (max-width:460px) {
   .studio .studio-tabs > .el-tabs__header .el-tabs__nav {
@@ -717,6 +696,7 @@ useTeachingContext(() => ready.value && course.value
   .studio .pair {
     grid-template-columns: minmax(0, 1fr);
   }
+  .studio .tools .save-state { font-size: 12px; }
   .studio .studio-head .el-button .el-icon {
     display: none;
   }
@@ -726,9 +706,17 @@ useTeachingContext(() => ready.value && course.value
   .studio .studio-head > .tools .el-button {
     font-size: 12px;
   }
+  .studio .studio-head .el-button .check-icon { display: inline-flex; }
+  .studio .studio-head .check-label { display: none; }
+  .studio .studio-head [aria-label="核对保存版本"] { min-width: 36px; }
 }
 .studio .purpose span { display: inline-block; color: var(--muted); }
-.studio [aria-label="本班保存版本"] { margin: -6px 0 12px; color: var(--muted); }
+.studio [aria-label="本班保存版本"] { margin: 0; color: var(--muted); }
+.studio [aria-label="本班保存版本"]:has(.note, [role="alert"]) { order: 1; width: 100%; }
+@media (pointer: coarse) {
+  .studio .studio-head :is(.el-button,.el-select__wrapper),
+  .studio .studio-tabs > .el-tabs__header .el-tabs__item { min-height: 40px; }
+}
 .studio [aria-label="本班保存版本"] > .el-button { color: var(--blue); font-size: 13px; }
 .studio .studio-tabs > .el-tabs__header .el-tabs__item { transition: color .13s, background-color .15s; }
 .studio .studio-tabs .el-tab-pane:not([style*="display: none"]) { animation: lesson-pane .16s ease-out; }

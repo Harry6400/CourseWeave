@@ -94,11 +94,9 @@ div.teaching-page.manage-view {
   min-height: 100%;
   box-sizing: border-box;
 }
-.manage-view .management-header { margin-bottom: 22px }
-.manage-view .management-header h1 { font-size: clamp(25px, 2vw, 28px); color: var(--ink); font-weight: 650 }
-.manage-view .management-header nav { gap: 10px }
+.manage-view .management-header nav { gap: 8px }
 .manage-view :is(h2,h3,p) { margin: 0 }
-.manage-view h2 { font-size: 18px; font-weight: 650; line-height: 1.4 }
+.manage-view h2 { font-size: 16px; font-weight: 650; line-height: 1.4 }
 .manage-view h3 { font-size: 15px; font-weight: 600 }
 .manage-view :is(button,summary,a) { cursor: pointer }
 .manage-view button:disabled { cursor: not-allowed }
@@ -127,14 +125,24 @@ div.teaching-page.manage-view {
   content: ""; position: absolute; left: -11px; top: 24%; bottom: 24%; border-left: 1px solid var(--line);
 }
 .manage-view :is(.room-list, .student-list) .row-actions .el-button--danger:not(:disabled,:hover) { color: #b3323b }
-.manage-view .surface { --list-inset: 22px; }
+.manage-view .surface { --list-inset: 16px; }
+.manage-view :is(.management-header,.panel-heading,.filter-strip,.roster-panel,.selection-bar) :is(.el-button:not(.is-link,.is-text),a.route-link) {
+  height: 32px; min-height: 32px; padding: 0 11px; font-size: 13px; border-radius: 7px;
+}
+.manage-view :is(.filter-strip,.roster-panel) :is(.el-input__wrapper,.el-select__wrapper) {
+  font-size: 13px; min-height: 32px; padding-block: 3px; border-radius: 7px;
+}
+@media (pointer: coarse) {
+  .manage-view :is(.management-header,.panel-heading,.filter-strip,.roster-panel,.selection-bar)
+    :is(button.el-button:not(.is-link,.is-text),a.route-link,.el-input__wrapper,.el-select__wrapper) { min-height: 40px; }
+}
 .manage-view .roster-panel {
-  margin: 0 var(--list-inset) 18px;
+  margin: 0 var(--list-inset) 12px;
   background: #f6f9ff; border: 1px solid #dbe6fa; border-radius: 10px;
   color: var(--blue-dark); font-size: 14px; line-height: 1.6;
 }
 .manage-view .roster-panel summary {
-  display: flex; align-items: center; gap: 8px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px;
   font-weight: 600; cursor: pointer; list-style: none; border-radius: 9px;
 }
 .manage-view .roster-panel summary::-webkit-details-marker { display: none }
@@ -148,9 +156,33 @@ div.teaching-page.manage-view {
   .manage-view .roster-panel summary::after { transition: transform .16s ease-out }
 }
 .manage-view .panel-heading, .manage-view .selection-bar { justify-content: space-between }
-.manage-view .panel-heading { padding: 20px 22px 16px }
+.manage-view .panel-heading { padding: 12px var(--list-inset) }
+.manage-view :is(.management-header .heading, .panel-heading > div:has(> h2)) { display: flex; align-items: baseline; column-gap: 12px; flex-wrap: wrap; }
+.manage-view.class-page > .surface:not(.empty-state) { --bottom-space: 130px; }
+.manage-view:is(.class-page,.student-page) > .surface:not(.empty-state) {
+  min-height: clamp(345px, calc(100dvh - var(--topbar-height, 48px) - var(--bottom-space, 86px)), 816px);
+  display: flex; flex-direction: column;
+}
+#app .workspace-body .manage-view :is(.student-list,.room-list) .el-table__cell { padding-block: 8px; }
+.manage-view:is(.class-page,.student-page) .surface > .filter-strip:first-child { padding-top: 13px; }
+@container management (min-width: 481px) {
+  .manage-view .management-header nav .el-button.export-roster { width: 32px; padding: 0; font-size: 16px; }
+  .manage-view .export-roster > span { display: none; }
+}
+@container management (max-width: 480px) {
+  .manage-view:is(.class-page,.student-page) .management-header nav {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .manage-view .management-header nav > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.manage-view .filter-strip .el-input__inner { height: 24px; }
+.manage-view .list-pager { margin-top: auto; }
+.manage-view :is(.student-list,.room-list) .el-table__inner-wrapper::before { display: none; }
+.manage-view :is(.student-list,.room-list) .el-table__empty-block { min-height: 200px; }
 .manage-view .panel-actions { justify-content: flex-end }
-.manage-view .filter-strip { padding: 0 22px 18px; gap: 12px }
+.manage-view .filter-strip { padding: 0 var(--list-inset) 12px; gap: 8px }
 .manage-view .filter-strip > .el-input { flex: 1 1 230px; max-width: 450px }
 .manage-view .filter-strip > .el-select { flex: 1 1 160px; max-width: 270px }
 .manage-view .selection-bar { background: var(--soft); color: var(--blue-dark); padding: 10px 22px; font-weight: 600 }
@@ -166,7 +198,7 @@ div.teaching-page.manage-view {
 .manage-view .quiet-link { padding: 0; border: none; background: none; text-align: left }
 .manage-view .quiet-link:hover { text-decoration: underline }
 .manage-view :is(a.route-link, .management-header nav a.route-link) {
-  height: 38px; padding: 0 14px; background: white; border: 1px solid #b8ccf5; border-radius: 8px;
+  height: 32px; padding: 0 11px; background: white; border: 1px solid #b8ccf5; border-radius: 8px;
 }
 .manage-view a.route-link:hover { background: var(--soft); border-color: #849fdf }
 .manage-view :is(a.route-link.primary, .management-header nav a.route-link.primary) {
@@ -224,7 +256,7 @@ div.teaching-page.manage-view {
 
 @container management (max-width: 830px) {
   .manage-view .surface { --list-inset: 16px }
-  .manage-view .management-header { gap: 14px; margin-bottom: 16px }
+  .manage-view .management-header { gap: 10px; margin-bottom: 10px }
   .manage-view .panel-heading { padding: 16px }
   .manage-view .filter-strip { padding: 0 16px 14px }
   .manage-view .filter-strip > :is(.el-input,.el-select) { max-width: none; flex: 1 1 170px }
@@ -252,7 +284,7 @@ div.teaching-page.manage-view {
 @container management (max-width: 380px) {
   .manage-view .surface { --list-inset: 12px }
   .manage-view .filter-strip { padding-inline: 12px }
-  .manage-view .panel-heading .button-row { flex-direction: column; align-items: stretch; width: 100% }
+  .manage-view .panel-heading .button-row { gap: 8px; flex-wrap: wrap; width: 100% }
   .manage-view .room .roster { gap: 8px; flex-wrap: wrap }
   .manage-view .room .code { padding-left: 10px }
   .manage-view .room { padding: 12px }
