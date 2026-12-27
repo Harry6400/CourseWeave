@@ -96,20 +96,25 @@ record MaterialText(List<String> fragments, String unit, int offset) {
     }
 
     List<MaterialText> batches() {
-        if (context().length() <= MAX_CHARS) return List.of(this);
+        return batches(MAX_CHARS);
+    }
+
+    List<MaterialText> batches(int limit) {
+        if (limit < MAX_CHARS || limit > 64000) throw new IllegalArgumentException("invalid batch size");
+        if (context().length() <= limit) return List.of(this);
         var result = new ArrayList<MaterialText>();
         List<String> batch = new ArrayList<>();
         int start = 0, size = 0;
         for (int i = 0; i < fragments.size(); i++) {
             var part = fragments.get(i);
-            if (size + part.length() + 20 > MAX_CHARS) {
+            if (size + part.length() + 20 > limit) {
                 if (batch.stream().anyMatch(v -> !v.isBlank())) result.add(new MaterialText(batch, unit, start));
                 batch = new ArrayList<>();
                 size = 0;
                 start = i;
             }
-            while (part.length() > MAX_CHARS - 20) {
-                int cut = MAX_CHARS - 20;
+            while (part.length() > limit - 20) {
+                int cut = limit - 20;
                 if (Character.isHighSurrogate(part.charAt(cut - 1))) cut--;
                 result.add(new MaterialText(List.of(part.substring(0, cut)), unit, i));
                 part = part.substring(cut);

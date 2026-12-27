@@ -41,6 +41,7 @@ import {
 } from '../api/resources'
 import { classCourseName, getAllClasses } from '../api/classes'
 import ResourceAudience from '../resource/ResourceAudience.vue'
+import EditionAssignments from '../resource/EditionAssignments.vue'
 import ResourceMark from '../resource/ResourceMark.vue'
 import MaterialPath from '../resource/MaterialPath.vue'
 import MaterialImpact from '../resource/MaterialImpact.vue'
@@ -60,7 +61,7 @@ import MaterialReview from '../components/MaterialReview.vue'
 import CitationReader from '../resource/CitationReader.vue'
 import { citationRequest } from '../resource/citation'
 import { canBuildFrom } from '../resource/editionGraph'
-import { uploadEdition, editEdition, editions, edition, type Edition, type EditionSummary } from '../api/editions'
+import { uploadEdition, editEdition, adoptEdition, editions, edition, type Edition, type EditionSummary } from '../api/editions'
 
 const latest = ref<Record<number, EditionSummary>>({})
 const review = ref<Edition>()
@@ -201,7 +202,7 @@ function mapCourseResource(item: CourseResource, course: CourseOption): Teaching
   const knowledgeIds = linked ?? []
   const knowledgePoints = knowledgeIds.map(id => knowledgeNodeNameMap.value[id] || `知识点 #${id}`)
   const record = latest.value[item.id]
-  if (isManagedContent(item.fileUrl) && !record) throw new Error('资料版本已变化，请刷新后重试')
+  if (record?.active === false || (isManagedContent(item.fileUrl) && !record)) throw new Error('资料版本已变化，请刷新后重试')
   const scope = readScope(record, item.classId)
   const draft = isDraft(record)
   const catalog = course?.catalogNodes.find((node) => node.id === item.catalogNodeId)
@@ -219,7 +220,7 @@ function mapCourseResource(item: CourseResource, course: CourseOption): Teaching
     catalogName: catalog?.label || (item.catalogNodeId ? '原目录已移除' : '未关联目录'),
     edition: record,
     scope,
-    visibleScope: draft ? '草稿 · 仅教师可见' : scopeLabel(scope, course.rooms),
+    visibleScope: draft ? '草稿 · 仅教师可见' : scopeLabel(scope, course.rooms, record?.futureClasses),
     uploader: item.uploaderName || `用户 #${item.uploaderId}`,
     fileSize: formatSizeFromBytes(item.fileSize),
     duration: item.durationSeconds ? formatDuration(item.durationSeconds) : '',
@@ -555,6 +556,16 @@ function toggleMention(id: number) {
 }
 const canReplace = computed(() => activeResource.value?.courseId === activeResource.value?.classId)
 const separateFile = ref(false)
+const keepFuture = ref(true)
+const activeSeries = computed(() => {
+  const current = activeResource.value?.edition
+  if (!current?.seriesId || !current.seriesVersion) return []
+  return Object.values(latest.value).filter(item => item.seriesId === current.seriesId &&
+    item.seriesVersion === current.seriesVersion).sort((a, b) => b.revision - a.revision)
+})
+const separateUpload = computed(() => !!editUploadFileList.value.length && separateFile.value)
+const seriesImpact = computed(() => activeSeries.value.length && !separateUpload.value
+  ? { ids: activeSeries.value.map(item => item.id), replacing: !!editUploadFileList.value.length } : undefined)
 const canEditScope = computed(() => !!activeResource.value?.edition || !!editUploadFileList.value.length)
 const isEditingDraft = computed(() => activeResource.value?.status === 'draft')
 const createEmptyForm = (): ResourceForm => ({
@@ -980,14 +991,17 @@ async function uploadFile(file: File, form: ResourceForm, draft: boolean, previo
   if (!form.courseId || !file.size) throw new Error('请确认课程并选择非空文件')
   if (previous?.edition && previous.edition.version == null) throw new Error('未能核对版本，请刷新资源列表')
   const useCaption = analyze.value && form.type === 'VIDEO'
+  const preserve = !!previous && !draft && keepScope.value
   const input = {
-    ...publication(form.visibleScope, rooms.value, draft),
+    ...publication(preserve ? '*' : form.visibleScope, rooms.value, draft),
     ...metadataFor(form),
     file,
     classId: form.courseId,
     uploaderId: userStore.state.user!.id,
     previousId: previous?.id,
     previousVersion: previous?.edition?.version,
+    seriesVersion: previous?.edition?.seriesVersion,
+    keepScope: preserve || undefined,
     analyze: analyze.value,
     subtitle: useCaption ? subtitle.value : undefined,
     transcribe: useCaption && !subtitle.value && transcribe.value,
@@ -1066,6 +1080,7 @@ const openPreview = (resource: TeachingResource) => {
 const fillEditForm = (resource: TeachingResource) => {
   const scope = resource.scope
   separateFile.value = !resource.edition
+  keepFuture.value = true
   Object.assign(editForm, {
     courseId: resource.courseId,
     catalogId: resource.catalogId,
@@ -1091,12 +1106,23 @@ const scopeChanged = computed(() => {
   const next = editForm.visibleScope
   if (!old || isEditingDraft.value) return false
   if (old === '*' || next === '*') return old !== next
-  return old.length !== next.length || old.some(id => !next.includes(id))
+  const open = old.filter(id => openRooms.value.some(room => room.id === id))
+  return open.length !== next.length || open.some(id => !next.includes(id))
+})
+const canKeepScope = computed(() => activeResource.value?.edition?.futureClasses === true &&
+  editForm.visibleScope !== '*' && !scopeChanged.value && !separateUpload.value)
+const keepScope = computed(() => canKeepScope.value && keepFuture.value)
+const keepArchived = computed(() => {
+  const row = activeResource.value
+  return !isEditingDraft.value && !editUploadFileList.value.length && !scopeChanged.value &&
+    !!row?.edition?.seriesVersion && !row.edition.futureClasses && row.scope !== '*' &&
+    row.scope.some(id => rooms.value.some(room => room.id === id && room.status !== 'OPEN'))
 })
 const saveEditLabel = computed(() => {
   if (editUploadFileList.value.length && separateFile.value) return '另存并发布'
   if (isEditingDraft.value) return editUploadFileList.value.length ? '发布新版' : '发布草稿'
-  if (scopeChanged.value && canEditScope.value) return '保存并更新范围'
+  if ((scopeChanged.value && canEditScope.value) || (canKeepScope.value && !keepScope.value))
+    return editUploadFileList.value.length ? '为选中班级发布新版' : '保存并更新范围'
   return editUploadFileList.value.length ? '按原范围发布新版' : '保存'
 })
 const legacyPublicFile = computed(() => !!activeResource.value?.fileUrl?.startsWith('/uploads/'))
@@ -1124,16 +1150,34 @@ const saveEditResource = (action: Action) => submit(action, async () => {
     if (created.hits?.length || created.changes?.length) review.value = created
   } else if (current) {
     if (current.version == null) throw new Error('未能核对版本，请刷新资源列表')
-    const { audience } = publication(editForm.visibleScope, rooms.value, draft)
-    await editEdition(editForm.courseId, row.id, current.version, audience, metadataFor(editForm), draft)
+    const preserve = !draft && (keepScope.value || keepArchived.value)
+    const { audience } = publication(preserve ? '*' : editForm.visibleScope, rooms.value, draft)
+    await editEdition(editForm.courseId, row.id, current.version, audience, metadataFor(editForm), draft,
+      current.seriesVersion, preserve || undefined)
   } else {
     await apiUpdateResource(row.id, { ...metadataFor(editForm), resourceType: undefined, catalogNodeId: editForm.catalogId ?? 0 })
   }
   editDialogVisible.value = false
   showTeacherToast?.(draft ? '已保存草稿，仅教师可见' : '资源已更新，可见范围为' +
-    (canEditScope.value ? scopeLabel(editForm.visibleScope, rooms.value) : row.visibleScope))
+    (canEditScope.value && !keepArchived.value ? scopeLabel(editForm.visibleScope, rooms.value, keepScope.value) : row.visibleScope))
   await materialsChanged()
 })
+
+function changeClassEdition(target: EditionSummary, room: Room) {
+  return submit('publish', async () => {
+    const courseId = currentCourse.value?.id
+    if (!courseId || courseId !== activeResource.value?.courseId || !target.seriesVersion ||
+        !target.restorable || isDraft(target) || !activeSeries.value.some(item => item.id === target.id) ||
+        !openRooms.value.some(item => item.id === room.id)) throw new Error('请刷新后重新核对资料和班级')
+    const result = await adoptEdition(courseId, target.id, target.seriesVersion, [room.id])
+    const verified = result.data.find(item => item.id === target.id && item.active && item.seriesId === target.seriesId)
+    const scope = verified && readScope(verified, room.id)
+    if (!scope || (scope !== '*' && !scope.includes(room.id))) throw new Error('无法核对采用结果，请刷新资料列表')
+    editDialogVisible.value = false
+    showTeacherToast?.(roomLabel(room) + ' 已改用 V' + target.revision + '，其他班级不变')
+    await materialsChanged()
+  })
+}
 
 function withdrawPublication() {
   const row = activeResource.value
@@ -1266,7 +1310,7 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
       {{ citation.error }} <el-button link @click="clearActionQuery">关闭定位提示</el-button>
     </div>
     <CitationReader v-if="citation?.request" :request="citation.request" @close="clearActionQuery" />
-    <MaterialReview v-if="review && currentCourse" :course-id="currentCourse.id" :record="review" :readonly="!canUpload"
+    <MaterialReview v-if="review && currentCourse" :course-id="currentCourse.id" :record="review" :readonly="!canUpload || editDialogVisible || latest[review.id]?.active === false"
       @close="review = undefined" @updated="materialsChanged" @graph="loadKnowledgeOptions">
       <template #impact="{ item, positions }">
         <MaterialImpact v-if="topicIndex && reviewedFile && reviewedFile.edition?.version === item.version && !loading"
@@ -1649,22 +1693,30 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
         <p v-if="legacyPublicFile" class="impact-note">旧版已知公开链接不受班级授权保护。撤回、替换或修改范围都无法使已分享的链接作废。</p>
         <p v-if="detailEditing && editingNotebook" class="impact-note">{{ notebookWarning }}</p>
         <template v-if="detailEditing && canEditScope">
-          <ResourceAudience v-model="editForm.visibleScope" :rooms="rooms" :disabled="saving" :allow-draft="isEditingDraft" />
+          <ResourceAudience v-model="editForm.visibleScope" :rooms="rooms" :disabled="saving"
+            :allow-draft="isEditingDraft || !!editUploadFileList.length" :future-classes="keepScope" />
+          <el-checkbox v-if="canKeepScope" v-model="keepFuture" :disabled="saving">继续作为以后新开班的默认版本</el-checkbox>
           <MaterialImpact v-if="topicIndex && editedIds" :index="topicIndex" :files="resources" :partial="partial"
-            :scope="editForm.visibleScope" :ids="editedIds" :previous-id="editUploadFileList.length && separateFile ? undefined : activeResource.id" :rooms="openRooms" mode="publish"/>
-          <p v-if="scopeChanged" class="impact-note" role="status">
+            :scope="editForm.visibleScope" :ids="editedIds" :previous-id="separateUpload ? undefined : activeResource.id"
+            :series="seriesImpact" :rooms="openRooms" mode="publish"/>
+          <p v-if="scopeChanged && !editUploadFileList.length" class="impact-note" role="status">
             当前范围为{{ activeResource.visibleScope }}。
             {{ canPublish(editForm.visibleScope) ? '保存后仅对' + scopeLabel(editForm.visibleScope, rooms) + '可见。' : '请重新选择有效班级。' }}
           </p>
         </template>
+        <EditionAssignments v-if="activeResource.edition && !separateUpload && openRooms.length &&
+            (activeSeries.length > 1 || (activeSeries.length && editUploadFileList.length))"
+          :editions="activeSeries" :selected="activeResource.edition" :rooms="openRooms" :disabled="saving || !!reviewLoading"
+          :scope="detailEditing ? editForm.visibleScope : undefined" :replacement="editUploadFileList[0]?.name" :keep-scope="detailEditing && keepScope"
+          @adopt="changeClassEdition" @inspect="openReview" />
       </template>
       <template #footer>
         <p v-if="formError" class="save-error" role="alert">{{ formError }}</p>
         <p v-if="saving" class="save-progress" role="status">{{ progress }}</p>
         <template v-if="detailEditing">
           <el-button :disabled="saving" @click="cancelDetailEditing">取消</el-button>
-          <el-button v-if="isEditingDraft" :disabled="saving" :loading="savingAction === 'draft'"
-            @click="saveEditResource('draft')">保存草稿</el-button>
+          <el-button v-if="isEditingDraft || editUploadFileList.length" :disabled="saving" :loading="savingAction === 'draft'"
+            @click="saveEditResource('draft')">{{ isEditingDraft || separateUpload ? '保存草稿' : '保存新版草稿' }}</el-button>
           <el-button type="primary" :loading="savingAction === 'publish'"
             :disabled="saving || (canEditScope && !canPublish(editForm.visibleScope))"
             @click="saveEditResource('publish')">{{ saveEditLabel }}</el-button>

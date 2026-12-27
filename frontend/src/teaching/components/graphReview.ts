@@ -50,9 +50,13 @@ export function allCandidates(preview: GraphPreview): GraphSelection {
 
 export function initialSelection(preview: GraphPreview): GraphSelection {
   const selection = allCandidates(preview)
-  if (!preview.localReview) return selection
-  // Leave new inferred prerequisites for a separate decision by the teacher.
   const existing = new Set(preview.existingEdgeIndexes)
+  // An ordering inferred from slides is not necessarily a learning prerequisite.
+  if (!preview.localReview) {
+    selection.edgeIndexes = selection.edgeIndexes.filter(i =>
+      existing.has(i) || preview.draft.edges[i]?.relationType !== 'PREREQUISITE')
+    return selection
+  }
   const reasons = preview.localReview.links
   selection.edgeIndexes = selection.edgeIndexes.filter((i) => existing.has(i) || reasons[i]?.kind === 'FLOW')
   return selection

@@ -101,24 +101,26 @@ public class LessonLibrary {
         return result;
     }
 
-    // Apply scope, owner, edition and visibility before returning any source metadata.
-    private Map<Long, File> visible(Scope scope, List<Long> ids) {
+    // A class snapshot follows its quoted file. The history editor separately checks the latest write version.
+    private record VisibleFile(File snapshot, Long editVersion) {}
+    private Map<Long, VisibleFile> visible(Scope scope, List<Long> ids) {
         if (ids.isEmpty()) return Map.of();
         var rows = em.createQuery("""
-                select f.id, f.resourceTitle, e.revision, e.lockVersion
+                select f.id, f.resourceTitle, e.revision, coalesce(e.citationVersion, e.lockVersion), e.lockVersion
                   from CourseResource f left join MaterialEdition e on e.id = f.id
                  where f.id in :ids and f.uploaderId = :teacher and f.deleted = false
                    and ((e.id is null and f.classId = :room) or
-                        (f.classId = :course and e.courseId = :course and (e.audience = '*' or e.audience like :scope)))
-                   and not exists (select next.id from MaterialEdition next where next.previousId = f.id)
+                        (f.classId = :course and e.courseId = :course and (e.audience = '*' or (e.audience like ',%' and e.audience like :scope)
+                        or (e.audience like '*,%' and e.audience not like :scope))))
                 """, Tuple.class).setParameter("ids", ids).setParameter("teacher", scope.teacher())
                 .setParameter("course", scope.course()).setParameter("room", scope.room())
                 .setParameter("scope", "%," + scope.room() + ",%").getResultList();
-        var result = new HashMap<Long, File>();
+        var result = new HashMap<Long, VisibleFile>();
         for (var row : rows) {
             var id = row.get(0, Long.class);
-            result.put(id, new File(id, row.get(1, String.class),
-                    Objects.requireNonNullElse(row.get(2, Integer.class), 1), row.get(3, Long.class)));
+            var snapshot = new File(id, row.get(1, String.class),
+                    Objects.requireNonNullElse(row.get(2, Integer.class), 1), row.get(3, Long.class));
+            result.put(id, new VisibleFile(snapshot, row.get(4, Long.class)));
         }
         return result;
     }
@@ -130,7 +132,7 @@ public class LessonLibrary {
         if (id == null || id < 1 || version == null || version < 0)
             throw new BusinessException(400, "请指定资料编号和编辑版本");
         var file = visible(scope, List.of(id)).get(id);
-        if (file == null || !version.equals(file.metadataVersion()))
+        if (file == null || !version.equals(file.editVersion()))
             throw new BusinessException(409, "资料版本或班级可见范围已变化，请刷新后重新核对");
         var rows = em.createQuery("""
                 select s.title, s.edition, s.document from LessonSnapshot s
@@ -142,7 +144,7 @@ public class LessonLibrary {
         boolean partial = rows.size() > LIMIT;
         for (var row : rows.subList(0, Math.min(rows.size(), LIMIT))) {
             try {
-                var kind = LessonSourceUse.find(row.get(2, String.class), id, file.revision());
+                var kind = LessonSourceUse.find(row.get(2, String.class), id, file.snapshot().revision());
                 if (kind != null) uses.add(new SourceUse(row.get(0, String.class), row.get(1, Integer.class), kind.name()));
             } catch (BusinessException unreadable) {
                 partial = true;
@@ -168,7 +170,7 @@ public class LessonLibrary {
         var states = contents.files().stream().map(file -> {
             var current = files.get(file.id());
             return new FileState(file.id(), current == null ? "" : file.title(), file.revision(),
-                    current != null, current != null && !current.equals(file));
+                    current != null, current != null && !current.snapshot().equals(file));
         }).toList();
         long revision = em.createQuery("""
                 select b.revision from TeachingNotebook b
@@ -190,7 +192,7 @@ public class LessonLibrary {
         if (draft.resourceIds().size() != files.size())
             throw new BusinessException(409, "有附件重复、换版或本班不可见，请刷新后重新选择");
         return new LessonContents(draft, draft.knowledgeNodeIds().stream().map(id -> new Topic(id, names.get(id))).toList(),
-                draft.resourceIds().stream().map(files::get).toList());
+                draft.resourceIds().stream().map(files::get).map(VisibleFile::snapshot).toList());
     }
 
     /** Existing evidence and usage checks resolve the current lesson by its unique title in this notebook. */

@@ -14,7 +14,8 @@ import type { Edition } from '../../src/teaching/api/editions'
 import type { KnowledgeGraphData } from '../../src/teaching/api/knowledge'
 import { management } from './managementFixtures'
 import sample from './courseSample.json'
-import { readScope } from '../../src/teaching/resource/scope'
+import { citationRequest } from '../../src/teaching/resource/citation'
+import { readScope, retiredEditionIds } from '../../src/teaching/resource/scope'
 import { buildTitleHints } from '../../src/teaching/resource/titleHints'
 
 const raw: KnowledgeGraphData = {
@@ -288,4 +289,27 @@ it('bounds fan-in, allowing a target-only set for larger imported neighbourhoods
   expect(plan.onlyTarget).toBe(true)
   expect(plan.topics).toEqual([13])
   expect(plan.materials.map((f) => f.id)).toEqual([12])
+})
+
+it('只对所选班预测替换影响，已发布兄弟版本也要纳入，独立资料仍能提供覆盖', () => {
+  const files = [pack(11, [1, 2], [91]), pack(12, [2, 3], [92]), pack(13, [3], [92]), pack(14, [4], '*', 'draft')]
+  const siblings = { ids: [11, 12, 14], replacing: true }
+  const changes = projectCoverage(index, files, [91, 92], [4], [92], 11, siblings)
+  expect(changes.map(c => [c.room, c.gained.map(n => n.id), c.lost.map(n => n.id)])).toEqual([[92, [4], [2]]])
+  const edit = projectCoverage(index, files, [91, 92], [4], [92], 11, { ...siblings, replacing: false })
+  expect(edit.map(c => [c.room, c.gained.map(n => n.id), c.lost.map(n => n.id)])).toEqual([
+    [91, [], [1, 2]], [92, [4], [2]],
+  ])
+})
+
+it('新版按 active 区分并行旧版，旧响应沿用替换标识，引文读取按班校验且不误用写入版本', () => {
+  const a = { id: 11, revision: 1, version: 8, audience: ',91,', citationVersion: 5 }
+  const b = { id: 12, revision: 2, version: 1, previousId: 11, audience: ',92,' }
+  const query = { action: 'locate', courseId: '91', classId: '91', v: '3', nodeId: '1', resourceId: '11', edition: '1' }
+  const active = { 11: { ...a, active: true }, 12: { ...b, active: true } }
+  expect(citationRequest(query, index, [91, 92], active)).toMatchObject({ id: 11, revision: 1, version: 5 })
+  expect(() => citationRequest({ ...query, classId: '92' }, index, [91, 92], active)).toThrow(/不可见/)
+  expect(() => citationRequest(query, index, [91, 92], { 11: a, 12: b })).toThrow(/换版/)
+  expect(readScope({ ...a, active: false }, 91)).toEqual([])
+  expect(retiredEditionIds([{ ...b, active: false }, { ...a, active: true }])).toEqual(new Set([12]))
 })

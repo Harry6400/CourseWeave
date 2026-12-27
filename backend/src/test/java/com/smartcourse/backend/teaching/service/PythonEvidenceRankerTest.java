@@ -75,6 +75,30 @@ class PythonEvidenceRankerTest {
     }
 
     @Test
+    void aLectureUsesTheShortTermForAConfirmedLongerGraphLabel() {
+        var spoken = MaterialEvidence.captions("1\n00:00:02,140 --> 00:00:03,500\n我们使用左连接，\n\n"
+                + "2\n00:00:04,840 --> 00:00:07,500\n左连接保留左表的全部记录，\n\n"
+                + "3\n00:00:11,780 --> 00:00:14,220\n请用左连接完成这个练习。");
+        var hits=MaterialEvidence.match(spoken,List.of(node("左连接保留未匹配左表记录"),node("内连接"),
+                node("左连接与内连接的比较")));
+        assertThat(hits).extracting(Hit::second).containsExactlyInAnyOrder(2,4,11);
+        assertThat(hits).allSatisfy(hit->{
+            assertThat(hit.name()).isEqualTo("左连接保留未匹配左表记录");
+            assertThat(hit.term()).isEqualTo("左连接");
+            assertThat(hit.quote()).contains("左连接");
+        });
+    }
+
+    @Test
+    void joinModesDoNotAliasOneAnotherOrReportSimilarIdentifiers() {
+        var hits=MaterialEvidence.match(parts("data.merge(b,how='left')","how = \"inner\"",
+                "somehow='left'","how='left_only'","left joining","LEFT JOIN table_b"),
+                List.of(node("左连接"),node("内连接保留双方匹配")));
+        assertThat(hits).extracting(Hit::number).containsExactly(1,6,2);
+        assertThat(hits).extracting(Hit::term).containsExactly("how='left'","LEFT JOIN","how = \"inner\"");
+    }
+
+    @Test
     void codeWinsEvenWhenLaterThanTheFourthDistinctHit() {
         var hits = MaterialEvidence.match(parts("缺失值一", "缺失值二", "缺失值三", "缺失值四",
                 "请验证缺失值的处理", "df.fillna(0)", "df.isna()", "df.dropna()"), List.of(node("缺失值")));

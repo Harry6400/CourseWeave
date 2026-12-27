@@ -43,6 +43,7 @@ class EditionContentHttpTest {
     @Autowired UserRepository users;
     @Autowired ClassStudentRepository roster;
     @Autowired EditionService editions;
+    @Autowired MaterialEditionRepository editionRepository;
     @Autowired com.smartcourse.backend.teaching.repository.CourseResourceRepository resources;
     @Autowired GraphCommands graph;
     private static final String BASE = "/api/resources/v1/editions";
@@ -152,6 +153,47 @@ class EditionContentHttpTest {
         return path + "/preview/" + response.get("id").asText();
     }
 
+    @Test void physicalPdfPageRequiresLiveSessionAndMatchingEdition() throws Exception {
+        var part = new java.io.ByteArrayOutputStream();
+        part.write(("--cw\r\nContent-Disposition: form-data; name=\"file\"; filename=\"demo.pdf\"\r\n"
+                + "Content-Type: application/pdf\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        try (var pdf = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            var second = new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(800, 400));
+            pdf.addPage(second);
+            try (var stream = new org.apache.pdfbox.pdmodel.PDPageContentStream(pdf, second)) {
+                stream.beginText();
+                stream.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                        org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 16);
+                stream.newLineAtOffset(80, 250);
+                stream.showText("Python data analysis. Verify each left join by order and store.");
+                stream.endText();
+            }
+            var raw = new java.io.ByteArrayOutputStream();
+            pdf.save(raw);
+            part.write(raw.toByteArray());
+        }
+        part.write("\r\n--cw--\r\n".getBytes(StandardCharsets.US_ASCII));
+        var data = envelope(request(teacher, BASE + "?courseId=" + course + "&resourceTitle=demo&resourceType=PDF&draft=true")
+                .header("Content-Type", "multipart/form-data; boundary=cw")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(part.toByteArray())).build(), 200);
+        var url = data.get("fileUrl").asText();
+        String preview = start(teacher, url);
+        var page = request(0, preview + "/pages/2").GET().build();
+        var response = client.send(page, HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(response.headers().firstValue("Content-Type")).contains("image/png");
+        var picture = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(response.body()));
+        assertThat(picture.getWidth()).isEqualTo(1600);
+        assertThat(picture.getHeight()).isEqualTo(800);
+        assertThat(HttpClient.newHttpClient().send(page, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(404);
+        read(0, preview + "/pages/0", 404);
+        read(0, preview + "/pages/3", 404);
+        envelope(request(teacher, preview).DELETE().build(), 200);
+        read(0, preview + "/pages/2", 404);
+    }
+
     @Test void draftIsTeacherOnlyThenPublishedToOneRoomAndWithdrawnDuringPreview() throws Exception {
         var draft = upload("example.py", "&draft=true", 200);
         long id = draft.path("id").asLong(), version = draft.path("version").asLong();
@@ -185,6 +227,7 @@ class EditionContentHttpTest {
         assertThat(download.headers().firstValue("Content-Disposition").orElse("")).startsWith("attachment");
         assertThat(download.headers().firstValue("Content-Type")).contains("application/octet-stream");
         String path = start(target, url);
+        read(0, path + "/pages/1", 415);
         var chunk = read(0, path, 206, "bytes=0-4");
         assertThat(chunk.body()).isEqualTo("print");
         assertThat(chunk.headers().firstValue("Content-Range").orElse("")).startsWith("bytes 0-4/");
@@ -382,6 +425,277 @@ class EditionContentHttpTest {
         read(member, current, 404);
         assertThat(stored()).isEqualTo(before + 1);
         assertThat(root.resolve("public")).doesNotExist();
+    }
+
+    private JsonNode summary(long id) throws Exception {
+        var rows = envelope(request(teacher, BASE + "?courseId=" + course).GET().build(), 200);
+        for (var row : rows) if (row.path("id").asLong() == id) return row;
+        throw new AssertionError("Missing edition " + id);
+    }
+
+    private JsonNode adopt(long who, long id, String stamp, List<Long> audience, int code) throws Exception {
+        var body = json.writeValueAsString(Map.of("seriesVersion", stamp, "classIds", audience));
+        return envelope(request(who, BASE + "/" + id + "/adopt?courseId=" + course)
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(), code);
+    }
+
+    @Test void draftThenClassSpecificPublicationKeepsOtherReadersCitationsAndFutureClasses() throws Exception {
+        String auth = "Bearer user-" + teacher;
+        long morning = enrolled(course), afternoon = enrolled(room);
+        long node = graph.createNode(auth, new CreateKnowledgeNodeRequest(course, null, "print", "P",
+                null, "基础", 1, null), 0L).getId();
+        var first = upload("morning.py", "&draft=false", 200);
+        long source = first.path("id").asLong();
+        String original = first.path("fileUrl").asText();
+        var proof = editions.confirm(auth, course, source, first.path("version").asLong(), List.of(0), "原例");
+        String locator = BASE + "/" + source + "/citation?courseId=" + course + "&graphVersion=1&nodeId=" + node
+                + "&revision=1&version=" + proof.version() + "&classId=";
+        String morningPreview = start(morning, original), otherPreview = start(afternoon, original);
+        String stamp = summary(source).path("seriesVersion").asText();
+        String part = "&previousId=" + source + "&previousVersion=" + proof.version() + "&draft=true&seriesVersion=" + stamp;
+        var draft = upload("afternoon.py", part, 200);
+        long target = draft.path("id").asLong();
+        String replacement = draft.path("fileUrl").asText();
+        var state = summary(target);
+        assertThat(state.path("seriesId").asLong()).isEqualTo(source);
+        assertThat(state.path("seriesVersion").asText()).hasSize(64).isNotEqualTo(stamp);
+        assertThat(state.path("restorable").asBoolean()).isFalse();
+        assertThat(summary(source).path("active").asBoolean()).isTrue();
+        read(0, morningPreview, 200);
+        read(0, otherPreview, 200);
+        read(afternoon, replacement, 404);
+        read(morning, replacement, 404);
+        envelope(request(teacher, locator + course).GET().build(), 200);
+        envelope(request(teacher, locator + room).GET().build(), 200);
+
+        long count = stored();
+        upload("duplicate.py", part, 409);
+        assertThat(stored()).isEqualTo(count);
+        String newStamp = state.path("seriesVersion").asText();
+        adopt(teacher, target, newStamp, List.of(room), 409);
+        String selected = ",\"draft\":false,\"audience\":[" + room + "]";
+        edit(target, 0, selected, 409);
+        edit(target, 0, selected + ",\"seriesVersion\":\"" + stamp + "\"", 409);
+        read(afternoon, replacement, 404);
+        edit(target, 0, selected + ",\"seriesVersion\":\"" + newStamp + "\"", 200);
+        var liveSource = summary(source);
+        assertThat(liveSource.path("audience").asText()).isEqualTo("," + course + ",");
+        assertThat(liveSource.path("futureClasses").asBoolean()).isTrue();
+        assertThat(liveSource.path("version").asLong()).isGreaterThan(proof.version());
+        assertThat(liveSource.path("citationVersion").asLong()).isEqualTo(proof.version());
+        read(0, morningPreview, 200);
+        read(0, otherPreview, 404);
+        read(morning, original, 200);
+        read(afternoon, original, 404);
+        read(afternoon, replacement, 200);
+        read(morning, replacement, 404);
+        envelope(request(teacher, locator + course).GET().build(), 200);
+        envelope(request(teacher, locator + room).GET().build(), 403);
+        assertThat(editions.attachments(auth, course, course, Set.of(source))).singleElement()
+                .satisfies(a -> assertThat(a.version()).isEqualTo(proof.version()));
+        assertThatThrownBy(() -> editions.attachments(auth, course, room, Set.of(source)))
+                .isInstanceOf(BusinessException.class);
+        for (long person : List.of(morning, afternoon)) {
+            var page = envelope(request(person, "/api/resources").GET().build(), 200);
+            assertThat(page.path("records")).hasSize(1);
+            assertThat(page.at("/records/0/id").asLong()).isEqualTo(person == morning ? source : target);
+        }
+        String usage = "/api/knowledge/v1/nodes/" + node + "/usage?courseId=" + course + "&graphVersion=1&classId=";
+        assertThat(envelope(request(teacher, usage + course).GET().build(), 200).path("materials")).hasSize(1);
+        assertThat(envelope(request(teacher, usage + room).GET().build(), 200).path("materials")).isEmpty();
+
+        long additional = group(), newcomer = enrolled(additional);
+        read(newcomer, original, 200);
+        read(newcomer, replacement, 404);
+        adopt(teacher, source, liveSource.path("seriesVersion").asText(), List.of(room), 409);
+        String currentStamp = summary(source).path("seriesVersion").asText();
+        adopt(user("TEACHER"), source, currentStamp, List.of(room), 403);
+        adopt(teacher, source, currentStamp, List.of(room, 987654L), 403);
+        adopt(teacher, source, currentStamp, List.of(), 400);
+        read(afternoon, replacement, 200);
+        adopt(teacher, source, currentStamp, List.of(room), 200);
+        read(afternoon, original, 200);
+        read(afternoon, replacement, 404);
+        read(teacher, replacement, 200);
+        assertThat(summary(source).path("audience").asText()).isEqualTo("*");
+        assertThat(summary(target).path("active").asBoolean()).isFalse();
+        assertThat(summary(target).path("restorable").asBoolean()).isTrue();
+        adopt(teacher, target, currentStamp, List.of(room), 409);
+        adopt(teacher, target, summary(target).path("seriesVersion").asText(), List.of(room), 200);
+        read(afternoon, replacement, 200);
+        read(afternoon, original, 404);
+        read(morning, original, 200);
+        read(newcomer, original, 200);
+    }
+
+    @Test void archivedRoomRetainsItsAssignmentWhileOtherClassSwitchesAndCannotBeChosenForAdoption() throws Exception {
+        long member = enrolled(room), firstRoom = enrolled(course);
+        var one = upload("one.py", "&audience=" + room + "&audience=" + course, 200);
+        long id = one.path("id").asLong();
+        String prior = one.path("fileUrl").asText();
+        var archived = classes.findById(room).orElseThrow();
+        archived.setStatus("ARCHIVED");
+        classes.saveAndFlush(archived);
+        var two = upload("two.py", "&previousId=" + id + "&previousVersion=0&draft=false&audience=" + course, 200);
+        long next = two.path("id").asLong();
+        String url = two.path("fileUrl").asText();
+        read(member, prior, 404);
+        read(member, url, 404);
+        read(firstRoom, url, 200);
+        adopt(teacher, next, summary(next).path("seriesVersion").asText(), List.of(room), 403);
+        archived.setStatus("OPEN");
+        classes.saveAndFlush(archived);
+        read(member, prior, 200);
+        read(member, url, 404);
+        envelope(request(teacher, "/api/resources/" + id).DELETE().build(), 200);
+        assertThat(summary(id).path("restorable").asBoolean()).isFalse();
+        adopt(teacher, id, summary(id).path("seriesVersion").asText(), List.of(room), 409);
+        read(member, prior, 404);
+        read(teacher, prior, 404);
+        read(firstRoom, url, 200);
+    }
+
+    @Test void staleAdoptionsCannotReopenAWithdrawnDraftOrAnOriginalWithMissingBytes() throws Exception {
+        long member = enrolled(room);
+        var one = upload("one.py", "&audience=" + room, 200);
+        long id = one.path("id").asLong();
+        var two = upload("two.py", "&previousId=" + id + "&previousVersion=0&draft=false&audience=" + room, 200);
+        long next = two.path("id").asLong();
+        var state = summary(id);
+        assertThat(state.path("restorable").asBoolean()).isTrue();
+        String stamp = state.path("seriesVersion").asText();
+        var path = Path.of(root.toString(), "originals", editionRepository.diskKey(id, course));
+        Files.move(path, path.resolveSibling("missing.py"));
+        adopt(teacher, id, stamp, List.of(room), 409);
+        read(member, two.path("fileUrl").asText(), 200);
+        edit(next, 0, ",\"draft\":true,\"seriesVersion\":\"" + stamp + "\"", 200);
+        read(member, two.path("fileUrl").asText(), 404);
+        var draft = summary(next);
+        assertThat(draft.path("restorable").asBoolean()).isFalse();
+        adopt(teacher, next, draft.path("seriesVersion").asText(), List.of(room), 409);
+    }
+
+    @Test void editingDefaultOrReplacingItKeepsExceptionsAndDoesNotLeakFutureStudentsToTheSpecialVersion() throws Exception {
+        long first = enrolled(course), special = enrolled(room);
+        var original = upload("default.py", "&draft=false", 200);
+        long id = original.path("id").asLong();
+        String branch = "&previousId=" + id + "&previousVersion=0&draft=false&audience=" + room;
+        var second = upload("only-second.py", branch, 200);
+        var state = summary(id);
+        String stamp = state.path("seriesVersion").asText();
+        String preserve = ",\"draft\":false,\"seriesVersion\":\"" + stamp + "\",\"keepScope\":true";
+        edit(id, state.path("version").asLong(), preserve + ",\"audience\":[" + room + "]", 400);
+        edit(id, state.path("version").asLong(), preserve, 200);
+        state = summary(id);
+        assertThat(state.path("futureClasses").asBoolean()).isTrue();
+        assertThat(state.path("audience").asText()).isEqualTo("," + course + ",");
+        String swap = "&previousId=" + id + "&previousVersion=" + state.path("version").asLong()
+                + "&seriesVersion=" + state.path("seriesVersion").asText() + "&keepScope=true&draft=false";
+        upload("bad.py", swap + "&audience=" + room, 400);
+        var third = upload("new-default.py", swap, 200);
+        assertThat(third.path("revision").asInt()).isEqualTo(3);
+        assertThat(third.path("previousId").asLong()).isEqualTo(id);
+        assertThat(summary(id).path("active").asBoolean()).isFalse();
+        String newer = third.path("fileUrl").asText(), exception = second.path("fileUrl").asText();
+        read(first, original.path("fileUrl").asText(), 404);
+        read(first, newer, 200);
+        read(first, exception, 404);
+        read(special, newer, 404);
+        read(special, exception, 200);
+        long future = enrolled(group());
+        read(future, newer, 200);
+        read(future, exception, 404);
+    }
+
+    @Test void oldSingleRoomUploadsRemainSingleRoomWhenTheFirstReplacementIsASeparateDraft() throws Exception {
+        var old = new CourseResource();
+        old.setClassId(course);
+        old.setUploaderId(teacher);
+        old.setResourceTitle("旧班级例题");
+        old.setResourceType("CODE");
+        old.setFileName("legacy.py");
+        old.setFileUrl("/uploads/legacy.py");
+        old.setPreviewStatus("READY");
+        old.setSortOrder(0);
+        old.setDownloadEnabled(true);
+        long id = resources.saveAndFlush(old).getId();
+        long one = enrolled(course), two = enrolled(room);
+        var next = upload("new.py", "&previousId=" + id + "&draft=true", 200);
+        var state = summary(id);
+        assertThat(state.path("audience").asText()).isEqualTo("," + course + ",");
+        assertThat(state.path("restorable").asBoolean()).isFalse();
+        String oldDetail = "/api/resources/" + id;
+        envelope(request(one, oldDetail).GET().build(), 200);
+        envelope(request(two, oldDetail).GET().build(), 404);
+        read(two, next.path("fileUrl").asText(), 404);
+        edit(next.path("id").asLong(), next.path("version").asLong(), ",\"draft\":false,\"audience\":[" + room
+                + "],\"seriesVersion\":\"" + state.path("seriesVersion").asText() + "\"", 200);
+        read(one, next.path("fileUrl").asText(), 404);
+        read(two, next.path("fileUrl").asText(), 200);
+        envelope(request(one, oldDetail).GET().build(), 200);
+        envelope(request(two, oldDetail).GET().build(), 404);
+    }
+
+    @Test void concurrentAdoptionOfLegacyRetiredFileCommitsOnlyOnceAndNeverReplaysAnEarlierChoice() throws Exception {
+        long student = enrolled(room);
+        var previous = upload("old.py", "&draft=false&audience=" + room, 200);
+        long id = previous.path("id").asLong();
+        var latest = upload("today.py", "&previousId=" + id + "&previousVersion=0&draft=false&audience=" + room, 200);
+        // Rows created before this feature have no explicit retirement marker.
+        var legacy = editionRepository.findById(id).orElseThrow();
+        legacy.retired = null;
+        editionRepository.saveAndFlush(legacy);
+        var state = summary(id);
+        assertThat(state.path("active").asBoolean()).isFalse();
+        assertThat(state.path("restorable").asBoolean()).isTrue();
+        read(teacher, previous.path("fileUrl").asText(), 200);
+        read(student, previous.path("fileUrl").asText(), 404);
+        String before = state.path("seriesVersion").asText();
+        var body = json.writeValueAsString(Map.of("seriesVersion", before, "classIds", List.of(room)));
+        var req = request(teacher, BASE + "/" + id + "/adopt?courseId=" + course)
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        var left = client.sendAsync(req, HttpResponse.BodyHandlers.ofString());
+        var right = client.sendAsync(req, HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(json.readTree(left.get().body()).path("code").asInt(),
+                json.readTree(right.get().body()).path("code").asInt())).containsExactlyInAnyOrder(200, 409);
+        read(student, previous.path("fileUrl").asText(), 200);
+        read(student, latest.path("fileUrl").asText(), 404);
+        long target = latest.path("id").asLong();
+        adopt(teacher, target, summary(id).path("seriesVersion").asText(), List.of(room), 200);
+        adopt(teacher, id, before, List.of(room), 409);
+        read(student, previous.path("fileUrl").asText(), 404);
+        read(student, latest.path("fileUrl").asText(), 200);
+    }
+
+    @Test void narrowingAnExistingAudienceKeepsQuotedContentForRemainingReadersButAnActualEditInvalidatesIt() throws Exception {
+        String auth = "Bearer user-" + teacher;
+        long morning = enrolled(course), afternoon = enrolled(room);
+        long node = graph.createNode(auth, new CreateKnowledgeNodeRequest(course, null, "print", "P",
+                null, "基础", 1, null), 0L).getId();
+        var shared = upload("example.py", "&draft=false", 200);
+        String content = shared.path("fileUrl").asText();
+        long id = shared.path("id").asLong();
+        var proof = editions.confirm(auth, course, id, shared.path("version").asLong(), List.of(0), "课堂");
+        String first = start(morning, content), second = start(afternoon, content);
+        String link = BASE + "/" + id + "/citation?courseId=" + course + "&graphVersion=1&nodeId=" + node
+                + "&revision=1&version=" + proof.version() + "&classId=";
+        String scopeOnly = "{\"version\":" + proof.version() + ",\"draft\":false,\"audience\":[" + course
+                + "],\"metadata\":{\"resourceTitle\":\"demo\",\"resourceType\":\"CODE\",\"knowledgeNodeIds\":[" + node + "]}}";
+        envelope(request(teacher, BASE + "/" + id + "?courseId=" + course).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(scopeOnly)).build(), 200);
+        var state = summary(id);
+        assertThat(state.path("citationVersion").asLong()).isEqualTo(proof.version());
+        read(0, first, 200);
+        read(0, second, 404);
+        envelope(request(teacher, link + course).GET().build(), 200);
+        envelope(request(teacher, link + room).GET().build(), 403);
+        String changed = "{\"version\":" + state.path("version").asLong() + ",\"draft\":false,"
+                + "\"metadata\":{\"resourceTitle\":\"更正标题\",\"knowledgeNodeIds\":[]}}";
+        envelope(request(teacher, BASE + "/" + id + "?courseId=" + course).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(changed)).build(), 200);
+        read(0, first, 404);
+        envelope(request(teacher, link + course).GET().build(), 409);
+        assertThat(summary(id).path("citationVersion").asLong()).isGreaterThan(proof.version());
     }
 
     private static long stored() throws Exception {

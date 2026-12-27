@@ -1,5 +1,6 @@
 import request from '../../api/request'
 import { editions, type Edition } from '../api/editions'
+import { retiredEditionIds } from './scope'
 import { isManagedContent } from '../api/materialContent'
 import { extractLocalGraph } from '../api/knowledge'
 
@@ -10,8 +11,9 @@ export function canBuildFrom(item: Edition) {
 }
 
 export async function checkSource(course: number, item: Edition) {
-  const current = (await editions(course)).data.find(entry => entry.id === item.id)
-  if (!current || current.version !== item.version || current.revision !== item.revision)
+  const { data } = await editions(course)
+  const current = data.find(entry => entry.id === item.id)
+  if (!current || retiredEditionIds(data).has(item.id) || current.version !== item.version || current.revision !== item.revision)
     throw new Error('资料版本或可见范围已变化，请关闭预览并重新打开最新版。')
 }
 

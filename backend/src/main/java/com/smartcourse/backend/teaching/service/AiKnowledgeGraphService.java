@@ -45,7 +45,8 @@ public class AiKnowledgeGraphService {
         var source = MaterialText.read(file);
         String context = source.context();
         AiChatService.requireSafe(context);
-        return new Prepared(resolveCourseName(course), focus, List.copyOf(source.batches()), context.length());
+        int batchLimit = Math.max(MaterialText.MAX_CHARS, aiChatService.graphBatchCharacters());
+        return new Prepared(resolveCourseName(course), focus, List.copyOf(source.batches(batchLimit)), context.length());
     }
 
     AiKnowledgeGraphDraft generate(Prepared input, IntConsumer checkpoint) {

@@ -34,7 +34,9 @@ public class EditionController {
         this.resources = resources;
         this.captions = captions;
         this.jobs = jobs;
-        this.tx = tx;
+        // Read the edition series after the course lock is acquired, including on repeatable-read databases.
+        this.tx = new TransactionTemplate(tx.getTransactionManager(), tx);
+        this.tx.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
     }
 
     @GetMapping
@@ -61,6 +63,12 @@ public class EditionController {
         return ApiResponse.success(editions.confirm(auth, courseId, id, body.version(), body.positions(), body.purpose()));
     }
 
+    @PostMapping("/{id}/adopt")
+    public ApiResponse<List<EditionService.Summary>> adopt(@RequestHeader(value="Authorization", required=false) String auth,
+            @RequestParam Long courseId, @PathVariable Long id, @RequestBody Adopt body) {
+        return ApiResponse.success(editions.adopt(auth, courseId, id, body));
+    }
+
     @PutMapping("/{id}")
     public ApiResponse<Void> edit(@RequestHeader(value="Authorization", required=false) String auth,
             @RequestParam Long courseId, @PathVariable Long id, @RequestBody Edit body) {
@@ -77,7 +85,7 @@ public class EditionController {
             course.requireChapter(body.metadata().catalogNodeId());
             editions.requireNodes(courseId, body.metadata().knowledgeNodeIds());
             String scope = editions.publication(course, body.audience(), body.draft(), prior);
-            editions.changeScope(id, scope, body.version(), body.metadata().knowledgeNodeIds());
+            editions.changeScope(course, id, scope, body);
             resources.editEdition(auth, id, body.metadata());
         });
         return ApiResponse.success();
@@ -105,6 +113,15 @@ public class EditionController {
                 knowledgeNodeIds, durationSeconds, downloadEnabled, analyze, transcribe, file, subtitle);
     }
 
+    public ApiResponse<EditionService.Detail> upload(String auth, Long courseId, String resourceTitle, String resourceType,
+            Long previousId, Long catalogNodeId, Long previousVersion, Boolean draft, List<Long> audience,
+            List<Long> knowledgeNodeIds, Integer durationSeconds, boolean downloadEnabled, boolean analyze,
+            boolean transcribe, MultipartFile file, MultipartFile subtitle) {
+        return upload(auth, courseId, resourceTitle, resourceType, previousId, catalogNodeId, previousVersion,
+                draft, audience, knowledgeNodeIds, durationSeconds, downloadEnabled, analyze, transcribe, file, subtitle,
+                null, false);
+    }
+
     @PostMapping
     public ApiResponse<EditionService.Detail> upload(@RequestHeader(value="Authorization", required=false) String auth,
             @RequestParam Long courseId, @RequestParam String resourceTitle, @RequestParam String resourceType,
@@ -113,14 +130,15 @@ public class EditionController {
             @RequestParam(required=false) List<Long> audience, @RequestParam(required=false) List<Long> knowledgeNodeIds,
             @RequestParam(required=false) Integer durationSeconds, @RequestParam(defaultValue="true") boolean downloadEnabled,
             @RequestParam(defaultValue="true") boolean analyze, @RequestParam(defaultValue="false") boolean transcribe,
-            @RequestPart MultipartFile file, @RequestPart(required=false) MultipartFile subtitle) {
+            @RequestPart MultipartFile file, @RequestPart(required=false) MultipartFile subtitle,
+            @RequestParam(required=false) String seriesVersion, @RequestParam(defaultValue="false") boolean keepScope) {
         Long teacher = access.requireTeacher(auth, courseId);
         if (resourceTitle.isBlank() || resourceTitle.length() > 160 || resourceType.isBlank() || resourceType.length() > 32)
             throw new BusinessException(400,"请检查资料标题与类型");
         if ((transcribe || subtitle != null) && !"VIDEO".equalsIgnoreCase(resourceType))
             throw new BusinessException(400, "只有视频可附带字幕或转写");
         var input = new Upload(courseId, resourceTitle, resourceType, previousId, previousVersion,
-                catalogNodeId, audience, knowledgeNodeIds, durationSeconds, downloadEnabled, draft);
+                catalogNodeId, audience, knowledgeNodeIds, durationSeconds, downloadEnabled, draft, seriesVersion, keepScope);
         return jobs.run(() -> {
             List<MaterialEvidence.Fragment> fragments = analyze ? extract(file, subtitle, transcribe) : List.of();
             try (var pending = files.stage(file)) {

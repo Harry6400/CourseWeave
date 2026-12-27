@@ -1,5 +1,11 @@
 # 教学端联调接口
 
+## 交付版入口
+
+教师在「备课审阅」连接本机助手。单课授权只用于 `/api/knowledge/v1/assistant/agent` 的课程摘要、送审和本人连接的回执。教师确认、退回、历史版、交接、教学观察使用单独的教师登录。只发草稿和经过版本检查的交接包，正式发布由任务中心负责。字段、示例和重放规则见[备课审阅文档](../../../../backend/src/main/java/com/smartcourse/backend/teaching/assistant/README.md)。
+
+课程安排使用 `/api/classes/v1/schedule` 与其 `preview`、`apply` 子路径。课次变更不发通知。版本化资料标准同源预览先 POST `/api/resources/v1/editions/{id}/content/preview`，随后会话内 GET `/preview/{slot}/pages/{page}` 可读 PDF 单页，页码从 1 开始，空白页不跳号。若无单页预览或使用跨源 Blob，保留整本阅读器。关闭对话框时释放会话。
+
 适用于本分支的教学版和联合版。根目录原说明里的“空图整批确认”和“仅按标题匹配”描述了早期版本。新接口保留空图导入，同时支持选择追加和本地查找原文。模型默认关闭，演示使用合成数据。教师端接入前先从当前服务登录，使用返回的 Bearer 令牌。演示身份与静态文件均限本机使用。
 
 ## 课程与教学班
@@ -50,8 +56,10 @@
 教学端资料库、课程目录和备课工具共用课程组的资料接口。新增文件默认使用版本接口。旧链接和单班文件仍可通过原接口读取。课程目录只对没有版本记录的本地文件开放跨班复制，版本资料通过编辑发布范围共享。
 
 - 教师请求 `GET /api/resources?courseId=7&page=1&pageSize=200`，按 `total` 读全各页。另用 `GET /api/resources/v1/editions?courseId=7` 按资源 ID 合并可见范围。旧班级文件按自身 `classId` 归属。版本资料存储在课程首班，不能根据这个班号推断谁能查看。例子 `{"id":42,"revision":2,"version":3,"audience":",8,","draft":false}` 仅对开放的 8 班发布。星号表示本课全部开放班，`DRAFT` 仅教师可见。学生列表在数据库分页前校验在班状态和发布范围。
-- 教师以 multipart 向 `POST /api/resources/v1/editions` 提交 `courseId`、`file`、`resourceTitle`、`resourceType`。新增资料时显式提交 `draft=true` 保存草稿，发布到指定班时用 `draft=false` 并重复传入 `audience` 班号。新资料不传范围会发布至全部开放班，前端应区分空选择和明确选择全部。替换已保存文件须核对 `previousId` 与 `previousVersion`。另存新资料不传前版参数。
-- 教师通过 `PUT /api/resources/v1/editions/42?courseId=7` 更新元信息和发布范围，例如 `{"version":3,"metadata":{"resourceTitle":"数据清洗","catalogNodeId":5,"knowledgeNodeIds":[11]},"draft":false,"audience":[8]}`。版本冲突时重新读取资料，不自动重试覆盖。
+- 教师以 multipart 向 `POST /api/resources/v1/editions` 提交 `courseId`、`file`、`resourceTitle`、`resourceType`。新增资料时显式提交 `draft=true` 保存草稿，发布到指定班时用 `draft=false` 并重复传入 `audience` 班号。新资料不传范围会发布至全部开放班，前端应区分空选择和明确选择全部。替换已保存文件须核对 `previousId`、`previousVersion` 与 `seriesVersion`。保存新版草稿不会影响原班的资料和引文。另存新资料不传前版参数。
+- 教师通过 `PUT /api/resources/v1/editions/42?courseId=7` 更新元信息和发布范围，例如 `{"version":3,"seriesVersion":"本次读取值","metadata":{"resourceTitle":"数据清洗","catalogNodeId":5,"knowledgeNodeIds":[11]},"draft":false,"audience":[8]}`。版本冲突时重新读取资料，不自动重试覆盖。
+- 同一 `seriesId` 可有多个班分别采用不同版本。先筛 `active=true` 并排除草稿，再校验班级范围。`previousId` 表示原稿来源。其他班换版后，本班确认引文仍使用 `citationVersion`。若 `futureClasses=true` 且范围是具体班号，沿用原范围时传 `keepScope=true` 并省略 `audience`，继续服务以后新开的班级。
+- 教师选中 `restorable=true` 的原版 41 并核对后，通过 `POST /api/resources/v1/editions/41/adopt?courseId=7` 提交 `{"seriesVersion":"本次读取值","classIds":[8]}`。按返回值复核该班的采用版。此操作不能发布草稿。多版共存时写入必须带最新的系列校验值。其他班实际使用的版本不变。
 - `GET /api/resources/v1/editions/42/content?download=true` 逐次校验身份、原件状态、班级和下载权限。预览会话读取时也会重新校验。旧 `/uploads/` 静态链接不享有此保护，禁用下载按钮或撤回发布无法撤销他人已持有的公开链接。
 
 ## 图谱增量与编辑

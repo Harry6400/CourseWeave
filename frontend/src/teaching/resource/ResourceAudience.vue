@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { roomLabel, type Room, type Scope } from './scope'
 
-const props = defineProps<{ rooms: Room[]; disabled?: boolean; allowDraft?: boolean }>()
+const props = defineProps<{ rooms: Room[]; disabled?: boolean; allowDraft?: boolean; futureClasses?: boolean }>()
 const scope = defineModel<Scope>({ required: true })
 const open = computed(() => props.rooms.filter(r => r.status === 'OPEN'))
 
@@ -28,6 +28,7 @@ function toggle(id: number) {
     </div>
     <p aria-live="polite">
       <strong v-if="scope === '*'">本课所有开放班级及以后新开的班级都可见。</strong>
+      <span v-else-if="futureClasses">选中的 {{ scope.length }} 个班级和以后新开的班级可见。</span>
       <span v-else-if="scope.length">仅发布给选中的 {{ scope.length }} 个班级。</span>
       <span v-else>发布前请选择班级。</span>
       <span v-if="allowDraft">草稿仅教师可见，发布时需重新选班。</span>

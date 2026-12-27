@@ -49,13 +49,13 @@ public final class ClassEvidenceSource {
         if (nodes.isEmpty()) return false;
         // Filter ACLs and current editions before loading any evidence JSON. Budget by size before fetching LOBs.
         var rows = em.createQuery("""
-                select f.id, f.resourceTitle, m.revision, m.lockVersion, length(m.confirmed)
+                select f.id, f.resourceTitle, m.revision, coalesce(m.citationVersion, m.lockVersion), length(m.confirmed)
                 from MaterialEdition m, CourseResource f
                 where f.id = m.id and f.classId = :course and m.courseId = :course
                   and f.deleted = false and f.uploaderId = :teacher
-                  and (m.audience = '*' or m.audience like :room)
+                  and (m.audience = '*' or (m.audience like ',%' and m.audience like :room)
+                        or (m.audience like '*,%' and m.audience not like :room))
                   and length(m.confirmed) > 2
-                  and not exists (select next.id from MaterialEdition next where next.previousId = m.id)
                 order by f.id desc
                 """, Tuple.class).setParameter("course", course).setParameter("teacher", teacher)
                 .setParameter("room", "%," + room + ",%").setMaxResults(MAX_MATERIALS + 1).getResultList();

@@ -16,5 +16,10 @@ public class MaterialEdition {
     @Column(columnDefinition="longtext") String confirmed;
     @Column(columnDefinition="longtext") String changes;
     String purpose;
+    // Null on pre-upgrade records. False distinguishes explicit deletion from superseded history.
+    @org.hibernate.annotations.OptimisticLock(excluded = true)
+    Boolean retired;
+    // Scope changes alone must not invalidate still-visible quotations in another classroom.
+    Long citationVersion;
     @Version Long lockVersion;
 }

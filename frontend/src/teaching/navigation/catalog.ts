@@ -49,6 +49,8 @@ export function directory(scope: Scope): Entry[] {
     courseId ? { courseId, ...room, ...chapter } : undefined)
   add(1, 'resources', '找教学资源', '教学资源', '课件 讲义 课堂资料 资源库 下载资料 搜资料 换版 资料管理 jxzy ziyuan', 'resources', room)
   add(1, 'graph', '知识图谱', '知识图谱', '关系网 先修关系 节点 知识点 图谱编辑 知识地图 zstp zhishitupu', 'knowledge-graph', room)
+  add(1, 'assistant', '备课审阅', '备课审阅', '教师助手 审批 审阅草稿 题源整理 组卷 题目去重 交接 连接助手 CLI MCP Agent bk sy', 'assistant',
+    courseId ? { courseId, ...room } : undefined)
   if (inClass) {
     add(1, 'planner', '规划课时', '路径规划', '排课 排一节课 安排一堂课 教学路径 学习路径 课时安排 时间分配 45分钟 先修链 ljgh paike', 'planner', room)
     add(1, 'design', '设计教学任务', '教学设计', '备课 写教案 任务设计 设计作业 学习目标 草稿 教案设计 jxsj beike', 'studio', room)

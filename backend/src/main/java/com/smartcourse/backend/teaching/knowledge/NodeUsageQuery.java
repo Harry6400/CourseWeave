@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.entity.TeachingClass;
+import com.smartcourse.backend.teaching.material.MaterialAccess;
 import com.smartcourse.backend.teaching.repository.KnowledgeNodeRepository;
 import com.smartcourse.backend.teaching.service.TeacherCourseAccess;
 import jakarta.persistence.EntityManager;
@@ -97,8 +98,9 @@ public class NodeUsageQuery {
                   and f.uploaderId = :teacher and (
                     (e.id is null and f.classId = :room)
                     or (f.classId = :course and e.courseId = :course
-                      and (e.audience = '*' or e.audience like :scope)
-                      and not exists (select newer.id from MaterialEdition newer where newer.previousId = e.id)))
+                      and (e.audience = '*' or (e.audience like ',%' and e.audience like :scope)
+                        or (e.audience like '*,%' and e.audience not like :scope))
+                    ))
                 """ + order, Tuple.class).setParameter("course", course).setParameter("teacher", teacher)
                 .setParameter("room", room).setParameter("scope", "%," + room + ",%");
     }
@@ -173,7 +175,7 @@ public class NodeUsageQuery {
             if (!matches(parse(row.get(3, String.class), true), null)) return;
             String scope = row.get(5, String.class);
             var visible = open.stream().filter(id -> scope == null ? id.equals(row.get(1))
-                    : "*".equals(scope) || scope.contains("," + id + ","))
+                    : MaterialAccess.visible(scope, Set.of(id)))
                     .map(id -> new Audience(id, groups.get(id))).toList();
             var places = new ArrayList<Place>();
             boolean more = false;

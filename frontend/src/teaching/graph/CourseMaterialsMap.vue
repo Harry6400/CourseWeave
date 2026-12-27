@@ -12,7 +12,7 @@ import {
 } from '../api/knowledge'
 import { getAllResources } from '../api/resources'
 import { editions } from '../api/editions'
-import { isDraft, readScope, scopeLabel } from '../flow/materialScope'
+import { isDraft, readScope, retiredEditionIds, scopeLabel } from '../flow/materialScope'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import GraphImportDialog from '../components/GraphImportDialog.vue'
 import GraphRelationDialog from '../components/GraphRelationDialog.vue'
@@ -113,12 +113,12 @@ async function loadGraph() {
     version.value = response.data.graphVersion
     resourcesFailed.value = !materials
     const history = new Map(materials?.[1].data.map(item => [item.id, item]))
-    const replaced = new Set(materials?.[1].data.map(item => item.previousId))
+    const replaced = retiredEditionIds(history.values())
     const resources = materials?.[0].flatMap(item => {
       const entry = history.get(item.id)
       if (replaced.has(item.id) || isDraft(entry)) return []
       if (!entry) return item.fileUrl?.startsWith('/api/resources/v1/editions/') ? [] : [item]
-      return [{ ...item, className: scopeLabel(readScope(entry, item.classId), course.value?.classes ?? []) }]
+      return [{ ...item, className: scopeLabel(readScope(entry, item.classId), course.value?.classes ?? [], entry.futureClasses) }]
     })
     graph.value = graphModel(response.data, resources ?? null)
     if (!active.value) detail.value = false

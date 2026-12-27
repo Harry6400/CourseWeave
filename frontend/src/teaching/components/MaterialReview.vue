@@ -8,6 +8,7 @@ import { edition, saveHits, type Edition, type Hit } from '../api/editions'
 import { getResourcePreview } from '../api/resources'
 import { extractResourceKnowledge } from '../api/ai'
 import { isDraft } from '../resource/scope'
+import PdfCitation from '../resource/PdfCitation.vue'
 import { downloadMaterial, errorMessage, useMaterialSource } from '../resource/materialSource'
 
 const props = defineProps<{ courseId: number; record: Edition; readonly?: boolean }>()
@@ -173,7 +174,7 @@ function save() {
           {{ format === 'download' ? '下载原文件' : original ? '收起原文件' : '查看原文件' }}
         </el-button>
         <el-button v-if="data.previousId" link type="primary" :disabled="busy || changed || pendingMatch" @click="show(data.previousId)">上一版</el-button>
-        <el-button v-if="!latest" link :disabled="busy" @click="show(record.id)">返回最新版</el-button>
+        <el-button v-if="!latest" link :disabled="busy" @click="show(record.id)">返回所选版</el-button>
       </header>
       <p v-if="pendingMatch" role="status" class="change">
         <template v-if="graphImported">图谱已导入，无需重复构图。</template>
@@ -225,8 +226,8 @@ function save() {
         <video v-if="format === 'video'" :key="focus?.number" controls :src="url + '#t=' + (focus?.second ?? 0)"
           :aria-label="focus ? '原片 ' + focus.location : data.fileName"
           @loadedmetadata="($event.target as HTMLVideoElement).scrollIntoView({ block: 'nearest' })" />
-        <object v-else-if="format === 'pdf'" :key="focus?.number" type="application/pdf"
-          aria-label="引用页" :data="url + '#page=' + (focus?.number || 1)" />
+        <PdfCitation v-else-if="format === 'pdf' && focus" :url="url" :page="focus.number" />
+        <object v-else-if="format === 'pdf'" type="application/pdf" aria-label="引用页" :data="url + '#page=1'" />
         <img v-else-if="format === 'image'" :src="url" :alt="data.fileName" />
         <iframe v-else-if="format === 'text'" sandbox="" title="原文" :src="url" />
       </template>

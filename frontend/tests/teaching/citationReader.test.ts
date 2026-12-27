@@ -1,6 +1,8 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import DraftSources from '../../src/teaching/studio/design/DraftSources.vue'
+import { fresh } from '../../src/teaching/studio/lesson'
 import CitationReader from '../../src/teaching/resource/CitationReader.vue'
 import type { CitationRequest } from '../../src/teaching/resource/citation'
 
@@ -63,6 +65,8 @@ it('uses the physical PDF page even when the first page is blank and releases th
     signal: expect.any(AbortSignal), skipGlobalErrorMessage: true,
   })
   expect(api.post).toHaveBeenCalledWith(preview)
+  expect(screen.get('img').attributes('src')).toBe(path + '/pages/2')
+  await screen.get('.page-controls button').trigger('click')
   expect(screen.get('object').attributes('data')).toBe(path + '#page=2')
   expect(screen.get('blockquote').text()).toBe(page.context)
   await close()
@@ -200,4 +204,64 @@ it('never attaches a late preview to a new edition and releases its session', as
   expect(screen.find('object').exists()).toBe(false)
   expect(api.delete).toHaveBeenCalledTimes(1)
   expect(api.delete).toHaveBeenCalledWith(path, { skipGlobalErrorMessage: true })
+})
+
+const previous = {
+  id: 11, revision: 2, citationVersion: 4, version: 7, audience: ',91,', active: true, restorable: true,
+}
+async function historicalDraft(summary = previous, detail: object = { ...pdf, ...previous }) {
+  const { draft } = fresh()
+  draft.graphVersion = 3
+  draft.citations = [{ resourceId: 11, nodeId: 7, revision: 2, version: 4, fragmentNumber: 2, quote: page.quote }]
+  api.get.mockImplementation(async (url: string) => {
+    if (url === endpoint) return { data: detail }
+    if (url === '/api/resources/v1/editions') return { data: [summary] }
+    throw Error('Unexpected classroom read')
+  })
+  screen = mount(DraftSources, {
+    props: {
+      modelValue: draft, files: [], versions: new Map([[11, previous]]),
+      api: { courseId: 91, classId: 92 }, revision: 4, version: 3,
+    }, global: { plugins: [ElementPlus] },
+  })
+  expect(api.get).not.toHaveBeenCalled()
+  const action = screen.findAll('button').find(button => button.text() === '回看旧版原文')
+  expect(action).toBeDefined()
+  await action!.trigger('click')
+  await flushPromises()
+  return draft
+}
+
+it('教师从已换版的备课出处主动回看原页，不改变本班当前采用版或追问', async () => {
+  const draft = await historicalDraft()
+  expect(screen.text()).toContain('本班不可见')
+  expect(screen.text()).toContain('仅供教师回看')
+  expect(screen.get('img').attributes('src')).toBe(path + '/pages/2')
+  await screen.get('img').trigger('error')
+  expect(screen.text()).toContain('已切换至 PDF 阅读器')
+  expect(screen.get('object').attributes('data')).toBe(path + '#page=2')
+  expect(screen.get('blockquote').text()).toBe(page.context)
+  expect(screen.text()).not.toContain('候选引文')
+  expect(api.get).toHaveBeenCalledWith(endpoint, { params: { courseId: 91 } })
+  expect(api.post).toHaveBeenCalledOnce()
+  expect(api.post).toHaveBeenCalledWith(preview)
+  expect(draft.citations).toHaveLength(1)
+  expect(draft.resourceIds).toEqual([])
+  await screen.get('.el-dialog__footer button').trigger('click')
+  await flushPromises()
+  expect(api.delete).toHaveBeenCalledWith(path, { skipGlobalErrorMessage: true })
+})
+
+it.each([
+  { summary: { ...previous, restorable: false } },
+  { summary: { ...previous, audience: 'DRAFT' } },
+  { summary: { ...previous, citationVersion: 6 } },
+  { detail: { ...pdf, ...previous, audience: 'DRAFT' } },
+  { detail: { ...pdf, ...previous, confirmed: [{ ...page, number: 3 }] } },
+  { detail: { ...pdf, ...previous, confirmed: [{ ...page, quote: '替换过的引文' }] } },
+])('旧版已撤回、已删除或确认原文不一致时不打开历史预览 %j', async ({ summary, detail }) => {
+  await historicalDraft(summary, detail)
+  expect(screen.find('.el-dialog [role=alert]').exists()).toBe(true)
+  expect(screen.find('blockquote').exists()).toBe(false)
+  expect(api.post).not.toHaveBeenCalled()
 })

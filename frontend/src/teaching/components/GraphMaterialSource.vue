@@ -12,7 +12,7 @@ const problem = ref('')
 const source = ref('')
 const format = ref<'py' | 'md'>('py')
 const supported = computed(() => '.pptx,.docx,.pdf,.txt,.md,.py' + (mode.value === 'local' ? ',.ipynb' : ''))
-const chosen = ref<File>()
+const chosen = ref<File | undefined>(file.value)
 
 function upload(files?: FileList | null) {
   if (props.busy || !files) return

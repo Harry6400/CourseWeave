@@ -3,6 +3,8 @@ import type { createResource, updateResource } from './resources'
 
 const path = '/api/resources/v1/editions'
 export interface EditionSummary {
+  seriesId?: number; seriesVersion?: string; active?: boolean; restorable?: boolean
+  futureClasses?: boolean; citationVersion?: number; fileName?: string
   id: number; previousId?: number; revision: number; version: number; audience: string; draft?: boolean
 }
 interface Fragment { number: number; location: string; second?: number | null; text: string }
@@ -37,12 +39,17 @@ export function saveHits(courseId: number, item: Edition, positions: number[], p
     { version: item.version, positions, purpose }, { params: { courseId }, skipGlobalErrorMessage: true })
 }
 export function editEdition(courseId: number, id: number, version: number, audience: number[] | undefined,
-  metadata: Parameters<typeof updateResource>[1], draft?: boolean) {
-  return request.put(path + '/' + id, { version, audience, metadata, draft },
+  metadata: Parameters<typeof updateResource>[1], draft?: boolean, seriesVersion?: string, keepScope?: boolean) {
+  return request.put(path + '/' + id, { version, audience, metadata, draft, seriesVersion, keepScope },
+    { params: { courseId }, skipGlobalErrorMessage: true })
+}
+export function adoptEdition(courseId: number, id: number, seriesVersion: string, classIds: number[]) {
+  if (!seriesVersion || !classIds.length) throw new Error('请重新核对版本和采用班级')
+  return request.post<unknown, { data: EditionSummary[] }>(path + '/' + id + '/adopt', { seriesVersion, classIds },
     { params: { courseId }, skipGlobalErrorMessage: true })
 }
 export function uploadEdition(input: Parameters<typeof createResource>[0] & {
-  previousId?: number; previousVersion?: number; audience?: number[]; draft?: boolean
+  previousId?: number; previousVersion?: number; seriesVersion?: string; keepScope?: boolean; audience?: number[]; draft?: boolean
   subtitle?: File; transcribe?: boolean; analyze?: boolean
 }) {
   // Empty arrays disappear from multipart requests. The server treats an absent audience as all classes.

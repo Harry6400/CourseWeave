@@ -36,6 +36,7 @@ export function teachingDestination(path: string, state?: TeachingContext, previ
         time: same && (!catalogNodeId || previous.catalogNodeId === catalogNodeId) ? previous.time : undefined,
       } }
     }
+    case '/teacher/assistant':
     case '/teacher/courses': return { path, query: { courseId, classId } }
     case '/teacher/compare': return { path, query: { courseId, classId, catalogNodeId } }
     case '/teacher/knowledge-graph': return { path, query: python ? { courseId, classId } : { courseId, lessonClass: classId } }
