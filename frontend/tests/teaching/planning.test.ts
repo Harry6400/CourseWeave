@@ -95,6 +95,21 @@ it('omits only redundant editor-generated numbers from schedule and comparison l
   expect(nodes[0].title).toBe('第3章 表连接')
 })
 
+it('shows an imported number only once beside its code without changing standalone headings', () => {
+  const nodes = [
+    { id: 1, code: '1', title: '第1章 多表合并' },
+    { id: 2, parentId: 1, code: '1.2', title: '1.2 内连接与左连接' },
+    { id: 3, parentId: 1, code: '1.3', title: '1.3　分组计数' },
+    { id: 4, parentId: 1, code: '1.4', title: '1.40 版本更新' },
+    { id: 5, parentId: 1, code: '1.5', title: '1.5' },
+  ]
+  const course = { ...anchor, courseInfo: { catalogNodes: nodes } } as TeachingClass
+  const rows = compareMaterials(course, classes, points, [], [])
+  expect(rows.map(c => c.titleBesideCode)).toEqual(['多表合并','内连接与左连接','分组计数','1.40 版本更新','1.5'])
+  expect(rows[1]?.title).toBe('1.2 内连接与左连接')
+  expect(nodes[1].title).toBe('1.2 内连接与左连接')
+})
+
 it('keeps the active chapter in feature search without putting a chapter into unrelated tools', async () => {
   const { directory } = await import('../../src/teaching/navigation/catalog')
   const items = directory({ courseId: 7, classId: 8, catalogNodeId: 106 })

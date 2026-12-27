@@ -1,4 +1,4 @@
-import { kinds, questionTypes, roles, tasks, type Kind, type Proposal, type Question, type Packet } from './api'
+import { kinds, questionTypes, roles, tasks, type Detail, type Kind, type Proposal, type Question, type Packet } from './api'
 import type { KnowledgeGraphData } from '../api/knowledge'
 
 export function blankQuestion(): Question {
@@ -126,12 +126,22 @@ export function fromPreview(input: unknown, graph: KnowledgeGraphData, classes: 
   return { requestId: data.requestId, proposal: result }
 }
 
-export function verifyPacket(packet: Packet, brief: boolean, id: number, rev: number) {
-  if (packet.published !== false || packet.draftId !== id || packet.revision !== rev ||
+export function verifyPacket(packet: Packet, brief: boolean, { header, proposal }: Detail) {
+  if (header.state !== 'APPROVED' || !header.referenceId || packet.published !== false ||
+      packet.draftId !== header.id || packet.revision !== header.revision ||
+      packet.courseId !== header.courseId || packet.classId !== header.classId || packet.graphVersion !== header.graphVersion ||
+      (!brief && packet.referenceId !== header.referenceId) ||
+      packet.title !== proposal.title || packet.taskType !== proposal.taskType || packet.aiPolicy !== proposal.aiPolicy ||
+      !isIds(packet.knowledgeNodeIds) || !packet.knowledgeNodeIds.length ||
+      packet.knowledgeNodeIds.length !== proposal.knowledgeNodeIds.length ||
+      packet.knowledgeNodeIds.some((id, i) => id !== proposal.knowledgeNodeIds[i]) ||
       packet.schema !== (brief ? 'wenshu.learning-brief.v1' : 'wenshu.teacher-candidate.v1'))
-    throw Error('交接版次或内容不一致，请刷新。')
+    throw Error('交接包与已采用的班级、版次或内容不一致，请刷新核对。')
   if (brief) {
     const { schema, published, draftId, revision, courseId, classId, knowledgeNodeIds, graphVersion, learningGoals, taskType, title, aiPolicy, independentCheck } = packet
+    if (!isTextList([title, aiPolicy, taskType, independentCheck]) || !isTextList(learningGoals) ||
+        learningGoals.length !== knowledgeNodeIds.length)
+      throw Error('学习要求格式异常，请核对知识点与公开内容。')
     return { schema, published, draftId, revision, courseId, classId, knowledgeNodeIds, graphVersion, learningGoals, taskType, title, aiPolicy, independentCheck }
   }
   return packet

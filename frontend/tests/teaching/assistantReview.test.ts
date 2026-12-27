@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { audit, samplePath, sourceBundle, joinRows } from '../../src/teaching/assistant/coverage'
 import { approvalIssue, blank, blankQuestion, fromPreview, inspect, summarize, verifyPacket } from '../../src/teaching/assistant/review'
-import type { Packet, Question, Source } from '../../src/teaching/assistant/api'
+import type { Detail, Packet, Question, Source } from '../../src/teaching/assistant/api'
 import type { KnowledgeGraphData } from '../../src/teaching/api/knowledge'
 
 const graph: KnowledgeGraphData = {
@@ -99,11 +99,34 @@ describe('safe review',()=>{
     expect(()=>fromPreview({...data,courseId:91},graph,[31])).toThrow()
     expect(()=>fromPreview({...data,proposal:{...data.proposal,share:true}},graph,[31])).toThrow()
   })
+  const brief: Packet = {
+    schema:'wenshu.learning-brief.v1', published:false, draftId:3, revision:2, courseId:31, classId:32,
+    graphVersion:4, knowledgeNodeIds:[2], learningGoals:['左连接'], taskType:'EXAM',
+    title:'课堂任务', aiPolicy:'独立作答', independentCheck:'说明验证方法',
+  }
+  const approved: Detail = {
+    header:{ id:3, revision:2, state:'APPROVED', origin:'WEB', courseId:31, classId:32, graphVersion:4,
+      title:'课堂任务', kind:'PAPER', referenceId:18, changedAt:'2026-12-27T08:00:00Z' },
+    proposal:{...blank('PAPER',32,4), title:'课堂任务', taskType:'EXAM', aiPolicy:'独立作答', knowledgeNodeIds:[2]},
+    history:[],
+  }
   it('explicitly limits the learning brief to its public schema',()=>{
-    const p={schema:'wenshu.learning-brief.v1',published:false,draftId:3,revision:2,
-      title:'课堂任务',questions:[a],answer:'teacher',secret:'x'} as unknown as Packet
-    expect(JSON.stringify(verifyPacket(p,true,3,2))).not.toMatch(/teacher|questions|answer|secret/)
-    expect(()=>verifyPacket(p,false,3,2)).toThrow()
-    expect(()=>verifyPacket(p,true,3,4)).toThrow()
+    const p={...brief,questions:[a],answer:'teacher',secret:'x'}
+    expect(verifyPacket(p,true,approved)).toEqual(brief)
+    expect(()=>verifyPacket(p,false,approved)).toThrow()
+    expect(()=>verifyPacket({...p,revision:4},true,approved)).toThrow()
+  })
+  it('rejects a mismatched classroom or graph even when draft number and revision agree',()=>{
+    const teacher={...brief, schema:'wenshu.teacher-candidate.v1', referenceId:18, questions:[a]}
+    expect(verifyPacket(teacher,false,approved)).toEqual(teacher)
+    expect(()=>verifyPacket({...teacher,referenceId:19},false,approved)).toThrow()
+    for (const changed of [{courseId:91}, {classId:33}, {graphVersion:5}, {knowledgeNodeIds:[1]}, {aiPolicy:'已改动'}]) {
+      expect(()=>verifyPacket({...brief,...changed},true,approved)).toThrow()
+      expect(()=>verifyPacket({...teacher,...changed},false,approved)).toThrow()
+    }
+  })
+  it('rejects nested private data in public fields of a learning brief',()=>{
+    for (const invalid of [{learningGoals:[{answer:'private'}]}, {learningGoals:[]}, {aiPolicy:{answer:'private'}}, {independentCheck:['private']}])
+      expect(()=>verifyPacket({...brief,...invalid} as unknown as Packet,true,approved)).toThrow()
   })
 })

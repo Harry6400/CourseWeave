@@ -66,6 +66,7 @@ export type Outcome = {
 export type Observation = { id: number; outcome: Outcome; receivedAt: string; unanswered: number; undecided: number; other: number; suggestion: string }
 export type Packet = {
   schema: string; published: false; courseId: number; classId: number; draftId: number; revision: number
+  referenceId?: number
   graphVersion: number; knowledgeNodeIds: number[]; title: string; aiPolicy: string
   taskType: keyof typeof tasks; independentCheck?: string; learningGoals?: string[]; questions?: Question[]
 }

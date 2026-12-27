@@ -245,7 +245,7 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
               </tr></thead>
               <tbody>
                 <tr v-for="row in rows" :key="row.id">
-                  <th scope="row" :class="{ child: row.parentId }"><small>{{ row.code }}</small> {{ row.title }}</th>
+                  <th scope="row" :class="{ child: row.parentId }"><small>{{ row.code }}</small> {{ row.titleBesideCode }}</th>
                   <td v-for="group in row.cells" :key="group.id">
                     <button :aria-pressed="chapter?.id === row.id && group.id === target?.id"
                       :aria-label="[row.title, group.className, cellLabel(group)].join('，')"
@@ -273,7 +273,7 @@ useTeachingContext(() => course.value && !loading.value && !error.value ? {
           </div>
           <template v-if="target && cell">
             <b>{{ target.className }}</b>
-            <h2 aria-live="polite">{{ chapter.code }}　{{ chapter.title }}</h2>
+            <h2 aria-live="polite">{{ chapter.code }}　{{ chapter.titleBesideCode }}</h2>
             <p v-if="cell.unknown" class="alert">{{ cell.unknown }} 份旧资料的关联无法读取，请先核对。</p>
             <p v-if="!selected && route.query.nodeId !== undefined" role="status" class="stale">这个知识点已不在本节，请重新选择。</p>
             <TeachingSelect v-if="compactTopics" class="topic-picker" label="选择要核对的知识点" :model-value="selected?.point.id"

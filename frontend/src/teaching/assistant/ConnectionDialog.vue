@@ -85,7 +85,7 @@ const ended = (g: Grant) => !!g.revokedAt || Date.parse(g.expiresAt) <= Date.now
       <span v-if="message" role="status" class="teal">{{ message }}</span>
       <details class="ws-details">
         <summary>如何在本机连接 CLI 或 MCP</summary>
-        <p>在「文枢CLI」目录用终端临时设置 WENSHU_TOKEN，随后可运行以下命令。端口以教学后端为准，默认使用 18121。</p>
+        <p>在单独提供的「文枢CLI」目录临时设置 WENSHU_TOKEN。CLI 默认连接演示端口 18121。按仓库说明启动时，请将 WENSHU_BASE_URL 设为本次登录的后端地址，教学版用 http://127.0.0.1:8080，联合版用 http://127.0.0.1:8081。</p>
         <code>python3 wenshu.py context</code>
         <p>接入支持 stdio 的助手时，在启动进程中传入同一变量。添加 --allow-drafts 才提供送审工具，教师仍需逐份核对。</p>
         <code>python3 wenshu.py mcp</code>

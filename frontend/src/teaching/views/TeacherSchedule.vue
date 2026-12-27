@@ -164,7 +164,7 @@ const compare = computed(() => ({ name: 'teacher-compare', query: context.value 
 const catalog = computed(() => ({ path: '/teacher/courses/' + anchor.value?.id + '/catalog',
   query: { classId: current.value?.id, catalogNodeId: focus.value?.id } }))
 
-const chapterOptions = computed(() => chapters.value.map(c => ({ value: c.id, label: c.code + '　' + c.title })))
+const chapterOptions = computed(() => chapters.value.map(c => ({ value: c.id, label: c.code ? c.code + '　' + c.titleBesideCode : c.title })))
 const requestedDate = String(route.query.date || '')
 const day = ref(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && weekOf(requestedDate).includes(requestedDate)
   ? requestedDate : dateKey(new Date()))
@@ -455,7 +455,7 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
             <div class="chapter-label" v-if="trusted && chapters.length && current.status === 'OPEN'">授课内容<span>已配资料 / 关联知识点</span></div>
             <div class="chapters">
               <button v-for="c in chapters" :key="c.id" :class="{ sub: c.parentId }" :aria-pressed="focus?.id === c.id"
-                @click="chooseChapter(c.id)"><span>{{ c.code }}</span><b>{{ c.title }}</b><small :aria-label="'资料覆盖 ' + chapterProgress(c)">{{ chapterProgress(c) }}</small></button>
+                @click="chooseChapter(c.id)"><span>{{ c.code }}</span><b>{{ c.titleBesideCode }}</b><small :aria-label="'资料覆盖 ' + chapterProgress(c)">{{ chapterProgress(c) }}</small></button>
             </div>
           </div>
         </div>

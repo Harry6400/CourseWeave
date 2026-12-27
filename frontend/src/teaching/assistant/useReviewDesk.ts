@@ -339,25 +339,27 @@ export function useReviewDesk() {
     } catch(e) { fail(e) }
   }
   async function prepare(learning: boolean) {
-    const h=head.value
-    if (!h || busy.value) return
+    const selected=item.value
+    if (!selected || busy.value) return
+    const h=selected.header
     busy.value=true
     error.value=''
     try {
       const data = await assistant(h.courseId).packet(h.id,h.revision,learning)
       if (h!==head.value) return
-      packet.value=verifyPacket(data,learning,h.id,h.revision)
+      packet.value=verifyPacket(data,learning,selected)
       brief.value=learning
       showPacket.value=true
     } catch(err) { fail(err) }
     finally { busy.value=false }
   }
   async function exportPacket() {
-    const h=head.value
-    if (!h || !packet.value || busy.value) return
+    const selected=item.value
+    if (!selected || !packet.value || busy.value) return
+    const h=selected.header
     busy.value=true
     try {
-      const data=verifyPacket(await assistant(h.courseId).packet(h.id,h.revision,brief.value),brief.value,h.id,h.revision)
+      const data=verifyPacket(await assistant(h.courseId).packet(h.id,h.revision,brief.value),brief.value,selected)
       if(h!==head.value || JSON.stringify(data)!==JSON.stringify(packet.value)) throw Error('交接内容发生变化，请重新核对。')
       download((brief.value?'学习要求':'教师交接')+'-'+h.id+'-V'+h.revision+'.json', data)
       showPacket.value=false

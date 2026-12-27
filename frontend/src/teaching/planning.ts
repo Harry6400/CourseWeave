@@ -51,7 +51,11 @@ export function compareMaterials(course: TeachingClass, classes: TeachingClass[]
         unknown: group.unknown, rows,
         missing: rows.filter(r => !r.files.length).map(r => r.point) }
     })
-    return { ...chapter, cells }
+    // Imported headings can already include their code. Keep the original for standalone titles.
+    const { code, title } = chapter
+    const titleBesideCode = code && title.startsWith(code) && /^\s+\S/.test(title.slice(code.length))
+      ? title.slice(code.length).trimStart() : title
+    return { ...chapter, titleBesideCode, cells }
   })
 }
 
