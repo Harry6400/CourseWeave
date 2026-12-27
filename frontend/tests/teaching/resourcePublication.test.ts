@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import ElementPlus from 'element-plus'
@@ -156,7 +157,7 @@ it('单班外链沿用可见范围和旧接口，不创建文件草稿', async (
 
 it('切换课程只显示当前课的班级，重置既有筛选', async () => {
   const { router } = await mountPage('?classId=92', detail)
-  await wrapper.get('select[aria-label="切换资源课程"]').setValue('90')
+  await selectField(wrapper, '切换资源课程').choose(90)
   await flushPromises()
   expect(router.currentRoute.value.query).toEqual({ courseId: '90' })
   expect(wrapper.find('table').exists()).toBe(false)
@@ -274,6 +275,18 @@ it('从功能索引批量上传只预选指定开放班，清除一次性操作�
   expect(dialog().textContent).toContain('批量上传资源')
   expect(recipients()).toEqual(['92'])
   expect(router.currentRoute.value.query).toEqual({ classId: '92' })
+  expect(api.post).not.toHaveBeenCalled()
+})
+
+it('单份发布资料按开放班显示权限，不提前读取文件或把归档班算入可见范围', async () => {
+  await mountPage('?classId=92', detail)
+  const panel = wrapper.get('.single-summary')
+  expect(panel.text()).toContain('group.py')
+  const rows = panel.findAll('.audience-list > span').map(row => row.text())
+  expect(rows).toHaveLength(2)
+  expect(rows.some(text => /#92\s*可见/.test(text))).toBe(true)
+  expect(rows.some(text => /#91\s*不可见/.test(text))).toBe(true)
+  expect(api.get.mock.calls.some(([url]) => String(url).includes('/content'))).toBe(false)
   expect(api.post).not.toHaveBeenCalled()
 })
 

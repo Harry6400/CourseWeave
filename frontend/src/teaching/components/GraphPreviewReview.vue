@@ -116,7 +116,7 @@ watch([page, tab, search, filter], () => {
         aria-label="检索预览"
         :placeholder="tab === 'points' ? '搜索知识点、引文、页码或段落' : '搜索两端知识点或关系类型'"
       />
-      <el-select v-if="tab !== 'map'" v-model="filter" aria-label="筛选状态">
+      <el-select popper-class="teaching-options" :show-arrow="false" v-if="tab !== 'map'" v-model="filter" aria-label="筛选状态">
         <el-option v-for="label in filters" :key="label" :value="label" />
       </el-select>
     </div>
@@ -141,7 +141,7 @@ watch([page, tab, search, filter], () => {
       <p class="tip" v-else>勾选关系会带上两端知识点。父子包含关系随下级勾选，已有关系保留原权重。</p>
       <div class="batch">
         <label>
-          <input
+          <input data-teaching-field
             type="checkbox"
             :indeterminate="selectedCount > 0 && selectedCount < batch.length"
             :checked="batch.length > 0 && selectedCount === batch.length"
@@ -162,7 +162,7 @@ watch([page, tab, search, filter], () => {
         </div>
         <template v-else-if="tab === 'points'">
           <label v-for="n in points.slice(start, start + pageSize)" :key="n.code" class="item">
-            <input
+            <input data-teaching-field
               type="checkbox"
               :checked="codes.has(n.code)"
               :disabled="busy"
@@ -202,7 +202,7 @@ watch([page, tab, search, filter], () => {
             class="item edge"
             :class="{ locked: e.required }"
           >
-            <input
+            <input data-teaching-field
               type="checkbox"
               :checked="edges.has(e.index)"
               :disabled="busy || e.required"

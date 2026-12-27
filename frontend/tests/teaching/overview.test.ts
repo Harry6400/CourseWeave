@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -66,7 +67,7 @@ it('loads two summaries and scopes a direct upload to the selected class, even w
     expect(screen.text()).toContain('新讲义')
     const upload = () => screen.get('a[href*="action=upload"]').attributes('href')
     expect(upload()).toContain('classId=92')
-    await screen.get('[aria-label="切换工作台教学班"]').setValue('91')
+    await selectField(screen, '切换工作台教学班').choose(91)
     await flushPromises()
     expect(router.currentRoute.value.query.classId).toBe('91')
     expect(upload()).toContain('classId=91')
@@ -82,7 +83,7 @@ it('never shows another class evidence or opens an all-class upload on a stale r
     expect(screen.get('[role=alert]').text()).toContain('原教学班已不可用')
     expect(api.get).toHaveBeenCalledOnce()
     expect(screen.find('a[href*="action=upload"]').exists()).toBe(false)
-    await screen.get('[aria-label="重新选择工作台教学班"]').setValue('92')
+    await selectField(screen, '重新选择工作台教学班').choose(92)
     await flushPromises()
     expect(api.get).toHaveBeenCalledTimes(2)
     expect(api.get.mock.calls[1][1].params.classId).toBe(92)

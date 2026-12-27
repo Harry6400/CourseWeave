@@ -85,13 +85,13 @@ function commit(){
     <div class="duo">
       <div class="flow">
         <label class="field">原计划讲授的知识点
-          <el-select v-model="planned" multiple filterable aria-label="课堂计划知识点" placeholder="这节课原本要讲什么" collapse-tags collapse-tags-tooltip :max-collapse-tags="4">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="planned" multiple filterable aria-label="课堂计划知识点" placeholder="这节课原本要讲什么" collapse-tags collapse-tags-tooltip :max-collapse-tags="4">
             <el-option v-for="n in nodes" :key="n.id" :label="n.nodeName" :value="n.id"/>
           </el-select>
         </label>
         <div class="tools">
           <el-checkbox v-model="permission">我已获准使用本次脱敏转写</el-checkbox>
-          <input type="file" aria-label="转写文件" :disabled="!permission||reading" accept=".txt,.srt,.vtt" @change="read"/>
+          <input data-teaching-field type="file" aria-label="转写文件" :disabled="!permission||reading" accept=".txt,.srt,.vtt" @change="read"/>
         </div>
         <label class="field">课堂转写
           <el-input v-model="raw" :disabled="!permission||reading" type="textarea" aria-label="课堂转写" :rows="5" placeholder="粘贴脱敏文本或选择 UTF-8 的 TXT、SRT、VTT 文件。单份不超过 1 MB。" maxlength="250000"/>
@@ -127,7 +127,7 @@ function commit(){
     <div v-if="suggestions.length" class="section-rule">
       <div class="spread">
         <h3 ref="results" tabindex="-1">逐项核对 · {{ suggestions.length }} 条</h3>
-        <el-select v-model="kind" clearable aria-label="按课堂归类筛选" placeholder="全部类别" style="width:160px">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-model="kind" clearable aria-label="按课堂归类筛选" placeholder="全部类别" style="width:160px">
           <el-option v-for="v in categories" :key="v" :value="v"/>
         </el-select>
       </div>
@@ -137,7 +137,7 @@ function commit(){
       <div class="line" v-for="(row,i) in visible" :key="row.topic+i">
         <div class="spread">
           <div class="tools"><el-checkbox v-model="row.selected">{{ row.topic }}</el-checkbox><small>{{ row.origin }}</small></div>
-          <el-select v-model="row.kind" :aria-label="row.topic+'的课堂归类'" style="width:138px" @change="kind=''">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="row.kind" :aria-label="row.topic+'的课堂归类'" style="width:138px" @change="kind=''">
             <el-option v-for="v in categories" :key="v" :value="v"/>
           </el-select>
         </div>

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compareMaterials, readLessons, weekOf } from '../../src/teaching/planning'
+import { catalogOf, compareMaterials, lessonDesign, readLessons, weekOf } from '../../src/teaching/planning'
 import type { TeachingClass } from '../../src/teaching/api/classes'
 import type { KnowledgeNodeRecord } from '../../src/teaching/api/knowledge'
 import type { CourseResource } from '../../src/teaching/api/resources'
@@ -40,7 +40,8 @@ it('uses local calendar dates across a week that spans two years', () => {
 
 it('ignores broken schedule entries and keeps teachers separate', () => {
   const lesson = { classId: 7, chapterId: 101, time: '08:30', room: 'B102', date: '2026-12-19' }
-  localStorage.setItem('a', JSON.stringify([lesson, null, { ...lesson, time: '24:00' }]))
+  localStorage.setItem('a', JSON.stringify([lesson, null, { ...lesson, time: '24:00' },
+    { ...lesson, date: '2026-02-30' }, { ...lesson, classId: -1 }, { ...lesson, chapterId: 0 }]))
   localStorage.setItem('b', 'broken')
   expect(readLessons('a')).toEqual([lesson])
   expect(readLessons('b')).toEqual([])
@@ -66,7 +67,39 @@ it('keeps the correct destination for ordinary courses without passing those roo
   const items = directory({ ordinary: true, courseId: 7, classId: 8 })
   const link = (id: string) => items.find(item => item.id === id)?.to
   expect(link('coverage')).toEqual({ path: '/teacher/compare', query: { courseId: 7, classId: 8 } })
-  expect(link('graph')?.query).toEqual({ courseId: 7 })
+  expect(link('graph')?.query).toEqual({ courseId: 7, lessonClass: 8 })
   expect(link('upload')?.query).toEqual({ courseId: 7, classId: 8, action: 'upload' })
   expect(link('planner')).toBeUndefined()
+})
+
+it('offers the studio only a complete, current set of chapter topics for review', () => {
+  expect(lessonDesign(7, 8, 4, [9, 2])).toEqual({
+    path: '/teacher/studio', query: { map: 7, classId: 8, v: 4, topics: '9,2' },
+  })
+  for (const ids of [[], [1, 1], [-1], [0], Array.from({ length: 101 }, (_, i) => i + 1)]) {
+    expect(lessonDesign(7, 8, 4, ids)).toBeUndefined()
+  }
+  expect(lessonDesign(7, 8, NaN, [1])).toBeUndefined()
+})
+
+it('omits only redundant editor-generated numbers from schedule and comparison labels', () => {
+  const nodes = [
+    { id: 1, code: '3', title: '第3章 表连接' },
+    { id: 2, code: '3.12', parentId: 1, title: '3.12 第十二节 复合键' },
+    { id: 3, code: '4', title: '第4章' },
+    { id: 4, code: '5', title: '第2章 复习题' },
+    { id: 5, code: '3.2', parentId: 1, title: '3.2 版本更新' },
+  ]
+  const course = { ...anchor, courseInfo: { catalogNodes: nodes } } as TeachingClass
+  expect(catalogOf(course).map(c => c.title)).toEqual(['表连接', '复合键', '第4章', '第2章 复习题', '3.2 版本更新'])
+  expect(nodes[0].title).toBe('第3章 表连接')
+})
+
+it('keeps the active chapter in feature search without putting a chapter into unrelated tools', async () => {
+  const { directory } = await import('../../src/teaching/navigation/catalog')
+  const items = directory({ courseId: 7, classId: 8, catalogNodeId: 106 })
+  const link = (id: string) => items.find(item => item.id === id)?.to
+  expect(link('coverage')?.query).toEqual({ courseId: 7, classId: 8, catalogNodeId: 106 })
+  expect(link('catalog')?.query).toEqual({ classId: 8, catalogNodeId: 106 })
+  expect(link('students')?.query).toEqual({ classId: 8 })
 })

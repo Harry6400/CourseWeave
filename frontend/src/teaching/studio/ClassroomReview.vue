@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import ReviewWorkspace from './review/ReviewWorkspace.vue'
 import Prediction from './review/Prediction.vue'
@@ -105,7 +106,7 @@ function record(){
 <template>
   <ReviewWorkspace v-model="panel" label="课堂工具" :items="['预测与进度','学习证据','分层反馈','错因分组','一周复测','同伴编程','证据汇总']">
     <template v-if="panel!=='预测与进度' && !linked" #actions>
-      <el-select v-model="filter" clearable filterable aria-label="课堂作业" :placeholder="panel==='分层反馈'?'选择一份作业':'全部作业'" style="width:min(240px,100%)">
+      <el-select popper-class="teaching-options" :show-arrow="false" v-model="filter" clearable filterable aria-label="课堂作业" :placeholder="panel==='分层反馈'?'选择一份作业':'全部作业'" style="width:min(240px,100%)">
         <el-option v-for="t in tasks" :key="t" :value="t"/>
       </el-select>
     </template>
@@ -118,10 +119,8 @@ function record(){
         <p v-if="!related.matches.length">本班当前图谱没有关联课次，请先核对教学设计。</p>
         <p v-else-if="related.tasks.length !== related.matches.length">同名或未命名的记录无法自动核对，请检查课次标题与知识点名称。</p>
         <label v-if="related.tasks.length > 1">选择关联作业
-          <select v-model="selectedTask" aria-label="选择关联作业" :disabled="pendingObservation || !!edit">
-            <option value="">请选择</option>
-            <option v-for="title in related.tasks" :key="title">{{ title }}</option>
-          </select>
+          <TeachingSelect v-model="selectedTask" label="选择关联作业" :disabled="pendingObservation || !!edit"
+            :options="[{ value: '', label: '请选择' }, ...related.tasks.map(value => ({ value, label: value }))]" />
         </label>
         <p v-else-if="task">作业 · {{ task }}</p>
       </template>
@@ -144,10 +143,10 @@ function record(){
         <div class="flow">
           <div class="fields">
             <label class="field">作业<el-input v-model="obs.task" :readonly="linked" placeholder="作业标题"/></label>
-            <label class="field">知识点<el-select v-model="obs.topic" :disabled="linked" aria-label="观察知识点" filterable placeholder="选择知识点"><el-option v-for="n in choices" :key="n" :value="n"/></el-select></label>
+            <label class="field">知识点<el-select popper-class="teaching-options" :show-arrow="false" v-model="obs.topic" :disabled="linked" aria-label="观察知识点" filterable placeholder="选择知识点"><el-option v-for="n in choices" :key="n" :value="n"/></el-select></label>
             <label class="field">班内代号<el-input v-model="obs.alias" maxlength="32" placeholder="学生代号，如 A07"/></label>
             <label class="field">观察条件
-              <el-select v-model="obs.help" aria-label="观察条件"><el-option v-for="h in ['尚未说明','独立作答','AI 解释报错','AI 给出思路','AI 提供代码','撤去提示后复测']" :key="h" :value="h"/></el-select>
+              <el-select popper-class="teaching-options" :show-arrow="false" v-model="obs.help" aria-label="观察条件"><el-option v-for="h in ['尚未说明','独立作答','AI 解释报错','AI 给出思路','AI 提供代码','撤去提示后复测']" :key="h" :value="h"/></el-select>
             </label>
           </div>
           <label class="field">实际表现（脱敏）

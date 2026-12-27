@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { Refresh } from '@element-plus/icons-vue'
 import type { TeacherCourse } from '../api/knowledge'
 import { layers, type InsightProjection, type Layer, type Tone } from './insight'
@@ -16,21 +17,11 @@ const emit = defineEmits<{ room: [id: number]; highlight: [tone?: Tone]; refresh
 <template>
   <div class="class-strip" aria-label="班级着色与筛选">
     <div class="controls">
-      <select
-        aria-label="选择图谱教学班"
-        :title="rooms.find((item) => item.id === classId)?.className"
-        :value="classId ?? ''"
-        :disabled="!rooms.length"
-        @change="emit('room', Number(($event.target as HTMLSelectElement).value))"
-      >
-        <option disabled value="">{{ rooms.length ? '请选择教学班' : '暂无开放教学班' }}</option>
-        <option v-for="item in rooms" :key="item.id" :value="item.id">
-          #{{ item.id }} {{ item.className }}
-        </option>
-      </select>
-      <select v-model="layer" aria-label="图谱着色依据">
-        <option v-for="(label, key) in layers" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <TeachingSelect label="选择图谱教学班" :model-value="classId" :disabled="!rooms.length"
+        :title="rooms.find(item => item.id === classId)?.className" :placeholder="rooms.length ? '请选择教学班' : '暂无开放教学班'"
+        :options="rooms.map(r => ({ value: r.id, label: '#' + r.id + ' ' + r.className }))" @change="emit('room', $event)" />
+      <TeachingSelect v-model="layer" label="图谱着色依据"
+        :options="Object.entries(layers).map(([key, label]) => ({ value: key as Layer, label }))" />
       <button
         type="button"
         aria-label="刷新班级数据"
@@ -68,7 +59,7 @@ button {
 }
 .class-strip {
   background: #fafdfe;
-  padding: 8px 12px;
+  padding: 6px 10px;
   flex-wrap: wrap;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
@@ -76,7 +67,6 @@ button {
 .controls {
   min-width: 0;
 }
-select,
 button {
   color: #394968;
   border-radius: 6px;
@@ -84,20 +74,9 @@ button {
   font-size: 12px;
   height: 28px;
 }
-select {
-  background: white;
-  border: 1px solid #dce7fc;
-  padding: 0 4px;
-  max-width: 195px;
-  min-width: 0;
-}
-select:first-child {
-  color: var(--blue);
-  font-weight: 600;
-}
-select:nth-child(2) {
-  min-width: 78px;
-}
+.controls .teaching-select { --picker-width: 174px; }
+.controls .teaching-select :deep(.el-select__wrapper) { min-height: 32px; padding: 4px 9px; font-size: 13px; }
+.controls .teaching-select:nth-child(2) { --picker-width: 114px; }
 button {
   border: none;
   background: none;
@@ -126,5 +105,13 @@ button[aria-pressed='true'] {
   height: 7px;
   border-radius: 50%;
   background: var(--tone);
+}
+@container (max-width: 490px) {
+  .controls { width: 100%; }
+  .controls .teaching-select:first-child { flex: 1; }
+  .controls .teaching-select:nth-child(2) { --picker-width: 103px; }
+}
+@media (pointer: coarse) {
+  .controls .teaching-select :deep(.el-select__wrapper), button { min-height: 38px; }
 }
 </style>

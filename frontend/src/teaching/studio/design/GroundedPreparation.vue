@@ -137,7 +137,7 @@ defineExpose({ search: () => run('search') })
             <h3>已确认引文 <span>{{ selected.length }} / 4 已选</span></h3>
             <div class="scroll">
               <label v-for="s in result.matches" :key="s.key" :class="{ picked: selectedKeys.includes(s.key) }">
-                <input type="checkbox" v-model="selectedKeys" :value="s.key"
+                <input data-teaching-field type="checkbox" v-model="selectedKeys" :value="s.key"
                   :disabled="!!busy || (selectedKeys.length >= 4 && !selectedKeys.includes(s.key))"/>
                 <span>
                   <b>{{ s.topic }}</b><em>{{ s.role==='DIRECT' ? '本次选点' : '先修回顾' }}</em>

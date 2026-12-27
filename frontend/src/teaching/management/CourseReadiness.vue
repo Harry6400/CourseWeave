@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref } from 'vue'
 import { ArrowRight, Check } from '@element-plus/icons-vue'
 import type { TeachingClass } from '../api/classes'
@@ -6,13 +7,13 @@ import { courseInfo, roomLabel } from './data'
 import { isPython } from '../course'
 
 const props = defineProps<{
-  id:number; rooms:TeachingClass[]; metadata:unknown[][]; catalog:unknown
+  id:number; initialRoom?:number; rooms:TeachingClass[]; metadata:unknown[][]; catalog:unknown
 }>()
-const emit = defineEmits<{ edit:[] }>()
+const emit = defineEmits<{ edit:[]; room:[id:number] }>()
 const catalog = computed(() => Array.isArray(props.catalog) ? props.catalog.filter(item =>
   item && typeof item === 'object' && typeof item.title === 'string' && item.title.trim()) : [])
 const open = computed(() => props.rooms.filter(r => r.status === 'OPEN'))
-const lookup = ref<number>()
+const lookup = ref(props.initialRoom)
 const room = computed(() => open.value.find(r => r.id === lookup.value) ?? open.value[0])
 const missing = computed(() => props.metadata.filter(([,value]) => !String(value ?? '').trim()).map(([label]) => label))
 const tasks = computed(() => {
@@ -26,7 +27,7 @@ const tasks = computed(() => {
       path:undefined, action:'编辑课程资料' },
     { name:'教学目录', ok:!!catalog.value.length && !unlisted,
       detail:catalog.value.length + ' 个目录项', info:!catalog.value.length ? '先规划章节和节次' : unlisted ? unlisted + ' 项未发布' : '目录项均已发布',
-      path:'/teacher/courses/' + props.id + '/catalog', action:'课程目录' },
+      path:{path:'/teacher/courses/' + props.id + '/catalog',query:{classId:lookup.value ? focus?.id : undefined}}, action:'课程目录' },
     { name:'开设教学班', ok:!!focus, info:focus ? focus.semester || '学期待补充' : '还没有开放班',
       detail:open.value.length + ' 个开放班', path:'/teacher/courses/' + props.id + '/classes', action:'管理分班' },
     { name:'班级名单', ok:count != null && count > 0, detail:count == null ? '人数待核对' : count + ' 人',
@@ -39,10 +40,9 @@ const tasks = computed(() => {
   <section class="readiness" aria-label="开课核对">
     <header>
       <h2>开课核对</h2>
-      <select v-if="room" :value="room.id" @change="lookup = Number(($event.target as HTMLSelectElement).value)" aria-label="开课核对教学班">
-        <option v-for="r in open" :key="r.id" :value="r.id">{{ roomLabel(r) }}</option>
-      </select>
-      <RouterLink v-if="room && (!courseInfo(room).courseName || isPython(courseInfo(room).courseName))" :to="{path:'/teacher/workbench',query:{ classId:room.id }}">进入本班工作台<el-icon><ArrowRight/></el-icon></RouterLink>
+      <TeachingSelect v-if="room" :model-value="room.id" label="开课核对教学班"
+        :options="open.map(r => ({ value: r.id, label: roomLabel(r) }))" @change="lookup = $event; emit('room', $event)" />
+      <RouterLink v-if="room" :to="{path:'/teacher/workbench',query:!courseInfo(room).courseName || isPython(courseInfo(room).courseName) ? {classId:room.id} : {view:'schedule', courseId:id, lessonClass:room.id}}">进入本班工作台<el-icon><ArrowRight/></el-icon></RouterLink>
     </header>
     <ol>
       <li v-for="(t,i) in tasks" :key="t.name" :class="{ok:t.ok}">
@@ -60,7 +60,7 @@ const tasks = computed(() => {
 .readiness{margin-top:18px;color:var(--ink);padding:18px 21px;background:linear-gradient(110deg,#e3ecff,#f3f7ff);border:1px solid #dce7fc;border-radius:15px;container-type:inline-size}
 header,li>div,a{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 h2{font-size:17px;margin:0}
-select{border:1px solid #b8ccf5;border-radius:7px;max-width:100%;color:var(--blue-dark);padding:6px 8px;background:white;font-size:13px}
+.teaching-select { --picker-width: 225px; }
 header a{margin-left:auto}
 ol{margin:17px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 li{border-radius:10px;padding:13px 14px;background:white;display:grid;gap:6px;font-size:13px}

@@ -24,7 +24,7 @@ function add() {
   <h2>同伴编程</h2>
   <p class="lead">选择作业与三人后，轮换驾驶员、审阅者和测试者。每人至少解释一次他人的代码，角色覆盖只统计已有证据的轮次。</p>
   <div class="tools">
-    <el-select v-model="members" filterable multiple allow-create default-first-option :multiple-limit="3"
+    <el-select popper-class="teaching-options" :show-arrow="false" v-model="members" filterable multiple allow-create default-first-option :multiple-limit="3"
       aria-label="班内代号" placeholder="输入或选择班内代号" style="max-width:320px">
       <el-option v-for="name in names" :key="name" :value="name"/>
     </el-select>

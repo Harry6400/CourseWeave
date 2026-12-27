@@ -540,3 +540,44 @@ it('hands a deliberate citation search to the current class without calling the 
     view.unmount()
   }
 })
+
+it('shows a preference field only when a retention period is selected and offers no empty delete', async () => {
+  const { view } = await page({ classId: '92', tool: 'preferences' })
+  try {
+    const dialog = view.get('.studio-preferences')
+    expect(dialog.text()).not.toContain('删除偏好')
+    expect(dialog.find('textarea').exists()).toBe(false)
+    await dialog.findAll('input[type=radio]')[1]!.setValue()
+    const update = dialog.get('.preference-actions .el-button--primary')
+    expect(update.attributes('disabled')).toBeDefined()
+    await dialog.get('textarea').setValue('先给出反例')
+    expect(update.attributes('disabled')).toBeUndefined()
+    await dialog.get('.preference-actions > div button').trigger('click')
+    await flushPromises()
+    expect(api.put).not.toHaveBeenCalled()
+  } finally { view.unmount() }
+})
+
+it('keeps a saved preference after cancellation and asks again before clearing it via the off setting', async () => {
+  preference = '先独立预测，再演示'
+  const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValueOnce('cancel').mockResolvedValueOnce('confirm')
+  api.put.mockResolvedValueOnce({ data: { revision: 2, mode: 'OFF', preference: '' } })
+  const { view } = await page({ classId: '92', tool: 'preferences' })
+  try {
+    const dialog = view.get('.studio-preferences')
+    const remove = dialog.get('.preference-actions .el-button--danger')
+    expect(remove.text()).toBe('删除偏好')
+    await remove.trigger('click')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(api.put).not.toHaveBeenCalled()
+    expect((dialog.get('textarea').element as HTMLTextAreaElement).value).toBe(preference)
+    await dialog.get('input[type=radio]').setValue()
+    await dialog.get('.preference-actions .el-button--primary').trigger('click')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(api.put).toHaveBeenCalledWith(expect.stringMatching(/\/studio\/v1\/92\/memory$/), {
+      revision: 1, mode: 'OFF', preference: '',
+    })
+  } finally { view.unmount() }
+})

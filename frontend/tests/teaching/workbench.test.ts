@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { enableAutoUnmount, mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import Workbench from '../../src/teaching/views/TeacherWorkbenchView.vue'
@@ -124,5 +125,5 @@ it('keeps class tools and omits exact totals when a resource page repeats and st
   expect(wrapper.get('nav').text()).toContain('课程资源—')
   expect(wrapper.find('progress').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('还没有上传')
-  expect(wrapper.findAll('select option')).toHaveLength(2)
+  expect(selectField(wrapper, '切换工作台教学班').labels).toHaveLength(2)
 })

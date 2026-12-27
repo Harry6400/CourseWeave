@@ -82,8 +82,12 @@ export function findNodes(g: Index, q: string) {
   return graphSearch(g, code)(q).hits.map((item) => item.node)
 }
 
-export function vicinity(g: Index, start: number, depth: number) {
+/** Shortest undirected distance for exploration, independent of prerequisite order.
+ * Keep one real edge for each first visit so the reading view never invents a link. */
+export function neighborhood(g: Index, start: number, depth: number) {
   const ids = new Set([start])
+  const layers: number[][] = []
+  const via = new Map<number, Edge>()
   let layer = [start]
   for (let i = 0; i < depth && layer.length; i++) {
     const next: number[] = []
@@ -92,12 +96,33 @@ export function vicinity(g: Index, start: number, depth: number) {
         const v = opposite(e, id)
         if (!ids.has(v)) {
           ids.add(v)
+          via.set(v, e)
           next.push(v)
         }
       }
+    if (next.length) layers.push(next)
     layer = next
   }
-  return ids
+  return { start, ids, layers, via }
+}
+
+export type Neighborhood = ReturnType<typeof neighborhood>
+
+export function vicinity(g: Index, start: number, depth: number) {
+  return neighborhood(g, start, depth).ids
+}
+
+export function connectionTo(area: Neighborhood, destination: number) {
+  const route: { id: number; edge?: Edge }[] = []
+  let id = destination
+  while (id !== area.start) {
+    const edge = area.via.get(id)
+    if (!edge) return []
+    route.push({ id, edge })
+    id = opposite(edge, id)
+  }
+  route.push({ id })
+  return route.reverse()
 }
 
 export interface PathFork { at: number; next: number; choices: number[] }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import TopicLaunch from './TopicLaunch.vue'
 import { computed, defineAsyncComponent, inject, ref, watch } from 'vue'
 import { routerKey } from 'vue-router'
@@ -102,11 +103,8 @@ watch([openRoom, graph], () => {
       <h2>
         <el-icon><Aim /></el-icon>{{ brief?.hasGaps ? '核对本班记录' : '备课建议' }}
       </h2>
-      <select v-if="!hidePicker" v-model="room" aria-label="切换工作台教学班">
-        <option v-for="item in rooms" :key="item.id" :value="item.id">
-          {{ item.className }} · #{{ item.id }}
-        </option>
-      </select>
+      <TeachingSelect v-if="!hidePicker" v-model="room" label="切换工作台教学班"
+        :options="rooms.map(r => ({ value: r.id, label: r.className + ' · #' + r.id }))" />
       <RouterLink class="shelf" :to="{ path: '/teacher/studio', query: { classId: room, panel: 'library' } }">
         <el-icon><Collection /></el-icon> 本班教案库
       </RouterLink>
@@ -305,18 +303,7 @@ a:hover,
 button:hover {
   text-decoration: underline;
 }
-select {
-  min-width: 0;
-  max-width: 100%;
-  border: 1px solid #b8ccf5;
-  border-radius: 7px;
-  background: white;
-  padding: 7px 10px;
-  font: inherit;
-  color: #394968;
-  cursor: pointer;
-}
-select:focus-visible,
+.mast .teaching-select { --picker-width: 236px; }
 button:focus-visible,
 a:focus-visible {
   outline: 3px solid #486fd0;
@@ -477,7 +464,7 @@ details p {
   .shelf {
     margin-left: 0;
   }
-  .mast select {
+  .mast .teaching-select {
     flex: 1;
     min-width: 110px;
   }

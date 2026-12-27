@@ -47,7 +47,7 @@ function fill(text:string){
       <h3>{{ active.goal }} · {{ labels[col] }}</h3>
       <el-input v-model="active.cells[col]" type="textarea" :rows="3" maxlength="1000" @input="active.checked=false"/>
       <div class="tools">
-        <el-select v-if="sources.length" placeholder="插入知识点或课件" :model-value="undefined" @change="fill">
+        <el-select popper-class="teaching-options" :show-arrow="false" v-if="sources.length" placeholder="插入知识点或课件" :model-value="undefined" @change="fill">
           <el-option v-for="s in sources" :key="s" :value="s"/>
         </el-select>
         <el-button v-if="col && (col===1?statement:probes)" link type="primary" @click="fill(col===1?statement:probes)">追加{{ col===1?'任务要求':'教师追问' }}</el-button>
@@ -60,7 +60,7 @@ function fill(text:string){
     <summary>已更改的目标（{{ report.detached.length }}）· 保留原记录，不计覆盖</summary>
     <div v-for="row in report.detached" :key="row.goal" class="line">
       {{ row.goal }} · {{ row.cells.join(' / ') }}
-      <el-select :model-value="undefined" placeholder="移至未填写的新目标" @change="(g:string)=>{row.goal=g;row.checked=false}">
+      <el-select popper-class="teaching-options" :show-arrow="false" :model-value="undefined" placeholder="移至未填写的新目标" @change="(g:string)=>{row.goal=g;row.checked=false}">
         <el-option v-for="r in report.rows.filter(r=>!entries.some(e=>e.goal===r.goal))" :key="r.goal" :value="r.goal"/>
       </el-select>
       <el-popconfirm title="删除这行旧记录？" @confirm="entries.splice(entries.indexOf(row),1)"><template #reference><el-button link>删除</el-button></template></el-popconfirm>

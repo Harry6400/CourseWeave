@@ -307,9 +307,9 @@ form {
   border: 1px solid #ced9ed;
   padding: 5px 6px 5px 13px;
 }
-form:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--soft);
+form:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 form > .el-icon {
   font-size: 17px;

@@ -136,7 +136,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut))
 .finder{font-size:14px;color:var(--ink);min-width:0;container-type:inline-size}
 .find,.line,.suggest,h3,button,[role=option]{display:flex;align-items:center;gap:8px}
 .find{border:1px solid #849fdf;border-radius:12px;background:white;min-height:48px;box-shadow:0 3px 10px #177c5a0a;padding:0 14px;max-width:640px}
-.find:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #2550bc21}
+.find:has(> input:focus-visible){outline:2px solid var(--blue);outline-offset:-2px}
 .find>.el-icon{font-size:21px;color:var(--blue)}
 input{border:none;background:transparent;outline:none;flex:1;min-width:0;font:inherit;font-size:15px;padding:12px 3px;color:var(--ink)}
 input::placeholder{color:var(--muted)}

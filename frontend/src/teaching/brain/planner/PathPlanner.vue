@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Clock, EditPen, VideoPlay, Aim, Connection } from '@element-plus/icons-vue'
@@ -128,9 +129,10 @@ function changeDuration(minutes: Duration) {
   remember()
 }
 
-function selectGoal(event: Event) {
+const goalOptions = computed(() => choices.value.map(n => ({ value: n.id, label: n.nodeName + ' · ' + code(n) })))
+function selectGoal(id: number) {
   start.value = undefined
-  target.value = Number((event.target as HTMLSelectElement).value)
+  target.value = id
   remember()
 }
 function selectStart(id?: number) {
@@ -161,19 +163,14 @@ function prepare(ids: number[]) {
         <span
           ><el-icon><Aim /></el-icon>教学目标</span
         >
-        <select aria-label="教学目标" :value="target" @change="selectGoal">
-          <option v-for="n in choices" :key="n.id" :value="n.id">{{ n.nodeName }} · {{ code(n) }}</option>
-        </select>
+        <TeachingSelect label="教学目标" :model-value="target" :options="goalOptions" @change="selectGoal" />
       </label>
       <label>
         <span
           ><el-icon><Connection /></el-icon>起点</span
         >
-        <select :value="start ?? ''" aria-label="路径起点"
-          @change="selectStart(Number(($event.target as HTMLSelectElement).value) || undefined)">
-          <option value="">从全部先修开始</option>
-          <option v-for="n in choices" :key="n.id" :value="n.id">{{ n.nodeName }} · {{ code(n) }}</option>
-        </select>
+        <TeachingSelect label="路径起点" :model-value="start ?? 0" @change="selectStart($event || undefined)"
+          :options="[{ value: 0, label: '从全部先修开始' }, ...goalOptions]" />
       </label>
       <div>
         <span

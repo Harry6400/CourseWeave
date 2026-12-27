@@ -37,6 +37,12 @@ const format = computed(() => {
 })
 const { url, loading, error: previewError } = useMaterialSource(() => original.value ? data.value.fileUrl : undefined)
 const editable = computed(() => latest.value && !props.readonly && data.value.version != null)
+// Display clips in playback order. Saving still uses positions in the server's original list.
+const reviewItems = computed(() => {
+  const items = data.value.hits.map((hit, position) => ({ hit, position }))
+  if (format.value === 'video') items.sort((a, b) => (a.hit.second ?? Infinity) - (b.hit.second ?? Infinity))
+  return items
+})
 
 const hitKey = (hit: Hit) => hit.nodeId + '-' + hit.number
 const candidateKeys = computed(() => new Set(data.value.hits.map(hitKey)))
@@ -178,13 +184,20 @@ function save() {
         <b>{{ change.old.name }} · {{ change.state }}</b>　原{{ change.old.location }}　{{ change.old.quote }}
         <div v-for="(part,j) in change.candidates" :key="j">{{ part.location }}　{{ part.text }}</div>
       </div>
-      <el-button v-if="editable && !pendingMatch && canBuildFrom(data)" type="primary" :disabled="changed || busy || importing" @click="importing = true">从本课件构图</el-button>
-      <el-button v-if="editable" :disabled="changed || busy || importing" @click="match">{{ pendingRead ? '重新读取匹配结果' : graphImported ? '仅重试资料匹配' : '重新匹配文档或载入字幕命中' }}</el-button>
-      <el-button v-if="changed" link type="primary" :disabled="busy" @click="resetSelection">撤销修改</el-button>
+      <div v-if="editable" class="review-tools">
+        <el-button v-if="!pendingMatch && canBuildFrom(data)" type="primary" :disabled="changed || busy || importing" @click="importing = true">从本课件构图</el-button>
+        <el-button :disabled="changed || busy || importing" @click="match">{{ pendingRead ? '重新读取匹配结果' : graphImported ? '仅重试资料匹配' : format === 'video' ? '重新载入视频匹配结果' : '重新匹配文档' }}</el-button>
+        <el-button v-if="changed" link type="primary" :disabled="busy" @click="resetSelection">撤销修改</el-button>
+      </div>
       <p v-if="notice" role="status">{{ notice }}</p>
       <template v-if="!pendingMatch">
         <slot v-if="editable" name="impact" :item="data" :positions="selected" />
-        <p>本地匹配 {{ data.hits.length }} 处，已确认 {{ data.confirmed.length }} 处。<template v-if="editable">保存后仅保留本次勾选的引用。{{ changed ? '保存或撤销修改后可切换版本与重新匹配。' : '' }}</template></p>
+        <div class="match-summary">
+          <strong>推荐 {{ data.hits.length }} 处，已确认 {{ data.confirmed.length }} 处</strong>
+          <span v-if="editable">保存后仅保留本次勾选的引用。</span>
+          <p v-if="data.hits.length">同一知识点的相同摘录会合并，每个知识点最多推荐 4 处。<template v-if="format === 'video'">点时间回听原片，再勾选要保留的讲解。</template></p>
+          <p v-if="editable && changed">保存或撤销修改后可切换版本与重新匹配。</p>
+        </div>
         <details v-if="editable && (changed || preview.removed.length)" :open="!!preview.removed.length">
           <summary aria-live="polite">保存预览 · 新增 {{ preview.added.length }} 处，移除 {{ preview.removed.length }} 处，保留 {{ preview.kept.length }} 处</summary>
           <p v-if="purpose !== originalPurpose">引用用途从「{{ originalPurpose }}」改为「{{ purpose }}」。</p>
@@ -199,9 +212,9 @@ function save() {
         </template>
         <el-empty v-if="!data.hits.length" :description="editable && canBuildFrom(data) ? '未匹配到已有知识点。可从本课件构图，导入后将自动重新匹配。' : '没有命中已确认的知识点，可回到详情手工关联。视频需提供字幕或启用转写。'" :image-size="72"/>
         <div class="hits">
-          <div v-for="(h,i) in data.hits" :key="i" :class="{ selected: selected.includes(i) }">
+          <div v-for="{ hit: h, position: i } in reviewItems" :key="i" :class="{ selected: selected.includes(i) }">
             <el-checkbox v-model="selected" :value="i" :disabled="!editable || busy">{{ confirmed(h) ? '已确认' : '候选' }} · {{ h.name }}</el-checkbox>
-            <el-button type="primary" link @click="inspect(h)">{{ h.location }} · 查看原文</el-button>
+            <el-button type="primary" link @click="inspect(h)">{{ h.location }} · {{ format === 'video' ? '定位原片' : '查看原文' }}</el-button>
             <div>{{ h.quote }}</div>
           </div>
         </div>
@@ -209,7 +222,9 @@ function save() {
       <p v-if="loading" role="status">正在获取原件…</p>
       <p v-if="previewError" role="alert" class="change">{{ previewError }}</p>
       <template v-if="url">
-        <video v-if="format === 'video'" :key="focus?.number" controls :src="url + '#t=' + (focus?.second ?? 0)" />
+        <video v-if="format === 'video'" :key="focus?.number" controls :src="url + '#t=' + (focus?.second ?? 0)"
+          :aria-label="focus ? '原片 ' + focus.location : data.fileName"
+          @loadedmetadata="($event.target as HTMLVideoElement).scrollIntoView({ block: 'nearest' })" />
         <object v-else-if="format === 'pdf'" :key="focus?.number" type="application/pdf"
           aria-label="引用页" :data="url + '#page=' + (focus?.number || 1)" />
         <img v-else-if="format === 'image'" :src="url" :alt="data.fileName" />
@@ -232,17 +247,25 @@ function save() {
 header { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; color: var(--ink); margin-bottom: 14px }
 header b { font-size: 16px }
 header span { color: #805210 }
+.review-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 14px }
+.review-tools :deep(.el-button), header :deep(.el-button) { margin: 0; min-height: 34px }
+.match-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 14px 0 12px; }
+.match-summary strong { color: var(--ink); }
+.match-summary p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
+.edition details { margin-bottom: 12px; }
+.edition summary { cursor: pointer; padding: 6px 0; color: var(--blue-dark); }
 .hits { max-height: 33vh; overflow: auto; margin-bottom: 14px }
 .hits > div { border-top: 1px solid var(--line); padding: 10px 14px }
 .hits .selected { background: var(--soft) }
 .hits :deep(.el-checkbox) { height: auto; white-space: normal; margin-right: 12px }
 .hits :deep(.el-checkbox__label) { line-height: 1.6 }
-.hits :deep(.el-button) { white-space: normal }
+.hits :deep(.el-button) { white-space: normal; min-height: 34px; line-height: 1.45 }
 .change, blockquote { padding: 10px 14px; border-radius: 8px; margin: 0 0 10px }
 .change { background: #fff6e5; color: #874908 }
 blockquote { white-space: pre-wrap; border-left: 3px solid var(--blue); background: var(--wash) }
 video, iframe, object, img { display: block; width: 100%; height: min(38vh, 330px); border: 0; object-fit: contain; margin: 12px 0 }
 @media (max-width: 540px) {
-  .edition :deep(.el-radio-button__inner) { padding: 8px; font-size: 13px }
+  .edition :deep(.el-radio-group) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  .edition :deep(.el-radio-button__inner) { width: 100%; padding: 11px 6px; font-size: 13px; border: 1px solid var(--el-border-color); border-radius: 7px; box-shadow: none }
 }
 </style>

@@ -151,7 +151,7 @@ function save(){
         <div class="flow">
           <h3>选择一份文件</h3>
           <div class="guide">UTF-8 CSV 仅在浏览器检查。XLSX 发送至本机教学后端检查，包含隐藏工作表。两者均不送模型。</div>
-          <input aria-label="检查数据集" type="file" accept=".csv,.xlsx" :disabled="busy" @change="inspect">
+          <input data-teaching-field aria-label="检查数据集" type="file" accept=".csv,.xlsx" :disabled="busy" @change="inspect">
           <small>文件不超过 1 MB，每行最多 128 列。</small>
           <span role="status" :class="warning?'hold':'soft'">{{ busy?'检查中…':warning }}</span>
         </div>

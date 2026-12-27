@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Collection, Download, Edit, Plus, School, Upload, User } from '@element-plus/icons-vue'
@@ -20,14 +21,28 @@ const teacher = useUserStore()
 const toast = inject<(message: string) => void>('showTeacherToast')
 const allRooms = ref<TeachingClass[]>([])
 const courses = computed(() => allRooms.value.filter(room => room.courseId === room.id))
-const selected = ref<number>()
-const course = computed(() => courses.value.find(item => item.id === selected.value)
-  ?? courses.value.find(item => isPython(classCourseName(item))) ?? courses.value[0])
+const selected = ref(route.query?.courseId === undefined ? undefined : Number(route.query.courseId))
+const roomFocus = ref(route.query?.classId === undefined ? undefined : Number(route.query.classId))
+function chooseCourse(id: number) {
+  selected.value = id
+  roomFocus.value = undefined
+  coverBroken.value = false
+  void router.replace({ query: { courseId: id } })
+}
+const course = computed(() => selected.value !== undefined
+  ? courses.value.find(item => item.id === selected.value)
+  : courses.value.find(item => isPython(classCourseName(item))) ?? courses.value[0])
 const title = computed(() => course.value ? classCourseName(course.value) : COURSE_NAME)
 const rooms = computed(() => allRooms.value.filter(room => room.courseId === course.value?.id))
 const creating = ref(false)
 const info = computed(() => course.value ? courseInfo(course.value) : {})
 const opened = computed(() => rooms.value.filter((room) => room.status === 'OPEN'))
+const chosenRoom = computed(() => opened.value.find(r => r.id === roomFocus.value))
+const staleRoom = computed(() => roomFocus.value !== undefined && !chosenRoom.value)
+function chooseRoom(id: number) {
+  roomFocus.value = id
+  void router.replace({ query: { courseId: course.value?.id, classId: id } })
+}
 const preview = computed(() => [...opened.value, ...rooms.value.filter((r) => r.status !== 'OPEN')].slice(0, 6))
 const largest = computed(() => Math.max(1, ...rooms.value.map((room) => room.studentCount ?? 0)))
 const departments = ref<string[]>([])
@@ -146,7 +161,7 @@ async function save() {
     }
     const editing = creating.value ? undefined : course.value
     if (editing) await updateClass(editing.id, payload)
-    else selected.value = (await createClass({ ...payload, className: className.trim() })).data.id
+    else chooseCourse((await createClass({ ...payload, className: className.trim() })).data.id)
     publishTeachingChange('classes')
     visible.value = false
     toast?.(editing ? '课程信息已保存' : '课程和首个教学班已创建')
@@ -163,11 +178,13 @@ function exportCourse() {
     [title.value, course.value?.semester ?? '', ...metadata.value.map(([, value]) => String(value ?? '')), rooms.value.map(roomLabel).join('、')],
   ])
 }
+useTeachingContext(() => course.value && !error.value
+  ? { courseId: course.value.id, python: isPython(title.value), classId: chosenRoom.value?.id } : undefined)
 </script>
 
 <template>
   <div class="teaching-page manage-view course-page">
-    <TeachingPageHeader title="课程管理" description="核对开课准备，完善课程档案、章节和教学班。" :course-id="course?.id" :loading="loading" :error="error" @retry="load">
+    <TeachingPageHeader title="课程管理" :ordinary="!isPython(title)" :class-id="chosenRoom?.id" description="同一门课共用目录和图谱，各班分别管理名单与资料。" :course-id="course?.id" :loading="loading" :error="error" @retry="load">
       <template v-if="course && !error && !loading">
         <el-button :icon="Plus" @click="openForm(true)">开设课程</el-button>
         <el-button :icon="Download" @click="exportCourse">导出课程信息</el-button>
@@ -176,7 +193,14 @@ function exportCourse() {
     </TeachingPageHeader>
     <el-skeleton v-if="loading" :rows="7" animated />
     <template v-else-if="!error">
-      <section v-if="!course" class="surface empty-state">
+      <section v-if="!course && courses.length" class="surface empty-state">
+        <h2>原课程已不可用</h2>
+        <p>请从当前账号的课程中重新选择。</p>
+        <el-select popper-class="teaching-options" :show-arrow="false" aria-label="重新选择课程" placeholder="选择课程" @change="chooseCourse($event)">
+          <el-option v-for="item in courses" :key="item.id" :value="item.id" :label="classCourseName(item) + ' #' + item.id" />
+        </el-select>
+      </section>
+      <section v-else-if="!course" class="surface empty-state">
         <el-icon><Collection /></el-icon>
         <h2>{{ COURSE_NAME }}</h2>
         <p>填写课程信息，同时创建第一个教学班。其他班级可以共用课程目录和知识图谱，分别管理名单和教案。</p>
@@ -184,24 +208,28 @@ function exportCourse() {
       </section>
       <template v-else>
         <CourseDirectory v-if="courses.length > 1" :rooms="allRooms" :current="course.id"
-          @select="selected = $event; coverBroken = false" />
+          @select="chooseCourse($event)" />
         <section class="surface course-summary">
           <img v-if="info.coverUrl && !coverBroken" :src="String(info.coverUrl)" alt="课程封面" @error="coverBroken = true" />
           <div v-else class="course-mark" aria-hidden="true"><el-icon><Collection /></el-icon></div>
           <div class="identity">
             <span class="term">{{ course.semester || '未设置学期' }}</span>
             <h2>{{ title }}</h2>
-            <el-select v-if="courses.length > 1" aria-label="切换课程" :model-value="course.id" filterable
-              @change="selected = $event; coverBroken = false">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-if="courses.length > 1" aria-label="切换课程" :model-value="course.id" filterable
+              @change="chooseCourse($event)">
               <el-option v-for="item in courses" :key="item.id" :value="item.id" :label="classCourseName(item) + ' · #' + item.id" />
             </el-select>
             <p v-if="info.description || info.courseDescription" class="subtext">{{ info.description || info.courseDescription }}</p>
           </div>
           <div class="course-links">
-            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id } }">班级对照</RouterLink>
+            <RouterLink :to="{ path: '/teacher/compare', query: { courseId: course.id, classId: chosenRoom?.id } }">班级对照</RouterLink>
           </div>
         </section>
-        <CourseReadiness :key="course.id" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
+        <section v-if="staleRoom" class="surface inline-notice" role="status">
+          原教学班已变更或不属于本课，请重新选择。
+          <el-button type="primary" link @click="chooseCourse(course.id)">查看本课的开放班级</el-button>
+        </section>
+        <CourseReadiness v-else :key="course.id" :initial-room="chosenRoom?.id" @room="chooseRoom" :rooms="rooms" :id="course.id" :metadata="metadata" :catalog="info.catalogNodes" @edit="openForm"/>
         <div class="course-columns">
           <section class="surface profile">
             <h2><el-icon><School /></el-icon>课程信息</h2>
@@ -253,7 +281,7 @@ function exportCourse() {
           <el-form-item label="课程编号" required><el-input v-model="form.courseCode" placeholder="例如 PY101" /></el-form-item>
           <el-form-item label="授课教师" required><el-input v-model="form.teacher" disabled placeholder="填写授课教师姓名" /></el-form-item>
           <el-form-item label="学期" required>
-            <el-select v-model="form.semester" filterable allow-create default-first-option>
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="form.semester" filterable allow-create default-first-option>
               <el-option v-for="term in terms" :key="term" :value="term" />
             </el-select>
           </el-form-item>
@@ -267,7 +295,7 @@ function exportCourse() {
           <summary>院系、教材、先修课程、简介与封面（选填）</summary>
           <div class="field-grid">
             <el-form-item label="开课院系">
-              <el-select v-model="form.department" filterable allow-create default-first-option clearable placeholder="输入或选择院系">
+              <el-select popper-class="teaching-options" :show-arrow="false" v-model="form.department" filterable allow-create default-first-option clearable placeholder="输入或选择院系">
                 <el-option v-for="department in departments" :key="department" :value="department" />
               </el-select>
             </el-form-item>

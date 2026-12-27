@@ -215,12 +215,12 @@ async function submit(remove = false) {
             ><el-input v-model="draft.code" placeholder="选填，课内唯一" maxlength="64"
           /></el-form-item>
           <el-form-item label="难度"
-            ><el-select v-model="draft.difficulty"
+            ><el-select popper-class="teaching-options" :show-arrow="false" v-model="draft.difficulty"
               ><el-option v-for="s in difficulties" :key="s" :value="s" /></el-select
           ></el-form-item>
         </div>
         <el-form-item label="所属章节">
-          <el-select v-model="draft.section" filterable :disabled="catalogError">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="draft.section" filterable :disabled="catalogError">
             <el-option label="暂不关联" :value="0" /><el-option
               v-for="s in sections"
               :key="s.id"
@@ -230,7 +230,7 @@ async function submit(remove = false) {
           </el-select>
         </el-form-item>
         <el-form-item v-if="!preview" label="上级知识点">
-          <el-select v-model="draft.parent" filterable>
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="draft.parent" filterable>
             <el-option label="无上级" :value="0" />
             <el-option
               v-for="n in index.nodes"
@@ -261,7 +261,7 @@ async function submit(remove = false) {
           :key="side"
           :label="side === 'source' ? '起点' : '终点'"
         >
-          <el-select v-model="link[side]" :disabled="!!fixed" filterable placeholder="输入知识点名称或编码">
+          <el-select popper-class="teaching-options" :show-arrow="false" v-model="link[side]" :disabled="!!fixed" filterable placeholder="输入知识点名称或编码">
             <el-option
               v-for="n in index.nodes"
               :key="n.id"
@@ -273,7 +273,7 @@ async function submit(remove = false) {
         </el-form-item>
         <div class="twins">
           <el-form-item label="关系类型"
-            ><el-select v-model="link.kind" :disabled="!!fixed">
+            ><el-select popper-class="teaching-options" :show-arrow="false" v-model="link.kind" :disabled="!!fixed">
               <el-option v-for="(name, k) in relations" :key="k" :value="k" :label="name" /> </el-select
           ></el-form-item>
           <el-form-item label="权重"

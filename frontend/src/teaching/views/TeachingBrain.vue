@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
+import { useTeachingContext } from '../navigation/context'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import FindButton from '../navigation/FindButton.vue'
+import PageContext from '../components/PageContext.vue'
 import { Refresh, TrendCharts, ChatDotRound, Guide } from '@element-plus/icons-vue'
 import { loadOverview } from '../workbench/loadOverview'
 import type { TeachingOverview } from '../api/overview'
@@ -102,9 +105,8 @@ async function load() {
 }
 void load()
 
-function selectRoom(event: Event) {
-  const id = (event.target as HTMLSelectElement).value
-  if (rooms.value.some((r) => String(r.id) === id))
+function selectRoom(id: number) {
+  if (rooms.value.some(r => r.id === id))
     void router.replace({ path: route.path, query: { classId: id } })
 }
 const notice = computed(() => {
@@ -130,24 +132,23 @@ const notice = computed(() => {
   if (error.value) return { message: error.value }
   if (problem.value) return { message: problem.value }
 })
+useTeachingContext(() => overview.value?.rooms[0] && !failed.value
+  ? { courseId: overview.value.rooms[0].id, classId: room.value, python: true } : undefined)
 </script>
 
 <template>
   <section v-if="page" class="brain" :aria-label="page.title">
     <header class="heading">
       <div class="title">
-        <h1>{{ page.title }}</h1>
+        <PageContext :title="page.title" :note="page.guide" />
         <FindButton :course-id="overview?.rooms[0]?.id" :class-id="room" @local="id => { if (id === 'example') exampleRequest++ }" />
         <span v-if="graph && report">图谱 V{{ graph.version }} · 备课记录 V{{ report.revision }}</span>
-        <p class="guide">{{ page.guide }}</p>
       </div>
       <div class="picker">
-        <select v-if="rooms.length" :value="room ?? ''" aria-label="选择教学班" @change="selectRoom">
-          <option v-if="!room" disabled value="">选择教学班</option>
-          <option v-for="r in rooms" :key="r.id" :value="r.id">{{ r.className }} · #{{ r.id }}</option>
-        </select>
-        <button type="button" :disabled="loading" @click="load">
-          <el-icon><Refresh /></el-icon>刷新
+        <TeachingSelect v-if="rooms.length" :model-value="room" label="选择教学班" placeholder="选择教学班"
+          :options="rooms.map(r => ({ value: r.id, label: r.className + ' · #' + r.id }))" @change="selectRoom" />
+        <button type="button" aria-label="刷新" title="刷新图谱与备课记录" :disabled="loading" @click="load">
+          <el-icon><Refresh /></el-icon>
         </button>
       </div>
     </header>
@@ -209,20 +210,14 @@ const notice = computed(() => {
 .heading {
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 13px;
-  margin-bottom: 19px;
+  gap: 8px 12px;
+  margin-bottom: 12px;
 }
 .title {
+  order: 2;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 13px;
-}
-.guide{width:100%;color:var(--muted);font-size:14px;line-height:1.5;margin:0}
-h1 {
-  font-size: clamp(24px, 2vw, 30px);
-  letter-spacing: -0.5px;
-  margin: 0;
-  line-height: 1.5;
 }
 .title span {
   font-size: 12px;
@@ -230,7 +225,6 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 .picker button,
-.picker select,
 .empty button,
 .empty a {
   background: white;
@@ -249,9 +243,14 @@ h1 {
   flex-shrink: 0;
   gap: 6px;
 }
-.picker select {
+.picker .teaching-select {
   max-width: min(305px, 56vw);
   font-weight: 550;
+}
+.picker button { height: 32px; width: 32px; padding: 0; justify-content: center; font-size: 16px; }
+.picker .teaching-select :deep(.el-select__wrapper) { min-height: 32px; padding-block: 4px; font-size: 13px; }
+@media (pointer: coarse) {
+  .picker button, .picker .teaching-select :deep(.el-select__wrapper) { min-height: 40px; min-width: 40px; }
 }
 .picker button:hover,
 .empty button:hover,
@@ -294,23 +293,15 @@ h1 {
   .brain {
     padding: 15px 12px 28px;
   }
-  h1 {
-    font-size: 22px;
-  }
   .heading {
     margin-bottom: 12px;
   }
   .picker {
-    width: 100%;
     gap: 6px;
   }
-  .picker select {
+  .picker .teaching-select {
     flex: 1;
   }
-  .picker button,
-  .picker select {
-    padding: 0 7px;
-    font-size: 13px;
-  }
+  .picker button { padding: 0; }
 }
 </style>

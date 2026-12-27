@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import TeachingSelect from '../components/TeachingSelect.vue'
+import { isPython } from '../course'
+import { useTeachingContext } from '../navigation/context'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Document, Right, Upload, Collection, User } from '@element-plus/icons-vue'
+import FindButton from '../navigation/FindButton.vue'
+import PageContext from '../components/PageContext.vue'
+import { Document, Right, Upload, Collection, User, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { classCourseName, getAllClasses, type TeachingClass } from '../api/classes'
 import type { KnowledgeNodeRecord } from '../api/knowledge'
 import { getResourcePreview, reuseResource, type CourseResource } from '../api/resources'
@@ -16,7 +21,7 @@ const router = useRouter()
 const toast = inject<(text: string) => void>('showTeacherToast')
 const roster = ref<TeachingClass[]>([])
 const courses = computed(() => roster.value.filter(c => c.id === c.courseId))
-const course = computed(() => route.query.courseId
+const course = computed(() => route.query.courseId !== undefined
   ? courses.value.find(c => c.id === Number(route.query.courseId)) : courses.value[0])
 const classes = computed(() => roster.value.filter(c => c.courseId === course.value?.id))
 const graph = ref<KnowledgeNodeRecord[]>([])
@@ -29,25 +34,44 @@ const saving = ref(false)
 const confirmation = ref<CourseResource>()
 const gapsOnly = computed({
   get: () => route.query.gaps === '1',
-  set: value => { void router.replace({ query: { ...route.query, gaps: value ? '1' : undefined } }) },
+  set: value => {
+    const next = value && position.value < 0 ? issues.value[0] : undefined
+    const query = next ? { ...route.query, catalogNodeId: next.chapterId, classId: next.classId, nodeId: undefined }
+      : route.query
+    void router.replace({ query: { ...query, gaps: value ? '1' : undefined } })
+  },
 })
 const matrix = computed(() => course.value && !loading.value && !error.value ? compareMaterials(course.value, classes.value, graph.value, files.value, versions.value) : [])
 function cellLabel(group: ReturnType<typeof compareMaterials>[number]['cells'][number]) {
   if (group.archived) return '已归档'
   if (!group.rows.length) return '未关联知识点'
-  if (!group.missing.length) return '齐全'
   if (group.unknown) return '待核对'
+  if (!group.missing.length) return '齐全'
   return group.missing.length === 1 ? '待补「' + group.missing[0]?.nodeName + '」' : '缺 ' + group.missing.length + ' 项'
 }
-const rows = computed(() => matrix.value.filter(r => !gapsOnly.value || r.cells.some(c => !c.archived && c.missing.length)))
-const chapter = computed(() => rows.value.find(c => c.id === Number(route.query.catalogNodeId))
-  ?? rows.value.find(r => r.cells.some(c => !c.archived && c.missing.length)) ?? rows.value[0])
-const target = computed(() => route.query.classId ? classes.value.find(c => c.id === Number(route.query.classId))
+const issues = computed(() => matrix.value.flatMap(row =>
+  row.cells.filter(group => !group.archived && group.rows.length && (group.unknown || group.missing.length))
+    .map(group => ({ chapterId: row.id, classId: group.id }))))
+const pending = computed(() => new Set(issues.value.map(item => item.chapterId)))
+const rows = computed(() => matrix.value.filter(row => !gapsOnly.value || pending.value.has(row.id)))
+const needsCheck = computed(() => matrix.value.some(r => r.cells.some(c => !c.archived && c.unknown)))
+const hasPoints = computed(() => matrix.value.some(r => r.cells.some(c => !c.archived && c.rows.length)))
+const position = computed(() => issues.value.findIndex(item =>
+  item.chapterId === chapter.value?.id && item.classId === target.value?.id))
+function nextGap() {
+  const next = issues.value[(position.value + 1) % issues.value.length]
+  if (next) void choose(next.chapterId, next.classId)
+}
+const chapter = computed(() => route.query.catalogNodeId !== undefined
+  ? rows.value.find(c => c.id === Number(route.query.catalogNodeId))
+  : rows.value.find(r => pending.value.has(r.id)) ?? rows.value[0])
+const target = computed(() => route.query.classId !== undefined ? classes.value.find(c => c.id === Number(route.query.classId))
   : classes.value.find(c => c.status === 'OPEN' && chapter.value?.cells.some(cell => cell.id === c.id && cell.missing.length))
     ?? classes.value[0])
 const cell = computed(() => chapter.value?.cells.find(c => c.id === target.value?.id))
-const selected = computed(() => cell.value?.rows.find(r => r.point.id === Number(route.query.nodeId))
-  ?? cell.value?.rows.find(r => !r.files.length) ?? cell.value?.rows[0])
+const selected = computed(() => route.query.nodeId !== undefined
+  ? cell.value?.rows.find(r => r.point.id === Number(route.query.nodeId))
+  : cell.value?.rows.find(r => !r.files.length) ?? cell.value?.rows[0])
 const compactTopics = computed(() => (cell.value?.rows.length ?? 0) > 4)
 const candidates = computed(() => selected.value && target.value?.status === 'OPEN' && !cell.value?.unknown && !selected.value.files.length
   ? reusableFiles(files.value, target.value.id, selected.value.point.id, versions.value) : [])
@@ -77,12 +101,27 @@ const nameOf = (id: number) => classes.value.find(c => c.id === id)?.className
 const preview = (id: number, classId?: number) => ({ name: 'teacher-resources',
   query: { courseId: course.value?.id, resourceId: id, classId, preview: '1' } })
 const detail = ref<HTMLElement>()
-function choose(id: number, classId: number, nodeId?: number) {
-  if (saving.value) return
-  void router.replace({ query: { courseId: course.value?.id, catalogNodeId: id, classId, nodeId, gaps: route.query.gaps } })
-  if (!nodeId && detail.value && detail.value.offsetTop > (detail.value.previousElementSibling as HTMLElement)?.offsetTop) {
-    detail.value.scrollIntoView({ block: 'start' })
+const grid = ref<HTMLElement>()
+function backToGrid() {
+  const button = grid.value?.querySelector<HTMLButtonElement>('td [aria-pressed=true]')
+  button?.focus({ preventScroll: true })
+  button?.scrollIntoView({ block: 'center', inline: 'nearest' })
+}
+function showDetail() {
+  const panel = detail.value
+  const table = panel?.previousElementSibling as HTMLElement | null
+  if (panel && table && panel.offsetTop > table.offsetTop) {
+    panel.focus({ preventScroll: true })
+    panel.scrollIntoView({ block: 'start' })
+  } else {
+    grid.value?.querySelector('td [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
+}
+async function choose(id: number, classId: number, nodeId?: number) {
+  if (saving.value) return
+  await router.replace({ query: { courseId: course.value?.id, catalogNodeId: id, classId, nodeId, gaps: route.query.gaps } })
+  await nextTick()
+  if (!nodeId) showDetail()
 }
 
 let request = 0
@@ -105,7 +144,13 @@ async function load() {
   } catch {
     if (seq === request) error.value = true
   } finally {
-    if (seq === request) loading.value = false
+    if (seq === request) {
+      loading.value = false
+      if (seq === 1 && route.query.nodeId && selected.value) {
+        await nextTick()
+        showDetail()
+      }
+    }
   }
 }
 watch(() => route.query.courseId, (id, previous) => {
@@ -135,7 +180,9 @@ async function copy() {
     const sameCell = cls.id === target.value?.id && chapterId === chapter.value?.id
     files.value = [data, ...files.value]
     if (!sameCell) return
+    // If this was the last gap in a filtered row, show the refreshed result before moving on.
     await router.replace({ query: { ...route.query, courseId: course.value?.id, classId: cls.id,
+      gaps: chapterId && pending.value.has(chapterId) ? route.query.gaps : undefined,
       catalogNodeId: chapterId, nodeId: point.id } })
     toast?.('已加入' + cls.className + ' · ' + point.nodeName)
   } catch {
@@ -147,18 +194,22 @@ async function copy() {
     confirmation.value = undefined
   }
 }
+useTeachingContext(() => course.value && !loading.value && !error.value ? {
+  courseId: course.value.id, python: isPython(classCourseName(course.value)),
+  classId: target.value?.status === 'OPEN' ? target.value.id : undefined, catalogNodeId: chapter.value?.id,
+} : undefined)
 </script>
 
 <template>
   <div class="compare" v-loading="loading">
     <header>
       <div>
-        <h1 class="page-title">班级对照</h1>
-        <select v-if="courses.length" aria-label="切换课程" :value="course?.id || ''" :disabled="saving"
-          @change="router.replace({ query: { courseId: ($event.target as HTMLSelectElement).value } })">
-          <option disabled value="">请选择课程</option>
-          <option v-for="c in courses" :key="c.id" :value="c.id">{{ classCourseName(c) }}</option>
-        </select>
+        <div class="title-line"><PageContext title="班级对照" note="按章节核对各班资料，定位缺口" />
+          <FindButton :ordinary="!!course && !isPython(classCourseName(course))" :course-id="course?.id" :class-id="target?.status === 'OPEN' ? target.id : undefined" />
+        </div>
+        <TeachingSelect v-if="courses.length" label="切换课程" :model-value="course?.id" :disabled="saving"
+          placeholder="请选择课程" :options="courses.map(c => ({ value: c.id, label: classCourseName(c) }))"
+          @change="router.replace({ query: { courseId: $event } })" />
       </div>
       <div class="actions" v-if="course">
         <el-button :icon="User" @click="router.push('/teacher/courses/' + course.id + '/classes')">管理教学班</el-button>
@@ -175,13 +226,17 @@ async function copy() {
       <div v-else class="spread">
         <section>
           <div class="toolbar">
-            <h2>章节资料</h2>
+            <div>
+              <h2>章节资料</h2>
+              <small role="status">{{ classes.length }} 个班 · {{ matrix.length }} 个章节中，{{ !hasPoints ? '开放班暂无关联知识点' : pending.size ? pending.size + ' 个' + (needsCheck ? '待核对' : '缺资料') : '已关联的知识点均有资料' }}</small>
+            </div>
             <div class="segment">
-              <button :aria-pressed="!gapsOnly" @click="gapsOnly = false">全部章节</button>
-              <button :aria-pressed="gapsOnly" @click="gapsOnly = true">只看缺口</button>
+              <button :disabled="saving" :aria-pressed="!gapsOnly" @click="gapsOnly = false">全部章节</button>
+              <button :disabled="saving" :aria-pressed="gapsOnly" @click="gapsOnly = true">{{ needsCheck ? '只看待核对' : '只看缺口' }}</button>
             </div>
           </div>
-          <div class="scroller" v-if="rows.length" tabindex="0" aria-label="按班级和章节横向滚动">
+          <p v-if="!chapter && rows.length" class="stale" role="status">原章节已变更或不在当前筛选中，请重新选择。</p>
+          <div ref="grid" class="scroller" v-if="rows.length" tabindex="0" aria-label="按班级和章节横向滚动">
             <table aria-label="各班章节资料对照">
               <thead><tr><th scope="col">授课内容</th>
                 <th v-for="c in classes" :key="c.id" scope="col" :class="{ pinned: c.id === target?.id }">
@@ -206,26 +261,31 @@ async function copy() {
               </tbody>
             </table>
           </div>
-          <p v-else class="no-gap" role="status">开放班级暂无已关联知识点的资料缺口。</p>
-          <footer>蓝色短条表示已有资料。章、节分别核对直接关联的知识点，跨章节资料也计入。版本资料按发布范围统计，草稿不计入。</footer>
+          <p v-else class="no-gap" role="status">{{ hasPoints ? '开放班级暂无已关联知识点的资料缺口。' : '开放班暂无可核对的知识点。请先在目录中建立关联。' }}</p>
+          <footer>蓝条代表该班有资料。章和节分别统计直接关联的知识点，跨章节同一知识点也计入。按发布范围核对，不含草稿。</footer>
         </section>
-        <aside ref="detail" v-if="chapter">
+        <aside ref="detail" v-if="chapter" tabindex="-1" aria-label="所选班级的资料详情">
+          <div class="detail-tools">
+            <button @click="backToGrid" class="back-grid"><el-icon><ArrowUp/></el-icon>返回对照表</button>
+            <button v-if="issues.length && (issues.length > 1 || position < 0)" :disabled="saving" @click="nextGap">
+              {{ position >= 0 ? (position + 1) + ' / ' + issues.length + '　' : '' }}{{ needsCheck ? '下一项' : '下一处缺口' }}<el-icon><ArrowDown/></el-icon>
+            </button>
+          </div>
           <template v-if="target && cell">
-            <b>{{ chapter.code }}　/　{{ target.className }}</b>
-            <h2 aria-live="polite">{{ chapter.title }}</h2>
+            <b>{{ target.className }}</b>
+            <h2 aria-live="polite">{{ chapter.code }}　{{ chapter.title }}</h2>
             <p v-if="cell.unknown" class="alert">{{ cell.unknown }} 份旧资料的关联无法读取，请先核对。</p>
-            <select v-if="compactTopics" class="topic-picker" aria-label="选择要核对的知识点" :value="selected?.point.id"
-              @change="choose(chapter.id, target.id, Number(($event.target as HTMLSelectElement).value))">
-              <option v-for="r in cell.rows" :key="r.point.id" :value="r.point.id">
-                {{ r.point.nodeName }} · {{ r.files.length ? r.files.length + ' 份资料' : cell.archived ? '无资料' : cell.unknown ? '待核对' : '待补' }}
-              </option>
-            </select>
+            <p v-if="!selected && route.query.nodeId !== undefined" role="status" class="stale">这个知识点已不在本节，请重新选择。</p>
+            <TeachingSelect v-if="compactTopics" class="topic-picker" label="选择要核对的知识点" :model-value="selected?.point.id"
+              placeholder="请选择知识点" :options="cell.rows.map(r => ({ value: r.point.id,
+                label: r.point.nodeName + ' · ' + (r.files.length ? r.files.length + ' 份资料' : cell?.archived ? '无资料' : cell?.unknown ? '待核对' : '待补') }))"
+              @change="choose(chapter.id, target.id, $event)" />
             <div class="tabs" v-else-if="cell.rows.length">
               <button v-for="r in cell.rows" :key="r.point.id" :aria-pressed="r.point.id === selected?.point.id"
                 @click="choose(chapter.id, target.id, r.point.id)">{{ r.point.nodeName }}</button>
             </div>
             <p v-else>这一项还没有直接关联知识点。可在目录里关联，或选择具体小节。</p>
-            <template v-if="selected">
+            <div v-if="selected" class="selection" :key="[target.id,chapter.id,selected.point.id].join('-')">
               <RouterLink v-for="f in selected.files" :key="f.id" class="file" :to="preview(f.id, target.status === 'OPEN' ? target.id : undefined)">
                 <el-icon><Document /></el-icon>{{ f.resourceTitle }}
               </RouterLink>
@@ -243,7 +303,7 @@ async function copy() {
                     <p v-if="f.id === candidates[0]?.id && excerpt">{{ excerpt }}</p>
                     <small v-else>{{ f.fileName }}</small>
                   </div>
-                  <div class="direction">{{ nameOf(f.classId) }} <el-icon><Right /></el-icon> <b>{{ target.className }}</b></div>
+                  <div class="direction" aria-label="复用方向">{{ nameOf(f.classId) }} <el-icon><Right /></el-icon> <b>{{ target.className }}</b></div>
                   <RouterLink class="outline" :to="preview(f.id)">预览来源资料</RouterLink>
                   <button class="primary" :disabled="saving" @click="confirmation = f">复用到{{ target.className }}</button>
                 </article>
@@ -252,9 +312,9 @@ async function copy() {
               </template>
               <p v-else-if="target.status !== 'OPEN'">班级已归档，仅可查看资料。</p>
               <RouterLink v-else class="file" :to="{ path: '/teacher/resources', query: { courseId: course.id, classId: target.id } }">核对资料关联</RouterLink>
-            </template>
+            </div>
           </template>
-          <p v-else>原教学班已不可用，请在左侧重新选班。</p>
+          <p v-else>原教学班已不可用，请从对照表重新选班。</p>
           <RouterLink class="back" :to="catalogLink">回到本节备课</RouterLink>
         </aside>
       </div>
@@ -279,43 +339,50 @@ async function copy() {
 .compare { padding: var(--page-pad); min-height: 340px; overflow-wrap: anywhere; }
 header, .toolbar, .file, .direction, .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 header, .toolbar { justify-content: space-between; }
-header { margin-bottom: 22px; }
+header { margin-bottom: 12px; }
 header > div { min-width: 0; max-width: 100%; }
-header .el-button { margin: 0; }
-h1, h2 { margin: 0; }
-h2 { font-size: 18px; font-weight: 600; }
-select { margin-top: 7px; color: var(--muted); background: transparent; border: none; max-width: 100%; cursor: pointer; }
-.spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 29%); gap: 22px; align-items: start; }
+header .el-button { margin: 0; font-size: 13px; height: 32px; padding-inline: 11px; }
+header .teaching-select :deep(.el-select__wrapper) { min-height: 32px; font-size: 13px; padding-block: 4px; }
+@media (pointer: coarse) {
+  header .el-button, header .teaching-select :deep(.el-select__wrapper) { min-height: 40px; }
+}
+h2 { margin: 0; }
+h2 { font-size: 16px; font-weight: 600; }
+
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 29%); gap: 16px; align-items: start; }
 section, aside { background: white; border: 1px solid var(--line); border-radius: 13px; min-width: 0; overflow: hidden; }
-.toolbar, aside { padding: 22px 24px; }
+.toolbar, aside { padding: 12px 16px; }
 button:where(:not(.el-button)) { color: var(--muted); border: none; background: none; }
 button:where(:not(.el-button)):hover, a:hover { color: var(--blue-dark); background: var(--soft); }
 .segment { background: var(--wash); padding: 4px; border-radius: 8px; }
 .segment button { padding: 6px 12px; font-size: 13px; border-radius: 5px; }
 .segment button[aria-pressed=true] { color: var(--blue); background: white; box-shadow: 0 1px 4px #15204620; }
-.scroller { overflow: auto; max-height: 64vh; }
+.scroller { overflow: auto; max-height: max(340px, calc(100dvh - 270px)); }
 table { border-spacing: 0; width: 100%; text-align: left; }
-td, th { padding: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 163px; height: 58px; }
-th { padding: 14px 20px; font-weight: 500; }
+td, th { padding: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 151px; height: 49px; }
+th { padding: 10px 14px; font-weight: 500; }
 th:first-child { min-width: 190px; position: sticky; left: 0; z-index: 1; background: white; }
 thead th, thead th:first-child { background: var(--wash); color: var(--muted); position: sticky; top: 0; z-index: 2; font-size: 13px; }
 thead th:first-child { z-index: 3; }
 th.child { padding-left: 32px; }
 small, p, footer { font-size: 13px; color: var(--muted); line-height: 1.75; }
 th small { margin-right: 7px; }
-td button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px 18px; width: 100%; height: 100%; }
+td button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 14px; width: 100%; height: 100%; }
 td button:focus-visible { outline-offset: -4px; }
 .gap, .alert { color: #905118; background: #fff9ed; }
 td button[aria-pressed=true], th.pinned { color: var(--blue); background: var(--soft); }
 td button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--blue); font-weight: 600; }
 .meter { display: flex; gap: 3px; }
-i { width: 14px; height: 7px; border-radius: 2px; background: #dae1ef; }
-i.filled { background: #6489df; }
+.meter i { width: 14px; height: 7px; border-radius: 2px; background: #dae1ef; }
+.meter i.filled { background: #6489df; }
 footer, .back { display: block; border-top: 1px solid var(--line); padding: 16px 22px; }
 .no-gap { padding: 22px; }
+.stale { padding: 12px 16px; background: #fff8ea; color: #85490e; margin: 0 0 10px; }
+aside:focus-visible { outline-offset: -3px; }
 aside b, a { color: var(--blue); text-decoration: none; }
 aside h2 { font-size: 21px; margin: 10px 0; }
-.topic-picker { width: 100%; padding: 9px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 7px; }
+header .teaching-select { --picker-width: 282px; }
+.teaching-select.topic-picker { width: 100%; }
 .paper + .paper, .paper + article { margin-top: 12px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--line); }
 .tabs button { padding: 12px 0; border-bottom: 3px solid transparent; }
@@ -337,5 +404,43 @@ aside h2 { font-size: 21px; margin: 10px 0; }
   td, th, th:first-child { min-width: 113px; padding: 8px; font-size: 13px; }
   td { padding: 0; }
   td button { flex-direction: column; align-items: start; padding: 10px; }
+}
+.title-line, .detail-tools, .detail-tools button { display: flex; align-items: center; gap: 8px; }
+.title-line { gap: 14px; }
+.toolbar small { display: block; margin-top: 4px; }
+.toolbar { padding-block: 11px; }
+
+.scroller { scroll-padding: 64px 0 0 190px; }
+.scroller:focus-visible { outline-offset: -3px; }
+aside { scroll-margin-top: 12px; padding: 18px 20px; }
+aside h2 { margin: 6px 0; font-size: 19px; }
+.detail-tools { justify-content: space-between; flex-wrap: wrap; }
+.detail-tools button { padding: 7px 8px; margin: -3px 0 12px auto; color: var(--blue); background: var(--wash); font-size: 13px; border-radius: 6px; }
+.detail-tools .back-grid { display: none; margin-left: 0; }
+.direction { flex-wrap: wrap; gap: 6px; }
+.direction > i { color: var(--blue); }
+.paper { background: var(--wash); padding: 15px; }
+.paper > .el-icon { font-size: 18px; }
+.tabs { gap: 12px; }
+.tabs button, td button, .segment button, .primary, .outline, .file { transition: background-color .14s, color .14s, box-shadow .14s; }
+.segment { display: flex; flex-wrap: wrap; }
+.segment button { min-height: 34px; }
+td button:hover { box-shadow: inset 0 0 0 1px #88a6eb; }
+.primary:disabled { opacity: .7; }
+@media (prefers-reduced-motion: no-preference) {
+  .selection { animation: show-detail .16s ease-out; }
+  @keyframes show-detail { from { opacity: .55; transform: translateY(3px); } }
+}
+@container (max-width: 865px) {
+  .detail-tools .back-grid { display: flex; }
+  .detail-tools button { min-height: 38px; }
+  .scroller { max-height: 52dvh; }
+}
+@container (max-width: 560px) {
+  .scroller { scroll-padding-left: 113px; }
+  .toolbar { padding: 14px; }
+  .segment { flex: 1 0 100%; }
+  .segment button { flex: 1; white-space: nowrap; }
+  .paper { padding: 12px; }
 }
 </style>

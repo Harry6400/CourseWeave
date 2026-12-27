@@ -1,15 +1,19 @@
 <script setup lang="ts">
+import { useFieldFeedback } from './fieldFeedback'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { resetPassword, sendVerificationCode } from '../../api/auth'
 
 const router = useRouter()
+const route = useRoute()
+const loginPage = computed(() => ({ path: '/login', query: { next: route.query.next } }))
 
 const isSubmitting = ref(false)
 const isSendingCode = ref(false)
 const codeCountdown = ref(0)
-const errorMessage = ref('')
+const formRoot = ref<HTMLFormElement>()
+const { errorMessage, clearError, flag, feedback, focusField } = useFieldFeedback(formRoot)
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 let codeTimer: number | undefined
@@ -24,14 +28,14 @@ const form = reactive({
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{6,20}$/
 const codeButtonText = computed(() => {
-  if (isSendingCode.value) return '发送中...'
+  if (isSendingCode.value) return '发送中…'
   return codeCountdown.value > 0 ? `${codeCountdown.value}s` : '获取验证码'
 })
 const isCodeButtonDisabled = computed(() => isSendingCode.value || codeCountdown.value > 0)
 
 const validateEmail = () => {
-  if (!form.email.trim()) return '邮箱不能为空'
-  if (!emailPattern.test(form.email.trim())) return '邮箱格式不正确'
+  if (!form.email.trim()) return '请填写注册邮箱'
+  if (!emailPattern.test(form.email.trim())) return '请检查邮箱地址，例如 teacher@example.com'
   return ''
 }
 
@@ -48,13 +52,10 @@ const startCodeCountdown = () => {
 }
 
 const handleCodeClick = async () => {
-  errorMessage.value = ''
-
-  const message = validateEmail()
-  if (message) {
-    errorMessage.value = message
-    return
-  }
+  if (isCodeButtonDisabled.value) return
+  clearError()
+  const problem = validateEmail()
+  if (problem) return flag('email', problem)
 
   isSendingCode.value = true
   try {
@@ -63,6 +64,7 @@ const handleCodeClick = async () => {
       purpose: 'RESET_PASSWORD',
     })
     startCodeCountdown()
+    focusField('code')
     ElMessage.success({ message: '验证码已发送，请查收邮箱', duration: 2200 })
   } catch (err: any) {
     errorMessage.value = err?.message || '验证码发送失败，请稍后重试'
@@ -71,26 +73,15 @@ const handleCodeClick = async () => {
   }
 }
 
-const validateForm = () => {
-  const emailMessage = validateEmail()
-  if (emailMessage) return emailMessage
-  if (!form.code.trim()) return '验证码不能为空'
-  if (!form.password) return '新密码不能为空'
-  if (!passwordPattern.test(form.password)) return '密码需为6-20位，且包含字母和数字'
-  if (!form.confirmPassword) return '确认新密码不能为空'
-  if (form.password !== form.confirmPassword) return '两次密码必须一致'
-
-  return ''
-}
-
 const handleSubmit = async () => {
-  errorMessage.value = ''
-
-  const message = validateForm()
-  if (message) {
-    errorMessage.value = message
-    return
-  }
+  if (isSubmitting.value) return
+  clearError()
+  const problem = validateEmail()
+  if (problem) return flag('email', problem)
+  if (!form.code.trim()) return flag('code', '请填写邮箱验证码')
+  if (!passwordPattern.test(form.password)) return flag('password', '请用字母和数字组合设置 6 至 20 位新密码')
+  if (!form.confirmPassword) return flag('confirmPassword', '请再次输入密码')
+  if (form.password !== form.confirmPassword) return flag('confirmPassword', '两次输入不一致，请核对密码')
 
   isSubmitting.value = true
 
@@ -102,7 +93,7 @@ const handleSubmit = async () => {
       confirmPassword: form.confirmPassword,
     })
     ElMessage.success({ message: '密码重置成功，请返回登录', duration: 2200 })
-    router.push('/login')
+    router.push(loginPage.value)
   } catch (err: any) {
     errorMessage.value = err?.message || '密码重置失败，请重试'
   } finally {
@@ -121,15 +112,15 @@ onBeforeUnmount(() => {
       <aside>
         <h1><img src="/favicon.svg" alt="" width="38" height="38">文枢</h1>
         <p>教师工作台</p>
-        <img class="auth-art" src="/tables.svg" alt="">
+        <img class="auth-art" src="/tables.svg" width="360" height="210" alt="">
       </aside>
       <section class="auth-panel">
         <header class="forgot-header">
           <h2>忘记密码</h2>
-          <p>请使用注册邮箱接收验证码</p>
+          <p>请使用注册邮箱接收验证码。新密码需用字母和数字组合，共 6 至 20 位。</p>
         </header>
 
-        <form class="forgot-form" @submit.prevent="handleSubmit">
+        <form ref="formRoot" novalidate @input="clearError" class="forgot-form" @submit.prevent="handleSubmit">
           <div class="forgot-field">
             <span class="field-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
@@ -140,8 +131,8 @@ onBeforeUnmount(() => {
             <input
               v-model="form.email"
               type="email"
-              name="email"
-              autocomplete="email"
+              name="email" v-bind="feedback('email')"
+              autocomplete="email" autocapitalize="off" spellcheck="false"
               aria-label="请输入邮箱地址" placeholder="请输入邮箱地址"
             />
           </div>
@@ -159,7 +150,7 @@ onBeforeUnmount(() => {
               <input
                 v-model="form.code"
                 type="text"
-                name="code"
+                name="code" v-bind="feedback('code')" autocomplete="one-time-code" spellcheck="false" autocapitalize="off"
                 aria-label="请输入验证码" placeholder="请输入验证码"
               />
             </div>
@@ -183,7 +174,7 @@ onBeforeUnmount(() => {
             <input
               v-model="form.password"
               :type="showPassword ? 'text' : 'password'"
-              name="password"
+              name="password" v-bind="feedback('password')"
               autocomplete="new-password"
               aria-label="请输入新密码" placeholder="请输入新密码"
             />
@@ -211,7 +202,7 @@ onBeforeUnmount(() => {
             <input
               v-model="form.confirmPassword"
               :type="showConfirmPassword ? 'text' : 'password'"
-              name="confirmPassword"
+              name="confirmPassword" v-bind="feedback('confirmPassword')"
               autocomplete="new-password"
               aria-label="请再次输入新密码" placeholder="请再次输入新密码"
             />
@@ -230,15 +221,15 @@ onBeforeUnmount(() => {
           </div>
 
           <Transition name="fade">
-            <div v-if="errorMessage" class="error-msg" role="alert">{{ errorMessage }}</div>
+            <div v-if="errorMessage" id="auth-problem" class="error-msg" role="alert">{{ errorMessage }}</div>
           </Transition>
 
           <button type="submit" class="submit-btn" :disabled="isSubmitting">
             <span v-if="isSubmitting" class="spinner"></span>
-            {{ isSubmitting ? '正在重置...' : '重置密码' }}
+            {{ isSubmitting ? '正在重置…' : '重置密码' }}
           </button>
 
-          <a class="login-link" href="/">返回登录</a>
+          <RouterLink class="login-link" :to="loginPage">返回登录</RouterLink>
         </form>
       </section>
     </div>

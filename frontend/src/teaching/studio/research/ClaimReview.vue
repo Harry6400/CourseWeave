@@ -48,7 +48,7 @@ function quote(){
       <p>对照教材与模型回答，找一个能让两种预测产生差异的输入。请在独立实验环境运行，保留实际观测与成立条件。</p>
     </div>
     <div class="tools">
-      <el-select style="max-width:320px" v-model="draft.topic" aria-label="核实知识点" filterable placeholder="核对哪个知识点"><el-option v-for="n in nodes" :key="n.id" :value="n.nodeName"/></el-select>
+      <el-select popper-class="teaching-options" :show-arrow="false" style="max-width:320px" v-model="draft.topic" aria-label="核实知识点" filterable placeholder="核对哪个知识点"><el-option v-for="n in nodes" :key="n.id" :value="n.nodeName"/></el-select>
       <el-button :disabled="!node?.sourceQuote || !cited && (!!draft.left.claim || !!draft.left.source)" @click="quote">{{ cited?'撤销引用':'引用图谱原句' }}</el-button>
       <small v-if="node&&!node.sourceQuote">此知识点暂无引文，可直接填写来源。</small>
     </div>

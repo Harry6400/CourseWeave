@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
@@ -63,7 +64,7 @@ it('opens paths beyond the first forty, filters the whole layer and resets on na
     wrapper.vm.init('after')
     await nextTick()
     expect(wrapper.findAll('.examples button')).toHaveLength(40)
-    await wrapper.get('[aria-label="本层知识点范围"]').setValue('1')
+    await selectField(wrapper, '本层知识点范围').choose(1)
     expect(wrapper.findAll('.examples button')).toHaveLength(20)
     await wrapper.get('.examples button').trigger('click')
     const search = wrapper.get('[aria-label="筛选本层知识点"]')

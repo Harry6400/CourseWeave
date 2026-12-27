@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeachingContext } from '../navigation/context'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, CopyDocument, Delete, Edit, Plus, User } from '@element-plus/icons-vue'
@@ -47,11 +48,13 @@ function enrolled(id: number, message: string) {
   notice.value = message
   void refresh(id)
 }
+useTeachingContext(() => course.value && !error.value
+  ? { courseId: course.value.id, python: isPython(classCourseName(course.value)) } : undefined)
 </script>
 
 <template>
   <div class="course-class-page teaching-page manage-view">
-    <TeachingPageHeader title="教学班管理" :course-id="course?.id" description="按教学班分发邀请码，核对班级状态和人数。" :loading="checking || loading" :error="error" @retry="initialize">
+    <TeachingPageHeader title="教学班管理" :ordinary="!!course && !isPython(classCourseName(course))" :course-id="course?.id" description="按教学班分发邀请码，核对班级状态和人数。" :loading="checking || loading" :error="error" @retry="initialize">
       <template #trail><RouterLink to="/teacher/courses"><el-icon><ArrowLeft /></el-icon>课程管理</RouterLink></template>
       <template v-if="course && !checking && !error">
         <RouterLink class="route-link" :to="'/teacher/courses/' + course.id + '/catalog'">课程目录</RouterLink>

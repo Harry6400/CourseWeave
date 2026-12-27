@@ -35,7 +35,7 @@ function adjust(row: Observation, title?: string) {
           <b>{{ row.alias }} · {{ row.task }} · {{ row.topic }}</b>
           <p>{{ row.facts }}</p><small>归类依据 · {{ reason }}</small>
         </div>
-        <el-select filterable clearable allow-create default-first-option style="width:210px"
+        <el-select popper-class="teaching-options" :show-arrow="false" filterable clearable allow-create default-first-option style="width:210px"
           :aria-label="row.alias+' 的错因'" :model-value="row.correction" :placeholder="g.title+' · 调整分组'"
           @change="(v:string)=>adjust(row,v)">
           <el-option v-for="option in options" :key="option" :value="option"/>

@@ -94,12 +94,12 @@ function choose() {
         <p v-if="!available.length || !nodes.length">需要开放的教学班和已确认的知识点才能创建引用。已有记录仍可查阅。</p>
         <el-form v-else label-position="top">
           <el-form-item label="教学班">
-            <el-select v-model="classId" placeholder="选择本课教学班" :disabled="busy">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="classId" placeholder="选择本课教学班" :disabled="busy">
               <el-option v-for="c in available" :key="c.id" :value="c.id" :label="c.className + ' · #' + c.id" />
             </el-select>
           </el-form-item>
           <el-form-item label="知识点">
-            <el-select v-model="nodeIds" filterable multiple :multiple-limit="100" :disabled="busy" placeholder="搜索名称或编码，可多选">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="nodeIds" filterable multiple :multiple-limit="100" :disabled="busy" placeholder="搜索名称或编码，可多选">
               <el-option v-for="n in nodes" :key="n.rawId" :value="n.rawId" :label="n.name + ' · ' + n.code" />
             </el-select>
           </el-form-item>

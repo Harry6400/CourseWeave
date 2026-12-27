@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { afterEach, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import type { TeachingClass } from '../../src/teaching/api/classes'
@@ -28,10 +29,10 @@ it('changes workbench and roster together without counting archived classes as o
   const page = mount(CourseReadiness, {
     global, props: { id: 1, rooms, metadata: [['课程编号', ''], ['学期', '春季']], catalog: [{title:'导入', published:false}] },
   })
-  expect(page.findAll('option')).toHaveLength(2)
+  expect(selectField(page, '开课核对教学班').labels).toHaveLength(2)
   expect(page.text()).toContain('可补充课程编号')
   expect(page.text()).toContain('1 项未发布')
-  await page.get('select').setValue('2')
+  await selectField(page, '开课核对教学班').choose(2)
   const links = page.findAllComponents(RouterLinkStub).map(l => l.props('to'))
   for (const path of ['/teacher/students', '/teacher/workbench']) {
     expect(links).toContainEqual({ path, query: { classId: 2 } })
@@ -49,7 +50,7 @@ it('loads complete paged lists only on request, counts the intersection once and
   expect(page.text()).toContain('两班共有 1')
   expect(page.text()).toContain('合计 4 人')
   expect(page.text()).not.toContain('13')
-  await page.get('[aria-label="班级乙"]').setValue('1')
+  await selectField(page, '班级乙').choose(1)
   expect(page.find('[role="status"]').exists()).toBe(false)
   expect(page.get('button').attributes('disabled')).toBeDefined()
 })
@@ -68,8 +69,8 @@ it('does not display late counts from an obsolete choice of classes', async () =
   read.mockReturnValueOnce(new Promise(resolve => { finish = resolve })).mockResolvedValueOnce(members(2, [13,14]))
   const page = mount(RoomCompare, { props: { rooms } })
   await page.get('button').trigger('click')
-  await page.get('[aria-label="班级乙"]').setValue('1')
-  await page.get('[aria-label="班级乙"]').setValue('2')
+  await selectField(page, '班级乙').choose(1)
+  await selectField(page, '班级乙').choose(2)
   finish(members(1, [11,12,13]))
   await flushPromises()
   expect(page.find('.result').exists()).toBe(false)

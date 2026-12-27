@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, nextTick, ref } from 'vue'
 import type { Cue } from '../lesson'
 import PythonSnippet from '../../graph/PythonSnippet.vue'
@@ -120,9 +121,8 @@ function control(event: KeyboardEvent) {
       <header>
         <div class="lab-actions">
           <span class="brand"><span aria-hidden="true">&gt;_</span> Python 推演台</span>
-          <select v-model="topic" aria-label="实验主题" :disabled="panel !== 'practice'" @change="changeTopic">
-            <option v-for="(task, id) in topics" :key="id" :value="id">{{ task.title }}</option>
-          </select>
+          <TeachingSelect v-model="topic" label="实验主题" :disabled="panel !== 'practice'" @change="changeTopic"
+            :options="Object.entries(topics).map(([key, task]) => ({ value: key as TopicId, label: task.title }))" />
         </div>
         <div class="lab-actions lab-options">
           <button v-if="panel === 'practice'" @click="changePanel('edit')">修改输入</button>
@@ -315,8 +315,7 @@ function control(event: KeyboardEvent) {
   border-radius: 9px;
   padding: 6px 8px;
 }
-.lab-stage :deep(button),
-.lab-stage :deep(select) {
+.lab-stage :deep(button) {
   background: #fff;
   border: 1px solid #ced9ed;
   color: #394968;
@@ -328,14 +327,12 @@ function control(event: KeyboardEvent) {
   border-radius: 9px;
   line-height: 1.4;
 }
-.lab-stage :deep(button:disabled),
-.lab-stage :deep(select:disabled) {
+.lab-stage :deep(button:disabled) {
   opacity: 0.56;
   cursor: not-allowed;
 }
 .lab-stage :deep(button:focus-visible),
-.lab-stage :deep(input:focus-visible),
-.lab-stage :deep(select:focus-visible) {
+.lab-stage :deep(input:focus-visible) {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
@@ -531,8 +528,7 @@ function control(event: KeyboardEvent) {
   .choices {
     gap: 7px;
   }
-  .lab-stage :deep(button),
-  .lab-stage :deep(select) {
+  .lab-stage :deep(button) {
     padding: 8px 11px;
   }
   .code-row {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
+import { useTeachingContext } from '../navigation/context'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowDown,
@@ -25,6 +27,8 @@ import { COURSE_NAME, isPython } from '../course'
 import KnowledgeReferences from '../components/KnowledgeReferences.vue'
 import GraphImportDialog from '../components/GraphImportDialog.vue'
 import GraphCanvas from '../graph/GraphCanvas.vue'
+import NeighborhoodView from '../graph/NeighborhoodView.vue'
+import PageContext from '../components/PageContext.vue'
 import CoursePanorama from '../graph/atlas/CoursePanorama.vue'
 import { ripple, type Direction } from '../graph/atlas/ripple'
 import PathBranches from '../graph/PathBranches.vue'
@@ -150,6 +154,7 @@ const {
   filterOn,
   path,
   selectBranch,
+  nearby,
   displayed,
   links,
   table,
@@ -242,9 +247,8 @@ const localImpact = computed(() =>
 const { moving: motion } = useGraphMotion()
 const { step: waveStep, total: waveTotal, seek: seekImpact, current: layerTopics,
   playing: wavePlaying, togglePlay } = useTraversal(localImpact, motion)
-function selectChain(event: Event) {
+function selectChain(id: number) {
   const wave = localImpact.value
-  const id = Number((event.target as HTMLSelectElement).value)
   if (!wave || wave.issue || !layerTopics.value.includes(id)) return
   if (wave.direction === 'before') showPath(wave.origin, id)
   else showPath(id, wave.origin)
@@ -354,14 +358,27 @@ const many = computed(() => !panorama.value && (displayed.value.length > 160 || 
 watch([selected, enabledImpact, graph], () => {
   direction.value = undefined
 })
-const list = computed(() => table.value || many.value)
+const distanceLabels = ['直接相连', '两步内', '三步内']
+const layerChoice = ref<boolean>()
+watch([anchor, depth, lens], () => { layerChoice.value = undefined })
+const list = computed(() => table.value || (many.value && !nearby.value))
+const layered = computed(() => !list.value && !!nearby.value?.via.size &&
+  (many.value || (layerChoice.value ?? (displayed.value.length > 16 || links.value.length > 32))))
+function switchList() {
+  if (many.value && !nearby.value && !(grouped.value && lens.value === 'all' && !filterOn.value))
+    explore('near', selected.value ?? displayed.value[0]?.id)
+  else table.value = !table.value
+}
 const rows = computed(() => displayed.value.slice((page.value - 1) * 20, page.value * 20))
 const legend = computed(() => [...new Set(links.value.map(kind))].filter((k) => relations[k]))
 function searchPick(id?: number) {
   if (id == null) return
   searching.value = false
   search.value?.blur()
-  locate(id)
+  if (layered.value && nearby.value?.ids.has(id)) {
+    keyword.value = ''
+    selected.value = id
+  } else locate(id)
 }
 function keyboard(e: KeyboardEvent) {
   if (
@@ -446,62 +463,43 @@ watch(graph, () => {
 })
 onMounted(() => window.addEventListener('keydown', keyboard))
 onUnmounted(() => window.removeEventListener('keydown', keyboard))
+useTeachingContext(() => !resourcesView.value && course.value && !preview.value && !error.value
+  ? { courseId: course.value.id, classId: room.value?.id, python: true } : undefined)
 </script>
 
 <template>
   <CourseMaterialsMap v-if="resourcesView" :preferred="course?.id" @back="returnToPython" />
-  <main v-else class="atlas" :class="{ wide }" v-loading="busy">
+  <div v-else class="atlas" :class="{ wide }" v-loading="busy">
     <header v-if="!wide || !graph || error" class="head">
-      <div>
-        <div class="headline">
-          <h1>知识图谱</h1>
-          <FindButton v-if="!preview" :course-id="course?.id" :class-id="room?.id" @local="localTool" />
-          <button v-if="newerGraph" class="room-link" type="button" @click="load()">
-            其他页面有更新 · 刷新
-          </button>
-          <button type="button" class="resource-map-link" :disabled="busy" @click="resourcesView = true">
-            课程与资源关系图
-          </button>
-          <span v-if="graph && !preview">V{{ version }}</span>
-          <button v-if="course" aria-label="刷新图谱" title="刷新图谱" class="icon" @click="load()">
-            <el-icon><Refresh /></el-icon>
-          </button>
-          <button
-            v-if="course && graph && !error"
-            type="button"
-            class="removed-link"
-            :disabled="busy"
-            @click="recoveryOpen = true"
-          >
-            <el-icon><Clock /></el-icon>最近删除
-          </button>
-        </div>
-        <p>
-          {{ course?.courseName || COURSE_NAME
-          }}<template v-if="graph && !preview"
-            >　·　{{ nodeCounts }}　{{ index.edges.length }} 条关系</template
-          >
-          <button
-            v-if="chosen != null && !classVisible && graph && !preview"
-            type="button"
-            class="room-link"
-            title="切换备课班级"
-            @click="classMode = true"
-          >
-            {{ room ? '备课班级 · #' + room.id + ' ' + room.className : '请重新选择备课班级' }}
-          </button>
-        </p>
+      <PageContext title="知识图谱" :note="course?.courseName || COURSE_NAME" />
+      <FindButton v-if="!preview" :course-id="course?.id" :class-id="room?.id" @local="localTool" />
+      <div class="headline">
+        <b class="mobile-course">{{ course?.courseName || COURSE_NAME }}</b>
+        <span v-if="graph && !preview" class="summary">{{ nodeCounts }} · {{ index.edges.length }} 条关系</span>
+        <span v-if="graph && !preview" class="version">V{{ version }}</span>
+        <button v-if="newerGraph" class="room-link" type="button" @click="load()">有更新 · 刷新</button>
+        <button v-else-if="course" aria-label="刷新图谱" title="刷新图谱" class="icon" @click="load()">
+          <el-icon><Refresh /></el-icon>
+        </button>
+        <button v-if="chosen != null && !classVisible && graph && !preview" type="button" class="room-link"
+          :title="room ? '切换备课班级 · #' + room.id + ' ' + room.className : '切换备课班级'" @click="classMode = true">
+          {{ room ? '#' + room.id + ' ' + room.className : '重新选班' }}
+        </button>
       </div>
-      <div v-if="course && graph && !error" class="actions">
-        <el-button v-if="!preview" :icon="CollectionTag" @click="referencesOpen = true">知识点引用</el-button>
-        <el-button v-if="!preview && index.nodes.length" :icon="Connection" @click="addOpen = true"
-          >补齐图谱</el-button
-        >
-        <el-button :icon="Plus" @click="editor?.node()">新增知识点</el-button>
-        <el-button type="primary" :icon="MagicStick" title="本地提取或使用 AI" @click="importOpen = true"
-          >{{ preview || !index.nodes.length ? '从材料构图' : '从材料增补' }}
-          <small class="optional-ai">AI 可选</small></el-button
-        >
+      <div class="actions">
+        <button type="button" class="icon" title="课程与资源关系图" aria-label="课程与资源关系图"
+          :disabled="busy" @click="resourcesView = true"><el-icon><Share /></el-icon></button>
+        <template v-if="course && graph && !error">
+          <button type="button" class="icon" title="最近删除" aria-label="最近删除"
+            :disabled="busy" @click="recoveryOpen = true"><el-icon><Clock /></el-icon></button>
+          <button v-if="!preview" class="icon" title="知识点引用" aria-label="知识点引用"
+            @click="referencesOpen = true"><el-icon><CollectionTag /></el-icon></button>
+          <el-button v-if="!preview && index.nodes.length" :icon="Connection" @click="addOpen = true">补齐图谱</el-button>
+          <el-button :icon="Plus" class="add-point" title="新增知识点" aria-label="新增知识点" @click="editor?.node()">新增知识点</el-button>
+          <el-button type="primary" :icon="MagicStick" title="本地提取，也可以选择 AI 辅助" @click="importOpen = true">
+            {{ preview || !index.nodes.length ? '从材料构图' : '从材料增补' }}
+          </el-button>
+        </template>
       </div>
     </header>
     <section v-if="error" class="empty">
@@ -539,6 +537,170 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
       </section>
       <section v-else class="work">
         <button v-if="!wide" class="open-small" @click="wide = true">展开图谱</button>
+        <div class="toolbar">
+          <button v-if="wide" class="icon" title="退出大图模式" @click="wide = false">
+            <el-icon><Back /></el-icon>
+          </button>
+          <div class="lenses" role="group" aria-label="图谱视图">
+            <button
+              v-for="m in modes"
+              :key="m.key"
+              :aria-pressed="lens === m.key"
+              :disabled="m.key !== 'all' && !active"
+              @click="explore(m.key)"
+            >
+              {{ m.label }}
+            </button>
+          </div>
+          <button
+            v-if="!preview"
+            class="class-switch"
+            :aria-pressed="classVisible"
+            title="按班级核对引文、教案和独立复测"
+            @click="classMode = !classMode"
+          >
+            <el-icon><DataAnalysis /></el-icon>班级视角
+          </button>
+          <div class="search">
+            <el-icon><Search /></el-icon>
+            <input
+              ref="search"
+              v-model="keyword"
+              type="search"
+              aria-label="搜索知识点"
+              placeholder="搜知识点、API 或提问"
+              maxlength="120"
+              role="combobox"
+              aria-autocomplete="list"
+              :aria-expanded="searching && !!keyword.trim()"
+              aria-controls="graph-search-results"
+              :aria-activedescendant="searching && optionCount ? 'graph-hit-' + cursor : undefined"
+              autocomplete="off"
+              @focus="searching = !!keyword.trim()"
+              @blur="searching = false"
+              @keydown.esc="searching = false"
+              @keydown.down.prevent="cursor = Math.min(cursor + 1, Math.max(optionCount - 1, 0))"
+              @keydown.up.prevent="cursor = Math.max(0, cursor - 1)"
+              @keydown.enter="!$event.isComposing && chooseResult(cursor)"
+            />
+            <kbd v-if="!keyword">/</kbd>
+            <div
+              v-if="searching && keyword.trim()"
+              id="graph-search-results"
+              class="results"
+              role="listbox"
+              aria-label="匹配知识点"
+            >
+              <button
+                v-for="({ node: n, hint }, i) in suggestions"
+                :key="n.id"
+                :id="'graph-hit-' + i"
+                role="option"
+                :aria-selected="cursor === i"
+                :class="{ focus: cursor === i }"
+                @mousedown.prevent
+                @click="searchPick(n.id)"
+              >
+                <span
+                  >{{ n.nodeName }}<small v-if="hint" class="match-reason">{{ hint }}</small></span
+                >
+                <small>{{ code(n) }}</small>
+              </button>
+              <template v-if="!suggestions.length">
+                <p role="status">
+                  {{
+                    alternatives.length
+                      ? '没有直接匹配。你要找的是…'
+                      : '未找到直接匹配，按回车让图谱助手分析。'
+                  }}
+                </p>
+                <button
+                  v-for="(term, i) in alternatives"
+                  :key="term"
+                  type="button"
+                  role="option"
+                  :aria-selected="cursor === i"
+                  :id="'graph-hit-' + i"
+                  :class="{ focus: cursor === i }"
+                  @mousedown.prevent
+                  @click="chooseResult(i)"
+                >
+                  {{ term }}
+                </button>
+              </template>
+            </div>
+          </div>
+          <button
+            class="ask"
+            aria-label="问图谱"
+            @mousedown.prevent
+            @click="ask(keyword.trim())"
+            title="结合先修关系、引文或本班证据分析"
+          >
+            <el-icon><ChatDotRound /></el-icon><span class="ask-name">问图谱</span>
+          </button>
+          <el-popover v-if="lens === 'all'" trigger="click" placement="bottom-end" width="260">
+            <template #reference
+              ><button class="icon" :class="{ lit: filterOn }" title="筛选知识点" aria-label="筛选知识点">
+                <el-icon><Filter /></el-icon><span class="tool-label">筛选</span>
+              </button></template
+            >
+            <el-form label-position="top" size="small">
+              <el-form-item label="所属章节">
+                <el-select popper-class="teaching-options" :show-arrow="false" v-model="chapter" filterable @change="filterChanged">
+                  <el-option label="全部章节" :value="-1" /><el-option label="未关联章节" :value="0" />
+                  <el-option v-for="s in sections" :key="s.id" :value="s.id" :label="s.title" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="知识难度"
+                ><el-select popper-class="teaching-options" :show-arrow="false" v-model="difficulty" @change="filterChanged"
+                  ><el-option label="全部难度" value="" /><el-option
+                    v-for="s in difficulties"
+                    :key="s"
+                    :value="s" /></el-select
+              ></el-form-item>
+              <el-form-item label="关系类型"
+                ><el-select popper-class="teaching-options" :show-arrow="false" v-model="relation" @change="filterChanged"
+                  ><el-option label="全部关系" value="" /><el-option
+                    v-for="(label, k) in relations"
+                    :key="k"
+                    :value="k"
+                    :label="label" /></el-select
+              ></el-form-item>
+              <el-button @click="explore('all')">重置筛选</el-button>
+            </el-form>
+          </el-popover>
+          <button
+            class="icon"
+            :title="list ? '切回画布' : '知识点列表'"
+            :aria-label="list ? '切回画布' : '知识点列表'"
+            :aria-pressed="list"
+            :class="{ lit: list }"
+            @click="switchList"
+          >
+            <el-icon><Share v-if="list" /><List v-else /></el-icon
+            ><span class="tool-label">{{ list ? '画布' : '列表' }}</span>
+          </button>
+          <el-popover placement="bottom-end" trigger="click" width="min(330px,90vw)">
+            <template #reference
+              ><button class="icon" title="图谱使用帮助" aria-label="图谱使用帮助">
+                <el-icon><QuestionFilled /></el-icon></button
+            ></template>
+            <div class="graph-help">
+              <b>用图谱备一节课</b>
+              <p>按 / 搜知识点或 Python 方法。也可以点「问图谱」，试试“学 merge 前先讲什么”。</p>
+              <p v-if="grouped">
+                拖动空白区域平移，滚轮或双指缩放。单击知识点会居中并高亮直接关联，点击空白处取消高亮。方向键切换焦点，回车选择。点「进入主题」查看单元内部关系。
+              </p>
+              <p>在单元内点连线核对关系。选择先修路径后，可指定起点、课堂推演或带入备课。</p>
+              <p>局部探索按连接次数分层。点选知识点能看一条最短联系，箭头保留原关系方向。需要教学顺序时，请用「先修路径」。</p>
+              <p v-if="!panorama && !layered">
+                聚焦画布后，用方向键平移，+ 和 − 缩放，0 适应画布。聚焦节点后用 Shift 和方向键移动。窄屏可用
+                Ctrl 和滚轮缩放。
+              </p>
+            </div>
+          </el-popover>
+        </div>
         <div
           class="board"
           tabindex="-1"
@@ -546,172 +708,6 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
           ref="board"
           :class="{ 'class-view': classVisible, overview: panorama }"
         >
-          <div class="toolbar">
-            <button v-if="wide" class="icon" title="退出大图模式" @click="wide = false">
-              <el-icon><Back /></el-icon>
-            </button>
-            <div class="lenses" role="group" aria-label="图谱视图">
-              <button
-                v-for="m in modes"
-                :key="m.key"
-                :aria-pressed="lens === m.key"
-                :disabled="m.key !== 'all' && !active"
-                @click="explore(m.key)"
-              >
-                {{ m.label }}
-              </button>
-            </div>
-            <button
-              v-if="!preview"
-              class="class-switch"
-              :aria-pressed="classVisible"
-              title="按班级核对引文、教案和独立复测"
-              @click="classMode = !classMode"
-            >
-              <el-icon><DataAnalysis /></el-icon>班级视角
-            </button>
-            <div class="search">
-              <el-icon><Search /></el-icon>
-              <input
-                ref="search"
-                v-model="keyword"
-                type="search"
-                aria-label="搜索知识点"
-                placeholder="搜知识点、API 或提问"
-                maxlength="120"
-                role="combobox"
-                aria-autocomplete="list"
-                :aria-expanded="searching && !!keyword.trim()"
-                aria-controls="graph-search-results"
-                :aria-activedescendant="searching && optionCount ? 'graph-hit-' + cursor : undefined"
-                autocomplete="off"
-                @focus="searching = !!keyword.trim()"
-                @blur="searching = false"
-                @keydown.esc="searching = false"
-                @keydown.down.prevent="cursor = Math.min(cursor + 1, Math.max(optionCount - 1, 0))"
-                @keydown.up.prevent="cursor = Math.max(0, cursor - 1)"
-                @keydown.enter="!$event.isComposing && chooseResult(cursor)"
-              />
-              <kbd v-if="!keyword">/</kbd>
-              <div
-                v-if="searching && keyword.trim()"
-                id="graph-search-results"
-                class="results"
-                role="listbox"
-                aria-label="匹配知识点"
-              >
-                <button
-                  v-for="({ node: n, hint }, i) in suggestions"
-                  :key="n.id"
-                  :id="'graph-hit-' + i"
-                  role="option"
-                  :aria-selected="cursor === i"
-                  :class="{ focus: cursor === i }"
-                  @mousedown.prevent
-                  @click="searchPick(n.id)"
-                >
-                  <span
-                    >{{ n.nodeName }}<small v-if="hint" class="match-reason">{{ hint }}</small></span
-                  >
-                  <small>{{ code(n) }}</small>
-                </button>
-                <template v-if="!suggestions.length">
-                  <p role="status">
-                    {{
-                      alternatives.length
-                        ? '没有直接匹配。你要找的是…'
-                        : '未找到直接匹配，按回车让图谱助手分析。'
-                    }}
-                  </p>
-                  <button
-                    v-for="(term, i) in alternatives"
-                    :key="term"
-                    type="button"
-                    role="option"
-                    :aria-selected="cursor === i"
-                    :id="'graph-hit-' + i"
-                    :class="{ focus: cursor === i }"
-                    @mousedown.prevent
-                    @click="chooseResult(i)"
-                  >
-                    {{ term }}
-                  </button>
-                </template>
-              </div>
-            </div>
-            <button
-              class="ask"
-              @mousedown.prevent
-              @click="ask(keyword.trim())"
-              title="结合先修关系、引文或本班证据分析"
-            >
-              <el-icon><ChatDotRound /></el-icon>问图谱
-            </button>
-            <el-popover v-if="lens === 'all'" trigger="click" placement="bottom-end" width="260">
-              <template #reference
-                ><button class="icon" :class="{ lit: filterOn }" title="筛选知识点" aria-label="筛选知识点">
-                  <el-icon><Filter /></el-icon><span class="tool-label">筛选</span>
-                </button></template
-              >
-              <el-form label-position="top" size="small">
-                <el-form-item label="所属章节">
-                  <el-select v-model="chapter" filterable @change="filterChanged">
-                    <el-option label="全部章节" :value="-1" /><el-option label="未关联章节" :value="0" />
-                    <el-option v-for="s in sections" :key="s.id" :value="s.id" :label="s.title" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="知识难度"
-                  ><el-select v-model="difficulty" @change="filterChanged"
-                    ><el-option label="全部难度" value="" /><el-option
-                      v-for="s in difficulties"
-                      :key="s"
-                      :value="s" /></el-select
-                ></el-form-item>
-                <el-form-item label="关系类型"
-                  ><el-select v-model="relation" @change="filterChanged"
-                    ><el-option label="全部关系" value="" /><el-option
-                      v-for="(label, k) in relations"
-                      :key="k"
-                      :value="k"
-                      :label="label" /></el-select
-                ></el-form-item>
-                <el-button @click="explore('all')">重置筛选</el-button>
-              </el-form>
-            </el-popover>
-            <button
-              class="icon"
-              :title="list ? '切回画布' : '知识点列表'"
-              :aria-label="list ? '切回画布' : '知识点列表'"
-              :aria-pressed="list"
-              :class="{ lit: list }"
-              @click="
-                many && !(grouped && lens === 'all' && !filterOn)
-                  ? explore('near', selected ?? displayed[0]?.id)
-                  : (table = !table)
-              "
-            >
-              <el-icon><Share v-if="list" /><List v-else /></el-icon
-              ><span class="tool-label">{{ list ? '画布' : '列表' }}</span>
-            </button>
-            <el-popover placement="bottom-end" trigger="click" width="min(330px,90vw)">
-              <template #reference
-                ><button class="icon" title="图谱使用帮助" aria-label="图谱使用帮助">
-                  <el-icon><QuestionFilled /></el-icon></button
-              ></template>
-              <div class="graph-help">
-                <b>用图谱备一节课</b>
-                <p>按 / 搜知识点或 Python 方法。也可以点「问图谱」，试试“学 merge 前先讲什么”。</p>
-                <p v-if="grouped">
-                  拖动空白区域平移，滚轮或双指缩放。单击知识点会居中并高亮直接关联，点击空白处取消高亮。方向键切换焦点，回车选择。点「进入主题」查看单元内部关系。
-                </p>
-                <p>在单元内点连线核对关系。选择先修路径后，可指定起点、课堂推演或带入备课。</p>
-                <p v-if="!panorama">
-                  聚焦画布后，用方向键平移，+ 和 − 缩放，0 适应画布。聚焦节点后用 Shift 和方向键移动。窄屏可用
-                  Ctrl 和滚轮缩放。
-                </p>
-              </div>
-            </el-popover>
-          </div>
           <InsightStrip
             v-if="classVisible"
             v-model:layer="layer"
@@ -723,31 +719,34 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
             @highlight="highlight"
             @refresh="reloadInsight"
           />
-          <div v-if="filterOn || lens !== 'all' || many" class="context">
+          <div v-if="filterOn || lens !== 'all' || many" class="context" :class="{ nearby: !!nearby }">
             <button class="back" @click="explore('all')">
               <el-icon><Back /></el-icon>全课
             </button>
             <template v-if="lens === 'unit' && unit">
-              <select
-                :value="unit.id"
-                aria-label="切换图谱主题"
-                @change="openUnit(Number(($event.target as HTMLSelectElement).value))"
-              >
-                <option v-for="u in partition.units" :key="u.id" :value="u.id">{{ u.label }}</option>
-              </select>
+              <TeachingSelect :model-value="unit.id" label="切换图谱主题" @change="openUnit"
+                :options="partition.units.map(u => ({ value: u.id, label: u.label }))" />
               <button v-if="active" class="back" @click="explore('near', active.id)">看跨主题关联</button>
             </template>
             <template v-else-if="lens === 'near'">
-              <b>{{ classLabel }}</b>
-              <button v-for="n in [1, 2, 3]" :key="n" :class="{ lit: depth === n }" @click="depth = n">
-                {{ n }} 跳
-              </button>
-              <button v-if="selected !== anchor && active" class="back" @click="explore('near')">
-                以所选为中心
-              </button>
+              <b :title="classLabel">{{ classLabel }}</b>
+              <div class="range-actions">
+                <div class="distances" role="group" aria-label="查看与中心点相隔几步的关联">
+                  <button v-for="(label, i) of distanceLabels" :key="label" :class="{ lit: depth === i + 1 }"
+                    :aria-pressed="depth === i + 1" @click="depth = i + 1">{{ label }}</button>
+                </div>
+                <button v-if="!layered && selected !== anchor && active" class="back" @click="explore('near')">
+                  以所选为中心
+                </button>
+                <button v-if="nearby?.via.size && !list && !many" class="back layer-mode" type="button"
+                  :title="layered ? '查看范围内的所有连线' : '按距离分组，每次只看一条联系'"
+                  @click="layerChoice = !layered">
+                  <el-icon><Share v-if="layered" /><List v-else /></el-icon>{{ layered ? '完整连线' : '分层查看' }}
+                </button>
+              </div>
             </template>
             <template v-else-if="lens === 'path'">
-              <el-select
+              <el-select popper-class="teaching-options" :show-arrow="false"
                 v-model="from"
                 size="small"
                 filterable
@@ -776,8 +775,8 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
                 .filter(Boolean)
                 .join(' · ')
             }}</template>
-            <span>{{ displayed.length }} 个点 · {{ links.length }} 条关系</span>
-            <span v-if="many">内容较多，已切换列表，点击知识点局部探索</span>
+            <span class="range-size">{{ displayed.length }} 个点 · {{ links.length }} 条关系</span>
+            <span v-if="many && !nearby">内容较多，已切换列表，点击知识点局部探索</span>
           </div>
           <div v-if="!displayed.length" class="empty">
             <h3>{{ lens === 'path' ? '起点到目标之间没有先修路径' : '暂无匹配的知识点' }}</h3>
@@ -804,7 +803,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
               v-for="n in rows"
               :key="n.id"
               :class="{ lit: n.id === selected, muted: projection?.badges.get(n.id)?.muted }"
-              @click="many ? explore('near', n.id) : (selected = n.id)"
+              @click="many && !nearby ? explore('near', n.id) : (selected = n.id)"
             >
               <b>{{ n.nodeName }}</b
               ><span>{{ code(n) }}</span
@@ -824,6 +823,8 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
               size="small"
             />
           </div>
+          <NeighborhoodView v-else-if="layered && nearby" :index="index" :area="nearby"
+            :selected="selected" :badges="projection?.badges" @choose="selected = $event" @center="exploreNearby" />
           <GraphCanvas
             v-else
             :lesson-network="(lens === 'all' || lens === 'unit' || lens === 'near') && !filterOn"
@@ -875,7 +876,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
                 @branch="selectBranch" @all="explore('path', anchor)" />
             </template>
           </div>
-          <footer v-else-if="!panorama && !list && displayed.length">
+          <footer v-else-if="!panorama && !list && !layered && displayed.length">
             <span v-for="type in legend" :key="type"
               ><svg width="23" height="9" aria-hidden="true">
                 <path d="M0 4.5h20" :stroke="edgeInk[type]" stroke-width="2" :stroke-dasharray="dash(type)" />
@@ -888,7 +889,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
                 <el-button v-if="motion && waveTotal > 1" link @click="togglePlay">
                   {{ wavePlaying ? '暂停推演' : '播放推演' }}
                 </el-button>
-                <input
+                <input data-teaching-field
                   aria-label="推演层数"
                   class="wave-control"
                   type="range"
@@ -899,12 +900,9 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
                 />
                 <span>{{ waveStep }} / {{ waveTotal }} 层 · {{ direction === 'before' ? '先修' : '后续' }}
                   {{ localImpact.depth.size - 1 }} 点</span>
-                <select aria-label="本层知识点" value="" @focus="seekImpact(waveStep)" @change="selectChain">
-                  <option value="" disabled>查看本层 {{ layerTopics.length }} 点的先修链</option>
-                  <option v-for="id in layerTopics" :key="id" :value="id">
-                    {{ index.byId.get(id)?.nodeName }} · {{ code(index.byId.get(id)!) }}
-                  </option>
-                </select>
+                <TeachingSelect label="本层知识点" :placeholder="'查看本层 ' + layerTopics.length + ' 点的先修链'"
+                  :options="layerTopics.map(value => ({ value, label: index.byId.get(value)?.nodeName + ' · ' + code(index.byId.get(value)!) }))"
+                  @focus="seekImpact(waveStep)" @change="selectChain" />
               </template>
               <el-button v-if="canTraceBefore && direction !== 'before'" link type="primary"
                 @click="direction = 'before'">回溯先修</el-button>
@@ -1056,7 +1054,7 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
       />
       <GraphImportDialog v-model="importOpen" :course-id="course.id" @confirmed="saved()" />
     </template>
-  </main>
+  </div>
 </template>
 <style scoped src="../graph/workspace.css"></style>
 
@@ -1069,45 +1067,5 @@ onUnmounted(() => window.removeEventListener('keydown', keyboard))
   margin-top: 2px;
   max-width: 160px;
   overflow-wrap: anywhere;
-}
-.resource-map-link,
-.room-link {
-  max-width: 100%;
-  border: none;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--soft);
-  color: var(--blue);
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  font: inherit;
-}
-.resource-map-link:hover,
-.resource-map-link:focus-visible,
-.room-link:hover,
-.room-link:focus-visible {
-  text-decoration: underline;
-}
-.removed-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 13px;
-  padding: 5px;
-  white-space: nowrap;
-}
-.removed-link:hover,
-.removed-link:focus-visible {
-  background: var(--soft);
-  color: var(--blue);
-}
-.removed-link:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 </style>

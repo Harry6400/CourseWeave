@@ -18,11 +18,11 @@ function toggle(id: number) {
     <legend>发布范围</legend>
     <div class="rooms">
       <label v-for="room in open" :key="room.id">
-        <input type="checkbox" :value="room.id" :checked="scope !== '*' && scope.includes(room.id)" @change="toggle(room.id)" />
+        <input data-teaching-field type="checkbox" :value="room.id" :checked="scope !== '*' && scope.includes(room.id)" @change="toggle(room.id)" />
         {{ roomLabel(room) }}
       </label>
       <label>
-        <input type="checkbox" :checked="scope === '*'" :disabled="!open.length" @change="scope = scope === '*' ? [] : '*'" />
+        <input data-teaching-field type="checkbox" :checked="scope === '*'" :disabled="!open.length" @change="scope = scope === '*' ? [] : '*'" />
         全部教学班
       </label>
     </div>
@@ -42,6 +42,7 @@ legend { padding-inline: 5px; color: #394968; font-weight: 600 }
 label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; color: #394968; cursor: pointer; overflow-wrap: anywhere }
 label:has(:checked) { color: var(--blue); border-color: #849fdf; background: var(--soft) }
 label:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px }
+label:has(:focus-visible) input { outline: none }
 label:has(:disabled) { cursor: default; opacity: .75 }
 input { margin: 0; accent-color: var(--blue) }
 p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted) }

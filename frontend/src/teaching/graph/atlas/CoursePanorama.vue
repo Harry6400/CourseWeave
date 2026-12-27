@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import {
   Box,
   Collection,
-  ArrowDown,
   TrendCharts,
   ChatLineSquare,
   ArrowRight,
@@ -161,11 +161,6 @@ const activeUnit = computed(() => {
   const u = props.parts.unitOf.get(origin.value ?? 0)
   return u && directory.value.get(u.id)
 })
-function jumpToUnit(event: Event) {
-  const menu = event.target as HTMLSelectElement
-  if (menu.value) choose(Number(menu.value))
-  menu.value = ''
-}
 const trace = computed(() =>
   mode.value && origin.value != null
     ? ripple(props.index, props.parts, origin.value, mode.value, props.report)
@@ -396,17 +391,12 @@ function grabUnit(event: PointerEvent, id: number) {
           推演影响
         </button>
       </div>
-      <label class="directory" v-if="directory.size" :title="activeUnit ? '所在单元 · ' + activeUnit.label : '跳转到单元'">
-        <span v-if="activeUnit">单元 {{ activeUnit.number }}</span>
-        <strong>{{ activeUnit?.label || '单元目录' }}</strong>
-        <el-icon><ArrowDown /></el-icon>
-        <select aria-label="跳转到单元" @change="jumpToUnit">
-          <option value="" disabled selected>单元目录 · {{ directory.size }} 个单元</option>
-          <option v-for="u in directory.values()" :key="u.id" :value="u.id">
-            {{ u.number }}　{{ u.label }} · {{ u.count }} 个知识点{{ u.ai ? ' · AI' : '' }}
-          </option>
-        </select>
-      </label>
+      <TeachingSelect v-if="directory.size" class="directory" label="跳转到单元"
+        :placeholder="activeUnit ? activeUnit.number + ' ' + activeUnit.label : '单元目录 · ' + directory.size + ' 个单元'"
+        :title="activeUnit ? '所在单元 · ' + activeUnit.label : '跳转到单元'"
+        :options="Array.from(directory.values(), u => ({ value: u.id,
+          label: u.number + ' ' + u.label + ' · ' + u.count + ' 个知识点' + (u.ai ? ' · AI' : '') }))"
+        @change="choose($event)" />
       <div class="tools">
         <button aria-label="缩小图谱" title="缩小" :disabled="camera.scale <= 0.5" @click="zoom(1 / 1.2)">
           <el-icon><Minus /></el-icon>
@@ -583,7 +573,7 @@ function grabUnit(event: PointerEvent, id: number) {
           >
             <el-icon><VideoPause v-if="playing" /><VideoPlay v-else /></el-icon>
           </button>
-          <input
+          <input data-teaching-field
             aria-label="推演层数"
             type="range"
             min="1"
@@ -594,9 +584,8 @@ function grabUnit(event: PointerEvent, id: number) {
           <b>{{ step }} / {{ total }} 层</b>
           <div v-if="current.length > pageSize" class="layer-filter" @focusin="seek(step)" @mouseenter="seek(step)">
             <input v-model="query" type="search" aria-label="筛选本层知识点" placeholder="名称或编号" />
-            <select v-if="ranges.length > 1" v-model="page" aria-label="本层知识点范围">
-              <option v-for="(range, i) in ranges" :key="i" :value="i">{{ range }}</option>
-            </select>
+            <TeachingSelect v-if="ranges.length > 1" v-model="page" label="本层知识点范围"
+              :options="ranges.map((label, value) => ({ value, label }))" />
             <span role="status">{{ matched.length }} / {{ current.length }} 点</span>
           </div>
           <div :key="step + ':' + page + ':' + query" class="examples" aria-label="本层知识点" @focusin="seek(step)" @mouseenter="seek(step)">

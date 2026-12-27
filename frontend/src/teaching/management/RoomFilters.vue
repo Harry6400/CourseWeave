@@ -21,11 +21,20 @@ const status = defineModel<string>('status', { required: true })
 <style scoped>
 .room-filters { justify-content:space-between }
 .picks { display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-right:auto }
-.picks button { border:1px solid transparent;color:#394968;font:inherit;background:none;border-radius:8px;padding:7px 11px }
+.picks button { border:1px solid transparent;color:#394968;font:inherit;background:none;border-radius:7px;font-size:13px;min-height:32px;padding:4px 8px }
 .picks button:hover { background:var(--soft) }
 .picks button[aria-pressed=true] { color:var(--blue-dark);background:var(--soft);border-color:#b8ccf5;font-weight:600 }
 b { margin-left:3px;font-size:13px;font-variant-numeric:tabular-nums }
-.room-filters.filter-strip > .el-input { max-width:315px }
+.room-filters.filter-strip > .el-input { max-width: 340px; }
+@container management (min-width: 710px) {
+  .room-filters .picks { width: auto; }
+  .room-filters.filter-strip > .el-input { flex: 1 1 205px; }
+}
+@container management (max-width: 370px) {
+  .room-filters .picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .room-filters .picks button { display: flex; align-items: center; justify-content: space-between; }
+}
+@media(pointer:coarse){.picks button{min-height:40px}}
 @media(max-width:760px) {
   .room-filters.filter-strip > .el-input { max-width:none }
   .picks button { padding:6px }

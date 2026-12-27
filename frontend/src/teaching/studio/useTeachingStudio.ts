@@ -1,4 +1,4 @@
-import { computed, h, inject, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -12,6 +12,7 @@ import { roomFiles, confirmMaterials, selectionIds } from './design/materialRequ
 import { publishTeachingChange } from '../flow/changes'
 import { getClasses } from '../api/classes'
 import { studio, downloadJson, type Mode } from '../api/studio'
+import TopicSelection from './TopicSelection.vue'
 import { isPython } from '../course'
 import { fresh, restoreData, type Notebook } from './lesson'
 import { useLessonHistory } from './library/useLessonHistory'
@@ -49,6 +50,13 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
   const preference = ref('')
   const memoryOpen = ref(false)
   const stored = ref('')
+  const storedMode = ref<Mode>('OFF')
+  // A cancelled edit must never be carried into the next session or another class.
+  watch(memoryOpen, open => {
+    if (!open) return
+    preference.value = stored.value
+    mode.value = storedMode.value
+  })
   const expires = ref('')
   const api = computed(() => studio(course.value?.id ?? 0, classId.value ?? 0))
   const dirty = computed(() => ready.value && JSON.stringify(book.value) !== saved.value)
@@ -131,7 +139,7 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
       book.value = restoreData(state.data.content, version.value)
       saved.value = JSON.stringify(book.value)
       revision.value = state.data.revision
-      mode.value = state.data.mode
+      storedMode.value = mode.value = state.data.mode
       preference.value = stored.value = state.data.preference
       expires.value = state.data.expiresAt || ''
       ready.value = true
@@ -245,33 +253,22 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
     } else {
       const target = ref(classId.value!)
       const original = JSON.stringify(book.value.draft)
-      const message = h('div', [
-        h('label', '选择备课班级'),
-        h(
-          'select',
-          {
-            'aria-label': '选择备课班级',
-            style:
-              'display:block;width:100%;margin:8px 0 16px;padding:8px;border-radius:7px;border:1px solid #c7d9dd;background:white',
-            onChange: (e: Event) => {
-              target.value = Number((e.target as HTMLSelectElement).value)
-            },
-          },
-          classes.value.map((c) =>
-            h('option', { value: c.id, selected: c.id === target.value }, c.className + ' · #' + c.id),
-          ),
-        ),
-        h('strong', '追加到该班当前设计，保留原有选点'),
-        h(() => h('div', { style: 'max-height:160px;overflow:auto;overflow-wrap:anywhere;margin:8px 0' },
-          ids.map((id) => {
-            const status = target.value !== classId.value ? '切班后去重' :
-              book.value.draft.knowledgeNodeIds.includes(id) ? '已有' : '新增'
-            return h('p', status + '　' + confirmed.get(id))
-          }))),
-        h('small', '仅修改编辑区，核对后再保存。'),
-      ])
+      let chosen = ids
+      const message = h(TopicSelection, {
+        rooms: classes.value,
+        initialRoom: target.value,
+        topics: ids.map(id => ({
+          id, name: confirmed.get(id)!, existing: book.value.draft.knowledgeNodeIds.includes(id),
+        })),
+        onRoom: (id: number) => { target.value = id },
+        onSelection: (selected: number[]) => { chosen = selected },
+      })
       if (
         await ElMessageBox.confirm(message, '从知识图谱带入备课', {
+          customClass: 'cw-topic-confirm',
+          beforeClose(action, _instance, done) {
+            if (action !== 'confirm' || chosen.length) done()
+          },
           confirmButtonText: '追加知识点',
           cancelButtonText: '保持原稿',
         }).then(
@@ -282,7 +279,7 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
         if (reviewRequest.signal.aborted || path !== route.fullPath || JSON.stringify(book.value.draft) !== original) return
         if (target.value !== classId.value) await load(target.value)
         const draft = book.value.draft
-        const merged = [...new Set([...draft.knowledgeNodeIds, ...ids])]
+        const merged = [...new Set([...draft.knowledgeNodeIds, ...chosen])]
         if (
           ready.value &&
           !reviewRequest.signal.aborted && path === route.fullPath &&
@@ -429,6 +426,16 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
   }
   function remember(clear = false) {
     return safe(async () => {
+      if (clear || mode.value === 'OFF') {
+        if (!stored.value) { memoryOpen.value = false; return }
+        const confirmed = await ElMessageBox.confirm(
+          '删除后，本班后续备课将不再带入这条偏好。已保存的教案保持不变。',
+          '删除本班教学偏好？',
+          { confirmButtonText: '确认删除', cancelButtonText: '保留偏好', type: 'warning' },
+        ).then(() => true, () => false)
+        if (!confirmed) return
+        clear = true
+      }
       const res = await api.value.remember(
         revision.value,
         clear ? 'OFF' : mode.value,
@@ -436,7 +443,7 @@ export function useTeachingStudio(hasPendingObservation: () => boolean = () => f
       )
       revision.value = res.data.revision
       stored.value = preference.value = res.data.preference
-      mode.value = res.data.mode
+      storedMode.value = mode.value = res.data.mode
       expires.value = res.data.expiresAt || ''
       memoryOpen.value = false
       ElMessage.success(clear ? '已清除偏好' : '偏好已更新')

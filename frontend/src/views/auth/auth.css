@@ -30,15 +30,39 @@
   display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;
   border: 1px solid #ccd5e7; background: white; padding: 0 12px; border-radius: 8px;
 }
-.auth-panel :is(.input-wrapper,.register-field,.forgot-field):focus-within {
-  border-color: var(--blue); box-shadow: 0 0 0 3px var(--soft);
+.auth-panel :is(.input-wrapper,.register-field,.forgot-field):has(input:focus) {
+  border-color: var(--blue);
+  outline: 2px solid var(--blue); outline-offset: -2px;
 }
-.auth-panel :is(input:not([type=checkbox]),select) {
+.auth-panel input:not([type=checkbox], .el-select__input) {
   color: inherit; min-width: 0; flex: 1; height: 44px;
   border: 0; outline: none; font: inherit; background: transparent;
 }
 .auth-panel label { white-space: nowrap; }
-.auth-panel svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; }
+.auth-panel :is(.field-icon, .visibility-btn) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; }
+.auth-panel .school-picker { flex: 1; min-width: 0; }
+.auth-panel .school-picker .el-select__wrapper {
+  /* The registration field already highlights its icon, label and selector together. */
+  outline: none;
+  box-shadow: none; min-height: 44px; padding: 0; background: transparent; font: inherit;
+}
+.auth-panel .school-picker .el-select__placeholder { color: var(--ink); }
+.auth-panel .school-picker .el-select__placeholder.is-transparent, .auth-panel .school-picker .el-select__caret { color: var(--muted); }
+.auth-school-options.el-popper {
+  border: 1px solid var(--line); border-radius: 11px; overflow: hidden;
+  box-shadow: 0 5px 12px #2038640b, 0 12px 32px #2038641a;
+}
+.auth-school-options .el-select-dropdown__list { padding: 5px; }
+.auth-school-options .el-select-dropdown__wrap { max-height: min(318px, 45dvh); overscroll-behavior: contain; }
+.auth-school-options .el-select-dropdown__item {
+  padding: 0 32px 0 12px; height: 40px; line-height: 40px; color: var(--ink); border-radius: 7px;
+}
+.auth-school-options .el-select-dropdown__item.is-hovering { background: var(--wash); }
+.auth-school-options .el-select-dropdown__item.is-selected { color: var(--blue-dark); background: var(--soft); font-weight: 600; }
+.auth-school-options .el-select-dropdown__item.is-selected::after {
+  content: ""; position: absolute; right: 14px; top: 15px; width: 10px; height: 5px;
+  border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
 .auth-panel .field-icon, .auth-panel .visibility-btn { display: flex; color: var(--muted); }
 .auth-panel :is(.code-row,.form-actions,.action-links,.remember-box) { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .auth-panel .form-actions { justify-content: space-between; }
@@ -49,6 +73,8 @@
 .auth-panel .submit-btn { color: white; background: var(--blue); }
 .auth-panel .submit-btn:enabled:hover { background: var(--blue-dark); }
 .auth-panel .code-btn { color: var(--blue); background: var(--soft); }
+.auth-panel .submit-btn, .auth-panel .code-btn { transition: background-color .14s, transform .12s; }
+.auth-panel .submit-btn:active:enabled, .auth-panel .code-btn:active:enabled { transform: scale(.988); }
 .auth-panel button:disabled { cursor: default; opacity: .62; }
 .auth-panel a { color: var(--blue); text-decoration: none; text-align: center; }
 .auth-panel a:hover { text-decoration: underline; }
@@ -63,4 +89,29 @@
   .auth-art, .auth-panel .register-field .field-icon { display: none; }
   .auth-panel { padding: 24px 18px; }
   .auth-panel .code-btn { padding: 0 8px; }
+}
+
+.auth-art { height: auto; }
+.auth-panel .visibility-btn { padding: 10px; margin-right: -8px; font-size: 18px; }
+.auth-panel .visibility-btn:hover, .auth-panel .code-btn:enabled:hover { background: #e3ecfd; color: var(--blue-dark); }
+.auth-panel .reveal svg { stroke: none; fill: currentColor; }
+.auth-panel :is(.input-wrapper,.forgot-field,.register-field):has([aria-invalid=true]) {
+  border-color: #bd3540; outline-color: #bd3540;
+}
+.auth-panel .submit-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.auth-panel .spinner { display: inline-block; border: 2px solid #ffffff80; border-top-color: white;
+  border-radius: 50%; width: 16px; height: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-panel .spinner { animation: submitting .75s linear infinite; }
+  @keyframes submitting { to { transform: rotate(1turn); } }
+}
+@media (max-width: 600px) {
+  .auth-panel input:not([type=checkbox], .el-select__input), .auth-panel .school-picker { font-size: 16px; }
+  .auth-school-options .el-select-dropdown__item { height: 44px; line-height: 44px; }
+  .auth-panel .code-row { gap: 6px; }
+}
+@media (max-width: 370px) {
+  .auth-panel .register-field, .auth-panel .forgot-field { padding-inline: 8px; gap: 6px; }
+  .auth-panel .code-row .field-icon { display: none; }
+  .auth-panel .code-btn { padding-inline: 6px; font-size: 13px; }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { ArrowRight, Connection, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import type { GraphInsight } from '../api/graphInsight'
@@ -137,15 +138,9 @@ function cycle(side: number) {
       </RouterLink>
     </div>
     <div class="choose">
-      <select
-        aria-label="切换备课知识点"
-        :value="focus.node.id"
-        @change="emit('select', Number(($event.target as HTMLSelectElement).value))"
-      >
-        <option v-for="row in brief.rows" :value="row.node.id" :key="row.node.id">
-          {{ row.type }} · {{ row.node.nodeName }} · {{ row.node.nodeCode || '#' + row.node.id }}
-        </option>
-      </select>
+      <TeachingSelect label="切换备课知识点" :model-value="focus.node.id" @change="emit('select', $event)"
+        :options="brief.rows.map(r => ({ value: r.node.id,
+          label: r.type + ' · ' + r.node.nodeName + ' · ' + (r.node.nodeCode || '#' + r.node.id) }))" />
       <small>图谱 V{{ report.graphVersion }}</small>
     </div>
   </div>
@@ -169,8 +164,7 @@ function cycle(side: number) {
   font-size: 13px;
 }
 a,
-button,
-select {
+button {
   cursor: pointer;
   color: var(--teal);
   font: inherit;
@@ -182,8 +176,7 @@ button {
   background: none;
 }
 a:focus-visible,
-button:focus-visible,
-select:focus-visible {
+button:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
@@ -372,14 +365,7 @@ small {
 .choose {
   margin-top: 6px;
 }
-select {
-  width: min(75%, 295px);
-  padding: 6px 9px;
-  border: 1px solid #b8ccf5;
-  border-radius: 7px;
-  background: white;
-  color: #394968;
-}
+.choose .teaching-select { width: min(75%, 295px); }
 @media (prefers-reduced-motion: no-preference) {
   .pulse {
     animation: course-flow 1.75s cubic-bezier(0.4, 0.1, 0.55, 0.98) 2 both;
@@ -431,7 +417,7 @@ select {
   .center strong {
     font-size: 13px;
   }
-  .choose select {
+  .choose .teaching-select {
     width: 66%;
     font-size: 12px;
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { Connection, ArrowDown, ArrowRight, Link, Reading } from '@element-plus/icons-vue'
 import { lessonPack, materialCoverage, materialPlan, type MaterialIndex, type TaggedMaterial } from './materialPath'
@@ -166,7 +167,7 @@ watch(
         </div>
       </template>
       <div class="picker">
-        <el-select
+        <el-select popper-class="teaching-options" :show-arrow="false"
           filterable
           :model-value="focus.id"
           size="small"
@@ -180,15 +181,8 @@ watch(
             :value="node.id"
           />
         </el-select>
-        <select
-          v-if="!room"
-          aria-label="选择备课班级"
-          value=""
-          @change="emit('room', Number(($event.target as HTMLSelectElement).value), focus.id)"
-        >
-          <option disabled value="">选班搭配资料</option>
-          <option v-for="r in rooms" :value="r.id" :key="r.id">{{ roomLabel(r) }}</option>
-        </select>
+        <TeachingSelect v-if="!room" label="选择备课班级" placeholder="选班搭配资料"
+          :options="rooms.map(r => ({ value: r.id, label: roomLabel(r) }))" @change="emit('room', $event, focus.id)" />
         <RouterLink v-else-if="lessonLink" :to="lessonLink" class="action">
           带 {{ plan.materials.length }} 份资料备课 <el-icon><ArrowRight /></el-icon>
         </RouterLink>
@@ -300,8 +294,7 @@ a {
   text-decoration: none;
 }
 button:focus-visible,
-a:focus-visible,
-select:focus-visible {
+a:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
@@ -425,7 +418,7 @@ small,
   border-left: 1px solid #dce7fc;
   min-width: 0;
 }
-select,
+.teaching-select { width: 100%; }
 .action {
   width: 100%;
   box-sizing: border-box;

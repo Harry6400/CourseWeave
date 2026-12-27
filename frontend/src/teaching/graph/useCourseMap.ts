@@ -27,7 +27,7 @@ import {
   isPrior,
   kind,
   learningPath,
-  vicinity,
+  neighborhood,
 } from './topology'
 
 const url = '/api/knowledge/v1/python-template'
@@ -109,11 +109,14 @@ export function useCourseMap() {
     selected.value = next
     nextTick(() => surface.value?.fit(true))
   }
+  const nearby = computed(() => lens.value === 'near' && anchor.value != null
+    ? neighborhood(index.value, anchor.value, depth.value)
+    : undefined)
   const area = computed(() => {
     const g = index.value
     if (lens.value === 'path') return path.value.ids
     if (lens.value === 'unit' && unit.value) return new Set(unit.value.members.map((n) => n.id))
-    if (lens.value === 'near' && anchor.value != null) return vicinity(g, anchor.value, depth.value)
+    if (nearby.value) return nearby.value.ids
     const checks = issue.value ? new Set(g.checks.get(issue.value)?.map((n) => n.id)) : null
     return new Set(
       g.nodes
@@ -410,6 +413,7 @@ export function useCourseMap() {
     filterOn,
     path,
     selectBranch,
+    nearby,
     displayed,
     links,
     table,

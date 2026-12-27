@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ElementPlus from 'element-plus'
@@ -121,9 +122,9 @@ it('opens each classroom layer at the current topic without sending private obse
 it('opens confirmed excerpts on demand and restores the selected class, topic and fragment on return', async () => {
   const { screen, router, click } = await open('?courseId=91&classId=91&nodeId=7&v=3&insights=1')
   const usage = '/api/knowledge/v1/nodes/7/usage'
-  const room = () => screen.get('select[aria-label="选择图谱教学班"]').element as HTMLSelectElement
+  const room = () => selectField(screen, '选择图谱教学班')
   try {
-    await screen.get('select[aria-label="选择图谱教学班"]').setValue('92')
+    await selectField(screen, '选择图谱教学班').choose(92)
     await flushPromises()
     expect(api.get.mock.calls.some(([path]) => path === usage)).toBe(false)
     await click('确认引文')
@@ -139,12 +140,12 @@ it('opens confirmed excerpts on demand and restores the selected class, topic an
     })
     router.back()
     await flushPromises()
-    expect(room().value).toBe('92')
+    expect(room().value).toBe(92)
     expect(screen.get('.insight-panel h2').text()).toContain('多键连接')
     expect(document.activeElement).toBe(screen.get(link).element)
     await click('收起引文')
     expect(screen.text()).not.toContain('双键引用8')
-    expect(room().value).toBe('92')
+    expect(room().value).toBe(92)
     expect(screen.get('.point.current').text()).toContain('多键连接')
     expect(api.post).not.toHaveBeenCalled()
     expect(api.put).not.toHaveBeenCalled()
@@ -162,7 +163,7 @@ it('cancels a pending excerpt on switching classes and never offers passages fro
     const signal = api.get.mock.calls.find(([path]) => path.endsWith('/usage'))![1].signal as AbortSignal
     expect(api.get.mock.calls.find(([path]) => path.endsWith('/usage'))![1].params)
       .toEqual({courseId: 91, graphVersion: 3, classId: 92})
-    await screen.get('select[aria-label="选择图谱教学班"]').setValue('91')
+    await selectField(screen, '选择图谱教学班').choose(91)
     await flushPromises()
     expect(signal.aborted).toBe(true)
     expect(api.get.mock.calls.filter(([path]) => path.endsWith('/usage'))).toHaveLength(1)
@@ -198,7 +199,7 @@ it('runs the existing join prediction from the class panel without reading excer
     stage()!.closest('.el-dialog')!.querySelector<HTMLButtonElement>('.el-dialog__headerbtn')!.click()
     await vi.waitFor(() => expect(stage()).toBeNull())
     expect(screen.get('.insight-panel h2').text()).toContain('多键连接')
-    expect((screen.get('select[aria-label="选择图谱教学班"]').element as HTMLSelectElement).value).toBe('92')
+    expect(selectField(screen, '选择图谱教学班').value).toBe(92)
     await click('告警分析')
     expect(screen.get('.insight-panel h2').text()).toContain('告警分析')
     expect(screen.get('.insight-panel').text()).not.toContain('反例试讲')
@@ -214,7 +215,7 @@ it('runs the existing join prediction from the class panel without reading excer
 it('restores the actual graph classroom, usage tab, topic and citation after a round trip', async () => {
   const { screen, router, click } = await open('?nodeId=7&classId=91&insights=1')
   try {
-    await screen.get('.class-strip select:first-child').setValue('92')
+    await selectField(screen, '选择图谱教学班').choose(92)
     await flushPromises()
     await screen.get('button[aria-label="关闭班级视角"]').trigger('click')
     await click('使用情况')
@@ -240,13 +241,13 @@ it('keeps the ordinary graph network cost, overlays verified counts and traces a
     expect(screen.get('.point.current').text()).toContain('多键连接')
     await click('班级视角')
     expect(api.query).toHaveBeenCalledTimes(1)
-    expect(screen.findAll('.class-strip select:first-child option')).toHaveLength(3)
+    expect(selectField(screen, '选择图谱教学班').labels).toHaveLength(2)
     expect(screen.get('.point.current').text()).toContain('复练 1')
     expect(screen.get('.insight-panel').text()).toContain('已核实 2 / 2 人次')
     await click('需复练 1')
     expect(screen.findAll('.entry')).toHaveLength(1)
     expect(screen.findAll('.point.subdued')).toHaveLength(11)
-    await screen.get('select[aria-label="图谱着色依据"]').setValue('material')
+    await selectField(screen, '图谱着色依据').choose('material')
     expect(screen.get('.point.current').text()).toContain('引文 1')
     await click('告警分析')
     expect(screen.findAll('.steps button').map((x) => x.text())).toEqual(['1 · 多键连接', '2 · 告警分析'])
@@ -270,7 +271,7 @@ it('discards late answers after a class switch and carries the correct class to 
   const { screen, click, router } = await open()
   try {
     const previous = api.query.mock.calls[0][1] as AbortSignal
-    await screen.get('select[aria-label="选择图谱教学班"]').setValue('92')
+    await selectField(screen, '选择图谱教学班').choose(92)
     await flushPromises()
     expect(previous.aborted).toBe(true)
     resolve({ data: current })
@@ -292,7 +293,7 @@ it('never falls back to another class on a stale link or a wrong-class response;
   try {
     expect(api.query).not.toHaveBeenCalled()
     expect(screen.get('[role=alert]').text()).toContain('原教学班已不可用')
-    await screen.get('select[aria-label="选择图谱教学班"]').setValue('91')
+    await selectField(screen, '选择图谱教学班').choose(91)
     await flushPromises()
     expect(screen.get('[role=alert]').text()).toContain('请刷新图谱')
     expect(screen.get('.point.current').text()).toContain('PY07')
@@ -431,7 +432,7 @@ it('disables routes for an incomplete notebook and hides them when there are no 
   const { screen } = await open()
   try {
     expect(screen.get('[aria-label="安排回讲"]').attributes('disabled')).toBeDefined()
-    await screen.get('select[aria-label="选择图谱教学班"]').setValue('92')
+    await selectField(screen, '选择图谱教学班').choose(92)
     await flushPromises()
     expect(screen.find('[aria-label="安排回讲"]').exists()).toBe(false)
   } finally {
@@ -458,7 +459,7 @@ it('requests an explicit selection for a removed class even outside the class ov
     expect(router.currentRoute.value.path).toBe('/')
     expect(api.query).not.toHaveBeenCalled()
     expect(screen.get('[role=alert]').text()).toContain('原教学班已不可用')
-    await screen.get('select[aria-label="选择图谱教学班"]').setValue('92')
+    await selectField(screen, '选择图谱教学班').choose(92)
     await flushPromises()
     await screen.get('button[aria-label="关闭班级视角"]').trigger('click')
     await click('带入备课')

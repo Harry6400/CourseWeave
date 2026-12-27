@@ -144,7 +144,7 @@ onBeforeUnmount(()=>request++)
       <div class="duo">
         <div class="flow">
           <label class="field">核对的学习目标
-            <el-select v-model="targets" multiple filterable aria-label="自学目标" placeholder="选择学习目标" collapse-tags collapse-tags-tooltip :max-collapse-tags="3">
+            <el-select popper-class="teaching-options" :show-arrow="false" v-model="targets" multiple filterable aria-label="自学目标" placeholder="选择学习目标" collapse-tags collapse-tags-tooltip :max-collapse-tags="3">
               <el-option v-for="n in nodes" :key="n.id" :label="n.nodeName" :value="n.id"/>
             </el-select>
           </label>
@@ -200,7 +200,7 @@ onBeforeUnmount(()=>request++)
         <div class="flow">
           <h3>核实外部来源</h3>
           <div class="tools">
-            <el-select style="width:155px" v-model="project" aria-label="PyPI 项目" :disabled="loading" @change="items=[];news=''">
+            <el-select popper-class="teaching-options" :show-arrow="false" style="width:155px" v-model="project" aria-label="PyPI 项目" :disabled="loading" @change="items=[];news=''">
               <el-option v-for="p in ['pandas','numpy','matplotlib','scikit-learn']" :key="p" :value="p"/>
             </el-select>
             <el-button :loading="loading" @click="fetchNews">查找发布记录</el-button>
@@ -220,13 +220,13 @@ onBeforeUnmount(()=>request++)
           <label class="field">标题<el-input v-model="draft.title" placeholder="资料或发布记录标题"/></label>
           <label class="field">原始链接<el-input v-model="draft.url" placeholder="https://"/></label>
           <small v-if="draft.url && !link(draft.url)" role="alert" class="hold">请使用不带账户或密码的 HTTPS 链接。</small>
-          <label class="field">发布日期<el-date-picker type="date" value-format="YYYY-MM-DD" aria-label="发布日期" v-model="draft.published"/></label>
+          <label class="field">发布日期<el-date-picker popper-class="teaching-calendar" type="date" value-format="YYYY-MM-DD" aria-label="发布日期" v-model="draft.published"/></label>
         </div>
         <div class="flow">
           <h3>对本课的影响</h3>
           <div class="fields">
             <label class="field">应用章节<el-input v-model="draft.chapter" placeholder="章节名称"/></label>
-            <label class="field">关联知识点<el-select v-model="draft.topic" aria-label="更新知识点" filterable placeholder="选择知识点"><el-option v-for="n in nodes" :key="n.id" :value="n.nodeName"/></el-select></label>
+            <label class="field">关联知识点<el-select popper-class="teaching-options" :show-arrow="false" v-model="draft.topic" aria-label="更新知识点" filterable placeholder="选择知识点"><el-option v-for="n in nodes" :key="n.id" :value="n.nodeName"/></el-select></label>
           </div>
           <label class="field">适用环境<el-input v-model="draft.version" placeholder="实验环境与包版本"/></label>
           <label class="field">实际复现与教学安排

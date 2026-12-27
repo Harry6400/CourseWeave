@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -122,7 +123,7 @@ it('records an observation against the linked saved lesson without altering the 
 it('requires an explicit lesson choice and preserves an unfinished observation when leaving is cancelled', async () => {
   const { wrapper, router, editor } = await start(linked.replace('nodeId=4', 'nodeId=3') + 'observations')
   expect(wrapper.find(alias).exists()).toBe(false)
-  await wrapper.get('[aria-label="选择关联作业"]').setValue('第一课')
+  await selectField(wrapper, '选择关联作业').choose('第一课')
   await wrapper.get(alias).setValue('S04')
   await wrapper.get(facts).setValue('未登记内容')
   expect(wrapper.get('[aria-label="选择关联作业"]').attributes('disabled')).toBeDefined()
@@ -200,7 +201,7 @@ it('only exposes latest valid observations for the requested retest, including a
 it('requires a task choice for multiple matches and never guesses from a stale link or duplicate title', async () => {
   const multi = await start(linked.replace('nodeId=4', 'nodeId=3') + 'retests')
   expect(multi.wrapper.findComponent(FollowUp).exists()).toBe(false)
-  await multi.wrapper.get('[aria-label="选择关联作业"]').setValue('第一课')
+  await selectField(multi.wrapper, '选择关联作业').choose('第一课')
   expect(multi.wrapper.findComponent(FollowUp).exists()).toBe(true)
   const duplicate = notebook()
   duplicate.draft.title = '第一课'

@@ -3,6 +3,7 @@ import type { KnowledgeNodeRecord } from './api/knowledge'
 import { getAllResources, type CourseResource } from './api/resources'
 import { getKnowledgeGraph } from './api/knowledge'
 import { editions, type EditionSummary } from './api/editions'
+import { lessonTitle } from './catalogLabels'
 import { materialCoverage } from './materialCoverage'
 
 type Chapter = { id: number; title: string; code?: string; parentId?: number; knowledgeNodeIds?: number[] }
@@ -14,7 +15,8 @@ export function catalogOf(course?: TeachingClass): Chapter[] {
     if (!Array.isArray(info?.catalogNodes)) return []
     return info.catalogNodes.filter((c: Chapter) => c && Number.isSafeInteger(Number(c.id)) && Number(c.id) > 0)
       .map((c: Chapter) => ({
-        id: Number(c.id), title: String(c.title || '未命名章节'), code: String(c.code || ''),
+        id: Number(c.id), code: String(c.code || ''),
+        title: lessonTitle(String(c.title || '未命名章节'), String(c.code || ''), !!Number(c.parentId)),
         parentId: Number(c.parentId) || undefined,
         knowledgeNodeIds: Array.isArray(c.knowledgeNodeIds) ? c.knowledgeNodeIds.map(Number) : [],
       }))
@@ -29,7 +31,7 @@ export async function loadPlanning(courseId: number, classes: TeachingClass[]) {
   if (result.data.courseId !== courseId || !Array.isArray(versions.data) || !Array.isArray(result.data.nodes))
     throw Error('无法核对课程资料')
   const ids = new Set(classes.filter(c => c.courseId === courseId).map(c => c.id))
-  return { graph: result.data.nodes, files: resources.filter(f => ids.has(f.classId)), versions: versions.data }
+  return { graphVersion: result.data.graphVersion, graph: result.data.nodes, files: resources.filter(f => ids.has(f.classId)), versions: versions.data }
 }
 
 export function compareMaterials(course: TeachingClass, classes: TeachingClass[], graph: KnowledgeNodeRecord[],
@@ -53,6 +55,13 @@ export function compareMaterials(course: TeachingClass, classes: TeachingClass[]
   })
 }
 
+// The studio re-reads this graph and asks for confirmation before changing the editor.
+export function lessonDesign(courseId: number, classId: number, version: number, ids: number[]) {
+  if (!Number.isSafeInteger(version) || version < 0 || !ids.length || ids.length > 100 ||
+    ![courseId, classId, ...ids].every(id => Number.isSafeInteger(id) && id > 0) || new Set(ids).size !== ids.length) return
+  return { path: '/teacher/studio', query: { map: courseId, classId, v: version, topics: ids.join(',') } }
+}
+
 export type Lesson = { date: string; time: string; classId: number; chapterId: number; room: string }
 export function dateKey(date: Date) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-')
@@ -70,6 +79,7 @@ export function readLessons(key: string): Lesson[] {
   try {
     const entries = JSON.parse(localStorage.getItem(key) || '[]')
     return Array.isArray(entries) ? entries.filter(l => l && /^\d{4}-\d{2}-\d{2}$/.test(l.date)
+      && weekOf(l.date).includes(l.date) && l.classId > 0 && l.chapterId > 0
       && typeof l.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.time) && typeof l.room === 'string'
       && Number.isSafeInteger(l.classId) && Number.isSafeInteger(l.chapterId)) : []
   } catch { return [] }

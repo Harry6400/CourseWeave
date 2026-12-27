@@ -153,7 +153,7 @@ function blueprint() {
           ><el-input v-model="d.title" placeholder="例　线路告警为什么少了两条" maxlength="120"
         /></el-form-item>
         <el-form-item label="关联知识点" required data-focus="topics">
-          <el-select
+          <el-select popper-class="teaching-options" :show-arrow="false"
             v-model="d.knowledgeNodeIds"
             multiple
             :multiple-limit="100"
@@ -180,7 +180,7 @@ function blueprint() {
         /></el-form-item>
         <div class="pair" data-focus="time">
           <el-form-item label="开放时间"
-            ><el-date-picker
+            ><el-date-picker popper-class="teaching-calendar"
               :value-on-clear="''"
               v-model="d.startAt"
               type="datetime"
@@ -188,7 +188,7 @@ function blueprint() {
               format="MM-DD HH:mm"
           /></el-form-item>
           <el-form-item label="截止时间"
-            ><el-date-picker
+            ><el-date-picker popper-class="teaching-calendar"
               :value-on-clear="''"
               v-model="d.dueAt"
               type="datetime"
@@ -213,7 +213,7 @@ function blueprint() {
           /></label>
         </el-form-item>
         <el-form-item label="本班附件" data-focus="attachments"
-          ><el-select
+          ><el-select popper-class="teaching-options" :show-arrow="false"
             v-model="d.resourceIds"
             multiple
             :multiple-limit="50"

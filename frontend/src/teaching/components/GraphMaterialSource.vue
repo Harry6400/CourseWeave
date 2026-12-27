@@ -91,8 +91,8 @@ watch([tab, chosen, source, format, mode], () => {
     </label>
     <template v-else>
       <div class="options">
-        <label><input type="radio" v-model="format" value="py" /> Python 代码</label>
-        <label><input type="radio" v-model="format" value="md" /> 大纲或讲义</label>
+        <label><input data-teaching-field type="radio" v-model="format" value="py" /> Python 代码</label>
+        <label><input data-teaching-field type="radio" v-model="format" value="md" /> 大纲或讲义</label>
       </div>
       <textarea
         v-model="source"

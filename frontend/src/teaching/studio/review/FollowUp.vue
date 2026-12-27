@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeachingSelect from '../../components/TeachingSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { Observation } from '../lesson'
@@ -64,10 +65,9 @@ function record(item: Retest, outcome: Retest['outcome']) {
   </div>
   <div class="spread section-rule">
     <label>按结果查看
-      <select aria-label="按复测结果筛选" v-model="filter">
-        <option value="">全部 {{ pairs.length }} 条</option>
-        <option v-for="v in outcomes" :value="v" :key="v">{{ v }} · {{ pairs.filter(p=>p.item.outcome===v).length }}</option>
-      </select>
+      <TeachingSelect label="按复测结果筛选" v-model="filter"
+        :options="[{ value: '', label: '全部 ' + pairs.length + ' 条' },
+          ...outcomes.map(value => ({ value, label: value + ' · ' + pairs.filter(p => p.item.outcome === value).length }))]" />
     </label>
     <small>这里按记录条数统计，按人数请看“证据汇总”。</small>
   </div>
@@ -88,7 +88,7 @@ function record(item: Retest, outcome: Retest['outcome']) {
           <p>变式作答证据</p>
           <el-input v-model="item.evidence" type="textarea" aria-label="变式作答证据" autosize placeholder="记录脱敏事实，再选择结果保存" />
           <div class="tools" style="margin-top:10px">
-            <el-select :model-value="item.outcome" style="width:175px" aria-label="复测结果"
+            <el-select popper-class="teaching-options" :show-arrow="false" :model-value="item.outcome" style="width:175px" aria-label="复测结果"
               @change="(v: Retest['outcome'])=>record(item,v)">
               <el-option v-for="v in outcomes" :key="v" :value="v"/>
             </el-select>
@@ -105,7 +105,7 @@ function record(item: Retest, outcome: Retest['outcome']) {
 </template>
 <style scoped>
 .records{margin-top:10px}
-select{font:inherit;color:var(--blue);border-radius:8px;border:1px solid #b8ccf5;background:white;margin:0 6px 8px;padding:5px 8px}
+.teaching-select { margin: 0 6px 8px; }
 .el-collapse :deep(.el-collapse-item__title){line-height:1.5;text-align:left}
 .el-collapse :deep(.el-collapse-item__header){height:auto;min-height:50px}
 </style>

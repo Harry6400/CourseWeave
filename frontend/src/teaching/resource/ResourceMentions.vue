@@ -42,7 +42,7 @@ async function check() {
     <span role="status">{{ message || '本机临时读取，仅用于查找，暂不保存原件。' }}</span>
     <div v-if="results.length">
       <label v-for="item in results" :key="item.nodeId">
-        <input type="checkbox" :checked="selected.includes(item.nodeId)" :disabled="disabled" @change="emit('toggle', item.nodeId)">
+        <input data-teaching-field type="checkbox" :checked="selected.includes(item.nodeId)" :disabled="disabled" @change="emit('toggle', item.nodeId)">
         <b>{{ item.name }}</b> · {{ item.location }} · 共 {{ item.fragmentCount }} 处
         <q>{{ item.quote }}</q>
       </label>

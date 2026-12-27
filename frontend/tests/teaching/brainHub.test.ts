@@ -1,3 +1,4 @@
+import { selectField } from './selectField'
 import { vi, afterEach, beforeEach, it, expect } from 'vitest'
 import { flushPromises, mount, enableAutoUnmount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -84,9 +85,9 @@ it('loads the comparison only on request, filters per primary class and preserve
   expect(api.full).not.toHaveBeenCalled()
   expect(api.insight).toHaveBeenCalledOnce()
   expect(screen.get('.priority').text()).toContain('多键连接')
-  const compare = screen.get('select[aria-label="选择对照班级"]')
-  expect(compare.findAll('option')).toHaveLength(2)
-  await compare.setValue('92')
+  const compare = selectField(screen, '选择对照班级')
+  expect(compare.labels).toHaveLength(2)
+  await compare.choose(92)
   await flushPromises()
   expect(
     screen
@@ -119,7 +120,7 @@ it('discards an old comparison, keeps a selected class across menu entries and r
   await has('.records')
   let resolve!: (data: unknown) => void
   api.insight.mockImplementationOnce(() => new Promise((done) => (resolve = done)))
-  await screen.get('select[aria-label="选择对照班级"]').setValue('92')
+  await selectField(screen, '选择对照班级').choose(92)
   const signal = api.insight.mock.calls.at(-1)![3]
   await router.replace('/teacher/radar?classId=92')
   await flushPromises()
@@ -247,8 +248,8 @@ it('restores same-page bookmarks without rewriting history or letting an impossi
   await screen.findAll('.periods button')[2].trigger('click')
   await flushPromises()
   const third = router.currentRoute.value.fullPath
-  const start = '[aria-label="路径起点"]'
-  await screen.get(start).setValue('8')
+  const start = '路径起点'
+  await selectField(screen, start).choose(8)
   await flushPromises()
   expect(screen.text()).toContain('无法沿先修关系')
   expect(router.currentRoute.value.query).toMatchObject({ duration: '15', target: '7', start: '8' })
@@ -259,7 +260,7 @@ it('restores same-page bookmarks without rewriting history or letting an impossi
   expect(screen.get('.periods button[aria-pressed=true]').text()).toContain('第 3 课')
   router.back()
   await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(blocked))
-  expect(screen.get<HTMLSelectElement>(start).element.value).toBe('8')
+  expect(selectField(screen, start).value).toBe(8)
   expect(screen.find('.planner .primary').exists()).toBe(false)
   await screen.get('.planner .warning button').trigger('click')
   await flushPromises()
@@ -283,7 +284,7 @@ it('blocks a stale revision pushed into an already active planner and leaves its
 it('rechecks both radar columns without resetting the search or accepting an earlier response', async () => {
   const { screen, has } = await open()
   await has('.records')
-  await screen.get('select[aria-label="选择对照班级"]').setValue('92')
+  await selectField(screen, '选择对照班级').choose(92)
   await screen.get('input[type=search]').setValue('多键')
   await flushPromises()
   const notify = api.changes.mock.calls[0][0]
@@ -360,7 +361,7 @@ it('withdraws old quotes and restores only the unsent question after reloading t
   expect(screen.get('.ask .context h4').text()).toContain('多键连接')
   expect(api.usage).toHaveBeenCalledOnce()
   await screen.get('.ask input').setValue('这个班的待复测内容')
-  await screen.get('.picker select').setValue('92')
+  await selectField(screen, '选择教学班').choose(92)
   await vi.waitFor(() => expect(router.currentRoute.value.query.classId).toBe('92'))
   await has('.ask')
   expect(screen.get<HTMLInputElement>('.ask input').element.value).toBe('')
