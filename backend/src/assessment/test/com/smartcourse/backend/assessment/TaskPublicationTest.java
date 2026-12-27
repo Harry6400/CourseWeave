@@ -180,6 +180,23 @@ class TaskPublicationTest {
     }
 
     @Test
+    void malformedNumbersCannotBeRoundedDownToAValidSelection() throws Exception {
+        for (String key : List.of("classId","courseId","graphVersion","knowledgeNodeIds")) {
+            var request = task(11, "PUBLISHED", List.of(41));
+            if ("knowledgeNodeIds".equals(key)) request.put(key, List.of(41,42.75));
+            else request.put(key, ((Number) request.get(key)).doubleValue() + 0.5);
+            write(post("/api/tasks"), request, 400);
+        }
+        assertThat(stored()).isEmpty();
+        var created = write(post("/api/tasks"), task(11,"PUBLISHED",List.of(41)),200);
+        var before = stored();
+        var url = "/api/tasks/" + created.path("id").asLong();
+        write(put(url), Map.of("courseId",10,"graphVersion",5,"knowledgeNodeIds",List.of(42.5)),400);
+        write(put(url), Map.of("courseId",10,"graphVersion",5.9,"knowledgeNodeIds",List.of(42)),400);
+        assertThat(stored()).isEqualTo(before);
+    }
+
+    @Test
     void failedDraftPublishAndEditsPreserveEveryFieldAndTheLastValidReference() throws Exception {
         var saved = write(post("/api/tasks"), task(11, "DRAFT", List.of()), 200);
         String url = "/api/tasks/" + saved.get("id").asLong();

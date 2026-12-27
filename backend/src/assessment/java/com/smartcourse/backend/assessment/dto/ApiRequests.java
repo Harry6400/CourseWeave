@@ -6,6 +6,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 public final class ApiRequests {
 
@@ -36,9 +41,23 @@ public final class ApiRequests {
     ) {
     }
 
+    // JSON decimals must not be truncated to an unrelated, valid node, class or revision.
+    public static final class TaskInteger extends ValueDeserializer<Long> {
+        @Override
+        public Long deserialize(JsonParser parser, DeserializationContext context) {
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT) {
+                return context.reportInputMismatch(Long.class, "任务关联编号和图谱版本必须使用整数");
+            }
+            return parser.getLongValue();
+        }
+    }
+
     public record CreateTaskRequest(
+            @JsonDeserialize(using = TaskInteger.class)
             @Schema(description = "班级 ID", example = "1") Long classId,
+            @JsonDeserialize(using = TaskInteger.class)
             @Schema(description = "本班所属课程 ID，发布必填") Long courseId,
+            @JsonDeserialize(using = TaskInteger.class)
             @Schema(description = "选点时读取的图谱版本，发布必填") Long graphVersion,
             @Schema(description = "课程目录节点 ID") Long catalogNodeId,
             @Schema(description = "创建人 ID", example = "1") Long creatorId,
@@ -46,6 +65,7 @@ public final class ApiRequests {
             @Schema(description = "任务类型：HOMEWORK、EXAM、READING、VIDEO", example = "HOMEWORK") String taskType,
             @Schema(description = "任务说明") String description,
             @Schema(description = "关联资源 ID 列表") List<Long> resourceIds,
+            @JsonDeserialize(contentUsing = TaskInteger.class)
             @Schema(description = "关联知识点 ID 列表") List<Long> knowledgeNodeIds,
             @Schema(description = "关联试卷 ID，测验任务使用") Long paperId,
             @Schema(description = "开始时间", example = "2026-06-22T09:00:00") LocalDateTime startAt,
@@ -123,13 +143,16 @@ public final class ApiRequests {
     }
 
     public record UpdateTaskRequest(
+            @JsonDeserialize(using = TaskInteger.class)
             @Schema(description = "重新选点时的课程 ID") Long courseId,
+            @JsonDeserialize(using = TaskInteger.class)
             @Schema(description = "重新选点时的图谱版本") Long graphVersion,
             @Schema(description = "课程目录节点 ID，省略保留原值，0 解除章节关联") Long catalogNodeId,
             @Schema(description = "任务标题") String taskTitle,
             @Schema(description = "任务类型") String taskType,
             @Schema(description = "任务说明") String description,
             @Schema(description = "关联资源 ID 列表") List<Long> resourceIds,
+            @JsonDeserialize(contentUsing = TaskInteger.class)
             @Schema(description = "关联知识点 ID 列表") List<Long> knowledgeNodeIds,
             @Schema(description = "关联试卷 ID，测验任务使用") Long paperId,
             @Schema(description = "开始时间") LocalDateTime startAt,

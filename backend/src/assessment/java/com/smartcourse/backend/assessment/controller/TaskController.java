@@ -40,6 +40,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -92,6 +94,11 @@ public class TaskController {
         this.questionRepository = questionRepository;
         this.teachingClassRepository = teachingClassRepository;
         this.aiHomeworkGradingService = aiHomeworkGradingService;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ApiResponse<Void> invalidRequest() {
+        return ApiResponse.error(400, "请核对请求格式，课程、班级、知识点编号和图谱版本须使用整数");
     }
 
     @PostMapping("/tasks")
