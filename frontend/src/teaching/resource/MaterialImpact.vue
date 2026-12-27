@@ -10,6 +10,7 @@ const props = defineProps<{
   scope: Scope
   ids: number[]
   previousId?: number
+  series?: { ids: number[]; replacing: boolean }
   partial: boolean
   mode: 'publish' | 'review' | 'draft'
 }>()
@@ -21,6 +22,7 @@ const impact = computed(() =>
     props.ids,
     props.scope,
     props.previousId,
+    props.series,
   ),
 )
 const forecast = computed(() => {

@@ -293,9 +293,18 @@ class GroundedPromptsTest extends RegisteredTeacherTest {
         answer.set(valid.replace("多键连接","捏造引文"));
         rejects(502, () -> prompts.generate(auth,course,room,choice));
         answer.set(valid);
-        duringCall.set(() -> upload("多键连接 变更中",old.id(),List.of(course),true));
+        duringCall.set(() -> upload("多键连接 变更中",old.id(),List.of(room),true));
         rejects(409, () -> prompts.generate(auth,course,room,choice));
         assertThat(calls).hasValue(2);
+    }
+
+    @Test void changingAnotherClassDuringModelCallDoesNotRetireTheSourceForThisClass() {
+        var old = upload("多键连接，核对重复键",null,null,true);
+        var choice = selected(query);
+        duringCall.set(() -> upload("多键连接 另一个班的变式",old.id(),List.of(course),true));
+        assertThat(prompts.generate(auth,course,room,choice)).isNotNull();
+        assertThat(calls).hasValue(1);
+        assertThat(selected(query).keys()).isEqualTo(choice.keys());
     }
 
     @Test void malformedModelRepliesNeverPartiallyApply() {

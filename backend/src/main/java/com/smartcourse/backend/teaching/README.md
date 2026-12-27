@@ -1,5 +1,9 @@
 # 课程大脑开发与联调
 
+**第 21 组教学交付版，2026 年 12 月 27 日**　[独立 CLI、任务交接与合成回执](assistant/README.md) · [跨设备日程](schedule/README.md) · [分班换版](MATERIALS.md)。T6 包内的入口文档列出从空库重建样章的命令。下方旧工作区、端口和测试结论按当次记录保留。
+
+本轮在线构图以 8 份合成材料复测，已逐条核对 63 条引文。模型的节点拆分、别名和先修判断仍需要教师确认。课堂片段在本机用字幕、无字幕转写和无关语音对照，另经 Edge 核对时间跳转及 PDF 原页。具体材料、指标口径和限制见随包复测记录。教师端可交接五类任务，正式发布、学生作答和评估结果仍由各子系统负责。
+
 **接手请先读 [文枢会话交接](HANDOFF.md)**，其中有当前工作区、分工约束、实站端口、两班核验结果和待联调事项。下文保留各功能交付时的记录。
 
 [完整开发计划、调研依据和 14 项新增需求](DEVELOPMENT_PLAN.md)　·　[智能备课、引文检索与复测建议](AI_EVOLUTION.md)
@@ -125,11 +129,12 @@ flowchart LR
 | GET /api/ai/results/{resultId}?courseId=7 | 校验教师、当前资源和结果类型。resultJson 仅含来源及命中节点、片段序号、视频秒数。原句在对应的资料版本中复核 |
 | POST /api/ai/knowledge-graph-draft | 使用 multipart 上传 courseId、file。可附 guidance 指定不超过 500 字的教学侧重。返回 id、draft、reused。唯一同名的已确认节点可复用，编码冲突自动避让，歧义或重复材料返回 409 |
 | POST /api/ai/knowledge-graph-draft/{id}/confirm?courseId=7 | 确认教师、课程、版本与服务器预览。预览在本进程保存 15 分钟，最多 64 份，失效要重新生成。确认失败回滚图谱 |
-| POST /api/resources/v1/editions | multipart 包含 courseId、resourceTitle、resourceType、file。可选 catalogNodeId、重复的 knowledgeNodeIds、重复的 audience 班级 ID、downloadEnabled、durationSeconds、previousId、analyze、subtitle、transcribe。省略 audience 表示课程所有开放班，指定范围时检查班级。新版本传 previousId |
-| GET /api/resources/v1/editions?courseId=7 | 仅查元数据。revision 是文件版次，version 是本条记录的并发版本，previousId 指向旧版。audience 保存为星号或逗号包围的 ID 集合 |
+| POST /api/resources/v1/editions | multipart 包含 courseId、resourceTitle、resourceType、file。可选 catalogNodeId、重复的 knowledgeNodeIds、重复的 audience 班级 ID、downloadEnabled、durationSeconds、previousId、analyze、subtitle、transcribe。明确发布时省略 audience 表示课程所有开放班。换版带 previousId、previousVersion、seriesVersion，传 draft=true 可先存为仅教师可见的新版 |
+| GET /api/resources/v1/editions?courseId=7 | 仅查元数据。revision 是文件版次，version 是本条记录的并发版本，previousId 指向原稿。按 seriesId 分组，用 active、draft、audience 判断在用班级。futureClasses 表示以后新开班的默认版本 |
 | GET /api/resources/v1/editions/{id}?courseId=7 | 返回原文件位置、hits、confirmed、purpose、changes。每个命中含节点、原句、上下文、页段号或视频秒数。版本间按引文与上下文匹配，不自动迁移 |
 | POST /api/resources/v1/editions/{id}/confirm?courseId=7 | JSON 传 version、positions、purpose。positions 为 hits 的从零开始的位置数组，清空选择可撤销。版本冲突返回 409 |
-| PUT /api/resources/v1/editions/{id}?courseId=7 | 传 version、audience、metadata，包括标题、类型、目录、知识点和下载开关。不得借此替换文件。新版保留旧版文件和已确认片段 |
+| PUT /api/resources/v1/editions/{id}?courseId=7 | 传 version、seriesVersion、draft、audience、metadata，包括标题、类型、目录、知识点和下载开关。不得借此替换文件。新版保留旧版文件和已确认片段 |
+| POST /api/resources/v1/editions/{id}/adopt?courseId=7 | 核对当前 seriesVersion 和目标 classIds，确认指定班改用已发布过的受控版本。原引文保留在原版。详见[按班换版及恢复](MATERIALS.md) |
 
 材料支持可提取文本的 PDF、PPTX、DOCX、UTF-8 TXT、MD、PY、CSV。正文分析限制为 20 MB、PDF 150 页、含位置标记共 240000 字符。调用模型时按约 24000 字符分批，最多 16 批。图谱引文必须来自对应片段，单条最多 180 字。物理页码保留，文本使用非空段编号。视频可附 SRT 或 VTT，取每条字幕的起始整秒。未配置转写时可手工指定知识点。
 

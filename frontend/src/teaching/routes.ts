@@ -18,9 +18,16 @@ export const menu = [
   { label: '教学资源', icon: 'folder', path: '/teacher/resources' },
   { label: '教学设计', icon: 'clipboard', path: '/teacher/studio' },
   { label: '知识图谱', icon: 'nodes', path: '/teacher/knowledge-graph' },
+  { label: '备课审阅', icon: 'clipboard', path: '/teacher/assistant' },
 ]
 
 export const routes: RouteRecordRaw[] = [
+  {
+    path: 'assistant',
+    name: 'teacher-assistant',
+    component: () => import('./views/TeacherAssistant.vue'),
+    meta: { section: 'assistant' },
+  },
   ...brain.map(
     ({ section }): RouteRecordRaw => ({
       path: section,

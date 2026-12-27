@@ -3,6 +3,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, it, expect, vi } from 'vitest'
+import { roomFiles } from '../../src/teaching/studio/design/materialRequest'
 import Resources from '../../src/teaching/views/TeacherResourcesView.vue'
 import { management, managementDetail } from './managementFixtures'
 import graph from './courseSample.json'
@@ -197,4 +198,22 @@ it('derives optional tags from the title, waiting for the teacher before project
   await flushPromises()
   expect(modal.querySelector('[aria-label="资料覆盖变化"]')?.textContent).toContain('首次覆盖 表连接')
   expect(api.post).not.toHaveBeenCalled()
+})
+
+it('分班换版后未切换班级仍可定位旧版原文和备课附件，另一班只读到新版', async () => {
+  const editions = management.data['/api/resources/v1/editions'].map(row =>
+    row.id === 11 ? { ...row, active: true, audience: ',91,', citationVersion: 1, version: 2 } : row)
+  const newer = { id: 32, previousId: 11, active: true, version: 0, revision: 3, audience: ',92,' }
+  const files = [...management.resources, { ...management.resources.find(file => file.id === 11)!, id: 32, fileName: '新例.pdf' }]
+  await start(locate + '&fragment=4', {
+    '/api/resources/v1/editions': [...editions, newer],
+    '/api/resources': { records: files, total: files.length, page: 1, pageSize: 1000 },
+  })
+  expect(document.querySelector('[aria-label="已确认引文"]')?.textContent).toContain('按线路和日期')
+  expect(api.get.mock.calls.find(([url]) => url.endsWith('/citation'))?.[1].params).toMatchObject({
+    courseId: 91, classId: 91, revision: 2, version: 1,
+  })
+  const adopted = async (room: number) => (await roomFiles(91, room)).files.map(file => file.id).filter(id => id === 11 || id === 32)
+  expect(await adopted(91)).toEqual([11])
+  expect(await adopted(92)).toEqual([32])
 })

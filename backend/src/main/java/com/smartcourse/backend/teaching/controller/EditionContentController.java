@@ -3,6 +3,7 @@ package com.smartcourse.backend.teaching.controller;
 import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.BusinessException;
 import com.smartcourse.backend.teaching.material.EditionReader;
+import com.smartcourse.backend.teaching.material.PdfPageImage;
 import com.smartcourse.backend.teaching.material.PreviewHandles;
 import com.smartcourse.backend.teaching.service.TeacherCourseAccess;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,6 +49,24 @@ public class EditionContentController {
             var grant = PreviewHandles.in(request, false).require(id, slot, Instant.now());
             return reader.open(grant.viewer(), id, false, grant.version());
         });
+    }
+
+    @GetMapping("/preview/{slot}/pages/{page}")
+    public ResponseEntity<byte[]> page(@PathVariable long id, @PathVariable String slot,
+            @PathVariable int page, HttpServletRequest request) {
+        try {
+            var grant = PreviewHandles.in(request, false).require(id, slot, Instant.now());
+            var source = reader.open(grant.viewer(), id, false, grant.version());
+            byte[] png = PdfPageImage.render(source, page);
+            return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
+                    .cacheControl(CacheControl.noStore().cachePrivate())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Cross-Origin-Resource-Policy", "same-origin")
+                    .header("Referrer-Policy", "no-referrer")
+                    .body(png);
+        } catch (BusinessException ex) {
+            return ResponseEntity.status(ex.getCode()).cacheControl(CacheControl.noStore()).build();
+        }
     }
 
     @DeleteMapping("/preview/{slot}")

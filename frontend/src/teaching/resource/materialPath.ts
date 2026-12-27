@@ -189,14 +189,17 @@ export function projectCoverage(
   ids: number[],
   scope: Scope,
   previousId?: number,
+  series?: { ids: number[]; replacing: boolean },
 ) {
-  const original = files.find((file) => file.id === previousId)
-  const current = new Set(original?.knowledgeIds.filter((id) => index.graph.byId.has(id)))
+  // Publishing a different file only displaces the selected rooms. Editing an existing scope can withdraw it.
+  const related = new Set(series?.ids)
+  if (previousId != null) related.add(previousId)
+  const current = files.filter((file) => file.status === 'published' && related.has(file.id))
   const next = new Set(ids.filter((id) => index.graph.byId.has(id)))
-  const involved = new Set([...current, ...next])
+  const involved = new Set([...current.flatMap(file => file.knowledgeIds).filter(id => index.graph.byId.has(id)), ...next])
   const alternatives = new Map<number, Set<number> | '*'>()
   for (const file of files) {
-    if (file.status === 'draft' || file.id === previousId) continue
+    if (file.status === 'draft' || related.has(file.id)) continue
     for (const id of file.knowledgeIds) {
       if (!involved.has(id)) continue
       const seen = alternatives.get(id)
@@ -211,15 +214,17 @@ export function projectCoverage(
   }
   const audience = scope === '*' ? null : new Set(scope)
   return roomIds.flatMap((room) => {
-    const wasVisible = !!original && visibleIn(original, room)
     const willShow = !audience || audience.has(room)
-    if (!wasVisible && !willShow) return []
+    const displaced = current.filter(file => visibleIn(file, room) &&
+      (willShow || (!series?.replacing && file.id === previousId)))
+    if (!willShow && !displaced.length) return []
+    const previous = new Set(displaced.flatMap(file => file.knowledgeIds))
     const gained: KnowledgeNodeRecord[] = []
     const lost: KnowledgeNodeRecord[] = []
     for (const id of involved) {
       const others = alternatives.get(id)
       if (others === '*' || others?.has(room)) continue
-      const had = wasVisible && current.has(id)
+      const had = previous.has(id)
       const has = willShow && next.has(id)
       if (!had && has) gained.push(index.graph.byId.get(id)!)
       if (had && !has) lost.push(index.graph.byId.get(id)!)

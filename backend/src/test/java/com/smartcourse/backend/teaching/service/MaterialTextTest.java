@@ -19,6 +19,21 @@ class MaterialTextTest {
     }
 
     @Test
+    void widerContextKeepsPhysicalPositionsAndWholeUnicodeCharacters() {
+        var pages = new MaterialText(java.util.List.of("甲".repeat(30000), "", "乙".repeat(30000), "末".repeat(5200)), "页");
+        var batches = pages.batches(64000);
+        assertThat(batches).hasSize(2).allMatch(b -> b.context().length() <= 64000);
+        assertThat(batches.get(0).verify(3, "乙乙")).isEqualTo("第3页");
+        assertThat(batches.get(1).verify(1, "末末")).isEqualTo("第4页");
+        var body = "a".repeat(63979) + "📗".repeat(135);
+        var parts = new MaterialText(java.util.List.of(body), "段").batches(64000);
+        assertThat(parts).hasSize(2);
+        assertThat(parts.get(0).fragments().get(0)).hasSize(63979);
+        assertThat(parts.get(1).verify(1, "📗")).isEqualTo("第1段");
+        assertThatThrownBy(() -> pages.batches(64001)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void readsOfficeTextAndKeepsSlideNumbers() throws Exception {
         var bytes = new ByteArrayOutputStream();
         try (var slides = new XMLSlideShow()) {

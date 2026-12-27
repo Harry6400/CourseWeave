@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { classCitation, type ClassCitation, type Hit } from '../api/editions'
+import { classCitation, edition, editions, type ClassCitation, type Hit } from '../api/editions'
 import { useTeachingChanges } from '../flow/changes'
 import { isManagedContent } from '../api/materialContent'
+import PdfCitation from './PdfCitation.vue'
 import { errorMessage, useMaterialSource } from './materialSource'
-import { confirmedSources, type CitationRequest } from './citation'
+import { confirmedSources, historicalSources, type CitationRequest } from './citation'
 
-const props = defineProps<{ request: CitationRequest; expectedQuote?: string; returnLabel?: string }>()
+const props = defineProps<{ request: CitationRequest; expectedQuote?: string; returnLabel?: string; teacherHistory?: boolean }>()
 const emit = defineEmits<{ close: []; unavailable: [] }>()
 const closed = shallowRef<CitationRequest>()
 const active = computed(() => props.request === closed.value ? undefined : props.request)
@@ -15,7 +16,7 @@ function close() {
   closed.value = props.request
   emit('close')
 }
-const item = shallowRef<ClassCitation>()
+const item = shallowRef<Pick<ClassCitation, 'id' | 'revision' | 'fileName' | 'fileUrl'>>()
 const matches = shallowRef<Hit[]>([])
 const selected = shallowRef<Hit>()
 const error = ref('')
@@ -23,7 +24,7 @@ const refresh = ref(0)
 useTeachingChanges((changes) => {
   if (changes.has('materials') || changes.has('classes') || changes.has('graph')) refresh.value++
 })
-watch([active, refresh, () => props.expectedQuote], async ([request, , quote], _, cleanup) => {
+watch([active, refresh, () => props.expectedQuote, () => props.teacherHistory], async ([request, , quote, history], _, cleanup) => {
   const controller = new AbortController()
   cleanup(() => controller.abort())
   item.value = undefined
@@ -32,10 +33,18 @@ watch([active, refresh, () => props.expectedQuote], async ([request, , quote], _
   error.value = ''
   if (!request) return
   try {
-    const { data } = await classCitation(request, controller.signal)
-    if (controller.signal.aborted) return
-    matches.value = confirmedSources(request, data, quote)
-    item.value = data
+    // Only a deliberate history action uses teacher endpoints. A denied classroom read never falls back.
+    if (history) {
+      const [list, detail] = await Promise.all([editions(request.courseId), edition(request.courseId, request.id)])
+      if (controller.signal.aborted) return
+      matches.value = historicalSources(request, list.data.find(row => row.id === request.id), detail.data, quote)
+      item.value = detail.data
+    } else {
+      const { data } = await classCitation(request, controller.signal)
+      if (controller.signal.aborted) return
+      matches.value = confirmedSources(request, data, quote)
+      item.value = data
+    }
     if (matches.value.length === 1) selected.value = matches.value[0]
   } catch (e) {
     if (controller.signal.aborted) return
@@ -64,7 +73,8 @@ const { url, error: previewError, loading } = useMaterialSource(() =>
 </script>
 
 <template>
-  <el-dialog v-if="active" :model-value="true" title="核对本班原文" width="min(760px,95vw)" @close="close">
+  <el-dialog v-if="active" :model-value="true" :title="teacherHistory ? '教师回看旧版原文' : '核对本班原文'" width="min(760px,95vw)" @close="close">
+    <p v-if="teacherHistory">仅供教师回看。使用此出处备课前，请重新核对本班采用的版本。</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!item" role="status">正在核对资料版本和确认引文…</p>
     <section v-else aria-label="已确认引文">
@@ -81,8 +91,7 @@ const { url, error: previewError, loading } = useMaterialSource(() =>
         <p v-if="previewReason" role="status">{{ previewReason }}这里只显示已确认的原文摘录。</p>
         <p v-if="loading" role="status">正在打开原件…</p>
         <p v-if="previewError" role="alert">{{ previewError }}</p>
-        <object v-if="url && pdf" :key="selected.number" type="application/pdf"
-          :data="url + '#page=' + selected.number" aria-label="引用页" />
+        <PdfCitation v-if="url && pdf" :url="url" :page="selected.number" />
         <video v-else-if="url" :key="selected.number" controls :src="url + '#t=' + selected.second" />
       </template>
     </section>

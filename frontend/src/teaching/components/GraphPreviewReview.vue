@@ -4,6 +4,7 @@ import GraphDraftMap from './GraphDraftMap.vue'
 import { Search, Lock } from '@element-plus/icons-vue'
 import type { GraphPreview, GraphSelection } from '../api/knowledge'
 import { changeSelection, relationLabels, reviewIndex } from './graphReview'
+import { reviewSample, triage } from './graphTriage'
 
 const props = defineProps<{ preview: GraphPreview; busy: boolean }>()
 const selection = defineModel<GraphSelection>({ required: true })
@@ -14,12 +15,26 @@ const filter = ref('全部')
 const page = ref(1)
 const pageSize = 15
 const local = computed(() => props.preview.localReview)
+const cues = computed(() => triage(props.preview))
+const round = ref(0)
+const spot = computed(() => reviewSample(cues.value.ordinary, round.value))
+function focus(value: string) {
+  search.value = ''
+  filter.value = filter.value === value ? '全部' : value
+}
+function nextSample() {
+  search.value = ''
+  if (filter.value === '普通抽查') round.value++
+  filter.value = '普通抽查'
+  if (list.value) list.value.scrollTop = 0
+}
 const filters = computed(() => [
   '全部',
   '新增',
   '复用',
   '已选',
   '未选',
+  ...(tab.value === 'points' ? ['优先核对', '普通抽查'] : ['新先修']),
   ...(local.value ? (tab.value === 'points' ? ['代码特征', '文字提及'] : ['变量关联', '建议先修']) : []),
 ])
 const list = ref<HTMLElement>()
@@ -47,6 +62,8 @@ const points = computed(() =>
   graph.value.points.filter(
     (n) =>
       match(n.text, n.reused, codes.value.has(n.code)) &&
+      (filter.value !== '优先核对' || cues.value.flags.has(n.code)) &&
+      (filter.value !== '普通抽查' || spot.value.has(n.code)) &&
       (filter.value !== '代码特征' || n.basis?.kind === 'OPERATION') &&
       (filter.value !== '文字提及' || n.basis?.kind === 'MENTION'),
   ),
@@ -55,6 +72,7 @@ const relations = computed(() =>
   graph.value.relations.filter(
     (e) =>
       match(e.text, e.reused, edges.value.has(e.index)) &&
+      (filter.value !== '新先修' || cues.value.prompts.has(e.index)) &&
       (filter.value !== '建议先修' || e.basis?.kind === 'SEQUENCE') &&
       (filter.value !== '变量关联' || e.basis?.kind === 'FLOW'),
   ),
@@ -138,7 +156,23 @@ watch([page, tab, search, filter], () => {
       <p class="tip" v-else-if="tab === 'points'">
         勾选下级会带上父级。取消父级会一并取消其下级和相关关系。复用的知识点保留原有内容。
       </p>
-      <p class="tip" v-else>勾选关系会带上两端知识点。父子包含关系随下级勾选，已有关系保留原权重。</p>
+      <p class="tip" v-else>勾选关系会带上两端知识点。包含关系随下级勾选，已有关系保留原权重。新增先修默认不选。</p>
+      <div class="checks" v-if="tab==='points' || cues.prompts.size">
+        <template v-if="tab==='points'">
+          <button v-if="cues.flags.size" type="button" @click="focus('优先核对')" :aria-pressed="filter==='优先核对'">
+            优先核对 {{ cues.flags.size }} 项
+          </button>
+          <button type="button" v-if="spot.size" :aria-pressed="filter==='普通抽查'" @click="nextSample">
+            {{ filter==='普通抽查' && cues.ordinary.length>3 ? '换一组' : '抽查其他 '+spot.size+' 项' }}
+          </button>
+          <span v-if="filter==='普通抽查'">抽查不改变勾选。未提示的内容也可能有误。</span>
+          <span v-else-if="cues.prompts.size">另有 {{ cues.prompts.size }} 条新先修，请在「关系」中逐条核对。</span>
+        </template>
+        <button type="button" v-else @click="focus('新先修')" :aria-pressed="filter==='新先修'">
+          核对新先修 {{ cues.prompts.size }} 条
+        </button>
+        <button type="button" v-if="['优先核对','普通抽查','新先修'].includes(filter)" @click="focus('全部')">查看全部</button>
+      </div>
       <div class="batch">
         <label>
           <input data-teaching-field
@@ -185,6 +219,7 @@ watch([page, tab, search, filter], () => {
                 >{{ n.description }}
                 <small v-if="n.basis?.detail" class="rationale">{{ n.basis.detail }}</small></span
               >
+              <small class="attention" v-if="cues.flags.has(n.code)">{{ n.code }} · {{ cues.flags.get(n.code) }}</small>
               <span class="quote"
                 ><b>{{ n.location }}</b>
                 <template v-for="(piece, i) in highlight(n.quote)" :key="i"
@@ -219,6 +254,12 @@ watch([page, tab, search, filter], () => {
               }}</small>
               <small v-if="e.basis" class="rationale">{{ e.basis.reason }}</small>
               <small v-if="!e.basis && !e.reused">权重 {{ e.weight ?? 1 }}</small>
+              <template v-if="cues.prompts.has(e.index)">
+                <small class="attention">{{ cues.prompts.get(e.index) }}</small>
+                <small class="sources" v-for="code in [e.sourceCode,e.targetCode]" :key="code">
+                  <b>{{ graph.byCode.get(code)?.location }}</b>　{{ graph.byCode.get(code)?.quote }}
+                </small>
+              </template>
               <small v-if="e.required"
                 ><el-icon><Lock /></el-icon> 随下级勾选</small
               >
@@ -240,6 +281,11 @@ watch([page, tab, search, filter], () => {
 </template>
 
 <style scoped>
+.checks { display:flex; gap:5px 12px; flex-wrap:wrap; align-items:center; margin:0 0 10px; color:var(--muted); font-size:12px }
+.checks button { color:var(--blue); background:var(--soft); padding:4px 9px; border:1px solid transparent; border-radius:6px; cursor:pointer; font:inherit }
+.checks button[aria-pressed=true] { border-color:currentColor }
+.attention { color:#8a5004; line-height:1.6; flex-basis:100%; font-weight:500 }
+.sources { flex-basis:100%; overflow-wrap:anywhere; line-height:1.6 }
 .toolbar {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 104px;
@@ -309,7 +355,7 @@ input {
   cursor: inherit;
 }
 .results {
-  height: clamp(165px, calc(90dvh - 370px), 480px);
+  height: clamp(165px, calc(90dvh - 410px), 480px);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 0 0 8px 8px;

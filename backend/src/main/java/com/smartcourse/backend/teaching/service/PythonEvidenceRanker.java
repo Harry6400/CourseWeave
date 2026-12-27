@@ -13,7 +13,6 @@ final class PythonEvidenceRanker {
     private static final int LIMIT = 4;
     private static final Map<String,List<String>> ALIASES = Map.ofEntries(
             Map.entry("多键连接", List.of("merge(", "多键合并", "双键连接")),
-            Map.entry("内连接", List.of("how=")),
             Map.entry("缺失值", List.of(".fillna(", ".dropna(", ".isna(", ".isnull(", "pd.NA")),
             Map.entry("分组聚合", List.of(".groupby(")),
             Map.entry("数据去重", List.of(".drop_duplicates(", ".duplicated(")),
@@ -28,6 +27,7 @@ final class PythonEvidenceRanker {
     private static final Pattern BLOCK = Pattern.compile(
             "(?:for\\s+[^:]{1,80}?\\s+in\\s+[^:]{1,100}|while\\s+[^:]{1,120}|def\\s+\\w+\\s*\\([^:]{0,120}\\)[^:]{0,40}|try|except(?:\\s+[^:]{1,80})?)\\s*:");
     private static final Pattern INNER = Pattern.compile("how\\s*=\\s*(['\"])inner\\1");
+    private static final Pattern LEFT = Pattern.compile("how\\s*=\\s*(['\"])left\\1");
     private static final Pattern CONTENTS = Pattern.compile(
             "(?i)^(?:目\\s*录|索引|table of contents|contents)(?:\\s|[:：]|$)|(?:\\.{3,}|…{2,}|·{3,})\\s*\\d+");
     private static final Pattern TEACHING = Pattern.compile("例如|示例|比如|为什么|如何|用于|检查|验证|避免|注意|通过|如果|结果|练习");
@@ -90,8 +90,8 @@ final class PythonEvidenceRanker {
             } else if (syntax == ':') {
                 if (!BLOCK.matcher(text).region(start, limit).lookingAt()) return;
                 strength = Strength.CODE;
-            } else if (syntax == '=') {
-                var match = INNER.matcher(text).region(start, limit);
+            } else if (syntax == '=' || syntax == 'L') {
+                var match = (syntax == '=' ? INNER : LEFT).matcher(text).region(start, limit);
                 if (!match.lookingAt()) return;
                 end = match.end();
                 strength = Strength.CODE;
@@ -153,6 +153,15 @@ final class PythonEvidenceRanker {
             var ranking = new Ranking(node);
             rankings.add(ranking);
             index.add(new Term(name, ' ', ranking));
+            // A graph label may describe the outcome, while a lecturer says just "左连接".
+            // Only assign the short spoken term to a single, explicit join type.
+            boolean left = name.contains("左连接"), inner = name.contains("内连接");
+            if (left != inner && !name.contains("右连接") && !name.contains("外连接")) {
+                var shortName = left ? "左连接" : "内连接";
+                if (!name.equals(shortName)) index.add(new Term(shortName,' ',ranking));
+                index.add(new Term(left ? "left join" : "inner join",' ',ranking));
+                index.add(new Term("how",left ? 'L' : '=',ranking));
+            }
             ALIASES.forEach((key, aliases) -> {
                 if (name.contains(key)) aliases.forEach(alias -> index.add(Term.alias(alias, ranking)));
             });

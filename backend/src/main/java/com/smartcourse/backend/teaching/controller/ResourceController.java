@@ -451,7 +451,10 @@ public class ResourceController {
         var teacher = roster.requireTeacher(authorization);
         teachingClassRepository.lockCourseOwner(teacher)
                 .orElseThrow(() -> new BusinessException(403, "当前账号不可用"));
+        Long room = courseResourceRepository.classForResource(resourceId);
+        if (room != null) lockTeachingScope(authorization, room);
         CourseResource resource = findTeacherResource(resourceId, teacher);
+        materialAccess.deleted(resourceId);
         resource.setDeleted(true);
         courseResourceRepository.save(resource);
         return ApiResponse.success();

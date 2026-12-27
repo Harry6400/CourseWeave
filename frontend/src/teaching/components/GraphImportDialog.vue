@@ -18,11 +18,11 @@ import { checkSource, previewEdition } from '../resource/editionGraph'
 import { errorMessage } from '../resource/materialSource'
 
 const open = defineModel<boolean>({ required: true })
-const props = withDefaults(defineProps<{ courseId: number; guidance?: string; source?: Edition; append?: boolean }>(), {
+const props = withDefaults(defineProps<{ courseId: number; guidance?: string; source?: Edition; append?: boolean; reviewedFile?: File }>(), {
   append: undefined,
 })
 const emit = defineEmits<{ confirmed: [] }>()
-const file = ref<File>()
+const file = ref<File | undefined>(props.reviewedFile)
 const mode = ref<'local' | 'model'>('local')
 const consent = ref(false)
 const prepared = ref<{ name: string; guidance?: string }>()
@@ -61,6 +61,7 @@ watch(mode, (chosen) => {
 watch(
   open,
   (visible) => {
+    if (visible && props.reviewedFile) file.value = props.reviewedFile
     if (!visible) {
       versionCheck?.abort()
       reset()

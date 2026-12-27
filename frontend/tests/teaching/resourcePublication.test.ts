@@ -42,13 +42,13 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function mountPage(query = '', record?: object, resource = item, classes = rooms) {
+async function mountPage(query = '', record?: object, resource = item, classes = rooms, related: object[] = []) {
   const fixtures: Record<string, unknown> = {
     '/api/classes': { records: classes },
     '/api/resources': { records: record ? [resource] : [] },
     ['/api/resources/' + resource.id]: resource,
     '/api/knowledge/graph': { nodes: [{ id: 3, nodeName: '分组聚合', status: 'CONFIRMED' }] },
-    [path]: record ? [record] : [],
+    [path]: record ? [record, ...related] : [],
     [path + '/21']: record,
   }
   api.get.mockImplementation(async (url: string) => {
@@ -438,13 +438,15 @@ it('引用原文和历史原件各自获取授权，切换版本时释放旧预�
   api.post.mockResolvedValueOnce({ data: { id: first } }).mockResolvedValueOnce({ data: { id: second } })
   await click('引用')
   await click('第 5 页 · 查看原文')
+  expect(dialog().querySelector('.citation-page img')?.getAttribute('src')).toBe(item.fileUrl + '/preview/' + first + '/pages/5')
+  await click('翻阅完整 PDF')
   expect(dialog().querySelector('object')?.getAttribute('data')).toBe(item.fileUrl + '/preview/' + first + '#page=5')
   await click('上一版')
   expect(api.delete.mock.calls[0]![0]).toBe(item.fileUrl + '/preview/' + first)
   expect(dialog().textContent).toContain('只读')
   await click('查看原文件')
   expect(dialog().querySelector('video')?.getAttribute('src')).toBe(oldUrl + '/preview/' + second + '#t=0')
-  await click('返回最新版')
+  await click('返回所选版')
   expect(api.delete.mock.calls[1]![0]).toBe(oldUrl + '/preview/' + second)
 })
 
@@ -484,4 +486,137 @@ it('没有学生记录时不显示虚构时间或热力图', async () => {
   await click('学习追踪')
   expect(dialog().textContent).toContain('暂无学生播放记录')
   expect(dialog().querySelector('.segments')).toBeNull()
+})
+
+const series = { seriesId: 20, seriesVersion: 'stamp-v3', active: true, restorable: true }
+const current = { ...detail, ...series, previousId: 20, audience: '*', futureClasses: true }
+const old = { ...current, id: 20, revision: 2, fileName: '旧例.py', previousId: undefined, active: false }
+const privateEdition = { ...current, id: 22, revision: 4, fileName: '未公开.py', draft: true, audience: 'DRAFT', restorable: false }
+function assignments() {
+  const region = dialog().querySelector<HTMLElement>('[aria-label="按班采用版本"]')!
+  expect(region).toBeTruthy()
+  return region
+}
+function assignment(id: number) {
+  const row = Array.from(assignments().querySelectorAll('li')).find(row => row.textContent?.includes('#' + id))
+  expect(row).toBeDefined()
+  return row!
+}
+
+it('从全班版另存新版草稿，预览仅切换所选班，保存时不提交发布范围', async () => {
+  await mountPage('?resourceId=21', current)
+  await click('编辑')
+  await selectFiles('新例.py')
+  classroom(92).click()
+  await flushPromises()
+  expect(assignment(91).textContent).toMatch(/V3 · group\.py\s*（不变）/)
+  expect(assignment(92).textContent).toMatch(/V3 · group\.py\s*→ V4 · 新例\.py/)
+  expect(assignments().textContent).toContain('以后新开班默认采用 V3')
+  expect(assignments().textContent).not.toContain('归档班')
+  expect(api.post).not.toHaveBeenCalled()
+  await click('保存新版草稿')
+  expect(Object.fromEntries(form())).toMatchObject({
+    previousId: '21', previousVersion: '8', seriesVersion: 'stamp-v3', draft: 'true',
+  })
+  expect(form().has('audience')).toBe(false)
+  expect(form().has('keepScope')).toBe(false)
+  expect(api.put).not.toHaveBeenCalled()
+})
+
+it('分班草稿发布先选班，版本冲突仍保留班级和原始版本校验值', async () => {
+  const candidate = { ...draft, ...series, restorable: false, previousId: 20 }
+  const { fixtures } = await mountPage('?resourceId=21', candidate, item, rooms, [{ ...old, active: true }])
+  fixtures[path + '/20'] = { ...old, active: true, fileUrl: path + '/20/content' }
+  await click('编辑与发布')
+  expect(button('发布草稿').disabled).toBe(true)
+  classroom(92).click()
+  await flushPromises()
+  expect(assignment(91).textContent).toMatch(/V2 · 旧例\.py\s*（不变）/)
+  expect(assignment(92).textContent).toMatch(/V2 · 旧例\.py\s*→ V3 · group\.py/)
+  await click('查看原引文', assignment(92))
+  expect(document.body.textContent).toContain('只读')
+  expect(api.put).not.toHaveBeenCalled()
+  document.querySelector<HTMLButtonElement>('.el-dialog:has(.edition) .el-dialog__headerbtn')!.click()
+  await flushPromises()
+  expect(recipients()).toEqual(['92'])
+  api.put.mockRejectedValueOnce({ response: { status: 409, data: { message: '采用班级已变化' } } })
+  await click('发布草稿')
+  expect(api.put.mock.calls[0]![1]).toMatchObject({
+    draft: false, audience: [92], version: 8, seriesVersion: 'stamp-v3',
+  })
+  expect(recipients()).toEqual(['92'])
+  expect(dialog().textContent).toContain('采用班级已变化')
+})
+
+it('原全班版被拆开后按原范围换文件保留新开班默认值，不能扩大到其他班', async () => {
+  await mountPage('?resourceId=21', { ...current, audience: ',92,' }, item, rooms, [
+    { ...old, active: true, audience: ',91,', futureClasses: false },
+  ])
+  await click('编辑')
+  await selectFiles('新例.py')
+  expect(assignment(91).textContent).toMatch(/V2 · 旧例\.py\s*（不变）/)
+  expect(assignment(92).textContent).toContain('→ V4 · 新例.py')
+  expect(assignments().textContent).toContain('以后新开班默认采用 V4')
+  expect(recipients()).toEqual(['92'])
+  await click('按原范围发布新版')
+  expect(Object.fromEntries(form())).toMatchObject({
+    draft: 'false', previousId: '21', seriesVersion: 'stamp-v3', previousVersion: '8', keepScope: 'true',
+  })
+  expect(form().has('audience')).toBe(false)
+})
+
+it('恢复旧版只影响选中班，排除私稿、其他系列、已删除原件，确认前可以只读核对', async () => {
+  const { fixtures } = await mountPage('?resourceId=21', current, item, rooms, [
+    old, privateEdition, { ...old, id: 17, restorable: false }, { ...old, id: 10, seriesId: 10 },
+  ])
+  fixtures[path + '/20'] = { ...old, fileUrl: path + '/20/content' }
+  await click('改用其他版', assignment(92))
+  const picker = selectField(wrapper, '改用已发布版本')
+  expect(picker.labels).toEqual(['V2 · 旧例.py'])
+  await picker.choose(20)
+  await flushPromises()
+  expect(assignments().textContent).toContain('仅此班从「V3 · group.py」改为「V2 · 旧例.py」')
+  await click('查看原件和引文')
+  expect(document.body.textContent).toContain('只读')
+  expect(document.body.textContent).not.toContain('保存引用')
+  const review = Array.from(document.querySelectorAll('.el-dialog')).find(node => node.querySelector('.edition'))!
+  expect(review).toBeTruthy()
+  review.querySelector<HTMLButtonElement>('.el-dialog__headerbtn')!.click()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  const adopted = { ...old, active: true, audience: ',92,', futureClasses: false, seriesVersion: 'updated' }
+  fixtures[path] = [adopted, { ...current, audience: ',91,', seriesVersion: 'updated' }]
+  api.post.mockResolvedValueOnce({ data: fixtures[path] })
+  const confirm = button('确认改用 V2')
+  confirm.click()
+  confirm.click()
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledOnce()
+  expect(api.post.mock.calls[0]).toMatchObject([path + '/20/adopt',
+    { seriesVersion: 'stamp-v3', classIds: [92] }, { params: { courseId: 91 } }])
+  expect(toast).toHaveBeenCalledWith(expect.stringContaining('#92 已改用 V2'))
+  expect(api.put).not.toHaveBeenCalled()
+})
+
+it('冲突时不改选其他版、不显示成功提示，保留恢复前的班级和版次供核对', async () => {
+  await mountPage('?resourceId=21', current, item, rooms, [old])
+  await click('改用其他版', assignment(91))
+  await selectField(wrapper, '改用已发布版本').choose(20)
+  await flushPromises()
+  api.post.mockRejectedValueOnce({ response: { status: 409, data: { message: '版本已变化，请重新核对' } } })
+  await click('确认改用 V2')
+  expect(dialog().textContent).toContain('版本已变化')
+  expect(assignment(91).textContent).toContain('V3')
+  expect(selectField(wrapper, '改用已发布版本').value).toBe(20)
+  expect(toast).not.toHaveBeenCalled()
+  expect(api.post).toHaveBeenCalledOnce()
+})
+
+it('只改资料信息时保留归档班原有采用关系，不把归档班当作新发布目标', async () => {
+  await mountPage('?resourceId=21', { ...current, audience: ',92,93,', futureClasses: false })
+  await click('编辑')
+  expect(recipients()).toEqual(['92'])
+  expect(classroom(93)).toBeNull()
+  await click('保存')
+  expect(api.put.mock.calls[0]![1]).toMatchObject({ keepScope: true, seriesVersion: 'stamp-v3', audience: undefined })
 })

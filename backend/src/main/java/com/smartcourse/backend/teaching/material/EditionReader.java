@@ -47,14 +47,14 @@ public class EditionReader {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Original open(long viewer, long id, boolean download, Long expected) {
         var rows = em.createQuery("""
-                select f, m.audience, m.lockVersion, c.teacherId
+                select f, m.audience, coalesce(m.citationVersion, m.lockVersion), c.teacherId
                 from CourseResource f, MaterialEdition m, TeachingClass c
                 where f.id = :id and f.id = m.id and f.classId = m.courseId
                 and m.courseId = c.id and c.deleted = false and c.teacherId = f.uploaderId
                 and exists (select u.id from User u where u.id = c.teacherId and u.deleted = false
                     and u.userType = 'TEACHER' and u.status = 'ENABLED')
-                and (f.deleted = false or exists (select e.id from MaterialEdition e
-                    where e.previousId = f.id and e.courseId = m.courseId))
+                and (f.deleted = false or m.retired = true or (m.retired is null and exists
+                    (select e.id from MaterialEdition e where e.previousId = f.id and e.courseId = m.courseId)))
                 """, Tuple.class).setParameter("id", id).getResultList();
         if (rows.size() != 1) throw missing();
         var row = rows.get(0);

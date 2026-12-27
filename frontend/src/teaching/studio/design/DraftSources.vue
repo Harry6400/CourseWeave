@@ -6,7 +6,7 @@ import type { EditionSummary } from '../../api/editions'
 import type { Draft } from '../lesson'
 import { useTeachingChanges } from '../../flow/changes'
 import { mentionsEdition } from '../../flow/noteReference'
-import { readScope } from '../../resource/scope'
+import { isDraft, readScope, retiredEditionIds } from '../../resource/scope'
 import CitationReader from '../../resource/CitationReader.vue'
 
 const props = defineProps<{
@@ -24,7 +24,7 @@ useTeachingChanges(changes => {
 })
 watch(() => props.versions, () => { outdated.value = false })
 const visible = computed(() => new Set(props.files.map(f => f.id)))
-const retired = computed(() => new Set([...props.versions.values()].map(v => v.previousId)))
+const retired = computed(() => retiredEditionIds(props.versions.values()))
 function fileProblem(id: number) {
   if (retired.value.has(id)) return '资料已换版'
   const scope = readScope(props.versions.get(id), props.api.courseId)
@@ -39,15 +39,22 @@ function problem(c: ProbeCitation) {
   const file = fileProblem(c.resourceId)
   if (file) return file
   const row = props.versions.get(c.resourceId)
-  if (!row || row.revision !== c.revision || row.version !== c.version) return '资料或确认内容已更新'
+  if (!row || row.revision !== c.revision || (row.citationVersion ?? row.version) !== c.version) return '资料或确认内容已更新'
   if (draft.value.graphVersion !== props.version) return '请先核对最新图谱'
   if (!mentionsEdition(draft.value.probes, c.resourceId, c.revision, c.quote)) return '追问中的引文或版次已修改或移除'
   return ''
 }
-const notes = computed(() => (draft.value.citations ?? []).map(c => ({ c, reason: problem(c) })))
-const reading = shallowRef<ProbeCitation>()
+function canRevisit(c: ProbeCitation) {
+  const row = props.versions.get(c.resourceId)
+  if (!row?.restorable || isDraft(row) || row.revision !== c.revision ||
+      (row.citationVersion ?? row.version) !== c.version) return false
+  const scope = readScope(row, props.api.courseId)
+  return scope !== '*' && !scope.includes(props.api.classId)
+}
+const notes = computed(() => (draft.value.citations ?? []).map(c => ({ c, reason: problem(c), history: canRevisit(c) })))
+const reading = shallowRef<{ source: ProbeCitation; history: boolean }>()
 const request = computed(() => {
-  const c = reading.value
+  const c = reading.value?.source
   if (!c) return
   const { resourceId: id, revision, version, fragmentNumber: fragment, nodeId } = c
   const { courseId, classId } = props.api
@@ -94,14 +101,16 @@ async function detach(c: ProbeCitation) {
       附件 #{{ id }} · {{ fileProblem(id) }}
       <el-button link type="primary" @click="draft.resourceIds = draft.resourceIds.filter(x => x !== id)">移除此附件</el-button>
     </div>
-    <article v-for="({ c, reason }, i) in notes" :key="i">
+    <article v-for="({ c, reason, history }, i) in notes" :key="i">
       <b>资料 #{{ c.resourceId }} · 第 {{ c.revision }} 版 · 片段 {{ c.fragmentNumber }}</b>
       <span v-if="reason" role="alert">{{ reason }}</span>
       <p>{{ c.quote }}</p>
-      <el-button link type="primary" @click="reading = c">核对原文</el-button>
+      <el-button link type="primary" @click="reading = { source: c, history }">
+        {{ history ? '回看旧版原文' : '核对原文' }}
+      </el-button>
       <el-button link @click="detach(c)">转为教师笔记</el-button>
     </article>
-    <CitationReader v-if="request" :request="request" :expected-quote="reading?.quote"
+    <CitationReader v-if="request" :request="request" :expected-quote="reading?.source.quote" :teacher-history="reading?.history"
       return-label="返回追问" @close="reading = undefined" />
   </section>
 </template>

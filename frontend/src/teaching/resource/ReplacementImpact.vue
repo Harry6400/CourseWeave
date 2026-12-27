@@ -83,7 +83,7 @@ onBeforeUnmount(() => { sequence++ })
         <summary>新版需重新核对的知识点</summary>
         <div v-for="[id, topic] in source.topics" :key="id">{{ topic.name }} #{{ id }} · {{ topic.count }} 处</div>
       </details>
-      <p>旧版引用不会自动改指新版。换版后请在相关课次中重新选材。</p>
+      <p>保存新版草稿不影响在读班级。发布时只切换选中的班级，旧版引用不会自动改指新版。</p>
       <el-select popper-class="teaching-options" :show-arrow="false" v-if="classId == null && available.length" v-model="selected" aria-label="核对换版影响的教学班"
         placeholder="选择一个原版可见班级" :disabled="disabled || loading">
         <el-option v-for="r in available" :key="r.id" :label="roomLabel(r)" :value="r.id" />

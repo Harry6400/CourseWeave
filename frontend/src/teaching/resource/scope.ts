@@ -1,6 +1,6 @@
 import type { Room, Scope } from '../flow/materialScope'
 
-export { isDraft, readScope, roomLabel, scopeLabel, type Room, type Scope } from '../flow/materialScope'
+export { isDraft, readScope, retiredEditionIds, roomLabel, scopeLabel, type Room, type Scope } from '../flow/materialScope'
 
 export function publication(scope: Scope, rooms: Room[], draft: boolean) {
   const available = rooms.filter(r => r.status === 'OPEN')

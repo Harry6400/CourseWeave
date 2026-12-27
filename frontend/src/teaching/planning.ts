@@ -75,12 +75,17 @@ export function weekOf(key: string) {
     return dateKey(d)
   })
 }
+export function isLesson(item: unknown): item is Lesson {
+  const l = item as Partial<Lesson> | null
+  return !!l && typeof l.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.date)
+    && dateKey(new Date(l.date + 'T12:00:00')) === l.date && typeof l.classId === 'number' && l.classId > 0
+    && typeof l.chapterId === 'number' && l.chapterId > 0
+    && typeof l.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.time) && typeof l.room === 'string'
+    && Number.isSafeInteger(l.classId) && Number.isSafeInteger(l.chapterId)
+}
 export function readLessons(key: string): Lesson[] {
   try {
     const entries = JSON.parse(localStorage.getItem(key) || '[]')
-    return Array.isArray(entries) ? entries.filter(l => l && /^\d{4}-\d{2}-\d{2}$/.test(l.date)
-      && weekOf(l.date).includes(l.date) && l.classId > 0 && l.chapterId > 0
-      && typeof l.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.time) && typeof l.room === 'string'
-      && Number.isSafeInteger(l.classId) && Number.isSafeInteger(l.chapterId)) : []
+    return Array.isArray(entries) ? entries.filter(isLesson) : []
   } catch { return [] }
 }

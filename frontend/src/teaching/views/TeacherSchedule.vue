@@ -5,7 +5,11 @@ import { useTeachingContext } from '../navigation/context'
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowRight, Collection, Share, User, Clock, Plus, CopyDocument, ArrowLeft, EditPen, CircleCheck, Warning, Files, Guide } from '@element-plus/icons-vue'
 import { getAllClasses, classCourseName, type TeachingClass } from '../api/classes'
-import { catalogOf, compareMaterials, dateKey, lessonDesign, loadPlanning, readLessons, weekOf, type Lesson } from '../planning'
+import { catalogOf, compareMaterials, dateKey, lessonDesign, loadPlanning, weekOf, type Lesson } from '../planning'
+import { applySchedule, loadSchedule, previewSchedule, type SchedulePreview, type ScheduleState } from '../api/schedule'
+import { localRows, sameLesson, saveLocal } from '../schedule/calendar'
+import ScheduleBatch from '../schedule/ScheduleBatch.vue'
+import ReviewNotes from '../schedule/ReviewNotes.vue'
 import { isPython } from '../course'
 import { useTeachingChanges } from '../flow/changes'
 import FindButton from '../navigation/FindButton.vue'
@@ -46,7 +50,11 @@ async function load() {
   loading.value = true
   failed.value = stale.value = false
   try {
-    classes.value = await getAllClasses()
+    const [owned, schedule] = await Promise.all([getAllClasses(), loadSchedule()])
+    classes.value = owned
+    browserRows.value = localRows(key.value)
+    revision.value = schedule?.version
+    lessons.value = schedule?.lessons ?? browserRows.value
     const requestedCourse = Number(route.query.courseId)
     const roomHint = route.query.classId ?? route.query.lessonClass
     const requested = roomHint != null ? Number(roomHint) :
@@ -162,7 +170,16 @@ const day = ref(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && weekOf(requestedDat
   ? requestedDate : dateKey(new Date()))
 const week = computed(() => weekOf(day.value))
 const key = computed(() => 'courseweave:lessons:' + teacher.state.user?.id)
-const lessons = ref<Lesson[]>(readLessons(key.value))
+const revision = ref<number>()
+const lessons = ref<Lesson[]>([])
+const browserRows = ref<Lesson[]>([])
+const local = computed(() => revision.value === undefined)
+const batch = ref<'delay' | 'import'>()
+const oldLessons = computed(() => browserRows.value.filter(row => row.classId === activeId.value))
+const upcoming = computed(() => lessons.value.filter(row => row.classId === activeId.value && row.date >= day.value))
+const labels = computed(() => new Map(chapters.value.map(ch => [ch.id, ch.title])))
+const busy = ref(false)
+const review = ref<SchedulePreview>()
 const scheduledDates = computed(() => {
   const ids = new Set(classes.value.map(c => c.id))
   return new Set(lessons.value.filter(l => ids.has(l.classId)).map(l => l.date))
@@ -178,8 +195,6 @@ const lessonName = (lesson: Lesson) => {
 const editing = ref(false)
 const removing = ref(false)
 const original = ref<Lesson>()
-const keyMatches = (a: Lesson, b: Lesson) => a.classId === b.classId && a.time === b.time && a.date === b.date
-const sameLesson = (a: Lesson, b: Lesson) => keyMatches(a,b) && a.chapterId === b.chapterId && a.room === b.room
 const draft = ref<Lesson>({ date: '', time: '', classId: 0, chapterId: 0, room: '' })
 const warning = ref('')
 function selectDay(date: string, classId?: number) {
@@ -213,11 +228,31 @@ function openEditor(existing?: Lesson, remove = false) {
     date: day.value, time: '08:30', classId: activeId.value, chapterId: focus.value?.id ?? 0, room: '',
   }
   warning.value = ''
+  review.value = undefined
   editing.value = true
 }
-function save(remove = false) {
-  const entry = draft.value
-  if (!teacher.state.user || !current.value || entry.classId !== current.value.id || stale.value) {
+watch(draft, () => { review.value = undefined; warning.value = '' }, { deep: true, flush: 'sync' })
+
+function accept(state: ScheduleState) {
+  lessons.value = state.lessons
+  revision.value = state.version
+  try {
+    // Notify sibling tabs without copying lesson content, teacher IDs from other sessions or credentials.
+    localStorage.setItem(key.value + ':revision', String(state.version))
+  } catch { /* Cross-tab notices are optional. The server enforces the version. */ }
+}
+
+function afterBatch(state: ScheduleState, first: Lesson, count: number) {
+  accept(state)
+  day.value = first.date
+  selectLesson(first)
+  toast?.((batch.value === 'import' ? '已导入 ' : '已顺延 ') + count + ' 节课')
+}
+
+async function save(remove = false) {
+  if (busy.value) return
+  const entry = { ...draft.value }
+  if (!teacher.state.user || !current.value || !anchor.value || entry.classId !== current.value.id || stale.value) {
     warning.value = '课程或班级已变化，请重新核对后再试。'
     return
   }
@@ -229,26 +264,39 @@ function save(remove = false) {
     warning.value = '班级或章节已变化，请刷新后重新选择。'
     return
   }
-  const saved = readLessons(key.value)
   const before = original.value
-  if (before && !saved.some(l => sameLesson(l,before))) {
-    warning.value = '课次已在其他窗口变更，请关闭后重新选择。'
-    return
-  }
-  const all = before ? saved.filter(l => !sameLesson(l,before)) : saved
-  if (!remove && all.some(l => keyMatches(l,entry))) {
-    warning.value = '本班在这个时间已有课次，请选择其他时间。'
-    return
-  }
-  const result = remove ? all : [...all, { ...entry }]
-  try {
-    localStorage.setItem(key.value, JSON.stringify(result))
-    lessons.value = result
+  if (!remove && before && sameLesson(before, entry)) {
     editing.value = false
-    toast?.(remove ? '已移除课次' : before ? '课次已更新' : '课次已保存在此浏览器')
+    return
+  }
+  const change = { before: before ?? null, after: remove ? null : entry }
+  warning.value = ''
+  busy.value = true
+  try {
+    if (revision.value === undefined) {
+      browserRows.value = saveLocal(key.value, change, new Set(classes.value.map(c => c.id)))
+      lessons.value = browserRows.value
+    } else {
+      const request = { courseId: anchor.value.id, classId: entry.classId, version: revision.value, changes: [change] }
+      const plan = review.value ?? await previewSchedule(request)
+      if (stale.value || !sameLesson(entry, draft.value)) {
+        warning.value = '日程或输入已变化，请重新核对。'
+        return
+      }
+      if (plan.conflicts.length || (plan.cautionCount && !review.value)) {
+        review.value = plan
+        return
+      }
+      accept(await applySchedule(request, plan.fingerprint))
+    }
+    editing.value = false
+    toast?.((remove ? '已移除课次' : before ? '课次已更新' : '课次已保存') + (local.value ? '（仅本机）' : '（教师账号）'))
     if (remove) selectDay(day.value, activeId.value)
-    else { day.value = entry.date; selectLesson({ ...entry }) }
-  } catch { warning.value = '浏览器未能保存课次，请检查本地存储空间。' }
+    else { day.value = entry.date; selectLesson(entry) }
+  } catch (e) {
+    review.value = undefined
+    warning.value = e instanceof Error && !('isAxiosError' in e) ? e.message : '未收到保存回执，请关闭并刷新日程后核对。'
+  } finally { busy.value = false }
 }
 watch([day, activeId, focusId, slot], () => {
   if (loading.value || !current.value || route.name !== 'teacher-workbench') return
@@ -257,8 +305,16 @@ watch([day, activeId, focusId, slot], () => {
     catalogNodeId: focusId.value || focus.value?.id, time: slot.value?.time } })
 })
 function refreshSchedule(event: StorageEvent) {
+  if (event.key === key.value + ':revision' && revision.value !== undefined && Number(event.newValue) > revision.value) {
+    stale.value = true
+  }
   if (event.key !== key.value) return
-  lessons.value = readLessons(key.value)
+  browserRows.value = localRows(key.value)
+  if (!local.value) {
+    if (batch.value === 'import') stale.value = true
+    return
+  }
+  lessons.value = browserRows.value
   const prior = slot.value
   if (prior && !today.value.some(l => sameLesson(l, prior))) selectDay(day.value, activeId.value)
 }
@@ -301,7 +357,7 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
         </div>
       </header>
       <div class="refresh" role="status" v-if="stale || unavailable">
-        {{ stale ? '其他页面更新了课程数据。' : '未能核对图谱或资料的发布范围。' }}
+        {{ stale ? '其他页面更新了日程或课程数据。' : '未能核对图谱或资料的发布范围。' }}
         <button @click="load">重新核对</button>
       </div>
       <div class="cols" v-if="current && anchor">
@@ -375,7 +431,8 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
                 <i v-if="lessons.some(l => l.date === d && classes.some(c => c.id === l.classId))" />
               </button>
             </div>
-            <p v-if="!today.length">当天没有课次，可直接选章节备课。</p>
+            <div class="local-note" v-if="local" role="status">账号日程暂不可用，仅显示和修改此浏览器的课次。<button @click="load">重新连接</button></div>
+            <p v-if="!today.length">{{ local ? '本机当天没有课次' : '当天没有课次' }}，可直接选章节备课。</p>
             <div class="slot" v-for="lesson in today" :key="lesson.time + '-' + lesson.classId">
               <button @click="selectLesson(lesson)" :aria-pressed="slot?.time === lesson.time && slot?.classId === lesson.classId">
                 {{ lesson.time }} <b>{{ classes.find(c => c.id === lesson.classId)?.className }}<small>{{ lessonName(lesson) }}</small></b>
@@ -386,7 +443,10 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
             <div class="plan">
               <button v-if="focus && current.status === 'OPEN'" @click="openEditor()"><el-icon><Plus /></el-icon>安排课次</button>
               <RouterLink v-else :to="catalog">查看课程目录</RouterLink>
-              <small>仅保存在本机浏览器</small>
+              <button v-if="!local && upcoming.length && current.status === 'OPEN'" @click="batch = 'delay'">顺延本班课次</button>
+              <button v-if="!local && oldLessons.length && current.status === 'OPEN'" @click="batch = 'import'">本机记录（{{ oldLessons.length }}）</button>
+              <small v-if="local">仅保存在本机浏览器</small>
+              <button v-else class="reload" @click="load" title="重新读取教师账号的全部日程">刷新日程</button>
             </div>
           </div>
           <div class="panel">
@@ -411,39 +471,45 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
         <el-button type="primary" @click="router.push('/teacher/courses?action=create')">开设课程</el-button>
         <ol><li>编排章节，或从大纲导入</li><li>核对知识点和先修关系</li><li>上传讲义，选择开放班级</li></ol>
       </section>
-      <el-dialog v-model="editing" :title="removing ? '移除课次' : original ? '编辑课次' : '安排课次'" class="lesson-dialog" width="470px" :close-on-click-modal="false">
-        <p>{{ current?.className }} · 仅保存在本机浏览器，不会通知学生。</p>
+      <ScheduleBatch v-if="batch && current && anchor && revision !== undefined" :mode="batch"
+        :course-id="anchor.id" :class-id="activeId" :class-name="current.className" :version="revision" :from="day"
+        :rows="batch === 'import' ? oldLessons : upcoming" :scheduled="lessons" :labels="labels"
+        :stale="stale" @applied="afterBatch" @close="batch = undefined" />
+      <el-dialog v-model="editing" :close-on-press-escape="!busy" :show-close="!busy" :title="removing ? '移除课次' : original ? '编辑课次' : '安排课次'" class="lesson-dialog" width="470px" :close-on-click-modal="false">
+        <p>{{ current?.className }} · {{ local ? '仅保存在本机浏览器' : '保存至教师账号' }}，不会通知学生。</p>
         <form v-if="!removing" @submit.prevent="save()" class="lesson-form">
           <div class="field">
             <span>章节</span>
-            <TeachingSelect label="章节" v-model="draft.chapterId" :options="chapterOptions" />
+            <TeachingSelect label="章节" :disabled="busy" v-model="draft.chapterId" :options="chapterOptions" />
           </div>
           <div class="field">
             <span>日期</span>
-            <ElDatePicker v-model="draft.date" aria-label="课次日期" type="date" :clearable="false"
+            <ElDatePicker v-model="draft.date" :disabled="busy" aria-label="课次日期" type="date" :clearable="false"
               value-format="YYYY-MM-DD" format="YYYY-MM-DD" :popper-options="pickerOptions" :show-arrow="false" popper-class="teaching-calendar" />
           </div>
           <div class="field">
             <span>开始时间</span>
-            <ElTimePicker v-model="draft.time" aria-label="开始时间" :clearable="false"
+            <ElTimePicker v-model="draft.time" :disabled="busy" aria-label="开始时间" :clearable="false"
               format="HH:mm" value-format="HH:mm" :popper-options="timePickerOptions" :show-arrow="false" popper-class="teaching-time" />
           </div>
           <div class="field">
             <span>教室</span>
-            <ElInput v-model.trim="draft.room" aria-label="教室" name="room" autocomplete="off" maxlength="40" placeholder="选填" />
+            <ElInput v-model.trim="draft.room" :disabled="busy" aria-label="教室" name="room" autocomplete="off" maxlength="40" placeholder="选填" />
           </div>
+          <ReviewNotes v-if="review" :plan="review" />
           <p role="alert" v-if="warning">{{ warning }}</p>
           <div class="lesson-actions">
-            <el-button @click="editing = false">取消</el-button>
-            <el-button type="primary" native-type="submit">保存课次</el-button>
+            <el-button :disabled="busy" @click="editing = false">取消</el-button>
+            <el-button type="primary" native-type="submit" :loading="busy" :disabled="!!review?.conflicts.length">{{ review?.cautionCount ? '核对后保存' : '保存课次' }}</el-button>
           </div>
         </form>
         <template v-else>
           <p>确定移除 {{ draft.date }} {{ draft.time }} 的课次吗？</p>
+          <ReviewNotes v-if="review" :plan="review" />
           <p role="alert" v-if="warning">{{ warning }}</p>
           <div class="lesson-actions">
-            <el-button @click="editing = false">取消</el-button>
-            <el-button type="danger" @click="save(true)">确认移除</el-button>
+            <el-button :disabled="busy" @click="editing = false">取消</el-button>
+            <el-button type="danger" :loading="busy" @click="save(true)">{{ review?.cautionCount ? '核对后移除' : '确认移除' }}</el-button>
           </div>
         </template>
       </el-dialog>
@@ -506,7 +572,12 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 .week button[aria-pressed=true] strong { color: white; }
 .week i { position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .month button { padding: 5px; color: var(--muted); }
-.plan { padding: 14px 0 4px; flex-wrap: wrap; }
+.plan { padding: 10px 0 0; flex-wrap: wrap; gap: 3px 14px; }
+.plan button { min-height: 34px; }
+.plan .reload { color: var(--muted); margin-left: auto; }
+.local-note { padding: 10px 12px; margin-bottom: 14px; font-size: 13px; color: #78420a; background: #fff6e7; border-radius: 8px; line-height: 1.7; }
+.local-note button { display: inline-flex; }
+.lesson-dialog [role=alert] { color: #962c31; }
 .slot { padding-bottom: 14px; }
 .slot b { border-left: 3px solid var(--line); padding-left: 12px; text-align: left; }
 .slot button[aria-pressed=false] { color: var(--muted); }
@@ -519,7 +590,6 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 .lesson-form .field { display: grid; grid-template-columns: 72px minmax(0,1fr); gap: 10px; align-items: center; }
 .lesson-form .field > span { font-weight: 500; color: var(--ink); }
 .lesson-form .field :deep(.el-date-editor), .lesson-form .field .teaching-select { width: 100%; min-width: 0; }
-.lesson-form [role=alert] { color: #ad3037; }
 .lesson-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap; }
 .lesson-actions .el-button { margin: 0; min-height: 38px; }
 .teaching-select.compact-chapter { display: none; }

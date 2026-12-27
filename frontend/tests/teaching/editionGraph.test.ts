@@ -48,6 +48,10 @@ it.each(['/uploads/lesson.py', path + '/33/content', 'https://example.test/file'
 )
 
 it('stops on a retired edition or an unexpected content type', async () => {
+  api.get.mockResolvedValueOnce({ data: [{ ...source, active: false }] })
+  await expect(checkSource(9, source)).rejects.toThrow('最新版')
+  api.get.mockResolvedValueOnce({ data: [{ ...source, active: true }, { ...source, id: 28, previousId: source.id }] })
+  await expect(checkSource(9, source)).resolves.toBeUndefined()
   api.get.mockResolvedValueOnce({ data: [] })
   await expect(checkSource(9, source)).rejects.toThrow('最新版')
   api.get.mockResolvedValueOnce({ data: [source] }).mockResolvedValueOnce({

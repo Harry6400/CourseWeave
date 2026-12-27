@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { getKnowledgeGraph, getTeacherCourses, type KnowledgeNodeRecord } from '../../api/knowledge'
 import { editions } from '../../api/editions'
 import { getAllResources, type CourseResource } from '../../api/resources'
-import { readScope } from '../../resource/scope'
+import { readScope, retiredEditionIds } from '../../resource/scope'
 import { readKnowledgeIds } from '../../resource/materialPath'
 import type { Draft } from '../lesson'
 
@@ -14,7 +14,7 @@ export async function roomFiles(courseId: number, classId: number) {
     editions(courseId),
   ])
   const byId = new Map(versions.data.map((v) => [v.id, v]))
-  const replaced = new Set(versions.data.map((v) => v.previousId))
+  const replaced = retiredEditionIds(versions.data)
   const files = resources.filter((f) => {
     if (f.classId !== courseId && f.classId !== classId) return false
     if (replaced.has(f.id) || (!byId.has(f.id) && f.fileUrl?.startsWith('/api/resources/v1/editions/'))) return false
@@ -84,7 +84,7 @@ export function materialSelection(query: LocationQuery, ctx: Selection) {
     f.resourceTitle,
     f.fileName,
     f.knowledgeNodeIdsJson,
-    catalog.versions.get(f.id)?.version,
+    catalog.versions.get(f.id)?.citationVersion ?? catalog.versions.get(f.id)?.version,
   ])
   return {
     files,

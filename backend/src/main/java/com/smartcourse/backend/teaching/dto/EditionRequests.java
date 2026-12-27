@@ -10,6 +10,7 @@ public final class EditionRequests {
                                Integer revision, Long version) {}
     public record Upload(Long courseId, String resourceTitle, String resourceType, Long previousId, Long previousVersion,
                          Long catalogNodeId, List<Long> audience, List<Long> knowledgeNodeIds, Integer durationSeconds,
-                         boolean downloadEnabled, Boolean draft) {}
-    public record Edit(Long version, List<Long> audience, UpdateResourceRequest metadata, Boolean draft) {}
+                         boolean downloadEnabled, Boolean draft, String seriesVersion, boolean keepScope) {}
+    public record Edit(Long version, List<Long> audience, UpdateResourceRequest metadata, Boolean draft, String seriesVersion, Boolean keepScope) {}
+    public record Adopt(String seriesVersion, List<Long> classIds) {}
 }

@@ -154,8 +154,12 @@ class LessonLibraryTest extends RegisteredTeacherTest {
         });
         files.confirm(auth, course, upload.id(), new Check(upload.version(), List.of(0), "讲解"));
         assertThat(library.preview(auth, course, room, id).files().get(0).changed()).isTrue();
-        files.upload(auth, course, "换版讲义", "DOC", upload.id(), null, List.of(course), null,
+        files.upload(auth, course, "其他班的换版讲义", "DOC", upload.id(), null, List.of(course), null,
                 null, true, true, false, sample, null);
+        assertThat(library.preview(auth, course, room, id).files().get(0).available()).isTrue();
+        var source = files.list(auth, course).getData().stream().filter(f -> f.id().equals(upload.id())).findFirst().orElseThrow();
+        files.upload(auth, course, "本班换版讲义", "DOC", upload.id(), null, source.version(), false, List.of(room),
+                null, null, true, true, false, sample, null, source.seriesVersion(), false);
         rejects(409, () -> library.capture(auth, course, room, command("KEEP", receipt.revision(), "目标", List.of(upload.id()))));
         graph.deleteNode(auth, node, 1L);
         var after = library.preview(auth, course, room, id);
@@ -166,6 +170,24 @@ class LessonLibraryTest extends RegisteredTeacherTest {
         assertThat(after.graphVersion()).isEqualTo(2);
         assertThat(after.draft().graphVersion()).isOne();
         rejects(409, () -> library.capture(auth, course, room, command("KEEP", receipt.revision(), "目标", List.of())));
+    }
+
+    @Test void replacingTheOtherRoomDoesNotInvalidateAnUnchangedLessonOrHideItsSourceHistory() {
+        var sample = new MockMultipartFile("file", "joins.txt", "text/plain", "多键连接".getBytes(StandardCharsets.UTF_8));
+        var shared = files.upload(auth, course, "共同讲义", "DOC", null, null, null, null,
+                null, true, true, false, sample, null).getData();
+        var receipt = library.capture(auth, course, room, command("KEEP", 0, "目标", List.of(shared.id())));
+        files.upload(auth, course, "其他班的例子", "DOC", shared.id(), null, List.of(course), null,
+                null, true, true, false, sample, null);
+        var result = library.preview(auth, course, room, receipt.summary().id());
+        assertThat(result.files()).singleElement().satisfies(file -> {
+            assertThat(file.available()).isTrue();
+            assertThat(file.changed()).isFalse();
+        });
+        var current = files.list(auth, course).getData().stream().filter(file -> file.id().equals(shared.id())).findFirst().orElseThrow();
+        assertThat(current.version()).isGreaterThan(current.citationVersion());
+        assertThat(library.history(auth, course, room, shared.id(), current.version()).items()).hasSize(1);
+        rejects(409, () -> library.history(auth, course, course, shared.id(), current.version()));
     }
 
     @Test void invalidDraftAndFullNotebookRollBackTogether() {
