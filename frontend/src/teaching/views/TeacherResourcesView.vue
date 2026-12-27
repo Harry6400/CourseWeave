@@ -1811,7 +1811,7 @@ const courseChoices = computed(() => courseOptions.value.map(c => ({ value: c.id
   padding: 0;
   cursor: pointer;
 }
-.resource-page :is(button, a, input):focus-visible,
+.resource-page :is(button, a):focus-visible,
 .resource-uploader :deep(.el-upload:focus-visible) {
   outline: 3px solid var(--blue);
   outline-offset: 2px;

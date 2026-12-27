@@ -15,11 +15,6 @@
   box-shadow: 0 0 0 1px #bdceec inset;
 }
 .teaching-select .el-select__wrapper.is-hovering:not(.is-disabled) { box-shadow: 0 0 0 1px #829ede inset }
-.teaching-select .el-select__wrapper.is-focused {
-  outline: 2px solid #355cc1; outline-offset: 0;
-  box-shadow: 0 0 0 4px rgb(37 80 188 / 9%);
-}
-.teaching-select .el-select__wrapper.is-focused input:focus-visible { outline: none }
 .teaching-select .el-select__wrapper.is-disabled .el-select__placeholder { color: var(--muted) }
 .teaching-select .el-select__placeholder { color: var(--ink); font-weight: 500; }
 .teaching-select .el-select__placeholder.is-transparent { color: var(--muted) }

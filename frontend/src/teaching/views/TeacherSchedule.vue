@@ -451,8 +451,6 @@ button:where(:not(.el-button)):hover, a:hover { color: var(--blue-dark); text-de
   border-radius: 8px; padding: 3px 12px; min-height: 38px; box-shadow: inset 0 0 0 1px #bdceec;
 }
 .date :deep(.el-input__wrapper:hover), .lesson-form :deep(.el-input__wrapper:hover) { box-shadow: inset 0 0 0 1px #829ede; }
-.date :deep(.el-input__wrapper:focus-within), .lesson-form :deep(.el-input__wrapper:focus-within) { outline: 2px solid #355cc1; outline-offset: 0; box-shadow: 0 0 0 4px rgb(37 80 188 / 9%); }
-.date :deep(input:focus-visible), .lesson-form :deep(.el-input__wrapper input:focus-visible) { outline: none; }
 .date :deep(.el-input__inner) { color: var(--ink); cursor: pointer; font-weight: 600; }
 .date :deep(.el-input__icon), .lesson-form :deep(.el-input__icon) { color: #59729c; font-size: 16px; }
 h1, h2, p { margin: 0; }
@@ -562,7 +560,7 @@ em { color: #8b4d11; font-size: 12px; font-style: normal; background: #fff3db; b
 @container (max-width: 785px) {
   .teaching-select.compact-chapter { display: block; margin-top: 15px; width: 65%; }
   .compact-chapter :deep(.el-select__wrapper) { background-color: #163f9f; box-shadow: inset 0 0 0 1px #ffffff99; }
-  .compact-chapter :deep(.el-select__wrapper.is-focused) { outline-color: white; }
+  .compact-chapter :deep(.el-select__wrapper:focus-within) { outline-color: white; }
   .compact-chapter :deep(:is(.el-select__placeholder, .el-select__caret, input, .el-select__prefix)) { color: white; }
   .cols { margin-top: 14px; }
   .cover.selectable h2 { display: none; }

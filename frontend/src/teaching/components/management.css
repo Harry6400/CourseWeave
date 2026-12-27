@@ -20,9 +20,6 @@ div.teaching-page[class] {
   min-height: 38px;
   border-radius: 8px;
 }
-.teaching-page .filter-form :is(.el-input__wrapper.is-focus,.el-select__wrapper.is-focused) {
-  outline: 2px solid var(--blue);
-}
 .teaching-page .table-card .table-toolbar { flex-wrap: wrap;gap: 10px;padding: 18px 22px }
 .teaching-page .el-card :is(.table-toolbar,.filter-actions,.catalog-toolbar) .el-button {
   height: 38px;
@@ -109,7 +106,6 @@ div.teaching-page.manage-view {
 .manage-view .el-button:not(.is-text,.is-link,.el-button--small) { height: 38px; border-radius: 8px }
 .manage-view .el-button.is-link { min-height: 32px }
 .manage-view :is(.el-input__wrapper,.el-select__wrapper) { min-height: 38px; border-radius: 8px; box-sizing: border-box }
-.manage-view .el-select__wrapper.is-focused, .manage-view .el-input__wrapper.is-focus { outline: 2px solid #486fd0; outline-offset: 1px }
 .manage-view .el-input__inner::placeholder, .manage-view .el-select__placeholder.is-transparent { color: #72809b }
 .manage-view :is(.row-actions,.button-row,.filter-strip,.panel-heading,.selection-bar,.panel-actions) {
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px;

@@ -102,7 +102,10 @@ input {
   outline: none;
   height: 36px;
 }
-form:focus-within,
+form:has(> input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
 button:focus-visible,
 a:focus-visible {
   outline: 3px solid #486fd0;
