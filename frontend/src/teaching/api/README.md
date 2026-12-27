@@ -22,7 +22,11 @@
 
 ## 任务关联预检
 
-提供方为课程组，调用方为任务编辑和发布模块。以教师身份请求 `POST /api/knowledge/validate-task`，使用 JSON。
+课程组提供校验，联合版任务页通过[教学公共出口](../public.ts)逐班请求 `POST /api/knowledge/v1/references/validate`。以教师身份传入当前图谱版本和选点，例如 `{"courseId":7,"classId":8,"graphVersion":12,"knowledgeNodeIds":[11,12]}`。返回的 `data` 包含课程、班级、版本和核对后的 `nodes`。预检通过不保证提交时图谱仍然有效。
+
+发布或修改已发布任务时，评估组后端通过 [TaskKnowledge](../../../../backend/src/main/java/com/smartcourse/backend/common/TaskKnowledge.java) 调用教学引用服务，在同一事务内锁定课程、复查版本、保存引用快照。按 `GET /api/knowledge/v1/references/{referenceId}?courseId=7` 可回查发布时选点。快照保留当时内容，不保证原始节点以后不会变更或删除。详见[任务保存与发布](../../../assessment/README.md#任务保存与发布)。
+
+旧接口 `POST /api/knowledge/validate-task` 仍接受不带版本的 JSON，供已有调用方预检。
 
 ```json
 {"courseId":7,"classId":8,"knowledgeNodeIds":[11,12,11]}
@@ -35,7 +39,7 @@
 ```
 
 - 核对登录教师、课程、教学班和至少一个已确认的本课程知识点。空选择、跨课、未确认和已删除的节点均失败。不能只提交名称。调用方同时检查 HTTP 状态和响应 code，失败保留原草稿并显示 message。
-- 此接口只校验，不写任务，也不会预留节点。最终发布仍须在发布写入时复核，固定当时的任务与知识点版本，并建立已发布引用的删除保护。任务中心和评估侧旧示例尚未接通。
+- 两个预检接口都不写任务或预留节点。旧预检结果不能代替发布时需要的图谱版本。
 - 不能把此接口当作学生作答记录或成绩来源。学生没有回应时保持未知。
 
 ## 资料核对

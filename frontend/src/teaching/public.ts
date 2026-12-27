@@ -2,4 +2,5 @@
 export { getClasses, getClassDetail, getClassStudents, type TeachingClass, type ClassStudent } from './api/classes'
 export { getTeacherStudents, type TeacherStudent } from './api/teacherStudents'
 export { getResources, createResource, uploadFile, type CourseResource } from './api/resources'
-export { getKnowledgeGraph } from './api/knowledge'
+export { getKnowledgeGraph, type KnowledgeGraphData } from './api/knowledge'
+export { validateReference, type ReferenceRequest } from './api/references'

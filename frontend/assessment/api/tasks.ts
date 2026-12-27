@@ -3,6 +3,9 @@ import request from '../../src/api/request'
 export interface LearningTask {
   id: number
   classId: number
+  courseId?: number | null
+  graphVersion?: number | null
+  referenceId?: number | null
   catalogNodeId?: number | null
   paperId?: number | null
   creatorId: number
@@ -54,6 +57,8 @@ export function getTaskDetail(taskId: number) {
 
 export function createTask(data: {
   classId: number
+  courseId: number
+  graphVersion: number
   catalogNodeId?: number | null
   creatorId: number
   taskTitle: string
@@ -74,6 +79,8 @@ export function createTask(data: {
 }
 
 export function updateTask(taskId: number, data: {
+  courseId?: number
+  graphVersion?: number
   catalogNodeId?: number | null
   taskTitle?: string
   taskType?: string

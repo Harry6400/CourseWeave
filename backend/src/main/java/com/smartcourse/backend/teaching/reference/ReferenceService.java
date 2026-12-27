@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartcourse.backend.common.BusinessException;
+import com.smartcourse.backend.common.TaskKnowledge;
 import com.smartcourse.backend.entity.KnowledgeNode;
 import com.smartcourse.backend.teaching.dto.KnowledgeReferenceRequest;
 import com.smartcourse.backend.teaching.knowledge.GraphRevisions;
@@ -18,10 +19,11 @@ import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class ReferenceService {
+public class ReferenceService implements TaskKnowledge {
     public record Evidence(Long id, String nodeName, String nodeCode, Long catalogNodeId, String description,
                            String sourceType, String sourceLocation, String sourceQuote) {
         static Evidence from(KnowledgeNode n) {
@@ -69,6 +71,16 @@ public class ReferenceService {
         }
         return new Selection(course.id(), target.getId(), target.getClassName(), request.graphVersion(),
                 selected.stream().map(Evidence::from).toList());
+    }
+
+    // The course locks and the snapshot must survive until the task writer commits or rolls back.
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Confirmed confirmForTask(String authorization, Long courseId, Long classId,
+                                    Long graphVersion, List<Long> knowledgeNodeIds) {
+        var receipt = confirm(authorization,
+                new KnowledgeReferenceRequest(courseId, classId, graphVersion, knowledgeNodeIds));
+        return new Confirmed(receipt.id(), receipt.selection().nodes().stream().map(Evidence::id).toList());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
