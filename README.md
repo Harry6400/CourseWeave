@@ -32,27 +32,33 @@ npm ci
 npm run dev
 ```
 
-打开 [教师端](http://127.0.0.1:5173)，点击「立即注册」。本地开发默认关闭邮件发送，使用示例邮箱，在后端终端查找本次注册的 `verification code`。用工号登录，从工作台开设课程，再进入教学班管理。首次开课会创建默认班级，可以改名。最早建立的教学班 ID 用作目录、图谱和课程资源的标识，当前保留该班，避免删除后关联失效。
+打开 [教师端](http://127.0.0.1:5173)，点击「注册教师账号」。本地开发默认关闭邮件发送，使用示例邮箱，在后端终端查找本次注册的 `verification code`。用工号登录，从工作台开设课程，再进入教学班管理。首次开课会创建默认班级，可以改名。最早建立的教学班 ID 用作目录、图谱和课程资源的标识，当前保留该班，避免删除后关联失效。
 
 默认使用本机 H2 文件库，数据和上传文件分别保存在 `backend/data/` 和 `backend/uploads/`，均不入库。后端监听 127.0.0.1:8080，Vite 转发 `/api` 和 `/uploads`。可通过 `COURSEWEAVE_BACKEND` 指定本地后端地址。原型沿用简化的用户标识和权限校验，仅限本机合成数据开发，不要公网部署或导入真实师生信息。
 
 ## 代码与协作范围
 
-基础代码来自协作组提供的上学期工程，保留 Web 教师端和相应后端。学生端、鸿蒙端、原始配置、数据脚本、上传文件和编译产物未引入。工作台当前的课程概览由课程大脑组维护。
+基础代码来自协作组提供的上学期工程，保留 Web 教师端和相应后端。学生端、鸿蒙端、原始配置、数据脚本、上传文件和编译产物未引入。
 
 | 模块 | 页面 | 主要接口 |
 |---|---|---|
+| [教学日程与调课](backend/src/main/java/com/smartcourse/backend/teaching/schedule/README.md) | `/teacher/workbench?view=schedule` | `/api/classes/v1/schedule` |
+| [备课审阅与交接](backend/src/main/java/com/smartcourse/backend/teaching/assistant/README.md) | `/teacher/assistant` | `/api/knowledge/v1/assistant` |
 | 课程管理与目录 | `/teacher/courses` | `/api/classes`、`/api/ai/course-catalog-draft` |
 | 班级管理 | `/teacher/classes` | `/api/classes/{classId}/students` |
 | 学生管理 | `/teacher/students` | `/api/teacher/students`、`/api/foundation` |
-| 教学资源 | `/teacher/resources` | `/api/resources`、`/api/files/upload` |
+| [教学资源与班级版本](backend/src/main/java/com/smartcourse/backend/teaching/MATERIALS.md) | `/teacher/resources`、`/teacher/compare` | `/api/resources`、`/api/resources/v1/editions` |
 | 知识图谱 | `/teacher/knowledge-graph` | `/api/knowledge/graph`、`/api/knowledge/nodes`、`/api/knowledge/edges` |
 
-运行后可查看 [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html) 和 [OpenAPI JSON](http://127.0.0.1:8080/v3/api-docs)。
+教学日程随账号保存。旧课次需要在原浏览器按班打开「本机记录」，核对后手动导入。独立的文枢 CLI 默认连接演示端口 18121，连接本仓库时将 `WENSHU_BASE_URL` 设为教学版 `http://127.0.0.1:8080` 或联合版 `http://127.0.0.1:8081`。网页可独立使用。
+
+接口示例见 [课程侧接口说明](frontend/src/teaching/api/README.md)。运行后可查看 [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html) 和 [OpenAPI JSON](http://127.0.0.1:8080/v3/api-docs)。
 
 ### 联合开发待办
 
-四个评估模块已从原工程按需提取。默认构建不注册这些页面和接口。任务中心拟联合开发，旧页面和提交代码在评估组目录，课程组负责知识点与资料来源。任务主记录和发布服务的最终归属待三组确认。按 T6-1 任务书及课件第 7 页，发布每个任务必须关联至少一个知识点。联调时需与评估组确认任务类型、课程及班级标识、知识点 ID 列表和发布校验，再验证学生端能读取任务。旧任务和题库仍使用示例知识点，正式关联尚未接通。
+四个评估模块已从原工程按需提取。默认构建不注册这些页面和接口。任务中心拟联合开发，旧页面和提交代码在评估组目录，课程组负责知识点与资料来源。任务主记录和发布服务的最终归属待三组确认。按 T6-1 任务书及课件第 7 页，发布每个任务必须关联至少一个知识点。教师交接包和学习要求均为 `published=false`，下载不会发布任务。教师包可能包含答案和解析，仅供教师核对。
+
+**联合版任务中心仅限合成数据联调。** 旧页面仍有示例知识点，写入接口可接受空关联或无效 ID。读取任务列表可能将同一教师其他班级的草稿或已关闭任务改成已发布。正式发题前须修复列表读取时的状态变更，在发布写入时复核课程、班级、图谱版本和知识点，再验证学生端读取。
 
 ### 模型能力
 
@@ -60,25 +66,27 @@ npm run dev
 
 | 变量 | 用途 |
 |---|---|
-| `AI_PROVIDER` | `direct` 使用兼容 Chat Completions 的服务，`dify` 显式使用 Dify，默认 `disabled` |
-| `AI_BASE_URL` | 例如 `https://example.invalid/v1`，替换为服务商地址。后端追加 `/chat/completions`，仅 localhost 和 127.0.0.1 可使用 HTTP |
-| `AI_MODEL` | 提供商的模型标识，需支持 system/user 消息、temperature、max_tokens 和非流式文本结果 |
+| `AI_PROVIDER` | 默认 `disabled`。直连可选 `direct` 或 `responses`，使用 Dify 时选 `dify` |
+| `AI_BASE_URL` | 例如 `https://example.invalid/v1`。直连模式下后端分别追加 `/chat/completions` 或 `/responses` |
+| `AI_MODEL` | 提供商的模型标识，需与选定的接口协议匹配 |
 | `AI_API_KEY` | 后端用作 Bearer 凭据。发生错误时不自动切换服务或重试 |
 
 Dify 另配 `DIFY_BASE_URL` 和 `DIFY_API_KEY`，可分别用 `DIFY_KNOWLEDGE_GRAPH_WORKFLOW_KEY`、`DIFY_COURSE_CATALOG_WORKFLOW_KEY` 指定工作流。工作流需接收 `system_prompt` 以及 `course_context` 或 `catalog_context`，按提示词返回结构化文本。切换配置须重启后端。
 
-**试用方法**　在空图谱点击「AI 生成图谱」，选择一份允许外发的材料。目录页可选择「从大纲导入」。支持 PPTX、可复制文字的 PDF（最多 150 页）、DOCX、UTF-8 TXT / MD。单文件上限 20 MB，正文含定位标记上限 24,000 字符。扫描件需另做 OCR。按页或非空文本段标记来源。目录发送正文，图谱另附课程名称。文件只在本次请求中解析，正式节点保存引用片段和位置。仅使用合成资料，避免敏感信息进入模型或演示库。
+**本地试用**　在知识图谱点击「从材料构图」或「从材料增补」，选择「本地提取」，粘贴双表案例并生成预览。核对节点、原句和先修方向后再选取导入。材料解析支持 PPTX、可复制文字的 PDF（最多 150 页）、DOCX、UTF-8 TXT / MD。单文件上限 20 MB，解析正文含定位标记最多 240,000 字符。各功能另有单批限制。扫描件需另做 OCR。
 
 | 操作 | 本机教师端接口与行为 |
 |---|---|
-| 生成图谱预览 | `POST /api/ai/knowledge-graph-draft` 改用 multipart 表单 `courseId`、`file`。返回 `data.id` 和 `data.draft`。每个节点要有可核对的原句和页或段号，拒绝重复编码、错误端点和先修环 |
-| 确认导入 | `POST /api/ai/knowledge-graph-draft/{id}/confirm?courseId=…` 按服务端预览一次性写入节点、父级和边。仅限空图谱，已有内容不覆盖。取消不写正式数据。预览仅驻留单进程内存，最多 64 份，有效 15 分钟，重启或被淘汰后需重新生成 |
+| 本地提取 | `POST /api/ai/knowledge-graph-draft/local` 以 multipart 提交 `courseId` 和 `file`，不调用外部模型。核对预览后向 `POST /api/ai/knowledge-graph-draft/{id}/confirm-selection?courseId=…` 提交节点编码与关系序号 |
+| 模型预检 | `POST /api/ai/knowledge-graph-draft/jobs` 先在本地预检。确认材料可外发和批次数后才调用 `POST /api/ai/knowledge-graph-draft/jobs/{id}/start`。可能产生费用 |
+| 同步模型接口 | 保留 `POST /api/ai/knowledge-graph-draft`。相应的 `/{id}/confirm` 可按节点编码确认追加，兼容旧版整批导入。预览失效后须重新生成 |
 | 读取图谱 | `GET /api/knowledge/graph?courseId=…` 需要课程 ID 和本机教师登录标识。节点的 `sourceLocation` 和 `sourceQuote` 用于核对初始来源。该接口尚未面向学生开放 |
 | 生成目录 | `POST /api/ai/course-catalog-draft` 同样用 multipart。核对章节后追加为未发布内容 |
 
-图谱仅做整批确认，原文存在不等于推断正确。资源页的「匹配」只按标题、描述和文件名匹配已有知识点，旧的 `knowledge-extract` 暂返回未开放。资源正文打标、视频时间段定位、资料版本和图谱增量合并仍待实现。自动化测试和本机演示使用模拟模型，外部供应商的兼容性、效果、费用与 Dify 工作流仍需分别验证。
+已保存资料可用 `POST /api/ai/knowledge-extract` 重新匹配知识点。正文命中、视频时间定位和模型生成的关系都需要教师核对。版本资料可按班沿用旧版或采用新版，草稿不改变原有班级的可见内容。外部模型的兼容性、效果、费用和 Dify 工作流需分别验证。
 
 ## 验证
 
 - 在 `frontend/` 运行 `npm test` 和 `npm run build`，检查路由、请求处理、用户状态、类型和生产构建。
 - 在 `backend/` 运行 `mvn test`，检查接口范围、同课多班、文档解析、引用校验和导入。直连协议测试在回环地址启动临时 HTTP 服务，验证模型名、认证、禁用状态和限流处理，无需供应商凭据。
+- 联合版另在 `frontend/` 运行 `npm run test:assessment` 和 `npm run build:assessment`，在 `backend/` 运行 `mvn -Passessment package`。
