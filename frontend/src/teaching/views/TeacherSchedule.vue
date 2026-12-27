@@ -162,6 +162,14 @@ const keyMatches = (a: Lesson, b: Lesson) => a.classId === b.classId && a.time =
 const sameLesson = (a: Lesson, b: Lesson) => keyMatches(a,b) && a.chapterId === b.chapterId && a.room === b.room
 const draft = ref<Lesson>({ date: '', time: '', classId: 0, chapterId: 0, room: '' })
 const warning = ref('')
+const lessonTime = /^([01]\d|2[0-3]):[0-5]\d$/
+let timeBeforeEdit = ''
+function editTime(event: Event) {
+  // The spinner can emit its initial value after a paste. Keep it in sync
+  // with complete times, leaving incomplete edits to the picker.
+  const input = event.target
+  if (input instanceof HTMLInputElement && lessonTime.test(input.value)) draft.value.time = input.value
+}
 function selectDay(date: string, classId?: number) {
   if (!date || !weekOf(date).includes(date)) return
   day.value = date
@@ -201,7 +209,7 @@ function save(remove = false) {
     warning.value = '课程或班级已变化，请重新核对后再试。'
     return
   }
-  if (!remove && (!entry.date || !weekOf(entry.date).includes(entry.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.time))) {
+  if (!remove && (!entry.date || !weekOf(entry.date).includes(entry.date) || !lessonTime.test(entry.time))) {
     warning.value = '请填写有效的日期和开始时间。'
     return
   }
@@ -403,9 +411,10 @@ useTeachingContext(() => current.value && anchor.value && !loading.value ? {
             <ElDatePicker v-model="draft.date" aria-label="课次日期" type="date" :clearable="false"
               value-format="YYYY-MM-DD" format="YYYY-MM-DD" :popper-options="pickerOptions" :show-arrow="false" popper-class="teaching-calendar" />
           </div>
-          <div class="field">
+          <div class="field" @focusin="timeBeforeEdit = draft.time" @input="editTime"
+            @keydown.esc.capture="draft.time = timeBeforeEdit">
             <span>开始时间</span>
-            <ElTimePicker v-model="draft.time" aria-label="开始时间" :clearable="false"
+            <ElTimePicker v-model="draft.time" aria-label="开始时间" :clearable="false" @change="timeBeforeEdit = draft.time"
               format="HH:mm" value-format="HH:mm" :popper-options="pickerOptions" :show-arrow="false" popper-class="teaching-time" />
           </div>
           <div class="field">
