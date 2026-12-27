@@ -134,7 +134,19 @@ button {
   background: var(--blue-dark);
 }
 
-:focus-visible { outline: 3px solid #d7932c; outline-offset: 2px; }
+/* Element Plus puts focus on an input inside the visible control. Keep the
+   focus indicator on the complete field, including its icons and suffix. */
+:focus-visible:not(:where(.el-select__input, .el-input__inner, .el-range-input, .el-textarea__inner)) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.el-form-item.is-error { --field-focus: var(--el-color-danger); }
+.el-select__wrapper:focus-within,
+.el-input__wrapper:focus-within,
+.el-textarea__inner:focus-visible {
+  outline: 2px solid var(--field-focus, var(--blue));
+  outline-offset: -2px;
+}
 button:disabled { cursor: not-allowed; }
 button, a { touch-action: manipulation; }
 .el-dialog, .el-drawer, .el-overlay { overscroll-behavior: contain; }

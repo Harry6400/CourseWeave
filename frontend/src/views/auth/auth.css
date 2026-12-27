@@ -41,11 +41,12 @@
 .auth-panel :is(.field-icon, .visibility-btn) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; }
 .auth-panel .school-picker { flex: 1; min-width: 0; }
 .auth-panel .school-picker .el-select__wrapper {
+  /* The registration field already highlights its icon, label and selector together. */
+  outline: none;
   box-shadow: none; min-height: 44px; padding: 0; background: transparent; font: inherit;
 }
 .auth-panel .school-picker .el-select__placeholder { color: var(--ink); }
 .auth-panel .school-picker .el-select__placeholder.is-transparent, .auth-panel .school-picker .el-select__caret { color: var(--muted); }
-.auth-panel .school-picker input:focus-visible { outline: none; }
 .auth-school-options.el-popper {
   border: 1px solid var(--line); border-radius: 11px; overflow: hidden;
   box-shadow: 0 5px 12px #2038640b, 0 12px 32px #2038641a;
