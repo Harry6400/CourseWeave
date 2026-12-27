@@ -38,6 +38,8 @@ public final class ApiRequests {
 
     public record CreateTaskRequest(
             @Schema(description = "班级 ID", example = "1") Long classId,
+            @Schema(description = "本班所属课程 ID，发布必填") Long courseId,
+            @Schema(description = "选点时读取的图谱版本，发布必填") Long graphVersion,
             @Schema(description = "课程目录节点 ID") Long catalogNodeId,
             @Schema(description = "创建人 ID", example = "1") Long creatorId,
             @Schema(description = "任务标题", example = "完成 Python 函数练习") String taskTitle,
@@ -121,7 +123,9 @@ public final class ApiRequests {
     }
 
     public record UpdateTaskRequest(
-            @Schema(description = "课程目录节点 ID") Long catalogNodeId,
+            @Schema(description = "重新选点时的课程 ID") Long courseId,
+            @Schema(description = "重新选点时的图谱版本") Long graphVersion,
+            @Schema(description = "课程目录节点 ID，省略保留原值，0 解除章节关联") Long catalogNodeId,
             @Schema(description = "任务标题") String taskTitle,
             @Schema(description = "任务类型") String taskType,
             @Schema(description = "任务说明") String description,

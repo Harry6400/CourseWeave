@@ -27,6 +27,9 @@ import com.smartcourse.backend.assessment.repository.QuestionRepository;
 import com.smartcourse.backend.assessment.repository.TaskSubmissionRepository;
 import com.smartcourse.backend.assessment.lookup.TeachingClassLookup;
 import com.smartcourse.backend.assessment.service.AiHomeworkGradingService;
+import com.smartcourse.backend.assessment.service.TaskPublication;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -53,6 +56,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TaskController {
 
     private final LearningTaskRepository learningTaskRepository;
+    private final TaskPublication publication;
     private final TaskSubmissionRepository taskSubmissionRepository;
     private final GradeItemRepository gradeItemRepository;
     private final ClassStudentLookup classStudentRepository;
@@ -66,6 +70,7 @@ public class TaskController {
 
     public TaskController(
             LearningTaskRepository learningTaskRepository,
+            TaskPublication publication,
             TaskSubmissionRepository taskSubmissionRepository,
             GradeItemRepository gradeItemRepository,
             ClassStudentLookup classStudentRepository,
@@ -77,6 +82,7 @@ public class TaskController {
             AiHomeworkGradingService aiHomeworkGradingService
     ) {
         this.learningTaskRepository = learningTaskRepository;
+        this.publication = publication;
         this.taskSubmissionRepository = taskSubmissionRepository;
         this.gradeItemRepository = gradeItemRepository;
         this.classStudentRepository = classStudentRepository;
@@ -88,80 +94,36 @@ public class TaskController {
         this.aiHomeworkGradingService = aiHomeworkGradingService;
     }
 
-    public ApiResponse<LearningTask> createTask(CreateTaskRequest request) {
-        return ApiResponse.success(saveTask(request, request.creatorId()));
-    }
-
-    public ApiResponse<PageResult<LearningTask>> listTasks(
-            Long classId,
-            String taskType,
-            String status,
-            String keyword,
-            Integer page,
-            Integer pageSize
-    ) {
-        String safeKeyword = keyword == null ? "" : keyword.trim();
-        List<LearningTask> records = learningTaskRepository.findAll().stream()
-                .filter(task -> !Boolean.TRUE.equals(task.getDeleted()))
-                .map(this::syncTaskStatus)
-                .filter(task -> classId == null || classId.equals(task.getClassId()))
-                .filter(task -> taskType == null || taskType.isBlank() || taskType.equals(task.getTaskType()))
-                .filter(task -> status == null || status.isBlank() || status.equals(task.getStatus()))
-                .filter(task -> safeKeyword.isBlank()
-                        || task.getTaskTitle().contains(safeKeyword)
-                        || (task.getDescription() != null && task.getDescription().contains(safeKeyword)))
-                .toList();
-        return ApiResponse.success(new PageResult<>(records, page, pageSize, (long) records.size()));
-    }
-
-    public ApiResponse<LearningTask> updateTask(Long taskId, UpdateTaskRequest request) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
-        applyTaskUpdate(task, request);
-        return ApiResponse.success(learningTaskRepository.save(task));
-    }
-
-    public ApiResponse<Void> deleteTask(Long taskId) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
-        task.setDeleted(true);
-        learningTaskRepository.save(task);
-        gradeItemRepository.deleteAll(gradeItemRepository.findByTaskId(taskId));
-        return ApiResponse.success();
-    }
-
     @PostMapping("/tasks")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ApiResponse<LearningTask> createTask(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestBody CreateTaskRequest request
     ) {
         Long teacherId = parseUserId(authorization);
         ensureTeacherClass(request.classId(), teacherId);
-        return ApiResponse.success(saveTask(request, teacherId));
-    }
-
-    private LearningTask saveTask(CreateTaskRequest request, Long creatorId) {
         LearningTask task = new LearningTask();
         task.setClassId(request.classId());
         task.setCatalogNodeId(request.catalogNodeId());
         task.setPaperId(request.paperId());
-        task.setCreatorId(creatorId);
+        task.setCreatorId(teacherId);
         task.setTaskTitle(request.taskTitle());
         task.setTaskType(request.taskType());
         task.setDescription(request.description());
         task.setResourceIdsJson(RequestMaps.json(request.resourceIds()));
-        task.setKnowledgeNodeIdsJson(RequestMaps.json(request.knowledgeNodeIds()));
+        publication.apply(authorization, task, request.status(), request.courseId(),
+                request.graphVersion(), request.knowledgeNodeIds());
         task.setStartAt(request.startAt());
         task.setDeadlineAt(request.deadlineAt());
         task.setSubmitMethod(request.submitMethod());
         task.setTotalScore(request.totalScore());
         task.setScoreComponent(request.scoreComponent());
         task.setAllowLateSubmit(Boolean.TRUE.equals(request.allowLateSubmit()));
-        task.setStatus(request.status());
-        return learningTaskRepository.save(task);
+        return ApiResponse.success(learningTaskRepository.save(task));
     }
 
     @GetMapping("/tasks")
+    @Transactional(readOnly = true)
     public ApiResponse<PageResult<LearningTask>> listTasks(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(required = false) Long classId,
@@ -172,13 +134,13 @@ public class TaskController {
             @RequestParam(defaultValue = "10") Integer pageSize
     ) {
         Long teacherId = parseUserId(authorization);
-        Set<Long> teacherClassIds = teacherClassIds(teacherId);
+        var teacherClassIds = teachingClassRepository.ownedClassIds(teacherId);
         String safeKeyword = keyword == null ? "" : keyword.trim();
-        List<LearningTask> records = learningTaskRepository.findAll().stream()
-                .filter(task -> !Boolean.TRUE.equals(task.getDeleted()))
-                .map(this::syncTaskStatus)
-                .filter(task -> teacherClassIds.contains(task.getClassId()))
-                .filter(task -> classId == null || classId.equals(task.getClassId()))
+        if (teacherClassIds.isEmpty() || (classId != null && !teacherClassIds.contains(classId))) {
+            return ApiResponse.success(new PageResult<>(List.of(), page, pageSize, 0L));
+        }
+        var scoped = classId == null ? teacherClassIds : List.of(classId);
+        List<LearningTask> records = learningTaskRepository.findByClassIdInAndDeletedFalse(scoped).stream()
                 .filter(task -> taskType == null || taskType.isBlank() || taskType.equals(task.getTaskType()))
                 .filter(task -> status == null || status.isBlank() || status.equals(task.getStatus()))
                 .filter(task -> safeKeyword.isBlank()
@@ -189,9 +151,9 @@ public class TaskController {
     }
 
     @PostMapping("/tasks/{taskId}/submissions")
+    @Transactional
     public ApiResponse<TaskSubmission> submitTask(@PathVariable Long taskId, @RequestBody SubmitTaskRequest request) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
+        LearningTask task = learningTaskRepository.lockForReview(taskId);
         TaskSubmission submission = taskSubmissionRepository.findByTaskIdAndStudentId(taskId, request.studentId())
                 .filter(item -> !Boolean.TRUE.equals(item.getDeleted()))
                 .orElseGet(TaskSubmission::new);
@@ -214,9 +176,7 @@ public class TaskController {
 
     @GetMapping("/tasks/{taskId}/submissions")
     public ApiResponse<List<TaskSubmission>> listSubmissions(@PathVariable Long taskId) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
-        syncTaskStatus(task);
+        requireTask(taskId);
         return ApiResponse.success(taskSubmissionRepository.findByTaskIdAndDeletedFalse(taskId));
     }
 
@@ -227,12 +187,14 @@ public class TaskController {
         return ApiResponse.success(examAttemptRepository.findByTaskIdOrderBySubmittedAtDesc(taskId));
     }
     @PutMapping("/submissions/{submissionId}/grade")
+    @Transactional
     public ApiResponse<TaskSubmission> gradeSubmission(
             @PathVariable Long submissionId,
             @RequestBody GradeSubmissionRequest request
     ) {
         TaskSubmission submission = taskSubmissionRepository.findById(submissionId)
                 .orElseThrow(() -> new BusinessException(4003, "提交记录不存在"));
+        LearningTask task = learningTaskRepository.lockForReview(submission.getTaskId());
         submission.setScore(request.score());
         submission.setTeacherComment(request.teacherComment());
         submission.setGradedBy(request.gradedBy());
@@ -240,8 +202,6 @@ public class TaskController {
         submission.setStatus("GRADED");
         TaskSubmission saved = taskSubmissionRepository.save(submission);
 
-        LearningTask task = learningTaskRepository.findById(saved.getTaskId())
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
         updateTaskReviewStatus(task);
 
         return ApiResponse.success(saved);
@@ -253,12 +213,12 @@ public class TaskController {
     }
 
     @PostMapping("/tasks/{taskId}/missing-grade")
+    @Transactional
     public ApiResponse<TaskSubmission> gradeMissingSubmission(
             @PathVariable Long taskId,
             @RequestBody Map<String, Object> body
     ) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
+        LearningTask task = learningTaskRepository.lockForReview(taskId);
         Long studentId = RequestMaps.longValue(body, "studentId");
         if (studentId == null) {
             throw new BusinessException(4002, "学生 ID 不能为空");
@@ -284,10 +244,11 @@ public class TaskController {
     }
 
     @PostMapping("/tasks/{taskId}/publish-grades")
+    @Transactional
     public ApiResponse<LearningTask> publishTaskGrades(@PathVariable Long taskId) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
+        LearningTask task = learningTaskRepository.lockForReview(taskId);
         LocalDateTime now = LocalDateTime.now();
+        if (isCompletionReviewTask(task) && isLate(task)) ensureCompletionGrades(task);
         Set<Long> publishedStudentIds = new HashSet<>();
 
         for (TaskSubmission submission : taskSubmissionRepository.findByTaskIdAndDeletedFalse(taskId)) {
@@ -331,25 +292,12 @@ public class TaskController {
         gradeItemRepository.save(gradeItem);
     }
 
-    private LearningTask syncTaskStatus(LearningTask task) {
-        updateTaskReviewStatus(task);
-        return task;
-    }
-
+    // Only called after an explicit submission or grading operation holding the task lock.
     private void updateTaskReviewStatus(LearningTask task) {
-        if ("GRADED".equals(task.getStatus())) {
-            return;
-        }
         LocalDateTime deadline = task.getDeadlineAt();
-        if (deadline == null || LocalDateTime.now().isBefore(deadline)) {
-            task.setStatus("PUBLISHED");
-            learningTaskRepository.save(task);
-            return;
-        }
+        if (deadline == null || LocalDateTime.now().isBefore(deadline)) return;
         if (isCompletionReviewTask(task)) {
-            ensureCompletionGrades(task);
             task.setStatus("READY_TO_PUBLISH");
-            learningTaskRepository.save(task);
             return;
         }
         List<TaskSubmission> submissions = taskSubmissionRepository.findByTaskIdAndDeletedFalse(task.getId());
@@ -359,7 +307,6 @@ public class TaskController {
         boolean hasPendingAttempt = attempts.stream()
                 .anyMatch(item -> item.getStudentId() != null && !"GRADED".equals(item.getStatus()));
         task.setStatus(hasPendingSubmission || hasPendingAttempt ? "PUBLISHED" : "READY_TO_PUBLISH");
-        learningTaskRepository.save(task);
     }
 
     private boolean isCompletionReviewTask(LearningTask task) {
@@ -421,12 +368,15 @@ public class TaskController {
 
     @GetMapping("/tasks/{taskId}")
     public ApiResponse<LearningTask> getTask(@PathVariable Long taskId) {
-        LearningTask task = learningTaskRepository.findById(taskId)
-                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
-        syncTaskStatus(task);
-        return ApiResponse.success(task);
+        return ApiResponse.success(requireTask(taskId));
     }
 
+
+    private LearningTask requireTask(Long taskId) {
+        return learningTaskRepository.findById(taskId)
+                .filter(task -> !Boolean.TRUE.equals(task.getDeleted()))
+                .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
+    }
 
     @GetMapping("/tasks/{taskId}/exam-paper")
     public ApiResponse<Map<String, Object>> getTaskExamPaper(@PathVariable Long taskId) {
@@ -523,6 +473,7 @@ public class TaskController {
     }
 
     @PutMapping("/tasks/{taskId}")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ApiResponse<LearningTask> updateTask(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable Long taskId,
@@ -530,13 +481,20 @@ public class TaskController {
     ) {
         Long teacherId = parseUserId(authorization);
         LearningTask task = findTeacherTask(taskId, teacherId);
+        publication.apply(authorization, task, request.status(), request.courseId(),
+                request.graphVersion(), request.knowledgeNodeIds());
         applyTaskUpdate(task, request);
         return ApiResponse.success(learningTaskRepository.save(task));
     }
 
     private void applyTaskUpdate(LearningTask task, UpdateTaskRequest request) {
-        task.setCatalogNodeId(request.catalogNodeId());
-        task.setPaperId(request.paperId());
+        // A status-only publish must not detach the draft's chapter or paper.
+        if (request.catalogNodeId() != null) {
+            task.setCatalogNodeId(request.catalogNodeId() == 0 ? null : request.catalogNodeId());
+        }
+        if (request.paperId() != null || (request.taskType() != null && !"EXAM".equals(request.taskType()))) {
+            task.setPaperId(request.paperId());
+        }
         if (request.taskTitle() != null) {
             task.setTaskTitle(request.taskTitle());
         }
@@ -548,9 +506,6 @@ public class TaskController {
         }
         if (request.resourceIds() != null) {
             task.setResourceIdsJson(RequestMaps.json(request.resourceIds()));
-        }
-        if (request.knowledgeNodeIds() != null) {
-            task.setKnowledgeNodeIdsJson(RequestMaps.json(request.knowledgeNodeIds()));
         }
         if (request.startAt() != null) {
             task.setStartAt(request.startAt());
@@ -570,12 +525,10 @@ public class TaskController {
         if (request.allowLateSubmit() != null) {
             task.setAllowLateSubmit(request.allowLateSubmit());
         }
-        if (request.status() != null) {
-            task.setStatus(request.status());
-        }
     }
 
     @DeleteMapping("/tasks/{taskId}")
+    @Transactional
     public ApiResponse<Void> deleteTask(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable Long taskId
@@ -589,9 +542,8 @@ public class TaskController {
     }
 
     private LearningTask findTeacherTask(Long taskId, Long teacherId) {
-        Set<Long> teacherClassIds = teacherClassIds(teacherId);
-        return learningTaskRepository.findById(taskId)
-                .filter(task -> !Boolean.TRUE.equals(task.getDeleted()))
+        var teacherClassIds = teachingClassRepository.ownedClassIds(teacherId);
+        return learningTaskRepository.lockTask(taskId)
                 .filter(task -> teacherClassIds.contains(task.getClassId()))
                 .orElseThrow(() -> new BusinessException(4001, "任务不存在"));
     }
@@ -600,21 +552,13 @@ public class TaskController {
         if (classId == null) {
             throw new BusinessException(400, "班级不能为空");
         }
-        teachingClassRepository.findById(classId)
-                .filter(teachingClass -> !Boolean.TRUE.equals(teachingClass.getDeleted()))
-                .filter(teachingClass -> teacherId.equals(teachingClass.getTeacherId()))
-                .orElseThrow(() -> new BusinessException(404, "班级不存在"));
-    }
-
-    private Set<Long> teacherClassIds(Long teacherId) {
-        return teachingClassRepository.findByTeacherIdAndDeletedFalse(teacherId).stream()
-                .filter(teachingClass -> !"IMPORTED".equals(teachingClass.getClassType()))
-                .map(TeachingClass::getId)
-                .collect(Collectors.toSet());
+        if (!teachingClassRepository.ownedClassIds(teacherId).contains(classId)) {
+            throw new BusinessException(404, "班级不存在");
+        }
     }
 
     private Long parseUserId(String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer user-")) {
+        if (authorization == null || !authorization.matches("Bearer user-[1-9][0-9]{0,17}")) {
             throw new BusinessException(401, "未登录或登录已过期");
         }
         return Long.valueOf(authorization.substring("Bearer user-".length()));

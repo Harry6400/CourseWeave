@@ -38,6 +38,16 @@ public class LearningTask extends BaseEntity {
     @Column(name = "knowledge_node_ids_json", columnDefinition = "text")
     private String knowledgeNodeIdsJson;
 
+    // Null on legacy tasks. A local example ID alone cannot identify a teaching reference.
+    @Column(name = "course_id")
+    private Long courseId;
+
+    @Column(name = "graph_version")
+    private Long graphVersion;
+
+    @Column(name = "reference_id")
+    private Long referenceId;
+
     @Column(name = "start_at")
     private LocalDateTime startAt;
 
@@ -62,6 +72,13 @@ public class LearningTask extends BaseEntity {
     public Long getClassId() {
         return classId;
     }
+
+    public Long getCourseId() { return courseId; }
+    public void setCourseId(Long courseId) { this.courseId = courseId; }
+    public Long getGraphVersion() { return graphVersion; }
+    public void setGraphVersion(Long graphVersion) { this.graphVersion = graphVersion; }
+    public Long getReferenceId() { return referenceId; }
+    public void setReferenceId(Long referenceId) { this.referenceId = referenceId; }
 
     public void setClassId(Long classId) {
         this.classId = classId;

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -362,10 +363,12 @@ public class QuestionController {
     }
 
     @PostMapping("/exam-papers/{paperId}/attempts")
+    @Transactional
     public ApiResponse<ExamAttempt> submitExam(@PathVariable Long paperId, @RequestBody SubmitExamRequest request) {
         examPaperRepository.findById(paperId)
                 .orElseThrow(() -> new BusinessException(404, "数据不存在"));
         Long taskId = request.taskId();
+        var task = learningTaskRepository.lockForReview(taskId);
         Long studentId = request.studentId();
         examAttemptRepository.findByTaskIdAndStudentId(taskId, studentId)
                 .ifPresent(existing -> {
@@ -387,15 +390,17 @@ public class QuestionController {
         attempt.setTotalScore(objectiveScore);
         attempt.setStatus("SUBMITTED");
         ExamAttempt saved = examAttemptRepository.save(attempt);
-        updateExamTaskReviewStatus(taskId);
+        updateExamTaskReviewStatus(task);
 
         return ApiResponse.success(saved);
     }
 
     @PutMapping("/exam-attempts/{attemptId}/grade")
+    @Transactional
     public ApiResponse<ExamAttempt> gradeExamAttempt(@PathVariable Long attemptId, @RequestBody Map<String, Object> body) {
         ExamAttempt attempt = examAttemptRepository.findById(attemptId)
                 .orElseThrow(() -> new BusinessException(4003, "提交记录不存在"));
+        var task = learningTaskRepository.lockForReview(attempt.getTaskId());
         BigDecimal objectiveScore = RequestMaps.decimal(body, "objectiveScore");
         BigDecimal subjectiveScore = RequestMaps.decimal(body, "subjectiveScore");
         BigDecimal totalScore = RequestMaps.decimal(body, "totalScore");
@@ -418,7 +423,7 @@ public class QuestionController {
         }
         attempt.setStatus("GRADED");
         ExamAttempt saved = examAttemptRepository.save(attempt);
-        updateExamTaskReviewStatus(saved.getTaskId());
+        updateExamTaskReviewStatus(task);
         return ApiResponse.success(saved);
     }
 
@@ -427,21 +432,11 @@ public class QuestionController {
         return ApiResponse.success(aiExamGradingService.generateSuggestions(attemptId));
     }
 
-    private void updateExamTaskReviewStatus(Long taskId) {
-        learningTaskRepository.findById(taskId).ifPresent(task -> {
-            if ("GRADED".equals(task.getStatus())) {
-                return;
-            }
-            if (task.getDeadlineAt() == null || LocalDateTime.now().isBefore(task.getDeadlineAt())) {
-                task.setStatus("PUBLISHED");
-                learningTaskRepository.save(task);
-                return;
-            }
-            boolean hasPendingAttempt = examAttemptRepository.findByTaskIdOrderBySubmittedAtDesc(taskId).stream()
-                    .anyMatch(attempt -> attempt.getStudentId() != null && !"GRADED".equals(attempt.getStatus()));
-            task.setStatus(hasPendingAttempt ? "PUBLISHED" : "READY_TO_PUBLISH");
-            learningTaskRepository.save(task);
-        });
+    private void updateExamTaskReviewStatus(LearningTask task) {
+        if (task.getDeadlineAt() == null || LocalDateTime.now().isBefore(task.getDeadlineAt())) return;
+        boolean pending = examAttemptRepository.findByTaskIdOrderBySubmittedAtDesc(task.getId()).stream()
+                .anyMatch(attempt -> attempt.getStudentId() != null && !"GRADED".equals(attempt.getStatus()));
+        task.setStatus(pending ? "PUBLISHED" : "READY_TO_PUBLISH");
     }
 
     private List<Map<String, Object>> buildAnswerResults(Long paperId, List<com.smartcourse.backend.assessment.dto.ApiRequests.ExamAnswer> answers) {
