@@ -3,7 +3,7 @@ import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { UploadFile } from 'element-plus'
-import KnowledgeTagInput from '../../../src/components/teacher/KnowledgeTagInput.vue'
+import { useTaskKnowledge } from '../../composables/useTaskKnowledge'
 import {
   Delete,
   Edit,
@@ -27,15 +27,9 @@ import { getClasses, type TeachingClass } from '../../../src/teaching/public'
 import { getExamAttemptsByTask, getExamPaperByTask, getExamPapers, type ExamPaperDetail } from '../../api/exams'
 import { getResources, createResource as apiCreateResource, type CourseResource } from '../../../src/teaching/public'
 import { confirmDanger, confirmPrimary } from '../../../src/utils/confirm'
-import {
-  addKnowledgeNode,
-  knowledgeNames,
-  listKnowledgeNodes,
-  setKnowledgeAssociation,
-} from '../../stores/knowledgeHub'
 
 type TaskType = 'reading' | 'video' | 'checkin' | 'exam' | 'homework'
-type TaskStatus = 'draft' | 'published' | 'ending' | 'grading' | 'reviewed' | 'ended'
+type TaskStatus = 'draft' | 'scheduled' | 'closed' | 'published' | 'ending' | 'grading' | 'reviewed' | 'ended'
 type ResourceMode = 'center' | 'upload'
 type PaperMode = 'existing' | 'new'
 type SubmissionMode = 'file' | 'text'
@@ -58,7 +52,7 @@ interface TaskResourceOption {
   resourceId: number
   title: string
   type: TaskType
-  course: string
+  courseId?: number
   chapter: string
   knowledgeNodeIds: number[]
 }
@@ -81,6 +75,7 @@ interface TaskItem {
   total: number
   completed: number
   pendingReview: number
+  progressUnavailable?: boolean
   overdue: number
   scoreEnabled: boolean
   scoreComponent?: string
@@ -92,7 +87,9 @@ interface TaskItem {
   resourceIds?: number[]
   description: string
   knowledgeNodeIds?: number[]
-  knowledgePoints?: string[]
+  courseId?: number | null
+  graphVersion?: number | null
+  referenceId?: number | null
   gradePublished?: boolean
   statusCode?: string
   paperId?: number | null
@@ -107,7 +104,9 @@ const typeMeta: Record<TaskType, { label: string; className: string }> = {
 }
 
 const statusMeta: Record<TaskStatus, { label: string; className: string }> = {
-  draft: { label: '待进行', className: 'status-draft' },
+  draft: { label: '草稿', className: 'status-draft' },
+  scheduled: { label: '待进行', className: 'status-draft' },
+  closed: { label: '已关闭', className: 'status-ended' },
   published: { label: '进行中', className: 'status-published' },
   ending: { label: '进行中', className: 'status-published' },
   grading: { label: '待批改', className: 'status-grading' },
@@ -121,7 +120,9 @@ const typeOptions: Array<{ label: string; value: TaskType | '全部' }> = [
 ]
 const statusOptions: Array<{ label: string; value: TaskStatus | '全部' }> = [
   { label: '全部', value: '全部' },
-  { label: '待进行', value: 'draft' },
+  { label: '草稿', value: 'draft' },
+  { label: '待进行', value: 'scheduled' },
+  { label: '已关闭', value: 'closed' },
   { label: '进行中', value: 'published' },
   { label: '待批改', value: 'grading' },
   { label: '待发布', value: 'reviewed' },
@@ -181,9 +182,16 @@ const parseCourseInfo = (cls: TeachingClass) => {
   }
 }
 const classCourseName = (cls: TeachingClass) => String(parseCourseInfo(cls).courseName || cls.className)
-const courseClassIds = (courseName: string) => classes.value
-  .filter((cls) => classCourseName(cls) === courseName)
-  .map((cls) => cls.id)
+const courseRooms = computed(() => classes.value.filter(cls => cls.courseId && cls.courseId === taskForm.courseId))
+const publishCourses = computed(() => {
+  const courses = new Map<number, string>()
+  for (const cls of classes.value) {
+    if (cls.courseId && (cls.status === 'OPEN' || cls.id === activeTask.value?.classId)) {
+      courses.set(cls.courseId, classCourseName(cls))
+    }
+  }
+  return [...courses].map(([id, name]) => ({ id, name }))
+})
 const courseOptions = computed(() => ['全部', ...new Set(classes.value.map(classCourseName))])
 const classOptions = computed(() => ['全部', ...classes.value.map((cls) => cls.className)])
 const normalizeClock = (time: string) => {
@@ -203,13 +211,14 @@ const parseTaskTime = (value?: string | null) => {
 }
 const deriveTaskStatus = (status: string, startAt?: string | null, deadlineAt?: string | null): TaskStatus => {
   if (status === 'DRAFT') return 'draft'
+  if (status === 'CLOSED') return 'closed'
   if (status === 'GRADED') return 'ended'
   if (status === 'READY_TO_PUBLISH') return 'reviewed'
 
   const now = Date.now()
   const start = parseTaskTime(startAt)
   const deadline = parseTaskTime(deadlineAt)
-  if (Number.isFinite(start) && now < start) return 'draft'
+  if (Number.isFinite(start) && now < start) return 'scheduled'
   if (Number.isFinite(deadline) && now > deadline) return 'grading'
   return 'published'
 }
@@ -295,7 +304,7 @@ const loadResourceOptions = async () => {
         resourceId: resource.id,
         title: resource.resourceTitle || resource.fileName || `资源 #${resource.id}`,
         type: resource.resourceType === 'VIDEO' ? 'video' : 'reading',
-        course: cls ? classCourseName(cls) : '未知课程',
+        courseId: cls?.courseId,
         chapter,
         knowledgeNodeIds: parseNumberArray(resource.knowledgeNodeIdsJson),
       }
@@ -305,8 +314,8 @@ const loadResourceOptions = async () => {
   }
 }
 
-const loadTaskProgressStats = async (task: TaskItem): Promise<Pick<TaskItem, 'total' | 'completed' | 'pendingReview' | 'overdue'>> => {
-  const cls = classes.value.find((item) => item.className === task.className)
+const loadTaskProgressStats = async (task: TaskItem): Promise<Pick<TaskItem, 'total' | 'completed' | 'pendingReview' | 'overdue' | 'progressUnavailable'>> => {
+  const cls = classes.value.find((item) => item.id === task.classId)
   const total = Number(cls?.studentCount || 0)
   try {
     if (task.type === 'exam') {
@@ -329,15 +338,13 @@ const loadTaskProgressStats = async (task: TaskItem): Promise<Pick<TaskItem, 'to
     const overdue = submittedSubmissions.filter((submission) => submission.status === 'LATE').length
     return { total, completed, pendingReview, overdue }
   } catch {
-    return { total, completed: 0, pendingReview: 0, overdue: 0 }
+    return { total, completed: 0, pendingReview: 0, overdue: 0, progressUnavailable: true }
   }
 }
 
 const normalizeTaskReviewStatus = (task: TaskItem): TaskItem => {
   if (task.gradePublished) return { ...task, status: 'ended' }
-  if (!manualReviewTypes.includes(task.type)) return task
-  if (task.status === 'reviewed' || task.status === 'ended') return task
-  if (task.status !== 'grading') return task
+  if (task.progressUnavailable || task.statusCode !== 'PUBLISHED' || task.status !== 'grading') return task
   return task.pendingReview > 0 ? task : { ...task, status: 'reviewed' }
 }
 
@@ -381,7 +388,9 @@ function mapApiTaskToItem(task: LearningTask): TaskItem {
     maxScore: task.totalScore,
     description: cleanTaskDescription(task.description),
     knowledgeNodeIds: parseNumberArray(task.knowledgeNodeIdsJson),
-    knowledgePoints: knowledgeNames(parseNumberArray(task.knowledgeNodeIdsJson)),
+    courseId: task.courseId,
+    graphVersion: task.graphVersion,
+    referenceId: task.referenceId,
     gradePublished: task.status === 'GRADED',
     statusCode: task.status,
     resourceIds,
@@ -409,10 +418,9 @@ const taskFormSyncing = ref(false)
 const taskForm = reactive({
   title: '',
   type: 'reading' as TaskType,
-  course: '',
+  courseId: undefined as number | undefined,
   chapter: '',
-  className: '全部教学班',
-  classNames: [] as string[],
+  classIds: [] as number[],
   startDate: '',
   startClock: '',
   endDate: '',
@@ -443,7 +451,7 @@ const taskForm = reactive({
 })
 
 const taskChapterNodes = computed(() => {
-  const courseClass = classes.value.find((cls) => classCourseName(cls) === taskForm.course)
+  const courseClass = courseRooms.value.find(cls => cls.id === taskForm.courseId) ?? courseRooms.value[0]
   const nodes = courseClass ? parseCourseInfo(courseClass).catalogNodes : []
   return Array.isArray(nodes)
     ? (nodes as Array<{ id: number; title: string }>).filter((node) => node.id && node.title)
@@ -452,8 +460,7 @@ const taskChapterNodes = computed(() => {
 const taskChapterOptions = computed(() => taskChapterNodes.value.map((node) => node.title))
 const selectedCatalogNodeId = computed(() => taskChapterNodes.value.find((node) => node.title === taskForm.chapter)?.id ?? null)
 const gradeComponentOptions = computed(() => {
-  const labels = classes.value
-    .filter((cls) => classCourseName(cls) === taskForm.course)
+  const labels = courseRooms.value
     .flatMap((cls) => {
       const weights = parseCourseInfo(cls).gradeWeights
       return Array.isArray(weights)
@@ -463,12 +470,12 @@ const gradeComponentOptions = computed(() => {
   return labels.length ? Array.from(new Set(labels)) : defaultGradeComponents
 })
 const resourceOptionsForType = computed(() => resourceCenterOptions.value.filter((resource) => {
-  const matchesCourse = resource.course === taskForm.course
+  const matchesCourse = resource.courseId === taskForm.courseId
   const matchesChapter = !taskForm.chapter || resource.chapter === taskForm.chapter
   return matchesCourse && matchesChapter && resource.type === taskForm.type
 }))
 const resourceListOptions = computed(() => resourceCenterOptions.value.filter((resource) => {
-  const matchesCourse = resource.course === taskForm.course
+  const matchesCourse = resource.courseId === taskForm.courseId
   const matchesChapter = !taskForm.chapter || resource.chapter === taskForm.chapter
   const matchesType = taskForm.type === 'reading' || taskForm.type === 'video' ? resource.type === taskForm.type : true
   return matchesCourse && matchesChapter && matchesType
@@ -482,60 +489,34 @@ const filteredResourceList = computed(() => {
 const selectedResources = computed(() => resourceListOptions.value.filter((resource) => taskForm.resourceIds.includes(resource.id)))
 const selectedResource = computed(() => selectedResources.value[0] ?? resourceOptionsForType.value.find((resource) => resource.id === taskForm.resourceId) ?? null)
 const paperOptionsForCourse = computed(() => {
-  const classIds = new Set(courseClassIds(taskForm.course))
-  return paperOptions.value.filter((paper) => paper.status === 'publishable' && paper.course === taskForm.course && (!paper.classId || classIds.has(paper.classId)))
+  const classIds = new Set(courseRooms.value.map(cls => cls.id))
+  return paperOptions.value.filter(paper => paper.status === 'publishable' && paper.classId && classIds.has(paper.classId))
 })
 const selectedPaper = computed(() => paperOptionsForCourse.value.find((paper) => paper.id === taskForm.paperId) ?? null)
 const selectedPaperTotalScore = computed(() => Number(selectedPaper.value?.totalScore || 0))
 const getTaskTotalScore = () => taskForm.type === 'exam' ? selectedPaperTotalScore.value : Number(taskForm.maxScore || 0)
-const taskKnowledgeOptions = computed(() => {
-  const scoped = listKnowledgeNodes(taskForm.course, taskForm.chapter)
-  return scoped.length ? scoped : listKnowledgeNodes(taskForm.course)
+const classPublishOptions = computed(() => courseRooms.value.filter(cls =>
+  cls.status === 'OPEN' || cls.id === activeTask.value?.classId))
+const writing = ref(false)
+const writeError = ref('')
+const { graph, loading: graphLoading, error: graphError, options: knowledgeOptions,
+  names: nodeNames, check: checkSelection, refresh: reloadGraph } =
+  useTaskKnowledge(() => publishDialogVisible.value ? taskForm.courseId : undefined)
+const canSubmit = computed(() => !!graph.value && !!taskForm.classIds.length &&
+  !!taskForm.knowledgeNodeIds.length && taskForm.knowledgeNodeIds.length <= 100 &&
+  taskForm.knowledgeNodeIds.every(id => nodeNames.value.has(id)))
+const knowledgeNames = (ids: number[]) => ids.map(id => nodeNames.value.get(id) ?? ('待核对 #' + id))
+const legacySelection = computed(() => !!activeTask.value && !!graph.value &&
+  (activeTask.value.courseId !== taskForm.courseId || activeTask.value.graphVersion !== graph.value.graphVersion))
+const savingBlankDraft = computed(() => activeTask.value?.statusCode === 'DRAFT' && !taskForm.knowledgeNodeIds.length)
+watch(graph, next => {
+  if (next && legacySelection.value) taskForm.knowledgeNodeIds = []
 })
-const taskKnowledgeSuggestions = computed(() => taskKnowledgeOptions.value.map((node) => ({
-  id: node.id,
-  name: node.name,
-  chapter: node.chapter,
-})))
-
-const resolveTaskKnowledgeTags = (tags: string[]) => {
-  if (!taskForm.course) return []
-  const courseClass = classes.value.find((cls) => classCourseName(cls) === taskForm.course)
-  const chapter = taskForm.chapter || '整门课程'
-  const courseId = courseClass?.id ?? 0
-  const catalogNodeId = selectedCatalogNodeId.value ?? undefined
-  const ids: number[] = []
-
-  tags.forEach((tag) => {
-    const name = tag.trim()
-    if (!name) return
-    const existing = listKnowledgeNodes(taskForm.course).find((node) => node.name === name)
-    const node = existing ?? addKnowledgeNode({
-      courseId,
-      courseName: taskForm.course,
-      catalogNodeId,
-      chapter,
-      name,
-      code: `MANUAL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      description: `由任务「${taskForm.title || '未命名任务'}」手动添加`,
-      difficulty: '基础',
-      parentId: undefined,
-      sourceType: 'MANUAL',
-      status: 'CONFIRMED',
-    })
-    if (!ids.includes(node.id)) ids.push(node.id)
-  })
-
-  return ids
+const refreshKnowledge = () => {
+  taskForm.knowledgeNodeIds = []
+  writeError.value = ''
+  reloadGraph()
 }
-
-const taskKnowledgeTags = computed({
-  get: () => knowledgeNames(taskForm.knowledgeNodeIds),
-  set: (tags: string[]) => { taskForm.knowledgeNodeIds = resolveTaskKnowledgeTags(tags) },
-})
-const classPublishOptions = computed(() => classes.value
-  .filter((cls) => !taskForm.course || classCourseName(cls) === taskForm.course)
-  .map((cls) => cls.className))
 const composeDialogTitle = computed(() => composeMode.value === 'create' ? '发布任务' : composeMode.value === 'detail' ? '任务详情' : '修改任务')
 const isTaskReadOnly = computed(() => composeMode.value === 'detail')
 
@@ -595,7 +576,7 @@ const handleTaskResourceUploadChange = (uploadFile: UploadFile) => handleTaskUpl
 const handleTaskHomeworkUploadChange = (uploadFile: UploadFile) => handleTaskUploadChange(uploadFile, 'homeworkAttachment')
 const getResourceKnowledgeText = (ids: number[]) => knowledgeNames(ids).join('、') || '暂无关联知识点'
 const getDefaultTitle = () => {
-  const scope = taskForm.chapter || taskForm.course
+  const scope = taskForm.chapter || publishCourses.value.find(c => c.id === taskForm.courseId)?.name || '课程'
   if (taskForm.type === 'checkin') return `${scope}签到`
   if (taskForm.type === 'reading') return `${scope}文件阅读`
   if (taskForm.type === 'video') return `${scope}视频阅读`
@@ -636,10 +617,9 @@ const resetForm = () => {
   Object.assign(taskForm, {
     title: '',
     type: 'reading' as TaskType,
-    course: courseOptions.value[1] ?? '',
+    courseId: publishCourses.value[0]?.id,
     chapter: '',
-    className: '全部教学班',
-    classNames: [],
+    classIds: [],
     startDate: '',
     startClock: '',
     endDate: '',
@@ -668,14 +648,15 @@ const resetForm = () => {
     homeworkAttachment: '',
     submissionModes: ['file'] as SubmissionMode[],
   })
-  taskForm.classNames = [...classPublishOptions.value]
+  taskForm.classIds = classPublishOptions.value.map(cls => cls.id)
   resetTypeFields()
 }
 
-watch(() => taskForm.course, () => {
+watch(() => taskForm.courseId, () => {
+  writeError.value = ''
   if (taskFormSyncing.value) return
   taskForm.chapter = ''
-  taskForm.classNames = [...classPublishOptions.value]
+  taskForm.classIds = classPublishOptions.value.map(cls => cls.id)
   if (taskForm.scoreEnabled) taskForm.scoreComponent = gradeComponentOptions.value[0] ?? ''
   resetTypeFields()
 })
@@ -775,11 +756,6 @@ const handleReset = () => {
 }
 
 
-const getTaskClassNames = (task: TaskItem) => {
-  if (task.className === '全部教学班') return [...classPublishOptions.value]
-  return task.className.split('、').filter((name) => classPublishOptions.value.includes(name))
-}
-
 const getCheckinDuration = (task: TaskItem) => {
   const relativeDuration = task.deadline.match(/(\d+)\s*(秒|分钟)/)
   if (relativeDuration) return { value: Number(relativeDuration[1]), unit: relativeDuration[2] as DurationUnit }
@@ -819,10 +795,9 @@ const loadTaskIntoForm = async (task: TaskItem) => {
   Object.assign(taskForm, {
     title: task.title,
     type: task.type,
-    course: task.course,
+    courseId: classes.value.find(cls => cls.id === task.classId)?.courseId,
     chapter: task.chapter === '整门课程' || task.chapter === '未关联章节' ? '' : task.chapter,
-    className: task.className,
-    classNames: getTaskClassNames(task),
+    classIds: [task.classId],
     startDate: start.date,
     startClock: start.time,
     endDate: end.date,
@@ -857,6 +832,7 @@ const loadTaskIntoForm = async (task: TaskItem) => {
 
 const openPublishDialog = () => {
   activeTask.value = null
+  writeError.value = ''
   composeMode.value = 'create'
   resetForm()
   publishDialogVisible.value = true
@@ -879,9 +855,9 @@ const preloadPaperPublishTask = async (paperId: number) => {
   const paperClass = paper.classId ? classes.value.find((cls) => cls.id === paper.classId) : null
   taskFormSyncing.value = true
   taskForm.type = 'exam'
-  taskForm.course = paper.course
+  taskForm.courseId = paperClass?.courseId
   taskForm.chapter = ''
-  taskForm.classNames = paperClass ? [paperClass.className] : [...classPublishOptions.value]
+  taskForm.classIds = paperClass?.status === 'OPEN' ? [paperClass.id] : []
   taskForm.paperMode = 'existing'
   taskForm.paperId = paper.id
   taskForm.title = `${paper.title}发布`
@@ -944,18 +920,22 @@ const viewTask = (task: TaskItem) => {
 
 const openDetail = async (task: TaskItem) => {
   activeTask.value = task
+  writeError.value = ''
   composeMode.value = 'detail'
   await loadTaskIntoForm(task)
   publishDialogVisible.value = true
 }
 
 const startTaskEdit = () => {
+  if (legacySelection.value) taskForm.knowledgeNodeIds = []
   composeMode.value = 'edit'
 }
 
 const cancelTaskEdit = async () => {
   if (!activeTask.value) return
   await loadTaskIntoForm(activeTask.value)
+  if (legacySelection.value) taskForm.knowledgeNodeIds = []
+  writeError.value = ''
   composeMode.value = 'detail'
 }
 const inferTaskResourceType = (fileName: string): string => {
@@ -991,7 +971,7 @@ const resolveTaskResourceIds = async (classId: number, uploaderId: number) => {
 }
 
 const validateTaskForm = () => {
-  if (!taskForm.classNames.length) {
+  if (!taskForm.classIds.length) {
     showTeacherToast?.('请选择覆盖班级')
     return false
   }
@@ -1026,67 +1006,24 @@ const validateTaskForm = () => {
   return true
 }
 
-const publishTask = async () => {
-  if (!validateTaskForm()) return
-  const userJson = localStorage.getItem('user')
-  const userId = userJson ? JSON.parse(userJson).id : 1
-
-  const typeMap: Record<string, string> = {
-    homework: 'HOMEWORK',
-    exam: 'EXAM',
-    reading: 'READING',
-    video: 'VIDEO',
-    checkin: 'CHECKIN',
-  }
-
-  try {
-    const targetClasses = classes.value.filter((cls) => taskForm.classNames.includes(cls.className))
-    await Promise.all(targetClasses.map(async (cls) => {
-      const resourceIds = await resolveTaskResourceIds(cls.id, userId)
-      return apiCreateTask({
-      classId: cls.id,
-      catalogNodeId: selectedCatalogNodeId.value,
-      creatorId: userId,
-      taskTitle: taskForm.title || getDefaultTitle(),
-      taskType: typeMap[taskForm.type] || 'HOMEWORK',
-      description: buildTaskDescription(),
-      resourceIds,
-      knowledgeNodeIds: getTaskKnowledgeIds(),
-      paperId: taskForm.type === 'exam' ? taskForm.paperId : null,
-      startAt: getTaskStartAt(),
-      deadlineAt: getTaskDeadlineAt(),
-      submitMethod: submitMethodByType[taskForm.type],
-      totalScore: getTaskTotalScore(),
-      scoreComponent: taskForm.scoreEnabled ? taskForm.scoreComponent : '',
-      allowLateSubmit: true,
-      status: 'PUBLISHED',
-    })
-    }))
-    publishDialogVisible.value = false
-    currentPage.value = 1
-    showTeacherToast?.('任务已发布')
-    await loadTasks()
-  } catch {
-    showTeacherToast?.('发布失败，请重试')
-  }
-}
-
-const saveTaskEdit = async () => {
-  if (!activeTask.value || !validateTaskForm()) return
+const saveTask = async (publishDraft = false) => {
+  if (writing.value || !validateTaskForm()) return
   const current = activeTask.value
-  const userJson = localStorage.getItem('user')
-  const userId = userJson ? JSON.parse(userJson).id : 1
-  const typeMap: Record<TaskType, string> = {
-    homework: 'HOMEWORK', exam: 'EXAM', reading: 'READING', video: 'VIDEO', checkin: 'CHECKIN',
+  const ids = current ? [current.classId] : [...taskForm.classIds]
+  const targets = courseRooms.value.filter(room => ids.includes(room.id) && room.status === 'OPEN')
+  if (!targets.length || targets.length !== ids.length) {
+    writeError.value = '请选择本课程仍开放的教学班'
+    return
   }
+
+  writing.value = true
+  writeError.value = ''
   try {
-    await apiUpdateTask(current.id, {
-      catalogNodeId: selectedCatalogNodeId.value,
+    const selection = savingBlankDraft.value && !publishDraft ? null : await checkSelection(ids, getTaskKnowledgeIds())
+    const fields = {
       taskTitle: taskForm.title || getDefaultTitle(),
-      taskType: typeMap[taskForm.type],
+      taskType: taskForm.type.toUpperCase(),
       description: buildTaskDescription(),
-      resourceIds: await resolveTaskResourceIds(current.classId, userId),
-      knowledgeNodeIds: getTaskKnowledgeIds(),
       paperId: taskForm.type === 'exam' ? taskForm.paperId : null,
       startAt: getTaskStartAt(),
       deadlineAt: getTaskDeadlineAt(),
@@ -1094,21 +1031,47 @@ const saveTaskEdit = async () => {
       totalScore: getTaskTotalScore(),
       scoreComponent: taskForm.scoreEnabled ? taskForm.scoreComponent : '',
       allowLateSubmit: true,
-    })
-    setKnowledgeAssociation({
-      entityType: 'task',
-      entityId: String(current.id),
-      title: taskForm.title || getDefaultTitle(),
-      courseName: taskForm.course,
-      chapter: taskForm.chapter || '整门课程',
-      nodeIds: getTaskKnowledgeIds(),
-    })
-    await loadTasks()
-    composeMode.value = 'detail'
+    }
+    if (current) {
+      await apiUpdateTask(current.id, {
+        ...fields,
+        // Saving an unconfirmed old draft preserves its original IDs until the teacher reselects.
+        ...(selection ?? (!graph.value || legacySelection.value ? {} : { knowledgeNodeIds: [] })),
+        catalogNodeId: selectedCatalogNodeId.value ?? 0,
+        resourceIds: await resolveTaskResourceIds(current.classId, targets[0]!.teacherId),
+        ...(publishDraft && current.statusCode === 'DRAFT' ? { status: 'PUBLISHED' } : {}),
+      })
+    } else {
+      if (!selection) return
+      const results = await Promise.allSettled(targets.map(async cls => apiCreateTask({
+        ...fields,
+        ...selection,
+        classId: cls.id,
+        creatorId: cls.teacherId,
+        catalogNodeId: selectedCatalogNodeId.value,
+        resourceIds: await resolveTaskResourceIds(cls.id, cls.teacherId),
+        status: 'PUBLISHED',
+      })))
+      const failed = results.find(result => result.status === 'rejected')
+      if (failed) {
+        const retry = targets.filter((_, index) => results[index]?.status === 'rejected')
+        taskForm.classIds = retry.map(cls => cls.id)
+        if (retry.length < targets.length) {
+          await loadTasks()
+          throw Error('已有 ' + (targets.length - retry.length) + ' 个班发布成功，仅保留未成功的班级。' +
+            (failed.reason instanceof Error ? failed.reason.message : '请核对后重试'))
+        }
+        throw failed.reason
+      }
+      currentPage.value = 1
+    }
     publishDialogVisible.value = false
-    showTeacherToast?.('任务信息已保存')
-  } catch {
-    showTeacherToast?.('任务保存失败，请重试')
+    showTeacherToast?.(current && !publishDraft ? '任务信息已保存' : '任务已发布')
+    await loadTasks()
+  } catch (reason) {
+    writeError.value = reason instanceof Error ? reason.message : '操作未完成，请核对任务列表和图谱后重试'
+  } finally {
+    writing.value = false
   }
 }
 
@@ -1253,12 +1216,13 @@ const batchDeleteTasks = async () => {
         </el-table-column>
         <el-table-column label="状态" width="102" align="center">
           <template #default="{ row }">
-            <span class="status-tag" :class="getStatusMeta(row.status).className">{{ row.statusCode === 'DRAFT' ? '草稿' : getStatusMeta(row.status).label }}</span>
+            <span class="status-tag" :class="getStatusMeta(row.status).className">{{ getStatusMeta(row.status).label }}</span>
           </template>
         </el-table-column>
         <el-table-column label="完成率" min-width="130">
           <template #default="{ row }">
-            <div v-if="row.total" class="progress-cell">
+            <span v-if="row.progressUnavailable" class="secondary">提交记录未加载</span>
+            <div v-else-if="row.total" class="progress-cell">
               <el-progress :percentage="getCompletionRate(row)" :stroke-width="8" :show-text="false" />
               <span>{{ row.completed }}/{{ row.total }}</span>
             </div>
@@ -1271,7 +1235,7 @@ const batchDeleteTasks = async () => {
               <el-button plain type="primary" size="small" @click="viewTask(row)">提交记录</el-button>
               <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button
-                v-if="row.status === 'reviewed' && !row.gradePublished"
+                v-if="row.status === 'reviewed' && !row.gradePublished && !row.progressUnavailable"
                 plain
                 type="success"
                 size="small"
@@ -1312,13 +1276,15 @@ const batchDeleteTasks = async () => {
       </div>
     </el-card>
 
-    <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" width="980px" class="task-dialog task-compose-dialog">
-      <div class="task-compose-body" :class="{ 'is-readonly': isTaskReadOnly }" :inert="isTaskReadOnly">
+    <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" width="min(980px, 96vw)"
+      :show-close="!writing" :close-on-click-modal="false" :close-on-press-escape="!writing"
+      class="task-dialog task-compose-dialog">
+      <div class="task-compose-body" :class="{ 'is-readonly': isTaskReadOnly }" :inert="isTaskReadOnly || writing">
         <section class="task-scope-panel">
           <div class="task-scope-field">
             <span>所属课程</span>
-            <el-select v-model="taskForm.course" placeholder="选择课程">
-              <el-option v-for="option in courseOptions.slice(1)" :key="option" :label="option" :value="option" />
+            <el-select v-model="taskForm.courseId" :disabled="composeMode !== 'create'" aria-label="所属课程" placeholder="选择课程">
+              <el-option v-for="option in publishCourses" :key="option.id" :label="option.name" :value="option.id" />
             </el-select>
           </div>
           <div class="task-scope-field">
@@ -1330,22 +1296,45 @@ const batchDeleteTasks = async () => {
           </div>
           <div class="task-scope-field">
             <span>覆盖班级</span>
-            <el-select v-model="taskForm.classNames" multiple collapse-tags collapse-tags-tooltip placeholder="默认全部教学班">
-              <el-option v-for="option in classPublishOptions" :key="option" :label="option" :value="option" />
+            <el-select v-model="taskForm.classIds" :disabled="composeMode !== 'create'" aria-label="覆盖班级" multiple collapse-tags collapse-tags-tooltip placeholder="请选择开放的教学班">
+              <el-option v-for="cls in classPublishOptions" :key="cls.id" :label="cls.className + ' · #' + cls.id" :value="cls.id" />
             </el-select>
           </div>
         </section>
-        <section class="task-knowledge-panel">
+        <section class="task-knowledge-panel" aria-label="关联知识点">
           <div>
             <strong>关联知识点</strong>
-            <span>手动输入或选择标签，保存后会和当前章节、任务建立关联。</span>
+            <span v-if="graph">图谱 V{{ graph.graphVersion }} · 已确认 {{ knowledgeOptions.length }} 个</span>
+            <span v-else-if="graphLoading" role="status">正在读取课程图谱…</span>
+            <span v-else>仅使用本课已确认的知识点</span>
           </div>
-          <KnowledgeTagInput
-            v-model="taskKnowledgeTags"
-            :suggestions="taskKnowledgeSuggestions"
-            :disabled="isTaskReadOnly"
-            placeholder="输入知识点后回车，例如：傅里叶算法"
-          />
+          <div class="task-knowledge-choice">
+            <div class="task-knowledge-controls">
+              <el-select
+                v-model="taskForm.knowledgeNodeIds"
+                aria-label="选择关联知识点"
+                multiple filterable clearable
+                :multiple-limit="100"
+                :disabled="isTaskReadOnly || !knowledgeOptions.length"
+                :loading="graphLoading"
+                placeholder="搜索并选择至少一个知识点"
+              >
+                <el-option v-for="node in knowledgeOptions" :key="node.id" :value="node.id"
+                  :label="node.nodeName + ' · ' + (node.nodeCode || '#' + node.id)" />
+              </el-select>
+              <el-button v-if="!isTaskReadOnly" :icon="Refresh" :disabled="graphLoading || !taskForm.courseId" @click="refreshKnowledge">
+                刷新图谱
+              </el-button>
+            </div>
+            <span v-if="graphError" role="alert">{{ graphError }}</span>
+            <span v-else-if="graph && !knowledgeOptions.length">请先在知识图谱中确认本课知识点，再刷新图谱。</span>
+            <span v-else-if="legacySelection && !taskForm.knowledgeNodeIds.length">
+              图谱版本待核对，请重新选点后发布。{{ activeTask?.knowledgeNodeIds?.length ? '原编号 ' + activeTask.knowledgeNodeIds.join('、') : '' }}
+            </span>
+            <span v-else-if="taskForm.knowledgeNodeIds.some(id => !nodeNames.has(id))" role="alert">有知识点已失效，请重新选择。</span>
+            <span v-else-if="taskForm.knowledgeNodeIds.length > 100" role="alert">每项任务最多选择 100 个知识点。</span>
+            <span v-else-if="isTaskReadOnly && activeTask?.referenceId">教学引用 #{{ activeTask.referenceId }}</span>
+          </div>
         </section>
         <el-tabs v-model="taskForm.type" class="task-type-tabs">
           <el-tab-pane label="签到" name="checkin">
@@ -1410,7 +1399,7 @@ const batchDeleteTasks = async () => {
                 <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel">
                   <el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 知识点" :prefix-icon="Search" clearable />
                   <el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list">
-                    <el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :label="resource.id" class="resource-mini-item">
+                    <el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :value="resource.id" class="resource-mini-item">
                       <strong>{{ resource.title }}</strong><span>{{ getResourceKnowledgeText(resource.knowledgeNodeIds) }}</span>
                     </el-checkbox>
                   </el-checkbox-group>
@@ -1437,7 +1426,7 @@ const batchDeleteTasks = async () => {
               <div class="inline-score-panel"><strong>计分设置</strong><div class="score-inline-grid"><span>计入成绩</span><el-switch v-model="taskForm.scoreEnabled" active-text="计入" inactive-text="不计入" /><span v-if="taskForm.scoreEnabled">成绩构成</span><el-select v-if="taskForm.scoreEnabled" v-model="taskForm.scoreComponent" placeholder="选择成绩构成"><el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" /></el-select><span>满分</span><el-input v-model.number="taskForm.maxScore" inputmode="numeric" class="plain-number-input" placeholder="请输入满分" /></div></div>
               <div class="task-upload-section">
                 <div class="upload-section-head"><strong>资源上传</strong><div class="resource-mode-switch"><button type="button" :class="{ active: taskForm.resourceMode === 'center' }" @click="taskForm.resourceMode = 'center'">教学资源</button><button type="button" :class="{ active: taskForm.resourceMode === 'upload' }" @click="taskForm.resourceMode = 'upload'">手动上传</button></div></div>
-                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel"><el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 知识点" :prefix-icon="Search" clearable /><el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list"><el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :label="resource.id" class="resource-mini-item"><strong>{{ resource.title }}</strong><span>{{ getResourceKnowledgeText(resource.knowledgeNodeIds) }}</span></el-checkbox></el-checkbox-group><div v-if="!filteredResourceList.length" class="resource-empty-state">当前课程章节暂无匹配资源</div></div>
+                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel"><el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 知识点" :prefix-icon="Search" clearable /><el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list"><el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :value="resource.id" class="resource-mini-item"><strong>{{ resource.title }}</strong><span>{{ getResourceKnowledgeText(resource.knowledgeNodeIds) }}</span></el-checkbox></el-checkbox-group><div v-if="!filteredResourceList.length" class="resource-empty-state">当前课程章节暂无匹配资源</div></div>
                 <el-upload v-else class="task-upload-uploader" drag :auto-upload="false" :limit="1" :show-file-list="false" :on-change="handleTaskResourceUploadChange"><div class="task-upload-drop"><el-icon><Upload /></el-icon><strong>{{ taskForm.uploadName || '拖拽视频到此处，或点击上传' }}</strong><span>支持 MP4 / MOV 等视频文件</span></div></el-upload>
                 <div class="task-form-grid single-row"><label>观看要求</label><div class="switch-field-row"><el-switch v-model="taskForm.requireFullWatch" /><span>{{ taskForm.requireFullWatch ? '要求完整观看' : '按累计时长完成' }}</span><template v-if="!taskForm.requireFullWatch"><el-input v-model.number="taskForm.completionDuration" inputmode="numeric" class="plain-number-input mini-input" placeholder="例如 5" /><el-select v-model="taskForm.completionDurationUnit" class="duration-unit-select"><el-option label="分钟" value="分钟" /><el-option label="秒" value="秒" /></el-select></template></div></div>
               </div>
@@ -1497,18 +1486,28 @@ const batchDeleteTasks = async () => {
               </div>
               <div class="task-upload-section">
                 <div class="upload-section-head"><strong>任务附件</strong><div class="resource-mode-switch"><button type="button" :class="{ active: taskForm.resourceMode === 'center' }" @click="taskForm.resourceMode = 'center'">教学资源</button><button type="button" :class="{ active: taskForm.resourceMode === 'upload' }" @click="taskForm.resourceMode = 'upload'">手动上传</button></div></div>
-                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel"><el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 知识点" :prefix-icon="Search" clearable /><el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list"><el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :label="resource.id" class="resource-mini-item"><strong>{{ resource.title }}</strong><span>{{ getResourceKnowledgeText(resource.knowledgeNodeIds) }}</span></el-checkbox></el-checkbox-group><div v-if="!filteredResourceList.length" class="resource-empty-state">当前课程章节暂无匹配资源</div></div>
+                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel"><el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 知识点" :prefix-icon="Search" clearable /><el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list"><el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :value="resource.id" class="resource-mini-item"><strong>{{ resource.title }}</strong><span>{{ getResourceKnowledgeText(resource.knowledgeNodeIds) }}</span></el-checkbox></el-checkbox-group><div v-if="!filteredResourceList.length" class="resource-empty-state">当前课程章节暂无匹配资源</div></div>
                 <el-upload v-else class="task-upload-uploader" drag :auto-upload="false" :limit="1" :show-file-list="false" :on-change="handleTaskHomeworkUploadChange"><div class="task-upload-drop"><el-icon><Upload /></el-icon><strong>{{ taskForm.homeworkAttachment || '拖拽文件到此处，或点击上传' }}</strong><span>上传作业要求、模板或项目资料</span></div></el-upload>
               </div>
-              <div class="submission-entry-panel flat-entry-panel"><span>学生提交入口</span><el-checkbox-group v-model="taskForm.submissionModes"><el-checkbox label="file">上传文件</el-checkbox><el-checkbox label="text">填写文字</el-checkbox></el-checkbox-group></div>
+              <div class="submission-entry-panel flat-entry-panel"><span>学生提交入口</span><el-checkbox-group v-model="taskForm.submissionModes"><el-checkbox value="file">上传文件</el-checkbox><el-checkbox value="text">填写文字</el-checkbox></el-checkbox-group></div>
             </section>
           </el-tab-pane>
         </el-tabs>
       </div>
       <template #footer>
-        <div v-if="composeMode === 'create'" class="dialog-actions"><el-button @click="publishDialogVisible = false">取消</el-button><el-button type="primary" @click="publishTask">发布</el-button></div>
-        <div v-else-if="composeMode === 'detail'" class="dialog-actions"><el-button @click="publishDialogVisible = false">关闭</el-button><el-button type="primary" :icon="Edit" @click="startTaskEdit">修改</el-button></div>
-        <div v-else class="dialog-actions"><el-button @click="cancelTaskEdit">取消修改</el-button><el-button type="primary" @click="saveTaskEdit">保存</el-button></div>
+        <p v-if="writeError" role="alert" class="task-write-error">{{ writeError }}</p>
+        <div v-if="composeMode === 'detail'" class="dialog-actions">
+          <el-button @click="publishDialogVisible = false">关闭</el-button>
+          <el-button type="primary" :icon="Edit" @click="startTaskEdit">修改</el-button>
+        </div>
+        <div v-else class="dialog-actions">
+          <el-button v-if="composeMode === 'create'" :disabled="writing" @click="publishDialogVisible = false">取消</el-button>
+          <el-button v-else :disabled="writing" @click="cancelTaskEdit">取消修改</el-button>
+          <el-button v-if="activeTask?.statusCode === 'DRAFT'" :disabled="!canSubmit || writing" @click="saveTask(true)">发布草稿</el-button>
+          <el-button type="primary" :loading="writing" :disabled="!canSubmit && !savingBlankDraft" @click="saveTask()">
+            {{ composeMode === 'create' ? '发布' : '保存' }}
+          </el-button>
+        </div>
       </template>
     </el-dialog>
   </div>
@@ -1817,6 +1816,10 @@ const batchDeleteTasks = async () => {
   font-size: 15px;
 }
 
+.task-knowledge-choice { min-width: 0; }
+.task-knowledge-controls { display: flex; align-items: flex-start; gap: 8px; }
+.task-knowledge-controls .el-select { flex: 1; min-width: 0; }
+.task-write-error { color: var(--el-color-danger); margin: 0 0 10px; text-align: left; }
 .task-knowledge-panel span {
   display: block;
   margin-top: 6px;
@@ -1956,6 +1959,7 @@ const batchDeleteTasks = async () => {
   justify-content: flex-end;
   gap: 12px;
 }
+.dialog-actions :deep(.el-button + .el-button) { margin-left: 0; }
 
 
 :global(.task-dialog.task-compose-dialog .el-dialog) {
@@ -2812,6 +2816,14 @@ const batchDeleteTasks = async () => {
   .dialog-actions :deep(.el-button) {
     width: 100%;
   }
+}
+
+@media (max-width: 640px) {
+  .task-knowledge-panel { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .task-knowledge-choice, .task-knowledge-controls { display: contents; }
+  .task-knowledge-controls .el-button { grid-column: 2; grid-row: 1; align-self: center; }
+  .task-knowledge-controls .el-select, .task-knowledge-choice > span { grid-column: 1 / -1; }
+  .task-knowledge-choice > span { margin-top: 0; }
 }
 
 .toolbar-actions, .toolbar-summary { gap: 10px; }

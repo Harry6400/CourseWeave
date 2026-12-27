@@ -12,7 +12,7 @@ type TaskType = 'reading' | 'video' | 'checkin' | 'exam' | 'homework'
 type SubmissionStatus = 'submitted' | 'late' | 'missing'
 type QuestionType = 'single' | 'multiple' | 'fill' | 'judge' | 'short'
 type ReviewStatus = 'automatic' | 'ungraded' | 'graded'
-type TaskPhase = 'pending' | 'active' | 'grading' | 'ready' | 'published'
+type TaskPhase = 'pending' | 'active' | 'grading' | 'ready' | 'published' | 'closed'
 type ObjectiveResult = 'correct' | 'incorrect'
 type GradingSource = 'system' | 'teacher' | 'ai'
 
@@ -167,6 +167,7 @@ const parseTaskTime = (value?: string | null) => {
 }
 const getTaskPhase = (currentTask: TaskContext): TaskPhase => {
   if (currentTask.statusCode === 'DRAFT') return 'pending'
+  if (currentTask.statusCode === 'CLOSED') return 'closed'
   if (currentTask.statusCode === 'GRADED') return 'published'
   if (currentTask.statusCode === 'READY_TO_PUBLISH') return 'ready'
   const now = Date.now()
@@ -180,6 +181,7 @@ const taskPhase = computed(() => getTaskPhase(task.value))
 const deriveTaskStatusLabel = (apiTask: LearningTask) => {
   if (apiTask.status === 'DRAFT') return '草稿'
   const phase = getTaskPhase({ ...routeTask.value, statusCode: apiTask.status || 'PUBLISHED', startAt: apiTask.startAt, deadlineAt: apiTask.deadlineAt })
+  if (phase === 'closed') return '已关闭'
   if (phase === 'pending') return '待进行'
   if (phase === 'active') return '进行中'
   if (phase === 'grading') return '待批改'
@@ -191,6 +193,7 @@ const isCompletionTask = computed(() => task.value.gradingMode === 'completion')
 const canEditSelectedScore = computed(() => {
   const submission = selectedSubmission.value
   if (!submission) return false
+  if (['DRAFT', 'CLOSED', 'GRADED'].includes(task.value.statusCode)) return false
   if (canGrade.value) return true
   return isCompletionTask.value && submission.reviewStatus === 'graded' && Boolean(submission.submissionId)
 })
