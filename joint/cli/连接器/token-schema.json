@@ -1,0 +1,15 @@
+{
+  "title": "连接单门课程",
+  "title_en": "Connect one course",
+  "description": "在文枢的备课审阅页面选择连接助手。优先创建一小时只读连接。此表只填文枢授权码。客户端可能在本机保存该值，结束后可在网页撤销。",
+  "fields": [
+    {
+      "key": "WENSHU_TOKEN",
+      "label": "文枢课程授权码",
+      "label_en": "Course authorization code",
+      "type": "password",
+      "required": true,
+      "description": "不要填网站密码或付费模型密钥。"
+    }
+  ]
+}

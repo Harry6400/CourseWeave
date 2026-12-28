@@ -1,0 +1,253 @@
+package com.smartcourse.backend.service;
+
+import com.smartcourse.backend.common.ApiResponse;
+import com.smartcourse.backend.common.BusinessException;
+import com.smartcourse.backend.entity.TeachingRecord;
+import com.smartcourse.backend.repository.ClassStudentRepository;
+import com.smartcourse.backend.service.TeachingController.LessonData;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Stream;
+import org.springframework.transaction.annotation.*;
+import org.springframework.web.bind.annotation.*;
+import static com.smartcourse.backend.service.TeachingWorkspace.*;
+
+/** Short formative questions are lesson snapshots. They never change the gradebook. */
+@RestController
+@RequestMapping("/api")
+public class ClassroomChecks {
+    private final TeachingWorkspace ws;
+    private final ClassStudentRepository members;
+    private final TeachingScope scope;
+
+    ClassroomChecks(TeachingWorkspace ws, ClassStudentRepository members, TeachingScope scope) {
+        this.ws=ws;
+        this.members=members;
+        this.scope=scope;
+    }
+
+    public record Draft(Long classId,String lessonKey,long revision,Long taskId,String type,
+                        List<Integer> first,List<Integer> retest) {}
+    public record Publish(Draft draft,String stamp) {}
+    public record Exercise(String question,int expected,int alternative,String mistake,String hint,String reasoning) {}
+    public record Preview(String stamp,Draft draft,String title,Long nodeId,String node,String sourceTask,
+                          Exercise first,Exercise retest,boolean distinguishable) {}
+    record Activity(Preview preview,String opened,String closed,String feedback) {}
+    public record Feedback(Long classId,String text) {}
+    public record Answer(Long classId,String stage,Integer value,String confidence,boolean example) {}
+    record Mark(int value,boolean correct,String confidence,String time,boolean example) {}
+    record Attempt(Mark first,Mark support,Mark retest) {
+        String stage(){
+            if(first==null)return "FIRST";
+            if(!first.correct() && support==null)return "SUPPORT";
+            return retest==null?"RETEST":"DONE";
+        }
+        Attempt submit(Answer a,Preview p){
+            if(!stage().equals(a.stage()))throw new BusinessException(409,"作答阶段已更新，请刷新");
+            check(a.value()!=null && Math.abs((long)a.value())<=100000,"请填写有效整数");
+            check("SURE".equals(a.confidence()) || "UNSURE".equals(a.confidence()),"请说明是否有把握");
+            int expected=stage().equals("RETEST")?p.retest().expected():p.first().expected();
+            var mark=new Mark(a.value(),expected==a.value(),a.confidence(),LocalDateTime.now().toString(),a.example());
+            return switch(stage()){
+                case "FIRST" -> new Attempt(mark,null,null);
+                case "SUPPORT" -> new Attempt(first,mark,null);
+                case "RETEST" -> new Attempt(first,support,mark);
+                default -> throw new BusinessException(409,"已经完成复测");
+            };
+        }
+    }
+    public record StudentCard(String id,Long classId,Long taskId,String title,Long nodeId,String node,String stage,
+                              String question,String hint,Boolean firstCorrect,Boolean supportCorrect,
+                              Boolean retestCorrect,String review,String feedback) {}
+    public record Counts(long submitted,long correct,long unsure) {}
+    public record Report(Preview preview,String opened,String closed,int enrolled,Counts first,Counts support,
+                         Counts retest,long recovered,long missedAgain,long alternativeAnswers,int unanswered,long examples,String feedback) {}
+
+    static Exercise exercise(String type,List<Integer> numbers){
+        check(numbers!=null && numbers.size()>=2 && numbers.size()<=8 &&
+            numbers.stream().allMatch(n->n!=null && n>=-99 && n<=99),"每题需要 2 至 8 个整数，范围为 -99 到 99");
+        var sum=numbers.stream().mapToInt(Integer::intValue).sum();
+        var text=numbers.toString();
+        if("JOIN".equals(type)){
+            check(numbers.stream().allMatch(n->n>=0),"匹配次数不能为负");
+            var missing=Collections.frequency(numbers,0);
+            return new Exercise("左表各行在右表的匹配次数依次为 "+text+"。执行 left join 后共有多少行？",
+                sum+missing,sum,"只累加匹配次数，漏掉未匹配的左表行。","逐行检查匹配次数为 0 的情况。左连接会保留左表中的每一行。",
+                "匹配产生 "+sum+" 行，另有 "+missing+" 行没有匹配，合计 "+(sum+missing)+" 行。");
+        }
+        if("SUM".equals(type)){
+            var last=numbers.get(numbers.size()-1);
+            return new Exercise("初始 s = 0，依次遍历 "+text+"，每轮执行 s += n。结束时 s 是多少？",
+                sum,last,"把 s += n 误写成 s = +n，仅留下最后一个数。","把 += 展开为 s = s + n，记录每一轮的 s。",
+                "各项相加为 "+sum+"，直接覆盖才会得到末项 "+last+"。");
+        }
+        check("UNIQUE".equals(type),"请选择可验算的题型");
+        int count=new HashSet<>(numbers).size();
+        return new Exercise("给定 values = "+text+"，len(set(values)) 的结果是多少？",
+            count,numbers.size(),"把原列表长度当作去重后的长度。","相同的值在集合中只保留一份。",
+            "不同的值有 "+new TreeSet<>(numbers)+"，共 "+count+" 个。");
+    }
+
+    private Preview build(Draft draft){
+        check(draft!=null && draft.lessonKey()!=null && !draft.lessonKey().isBlank(),"请选择课次");
+        var teacher=ws.access.teacherId();
+        check("OPEN".equals(ws.access.manage(draft.classId()).getStatus()),"请选择开放教学班");
+        var row=ws.find(teacher,"LESSON",draft.lessonKey());
+        var lesson=JSON.convertValue(data(row),LessonData.class);
+        if(!draft.classId().equals(lesson.classId()))throw ClassAccess.denied();
+        if(lesson.revision()!=draft.revision())throw new BusinessException(409,"课次已变更，请刷新");
+        check(lesson.nodeId()!=null,"请先为课次关联知识点");
+        ws.binding.directory().validate(List.of(lesson.nodeId()),List.of(),true);
+        var node=ws.binding.directory().byId().get(lesson.nodeId()).getNodeName();
+        String task="";
+        if(draft.taskId()!=null){
+            var t=scope.manage(draft.taskId());
+            check(t.getClassId().equals(draft.classId()) && !"DRAFT".equals(t.getStatus())
+                && KnowledgeBindingService.parse(t.getKnowledgeNodeIdsJson()).contains(lesson.nodeId()),"请选择本班同知识点的正式任务");
+            task=t.getTaskTitle();
+        }
+        var a=exercise(draft.type(),draft.first());
+        var b=exercise(draft.type(),draft.retest());
+        boolean valid=a.expected()!=a.alternative() && b.expected()!=b.alternative() && a.expected()!=b.expected();
+        var stamp=digest(encode(List.of(teacher,draft,lesson.nodeId(),node,task,a,b)));
+        return new Preview(stamp,draft,lesson.title(),lesson.nodeId(),node,task,a,b,valid);
+    }
+
+    @PostMapping("/teacher/teaching/checks/preview")
+    @Transactional(readOnly=true)
+    public ApiResponse<Preview> preview(@RequestBody Draft request){return ApiResponse.success(build(request));}
+
+    @PostMapping("/teacher/teaching/checks")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public ApiResponse<String> publish(@RequestBody Publish request){
+        ws.binding.lock();
+        var p=build(request.draft());
+        if(!p.stamp().equals(request.stamp()))throw new BusinessException(409,"请再次验题");
+        check(p.distinguishable(),"两题都要能区分常见错误，复测答案也必须改变");
+        var teacher=ws.access.teacherId();
+        var existing=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"CHECK",p.stamp());
+        if(existing.isEmpty())ws.save(teacher,"CHECK",p.stamp(),new Activity(p,LocalDateTime.now().toString(),null,null),null);
+        return ApiResponse.success(p.stamp());
+    }
+
+    private Activity decode(TeachingRecord r){
+        var a=JSON.convertValue(data(r),Activity.class);
+        var p=a.preview();
+        if(p.nodeId()!=null)return a;
+        // Early local snapshots stored the node name only. Resolve the exact revision, never a newer lesson.
+        var d=p.draft();
+        var prior=ws.records.findByTeacherAndCourseAndKindAndRecordKey(r.teacher,r.course,"LESSON",d.lessonKey())
+            .filter(l->data(l).path("revision").asLong()==d.revision())
+            .or(()->ws.records.findByTeacherAndCourseAndKindAndRecordKey(r.teacher,r.course,
+                "LESSON_HISTORY",d.lessonKey()+"-"+d.revision()));
+        if(prior.isEmpty())return a;
+        var lesson=JSON.convertValue(data(prior.get()),LessonData.class);
+        if(!lesson.classId().equals(d.classId()) || lesson.revision()!=d.revision())return a;
+        return new Activity(new Preview(p.stamp(),d,p.title(),lesson.nodeId(),p.node(),p.sourceTask(),
+            p.first(),p.retest(),p.distinguishable()),a.opened(),a.closed(),a.feedback());
+    }
+    private Attempt attempt(TeachingRecord r){return JSON.convertValue(data(r),Attempt.class);}
+    private List<Activity> inClass(Long teacher,Long room){
+        return ws.mine(teacher,"CHECK").stream().map(this::decode).filter(a->room.equals(a.preview().draft().classId())).toList();
+    }
+
+    private Counts counts(Stream<Mark> items){
+        var marks=items.filter(Objects::nonNull).toList();
+        return new Counts(marks.size(),marks.stream().filter(Mark::correct).count(),
+            marks.stream().filter(m->"UNSURE".equals(m.confidence())).count());
+    }
+    @GetMapping("/teacher/teaching/checks")
+    @Transactional(readOnly=true)
+    public ApiResponse<List<Report>> reports(@RequestParam Long classId){
+        var teacher=ws.access.manage(classId).getTeacherId();
+        var enrolled=members.findByClassIdAndDeletedFalse(classId).stream().filter(m->"ACTIVE".equals(m.getStatus())).toList();
+        var results=new ArrayList<Report>();
+        for(var activity:inClass(teacher,classId)){
+            var p=activity.preview();
+            var records=ws.records.findByTeacherAndCourseAndKindAndRecordKeyStartingWithAndDeletedFalse(
+                teacher,ws.course.courseId(),"RESPONSE",p.stamp()+"-");
+            var active=new HashSet<String>();
+            for(var member:enrolled)active.add(p.stamp()+"-"+member.getStudentId());
+            var rows=records.stream().filter(r->active.contains(r.recordKey)).map(this::attempt).toList();
+            results.add(new Report(p,activity.opened(),activity.closed(),enrolled.size(),
+                counts(rows.stream().map(Attempt::first)),counts(rows.stream().map(Attempt::support)),
+                counts(rows.stream().map(Attempt::retest)),
+                rows.stream().filter(r->!r.first().correct() && r.retest()!=null && r.retest().correct()).count(),
+                rows.stream().filter(r->!r.first().correct() && r.retest()!=null && !r.retest().correct()).count(),
+                rows.stream().filter(r->r.first().value()==p.first().alternative()).count(),
+                active.size()-rows.size(),
+                rows.stream().filter(r->Stream.of(r.first(),r.support(),r.retest()).anyMatch(m->m!=null && m.example())).count(),
+                activity.feedback()));
+        }
+        return ApiResponse.success(results);
+    }
+
+    private TeachingRecord locked(Long teacher,Long room,String id){
+        var record=ws.records.findLockedByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"CHECK",id)
+            .orElseThrow(()->new BusinessException(404,"找不到课堂练习"));
+        if(!room.equals(decode(record).preview().draft().classId()))throw ClassAccess.denied();
+        return record;
+    }
+
+    @PostMapping("/teacher/teaching/checks/{id}/close")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public ApiResponse<Void> close(@PathVariable String id,@RequestParam Long classId){
+        var record=locked(ws.access.manage(classId).getTeacherId(),classId,id);
+        var a=decode(record);
+        if(a.closed()==null)record.payload=encode(new Activity(a.preview(),a.opened(),LocalDateTime.now().toString(),a.feedback()));
+        return ApiResponse.success();
+    }
+
+    @PostMapping("/teacher/teaching/checks/{id}/feedback")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public ApiResponse<Void> feedback(@PathVariable String id,@RequestBody Feedback request){
+        var record=locked(ws.access.manage(request.classId()).getTeacherId(),request.classId(),id);
+        var a=decode(record);
+        check(request.text()!=null && !request.text().isBlank() && request.text().length()<=300,"请填写 1 至 300 字的讲评");
+        record.payload=encode(new Activity(a.preview(),a.opened(),a.closed(),request.text().strip()));
+        return ApiResponse.success();
+    }
+
+    private StudentCard card(Activity activity,Attempt result){
+        var p=activity.preview();
+        var stage=result.stage();
+        var done=stage.equals("DONE");
+        var d=p.draft();
+        return new StudentCard(p.stamp(),d.classId(),d.taskId(),p.title(),p.nodeId(),p.node(),stage,
+            done?null:stage.equals("RETEST")?p.retest().question():p.first().question(),
+            stage.equals("SUPPORT")?p.first().hint():null,
+            result.first()==null?null:result.first().correct(),
+            result.support()==null?null:result.support().correct(),
+            done?result.retest().correct():null,
+            done?"首题"+p.first().question()+" "+p.first().reasoning()+"\n复测"+p.retest().question()+" "+p.retest().reasoning():null,done?activity.feedback():null);
+    }
+    @GetMapping("/student/checks")
+    @Transactional(readOnly=true)
+    public ApiResponse<List<StudentCard>> available(@RequestParam Long classId){
+        var student=ws.access.studentId();
+        var teacher=ws.access.read(classId).getTeacherId();
+        var cards=new ArrayList<StudentCard>();
+        for(var a:inClass(teacher,classId)){
+            var p=a.preview();
+            var response=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"RESPONSE",p.stamp()+"-"+student);
+            if(a.closed()==null || response.map(this::attempt).map(r->r.retest()!=null).orElse(false))
+                cards.add(card(a,response.map(this::attempt).orElse(new Attempt(null,null,null))));
+        }
+        return ApiResponse.success(cards);
+    }
+    @PostMapping("/student/checks/{id}/answers")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public ApiResponse<StudentCard> answer(@PathVariable String id,@RequestBody Answer request){
+        var student=ws.access.studentId();
+        var teacher=ws.access.read(request.classId()).getTeacherId();
+        var a=decode(locked(teacher,request.classId(),id));
+        if(a.closed()!=null)throw new BusinessException(409,"本次练习已结束");
+        String key=id+"-"+student;
+        var row=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"RESPONSE",key);
+        var before=row.map(this::attempt).orElse(new Attempt(null,null,null));
+        var updated=before.submit(request,a.preview());
+        if(row.isPresent())row.get().payload=encode(updated);
+        else ws.save(teacher,"RESPONSE",key,updated,null);
+        return ApiResponse.success(card(a,updated));
+    }
+}

@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import {computed,onMounted,ref,watch} from 'vue'
+import {ElMessage,ElMessageBox} from 'element-plus'
+import {Refresh,Plus} from '@element-plus/icons-vue'
+import {get,post,studio,type Row} from '../../api/teaching'
+import {getTasks,type LearningTask} from '../../api/tasks'
+
+type Type='JOIN'|'SUM'|'UNIQUE'
+interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
+interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
+interface Preview {stamp:string;draft:Draft;node:string;title:string;sourceTask:string;first:Exercise;retest:Exercise;distinguishable:boolean}
+interface Count {submitted:number;correct:number;unsure:number}
+interface Report {preview:Preview;opened:string;closed?:string;enrolled:number;first:Count;support:Count;retest:Count;recovered:number;missedAgain:number;alternativeAnswers:number;examples:number;unanswered:number;feedback?:string}
+const props=defineProps<{room:number;rows:Row[]}>()
+const api=studio+'/checks'
+const templates={
+ JOIN:{title:'左连接行数',first:'1, 0, 2',retest:'0, 3, 0, 1',label:'右表匹配次数'},
+ SUM:{title:'循环累加',first:'3, 2, 1',retest:'4, -1, 5',label:'循环输入'},
+ UNIQUE:{title:'集合去重',first:'1, 2, 1',retest:'4, 4, 1, 3',label:'列表元素'}
+}
+const reports=ref<Report[]>([]),tasks=ref<LearningTask[]>([]),busy=ref(false),failed=ref(false)
+const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>('JOIN')
+const first=ref(''),retest=ref(''),preview=ref<Preview>()
+const lessons=computed(()=>props.rows.filter(r=>r.lesson.nodeId))
+const lesson=computed(()=>lessons.value.find(r=>r.key===key.value)?.lesson)
+const sources=computed(()=>tasks.value.filter(t=>{
+  try{return t.classId===props.room && t.status!=='DRAFT' && JSON.parse(t.knowledgeNodeIdsJson).includes(lesson.value?.nodeId)}
+  catch{return false}
+}))
+const stages={first:'首次作答',support:'提示后作答',retest:'独立复测'} as const
+function resetNumbers(){first.value=templates[type.value].first;retest.value=templates[type.value].retest}
+function start(){
+  key.value=lessons.value[0]?.key||''
+  taskId.value=undefined;preview.value=undefined;editing.value=true
+  resetNumbers()
+}
+watch(key,()=>{taskId.value=undefined})
+watch(type,resetNumbers)
+watch([key,type,first,retest,taskId],()=>{preview.value=undefined},{flush:'sync'})
+async function load(){
+  busy.value=true
+  try{
+    reports.value=await get<Report[]>(api+'?classId='+props.room)
+    failed.value=false
+  }catch{failed.value=true}finally{busy.value=false}
+}
+onMounted(()=>{
+  void load()
+  void getTasks({classId:props.room,page:1,pageSize:500}).then(r=>{tasks.value=r.data.records}).catch(()=>{})
+})
+function numbers(text:string){
+  const fields=text.trim().split(/[,，]/).map(s=>s.trim())
+  return fields.every(v=>/^-?\d{1,2}$/.test(v))?fields.map(Number):[]
+}
+async function verify(){
+  const a=numbers(first.value),b=numbers(retest.value)
+  if(!lesson.value || !a.length || !b.length)return ElMessage.warning('请选择课次，每组填入 2 至 8 个用逗号分隔的整数')
+  busy.value=true
+  try{
+    preview.value=await post<Preview>(api+'/preview',{classId:props.room,lessonKey:key.value,revision:lesson.value.revision,
+      type:type.value,first:a,retest:b,taskId:taskId.value})
+  }finally{busy.value=false}
+}
+async function publish(){
+  if(!preview.value?.distinguishable || busy.value)return
+  busy.value=true
+  try{
+    const {stamp,draft}=preview.value
+    const id=await post<string>(api,{stamp,draft})
+    await load()
+    const saved=reports.value.find(r=>r.preview.stamp===id)
+    if(failed.value||!saved)return ElMessage.warning('已收到回执，请刷新核对练习状态')
+    if(saved.closed)return ElMessage.warning('这组练习已结束，请更换数据后重新验题')
+    editing.value=false
+    ElMessage.success('课堂练习已开放，学生可从本班任务中心进入')
+  }finally{busy.value=false}
+}
+async function reply(r:Report){
+  const result=await ElMessageBox.prompt('学生完成独立复测后可以看到本次讲评。','课堂讲评',{
+    inputType:'textarea',inputValue:r.feedback||'',inputPlaceholder:'说明下一步怎么核对，或安排补讲的时间和内容',
+    inputValidator:s=>!!s?.trim()&&s.length<=300 || '请填写 1 至 300 字',confirmButtonText:'发布讲评',cancelButtonText:'取消'
+  }).catch(()=>null)
+  if(!result)return
+  busy.value=true
+  try{
+    await post(api+'/'+r.preview.stamp+'/feedback',{classId:props.room,text:result.value})
+    ElMessage.success('讲评已保存')
+    await load()
+  }finally{busy.value=false}
+}
+async function close(r:Report){
+  if(!await ElMessageBox.confirm('结束后不能再提交。已完成复测的学生仍能查看解析。','结束这次课堂练习？').then(()=>true,()=>false))return
+  busy.value=true
+  try{await post(api+'/'+r.preview.stamp+'/close?classId='+props.room,{});await load()}finally{busy.value=false}
+}
+</script>
+<template>
+  <section class="checks">
+    <header>
+      <div><h2>课堂反馈</h2><p>先独立作答，答错后给一次提示，再换一组数据复测。结果不计入成绩。</p></div>
+      <div class="tools"><el-button :icon="Refresh" :disabled="busy" @click="load">刷新</el-button>
+        <el-button type="primary" :icon="Plus" @click="start" :disabled="!lessons.length || busy">发起练习</el-button></div>
+    </header>
+    <el-alert v-if="failed" title="未能获取最新反馈，请刷新" type="warning" :closable="false"/>
+    <el-empty v-if="!reports.length && !busy && !failed" :image-size="84" :description="lessons.length?'暂无练习。发起前可先用反例检查题目。':'请先在教学日程安排带有知识点的课次'"/>
+    <article v-for="r in reports" :key="r.preview.stamp">
+      <header>
+        <div><small>{{r.opened.slice(0,16).replace('T',' ')}} · {{r.closed?'已结束':'作答中'}} · {{r.preview.node}}</small>
+          <h3>{{r.preview.title}} · {{templates[r.preview.draft.type].title}}</h3>
+          <p v-if="r.preview.sourceTask">关联任务　{{r.preview.sourceTask}} · #{{r.preview.draft.taskId}}</p>
+        </div>
+        <div class="tools">
+          <el-button type="primary" plain :disabled="busy" @click="reply(r)">{{r.feedback?'修改讲评':'发布讲评'}}</el-button>
+          <el-button v-if="!r.closed" :disabled="busy" @click="close(r)">结束练习</el-button>
+        </div>
+      </header>
+      <div class="stages">
+        <section v-for="(label,k) in stages" :key="k">
+          <div class="row"><b>{{label}}</b><small>{{r[k].submitted}} 人作答</small></div>
+          <div class="metric"><strong>{{r[k].submitted?r[k].correct:'—'}}</strong> 人答对　{{r[k].unsure}} 人没把握</div>
+          <el-progress :percentage="r[k].submitted?100*r[k].correct/r[k].submitted:0" :show-text="false" :color="r[k].submitted?'#117c70':'#e7eeec'"/>
+        </section>
+      </div>
+      <p>在班 {{r.enrolled}} 人　·　未回应 {{r.unanswered}} 人　·　想再看例子 {{r.examples}} 人</p>
+      <p v-if="r.first.submitted">首答有 {{r.alternativeAnswers}} 人填了 {{r.preview.first.alternative}}。首次答错后，{{r.recovered}} 人复测答对，{{r.missedAgain}} 人仍答错。</p>
+      <p v-if="r.feedback" class="reply"><b>课堂讲评</b>　{{r.feedback}}</p>
+      <p v-if="r.retest.submitted<5" class="note">独立复测样本不足 5 人，仅展示实际作答人数。</p>
+      <details><summary>查看题目与反例</summary>
+        <p v-for="q in [r.preview.first,r.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}</p>
+      </details>
+    </article>
+    <el-dialog v-model="editing" append-to-body title="发起课堂练习" width="min(800px,95vw)" top="5vh" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
+      <div class="builder">
+        <el-form label-position="top" :disabled="busy">
+          <el-form-item label="本班课次"><el-select v-model="key" aria-label="本班课次">
+            <el-option v-for="r in lessons" :key="r.key" :value="r.key" :label="r.lesson.start.slice(5,10)+' · '+r.lesson.title"/>
+          </el-select></el-form-item>
+          <el-form-item label="来源任务（可选）"><el-select v-model="taskId" clearable filterable aria-label="来源任务" placeholder="关联本班同知识点任务" no-data-text="没有同知识点的正式任务">
+            <el-option v-for="t in sources" :key="t.id" :value="t.id" :label="t.taskTitle+' · #'+t.id"/>
+          </el-select></el-form-item>
+          <el-form-item class="full" label="反例验题类型"><el-radio-group v-model="type"><el-radio-button v-for="(tpl,k) in templates" :key="k" :value="k">{{tpl.title}}</el-radio-button></el-radio-group></el-form-item>
+          <el-form-item :label="'首题 · '+templates[type].label"><el-input v-model="first" maxlength="60" aria-label="首题数据"/></el-form-item>
+          <el-form-item :label="'独立复测 · '+templates[type].label"><el-input v-model="retest" maxlength="60" aria-label="复测数据"/></el-form-item>
+        </el-form>
+        <p v-if="!preview">每组填入 2 至 8 个整数，以逗号分隔。检查两组数据能否区分正确方法和常见误解。</p>
+        <template v-else>
+          <el-alert :closable="false" show-icon :type="preview.distinguishable?'success':'warning'"
+            :title="preview.distinguishable?'两题均能区分常见误解，且复测答案已变化。':'正确方法和误解得出相同结果，或两题答案相同。请更换数据。'"/>
+          <div class="examples">
+            <div v-for="(q,i) in [preview.first,preview.retest]" :key="i">
+              <small>{{i?'独立复测':'首次作答'}} · {{preview.node}}</small>
+              <h3>{{q.question}}</h3>
+              <b>正确 {{q.expected}}</b>　<span>常见误答 {{q.alternative}}</span>
+              <p>{{q.reasoning}}</p>
+            </div>
+          </div>
+          <p>反例针对的误解　{{preview.first.mistake}}</p>
+          <p>仅首次答错时提示　{{preview.first.hint}}</p>
+        </template>
+      </div>
+      <template #footer>
+        <el-button :disabled="busy" @click="editing=false">取消</el-button>
+        <el-button v-if="!preview" type="primary" :loading="busy" @click="verify">反例验题</el-button>
+        <el-button v-else type="primary" :loading="busy" :disabled="!preview.distinguishable || reports.some(r=>r.preview.stamp===preview?.stamp)" @click="publish">
+          {{reports.some(r=>r.preview.stamp===preview?.stamp)?'该练习已发起':'向本班开放练习'}}
+        </el-button>
+      </template>
+    </el-dialog>
+  </section>
+</template>
+<style scoped>
+.checks{background:white;border:1px solid #dce6e5;border-radius:10px;padding:20px 22px}
+header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tools .el-button{margin:0}
+h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:16px;line-height:1.6;margin:4px 0 8px;color:#193c40}
+small,p,.metric,summary{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
+.reply{background:#eff8f5;padding:12px 14px;border-radius:7px;color:#184c46;white-space:pre-line;overflow-wrap:anywhere}.note{font-size:13px;color:#81592a}
+article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
+.stages,.examples,.el-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
+.stages section,.examples>div{padding:15px;background:#f4f8f8;border-radius:8px}
+.metric{margin:10px 0}.metric strong{font-size:22px;color:#123b36}
+summary,.examples b{color:#007569;cursor:pointer}summary{margin-top:10px}.examples span{color:#985620}
+.builder{max-height:65vh;overflow:auto;padding-inline:2px 10px}
+.examples,.el-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.el-form{margin-top:0}.el-form-item{margin:0}.full{grid-column:1/-1}
+@media(max-width:900px){.stages{grid-template-columns:1fr}.checks{padding:14px}}
+@media(max-width:620px){.examples,.el-form{grid-template-columns:1fr}.builder :deep(.el-radio-button__inner){padding:9px}}
+</style>
