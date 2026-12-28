@@ -1,5 +1,14 @@
 # 文枢 CourseWeave
 
+## 单课联合版 · 教师体验入口
+
+从 [joint](joint/README.md) 进入完整师生流程。已拿到 Windows 包时，按[教师上手指南](joint/delivery/windows/README.html)解压，双击 START.cmd，用启动窗口里的密码登录 demoTeacher。第一次登录会直接打开列表作业。可体验 AI 初评、追问、教师核分、学生反馈和课后补练。
+
+- [Windows 包构建与验收](joint/delivery/windows/README.md) · [本地 Dify 工作流](joint/delivery/dify/local-graph/README.md) · [WorkBuddy 接入](joint/cli/README.md) · [联合版接口](joint/delivery/openapi.json)
+- 联合版以 smart-course 的 ffa6841 为基线，接入本组备课、图谱和分析能力。本次集成快照为 790a3a7。联合版命令均以 joint 为工作目录，端口、演示库和配置独立。模型、运行库、教师压缩包和本机口令不进仓库。
+
+## 原教师端分组开发入口
+
 第 21 组 · 智慧课程 T6-1「课程大脑」教师端
 
 实训讲解第 3 页指定《Python 编程与数据分析基础》。当前教师端按一门课、多个教学班组织，保留原有课程和教学班标识。任务书未要求数据库只能存一门课。

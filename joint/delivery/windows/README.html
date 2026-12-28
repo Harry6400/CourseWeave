@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>文枢 · 教师上手指南</title>
+<style>
+*{box-sizing:border-box}body{background:#eef4f1;color:#1b3731;margin:0;font:16px/1.8 "Microsoft YaHei",sans-serif}
+main{margin:4vh auto;max-width:800px;padding:clamp(18px,5vw,56px);background:white;border-top:5px solid #097765}
+h1,h2{line-height:1.35;text-wrap:balance}h1{font-size:30px;margin:.4em 0}h2{font-size:21px;margin:1.6em 0 .6em}
+p{margin:.6em 0}strong,a,header{color:#006d5d}code{font:600 .96em Consolas,monospace;overflow-wrap:anywhere}
+section{border-left:4px solid #399985;padding:8px 20px;margin:20px 0;background:#eff9f5}
+summary{cursor:pointer;font-weight:bold;padding:10px 0}details{border-top:1px solid #d9e5df}li+li{margin-top:9px}ol{padding-left:1.6em}
+footer{margin-top:20px;font-size:14px;color:#49605b} @media print{main{margin:0;padding:0}}
+</style>
+<main>
+<header>文枢　/　Python 编程与数据分析基础　/　Windows 10、11 x64</header>
+<h1>第一次使用，从一份作业开始</h1>
+<p>本机演示使用虚拟班级。教师版内含本地 AI，基础版可体验人工批改、知识图谱和备课。任选一包即可。</p>
+<section><strong>全部解压 → 打开 Wenshu → 双击 START.cmd</strong>
+<p>建议解压到本地可写的短路径，预留 7 GB 空间。请勿在压缩包里直接运行。首次启动需要加载模型并创建演示库，看到登录页后保留启动窗口。</p>
+<p>教师账号 <code>demoTeacher</code>　学生账号 <code>demo01</code><br>两者均使用启动窗口显示的本机演示密码。<a href="http://127.0.0.1:18438/teacher/tasks/71022/submissions?studentId=700001&amp;classId=700">重新打开示例作业</a></p></section>
+<h2>核对模型有没有读懂原文</h2>
+<ol>
+<li>用教师账号打开「边界测试 · 列表正数求和」，选择学生 01 号。在「智能批改」里点<strong>一键评估</strong>，等待返回。CPU 推理可能需要几分钟。</li>
+<li>对照原文，检查模型有没有看到空列表返回 0、混合列表返回 8。可以追问「请引用非空列表的实际输入和输出，再按原要求复评」。展开之前的评估，比较分数和扣分依据。模型读的是文字，没有执行代码。</li>
+<li>核对后采用或修改建议，写给学生的评语。暂存只供老师查看。确认评分后不能再让模型复评，请先完成比较。需要让学生看到结果时，在任务中心发布成绩，示例中其他未交学生可选免计。另开浏览器隐私窗口，用学生账号查看反馈。示例不计入总评。</li>
+<li>点「批量批改与统计 · 补练」，选择目标，点「AI 生成补练」，检查题干后带到任务编辑页。默认不计分。核对班级、时间和知识点，点发布后才会发给演示班。</li>
+</ol>
+<h2>结束演示</h2>
+<p>回到启动窗口按回车。用相同模式重新启动会保留记录。切换本机模型、Dify 或基础模式时，旧建议和暂存可能显示为旧版本，请切回原模式核对后再评分。备份请在停止后复制整个 <code>data</code> 目录，内含演示口令。重新演练可解压到另一个空目录。请勿使用真实学生资料或转发运行过的目录。</p>
+<details><summary>启动遇到问题，或电脑较慢</summary>
+<p>若提示缺少微软运行库，可在确认来源后输入 Y 打开随包安装程序。没有安装权限时直接回车。若窗口显示「基础模式」，可人工批改。双击 BASIC.cmd 可跳过模型。请先结束上一次服务，避免端口 18438 或 18402 冲突。</p>
+<p>检查 <code>data/course.log</code> 和 <code>data/model.log</code>。学校设备限制脚本时请联系管理员。关闭网页不会停止程序。</p></details>
+<details><summary>可选 · 用 WorkBuddy 设计补练</summary>
+<p>保持文枢运行，双击 WORKBUDDY.cmd。首次把窗口打印的 JSON 加入 WorkBuddy 的 MCP 配置中，保留已有工具。目录移动后须更新路径。打开「备课中心 → 备课审阅 → 连接外部助手」，选择「允许提交预览」，创建一小时授权码。只粘贴到命令窗口的提示处，输入时不会显示。不要发给聊天助手。</p>
+<p>回批改页的补练区点「复制给 WorkBuddy」，粘贴到已连接的助手。打开返回的链接，确认整批送审，再带到任务编辑页。助手没有发布或打分权限。用完按 Ctrl+C 断开，并在网页撤销授权。使用外部助手前请核对其账户、费用和数据规则。</p></details>
+<details><summary>可选 · 用 Dify 运行教学工作流</summary>
+<p>日常演示只用 START.cmd。教师版如需体验 Dify，请先准备好支持 Linux 容器的 Docker Desktop，首次需联网下载镜像。关闭原启动窗口中的服务后双击 DIFY.cmd。看到「Dify + 本机 Qwen」后再体验批改、答疑或补练。工作流配置保存在用户目录的 .wenshu-local-ai，请勿分享。结束后按回车，再运行 STOP-DIFY.cmd 停止容器。</p></details>
+<footer>仅供单机教学演示。教师版使用 Qwen3-4B-Instruct-2507 的 Unsloth Q4_K_M 量化版本，许可见 Qwen-LICENSE.txt。组件来源与校验值见 dependencies.json。</footer>
+</main></html>

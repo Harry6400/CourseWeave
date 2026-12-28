@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import { computed,ref,onMounted,watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { aiChat } from '../../api/ai'
+import { useCourseKnowledge } from '../../stores/knowledgeHub'
+import { editPractice } from '../../stores/practiceDraft'
+const props=defineProps<{room:number;ids:number[];weak:Record<string,number>}>()
+const router=useRouter()
+const {byId,validKnowledge,loadKnowledge}=useCourseKnowledge()
+const topics=computed(()=>validKnowledge(props.ids).map(id=>byId.value.get(id)!).sort((a,b)=>(props.weak[b.nodeName]||0)-(props.weak[a.nodeName]||0)))
+const selected=ref<number>()
+const point=computed(()=>topics.value.find(n=>n.id===selected.value)??topics.value[0])
+const pending=ref(false),draft=ref(''),error=ref(''),manual=ref(false)
+const goals=['辨析易错概念','补做边界测试','换情境迁移']
+const goal=ref(goals[0])
+const request=computed(()=>point.value?
+  '请使用 wenshu 的 preview_practice，为班级 '+props.room+'、知识点 '+point.value.nodeName+'（nodeId='+point.value.id+'）设计一道五分钟 Python 补练。目标是'+goal.value+'。给出题干和独立复测要求，不含答案，只返回教师预览链接。':'')
+watch([point,goal],()=>{draft.value='';error.value='';manual.value=false})
+onMounted(()=>{void loadKnowledge().catch(()=>{error.value='知识点加载失败，请稍后再试'})})
+async function generate(){
+  if(!point.value||pending.value)return
+  const key=request.value
+  pending.value=true;error.value=''
+  try{
+    const r=await aiChat('为 Python 本科生出一道五分钟练习，知识点为「'+point.value.nodeName+'」，目标为「'+goal.value+'」。只写给学生看的题干，包含具体输入、作答要求和改变输入后的独立复测。限 180 字，不给答案、代码解法、评分或提示语。')
+    if(key===request.value)draft.value=r.data.reply.trim()
+  }catch{error.value='未能生成练习。请检查模型连接，也可使用 WorkBuddy。'}
+  finally{pending.value=false}
+}
+async function copy(){
+  try{await navigator.clipboard.writeText(request.value);ElMessage.success('已复制，粘贴到已连接文枢的 WorkBuddy 即可')}
+  catch{manual.value=true}
+}
+</script>
+
+<template>
+  <section v-if="point" class="practice">
+    <h3>课后补练</h3>
+    <p>沿用本次任务的知识点。不会发送学生姓名、作答或分数。</p>
+    <div class="controls">
+      <el-select v-model="selected" :placeholder="point.nodeName" :disabled="pending" aria-label="补练知识点">
+        <el-option v-for="n in topics" :key="n.id" :label="n.nodeName" :value="n.id"/>
+      </el-select>
+      <el-select v-model="goal" :disabled="pending" aria-label="补练目标"><el-option v-for="g in goals" :key="g" :value="g"/></el-select>
+    </div>
+    <p v-if="weak[point.nodeName]">已确认的报告中有 {{weak[point.nodeName]}} 份需要复习这个知识点。</p>
+    <div class="actions">
+      <el-button type="primary" :loading="pending" @click="generate">{{pending?'正在出题…':draft?'重新出题':'AI 生成补练'}}</el-button>
+      <el-button @click="copy">复制给 WorkBuddy</el-button>
+    </div>
+    <p v-if="manual">{{request}}</p>
+    <p v-if="error" role="alert">{{error}}</p>
+    <template v-if="draft">
+      <el-input v-model="draft" type="textarea" :rows="5" :disabled="pending" aria-label="补练题干" maxlength="1500"/>
+      <div class="actions"><span>请先核对题意和答案泄露风险</span>
+        <el-button :disabled="pending||!draft.trim()||draft.length>1500" @click="editPractice(router,{classId:room,ids:[point.id],title:point.nodeName+' · 课后补练',description:draft})">带到任务编辑页</el-button>
+      </div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.practice{background:#eff8f5;border:1px solid #cbe4de;padding:16px;border-radius:12px;margin:18px 0 4px;color:#193c37}
+h3{font-size:16px;margin:0}
+p,.actions span{font-size:13px;color:#45645f;line-height:1.6;margin:5px 0 10px;overflow-wrap:anywhere}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.actions :deep(.el-button){margin:0}
+.actions:last-child{margin-bottom:0}
+</style>

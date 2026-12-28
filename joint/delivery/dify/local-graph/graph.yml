@@ -1,0 +1,315 @@
+{
+  "app": {
+    "name": "文枢 · 教学材料构图对照",
+    "description": "仅用于本机合成课程对照。教师确认、原文和图结构校验由文枢执行。",
+    "mode": "workflow",
+    "icon_type": "emoji",
+    "icon": "📘",
+    "icon_background": "#DBEAFE",
+    "use_icon_as_answer_icon": false
+  },
+  "kind": "app",
+  "version": "0.6.0",
+  "dependencies": [],
+  "workflow": {
+    "conversation_variables": [],
+    "environment_variables": [],
+    "features": {
+      "file_upload": {
+        "enabled": false
+      },
+      "retriever_resource": {
+        "enabled": false
+      },
+      "sensitive_word_avoidance": {
+        "enabled": false
+      },
+      "speech_to_text": {
+        "enabled": false
+      },
+      "text_to_speech": {
+        "enabled": false
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "101",
+          "type": "custom",
+          "data": {
+            "title": "教学材料与提取约束",
+            "type": "start",
+            "desc": "",
+            "selected": false,
+            "variables": [
+              {
+                "type": "paragraph",
+                "label": "system_prompt",
+                "variable": "system_prompt",
+                "required": true,
+                "max_length": 30000,
+                "options": []
+              },
+              {
+                "type": "paragraph",
+                "label": "course_context",
+                "variable": "course_context",
+                "required": true,
+                "max_length": 30000,
+                "options": []
+              }
+            ]
+          },
+          "position": {
+            "x": 50,
+            "y": 200
+          },
+          "positionAbsolute": {
+            "x": 50,
+            "y": 200
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "width": 245,
+          "height": 100
+        },
+        {
+          "id": "102",
+          "type": "custom",
+          "data": {
+            "title": "组装同一份模型请求",
+            "type": "code",
+            "desc": "",
+            "selected": false,
+            "code_language": "python3",
+            "code": "import json\ndef main(system_prompt: str,course_context: str) -> dict:\n    if not system_prompt.strip() or not course_context.strip():\n        raise ValueError(\"缺少材料或提取要求\")\n    body={\"model\":\"Qwen3-4B-Instruct-2507\",\"temperature\":0.2,\"max_tokens\":4096,\"messages\":[{\"role\":\"system\",\"content\":system_prompt},{\"role\":\"user\",\"content\":course_context}]}\n    return {\"request\":json.dumps(body,ensure_ascii=False)}\n",
+            "variables": [
+              {
+                "variable": "system_prompt",
+                "value_selector": [
+                  "101",
+                  "system_prompt"
+                ]
+              },
+              {
+                "variable": "course_context",
+                "value_selector": [
+                  "101",
+                  "course_context"
+                ]
+              }
+            ],
+            "outputs": {
+              "request": {
+                "type": "string",
+                "children": null
+              }
+            }
+          },
+          "position": {
+            "x": 355,
+            "y": 200
+          },
+          "positionAbsolute": {
+            "x": 355,
+            "y": 200
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "width": 245,
+          "height": 100
+        },
+        {
+          "id": "103",
+          "type": "custom",
+          "data": {
+            "title": "本地 Qwen 提取知识点和关系",
+            "type": "http-request",
+            "desc": "",
+            "selected": false,
+            "method": "post",
+            "url": "http://host.docker.internal:18402/v1/chat/completions",
+            "authorization": {
+              "type": "no-auth",
+              "config": null
+            },
+            "headers": "Content-Type:application/json",
+            "params": "",
+            "timeout": {
+              "connect": 5,
+              "read": 150,
+              "write": 10
+            },
+            "body": {
+              "type": "raw-text",
+              "data": [
+                {
+                  "key": "",
+                  "value": "{{#102.request#}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "retry_config": {
+              "retry_enabled": false,
+              "max_retries": 0,
+              "retry_interval": 100
+            },
+            "ssl_verify": true,
+            "variables": []
+          },
+          "position": {
+            "x": 660,
+            "y": 200
+          },
+          "positionAbsolute": {
+            "x": 660,
+            "y": 200
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "width": 245,
+          "height": 100
+        },
+        {
+          "id": "104",
+          "type": "custom",
+          "data": {
+            "title": "读取候选并核对输出类型",
+            "type": "code",
+            "desc": "",
+            "selected": false,
+            "code_language": "python3",
+            "code": "import json\ndef main(body: str) -> dict:\n    raw=json.loads(body)[\"choices\"][0][\"message\"][\"content\"]\n    if not isinstance(raw,str) or not raw.strip():\n        raise ValueError(\"模型未返回候选\")\n    return {\"result\":raw}\n",
+            "variables": [
+              {
+                "variable": "body",
+                "value_selector": [
+                  "103",
+                  "body"
+                ]
+              }
+            ],
+            "outputs": {
+              "result": {
+                "type": "string",
+                "children": null
+              }
+            }
+          },
+          "position": {
+            "x": 965,
+            "y": 200
+          },
+          "positionAbsolute": {
+            "x": 965,
+            "y": 200
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "width": 245,
+          "height": 100
+        },
+        {
+          "id": "105",
+          "type": "custom",
+          "data": {
+            "title": "交还文枢核对引文与先修",
+            "type": "end",
+            "desc": "",
+            "selected": false,
+            "outputs": [
+              {
+                "variable": "result",
+                "value_selector": [
+                  "104",
+                  "result"
+                ],
+                "value_type": "string"
+              }
+            ]
+          },
+          "position": {
+            "x": 1270,
+            "y": 200
+          },
+          "positionAbsolute": {
+            "x": 1270,
+            "y": 200
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "width": 245,
+          "height": 100
+        }
+      ],
+      "edges": [
+        {
+          "id": "101-source-102-target",
+          "source": "101",
+          "target": "102",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "start",
+            "targetType": "code",
+            "isInIteration": false,
+            "isInLoop": false
+          },
+          "zIndex": 0
+        },
+        {
+          "id": "102-source-103-target",
+          "source": "102",
+          "target": "103",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "code",
+            "targetType": "http-request",
+            "isInIteration": false,
+            "isInLoop": false
+          },
+          "zIndex": 0
+        },
+        {
+          "id": "103-source-104-target",
+          "source": "103",
+          "target": "104",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "http-request",
+            "targetType": "code",
+            "isInIteration": false,
+            "isInLoop": false
+          },
+          "zIndex": 0
+        },
+        {
+          "id": "104-source-105-target",
+          "source": "104",
+          "target": "105",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "code",
+            "targetType": "end",
+            "isInIteration": false,
+            "isInLoop": false
+          },
+          "zIndex": 0
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.75
+      }
+    }
+  }
+}
