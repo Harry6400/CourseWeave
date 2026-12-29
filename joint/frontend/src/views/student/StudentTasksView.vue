@@ -223,6 +223,7 @@ onMounted(fetchTasks)
 
     <p v-if="filteredTasks.some(t => t.type === 'quiz' && ['upcoming', 'pending', 'progress'].includes(t.status))" class="exam-notice">考试按北京时间，开始后持续计时。</p>
     <div class="task-list-wrapper">
+      <ClassroomPractice v-if="studentScope.classId" :key="studentScope.classId" ref="practice" :room="studentScope.classId" />
       <div v-if="loading" class="skeleton-list">
         <article v-for="item in 4" :key="item" class="task-skeleton-card">
           <div class="skeleton-icon"></div>
