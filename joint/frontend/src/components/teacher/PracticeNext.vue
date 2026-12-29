@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SegmentedControl from '../shared/SegmentedControl.vue'
+import ContextNote from '../shared/ContextNote.vue'
 import { computed,ref,onMounted,watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -42,7 +44,9 @@ async function copy(){
       <el-select v-model="selected" :placeholder="point.nodeName" :disabled="pending" aria-label="补练知识点">
         <el-option v-for="n in topics" :key="n.id" :label="n.nodeName" :value="n.id"/>
       </el-select>
-      <el-select v-model="goal" :disabled="pending" aria-label="补练目标"><el-option v-for="g in goals" :key="g" :value="g"/></el-select>
+      <fieldset :disabled="pending">
+        <SegmentedControl v-model="goal" label="补练目标" variant="panel" :options="goals.map(id=>({id,label:id}))" />
+      </fieldset>
     </div>
     <p v-if="weak[point.nodeName]">已确认的报告中有 {{weak[point.nodeName]}} 份需要复习这个知识点。</p>
     <div class="actions">
@@ -53,9 +57,11 @@ async function copy(){
     <p v-if="error" role="alert">{{error}}</p>
     <template v-if="draft">
       <el-input v-model="draft" type="textarea" :rows="5" :disabled="pending" aria-label="补练题干" maxlength="1500"/>
-      <div class="actions"><span>请先核对题意和答案泄露风险</span>
+      <ContextNote class="check">请先核对题意和答案泄露风险
+        <template #action>
         <el-button :disabled="pending||!draft.trim()||draft.length>1500" @click="editPractice(router,{classId:room,ids:[point.id],title:point.nodeName+' · 课后补练',description:draft})">带到任务编辑页</el-button>
-      </div>
+        </template>
+      </ContextNote>
     </template>
   </section>
 </template>
@@ -64,7 +70,9 @@ async function copy(){
 .practice{background:#eff8f5;border:1px solid #cbe4de;padding:16px;border-radius:12px;margin:18px 0 4px;color:#193c37}
 h3{font-size:16px;margin:0}
 p,.actions span{font-size:13px;color:#45645f;line-height:1.6;margin:5px 0 10px;overflow-wrap:anywhere}
-.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.controls{display:grid;gap:8px}
+fieldset{min-width:0;border:0;padding:0;margin:0}
+.check{margin-top:10px;background:white}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .actions :deep(.el-button){margin:0}
 .actions:last-child{margin-bottom:0}

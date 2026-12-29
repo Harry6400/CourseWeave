@@ -27,37 +27,39 @@ const prerequisites = computed(() => {
     <el-table :data="shown" :current-row-key="selected" highlight-current-row row-key="id" height="100%"
       empty-text="没有匹配的知识点" @selection-change="batch = $event">
       <el-table-column v-if="teaching.course?.canEdit" type="selection" width="42" :selectable="(n: Node) => n.status !== 'DISABLED'" />
-      <el-table-column label="编码" prop="nodeCode" width="112" show-overflow-tooltip />
-      <el-table-column label="知识点名称" min-width="150" show-overflow-tooltip>
+      <el-table-column label="编码" prop="nodeCode" width="91" show-overflow-tooltip />
+      <el-table-column label="知识点名称" min-width="123" show-overflow-tooltip>
         <template #default="{ row }">
           <button class="node-name" @click="emit('select', row)">{{ row.nodeName }}</button>
         </template>
       </el-table-column>
-      <el-table-column label="所属章节" min-width="150" show-overflow-tooltip>
+      <el-table-column label="所属章节" min-width="123" show-overflow-tooltip>
         <template #default="{ row }">{{ row.catalogNodeId ? chapterTitle(row.catalogNodeId) : '待核对' }}</template>
       </el-table-column>
-      <el-table-column label="难度" prop="difficulty" width="68" />
-      <el-table-column label="前置" align="right" width="65">
+      <el-table-column label="难度" prop="difficulty" width="58" />
+      <el-table-column label="前置" align="right" width="55">
         <template #default="{ row }">{{ prerequisites.get(row.id) ?? 0 }}</template>
       </el-table-column>
-      <el-table-column label="题目" align="right" width="65">
+      <el-table-column label="题目" align="right" width="55">
         <template #default="{ row }">{{ counts[row.id]?.questions ?? '—' }}</template>
       </el-table-column>
-      <el-table-column label="资源" align="right" width="65">
+      <el-table-column label="资源" align="right" width="55">
         <template #default="{ row }">{{ counts[row.id]?.resources ?? '—' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="88">
+      <el-table-column label="状态" width="78">
         <template #default="{ row }">
           <span :class="{ active: row.status === 'CONFIRMED' }">{{ statusNames[(row as Node).status] }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" :width="teaching.course?.canEdit ? 159 : 74" fixed="right">
+      <el-table-column label="操作" :width="teaching.course?.canEdit ? 146 : 74" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link @click="emit('select', row)">详情</el-button>
-          <template v-if="teaching.course?.canEdit">
-            <el-button type="primary" link @click="emit('edit', row)">编辑</el-button>
-            <el-button v-if="row.status !== 'DISABLED'" link type="danger" :disabled="busy" @click="emit('disable', [row])">停用</el-button>
-          </template>
+          <div class="table-actions">
+            <el-button type="primary" link @click="emit('select', row)">详情</el-button>
+            <template v-if="teaching.course?.canEdit">
+              <el-button type="primary" link @click="emit('edit', row)">编辑</el-button>
+              <el-button v-if="row.status !== 'DISABLED'" link type="danger" :disabled="busy" @click="emit('disable', [row])">停用</el-button>
+            </template>
+          </div>
         </template>
       </el-table-column>
     </el-table>

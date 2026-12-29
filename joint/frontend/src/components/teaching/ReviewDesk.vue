@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref,computed,onMounted,watch } from 'vue'
+import SegmentedControl from '../shared/SegmentedControl.vue'
+import { ref,computed,nextTick,onMounted,watch } from 'vue'
 import { editPractice } from '../../stores/practiceDraft'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Document, Refresh } from '@element-plus/icons-vue'
+import ContextNote from '../shared/ContextNote.vue'
+import QuestionPreview from '../shared/QuestionPreview.vue'
+import { Document, View, Clock, Tickets, ArrowRight } from '@element-plus/icons-vue'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { semesterClasses,teaching } from '../../stores/teaching'
 import { getQuestions, type QuestionDto } from '../../api/questions'
@@ -17,6 +20,7 @@ const batch=ref(typeof route.query.batch==='string'&&/^[0-9a-f]{64}$/.test(route
 const {confirmed,knowledgeNames}=useCourseKnowledge()
 const title=ref('随堂小测'),topic=ref<number>(),count=ref(2),minutes=ref(15),total=ref(10)
 const targets=ref([props.room]),answers=ref(false),plan=ref<Plan[]>([]),history=ref<Plan[]>([]),receipt=ref<number[]>([])
+const preview=ref<HTMLElement>()
 const busy=ref(false),message=ref(''),tab=ref(0)
 const rooms=computed(()=>semesterClasses.value.filter(c=>c.status==='OPEN'))
 const roomName=(id:number)=>teaching.classes.find(c=>c.id===id)?.className||'教学班 '+id
@@ -39,6 +43,10 @@ function make(q:QuestionDto,pts:number):Item{
 }
 function show(list:Plan[],ids:number[]=[],key=''){
   batch.value=key;plan.value=list;answers.value=false;receipt.value=ids;tab.value=0;message.value=''
+  if(list.length) nextTick(()=>{
+    preview.value?.focus({preventScroll:true})
+    preview.value?.scrollIntoView({block:'start'})
+  })
 }
 async function generate(){
   if(busy.value)return
@@ -102,59 +110,114 @@ onMounted(async()=>{
 </script>
 <template>
   <section class="desk">
-    <header><b>{{batch?'外部助手送来的备课方案':'分班组卷'}}</b><el-button v-if="batch" @click="show([]);$router.replace({path:$route.path,query:{tab:'review'}})">返回自主组卷</el-button><el-button link type="primary" @click="$router.push('/teacher/api-keys')">管理 API 密钥</el-button></header>
-    <el-form v-if="!batch" label-position="top" :disabled="busy" class="fields">
-      <el-form-item label="测验名称"><el-input v-model="title" maxlength="105"/></el-form-item>
-      <el-form-item label="教学班"><el-select v-model="targets" multiple collapse-tags collapse-tags-tooltip><el-option v-for="r in rooms" :key="r.id" :value="r.id" :label="r.className"/></el-select></el-form-item>
-      <el-form-item label="知识点"><el-select v-model="topic" filterable clearable placeholder="全部知识点"><el-option v-for="n in confirmed" :key="n.id" :value="n.id" :label="n.nodeName"/></el-select></el-form-item>
-      <el-form-item label="题数"><el-input-number v-model="count" :min="1" :max="30" :precision="0" controls-position="right"/></el-form-item>
-      <el-form-item label="总分"><el-input-number v-model="total" :min="count" :max="300" :precision="0" controls-position="right"/></el-form-item>
-      <el-form-item label="时限（分钟）"><el-input-number v-model="minutes" :min="1" :max="300" :precision="0" controls-position="right"/></el-form-item>
-      <el-form-item><el-button type="primary" :icon="Refresh" @click="generate">生成预览</el-button></el-form-item>
-    </el-form>
-    <el-alert v-if="message" type="warning" :title="message"/>
-    <template v-if="plan.length">
-      <header><b>{{batch?'外部助手预览':'整卷核对'}} · {{plan.length}} 份<span v-if="plan.length>1"> · 重复 {{duplicates}} 题次</span></b>
-        <el-radio-group v-if="plan.some(p=>p.proposal.kind==='PAPER')" v-model="answers"><el-radio-button :value="false">看题面</el-radio-button><el-radio-button :value="true">核对答案</el-radio-button></el-radio-group>
+    <section class="sheet">
+      <header><h2><el-icon><Tickets/></el-icon>{{batch?'外部助手送来的备课方案':'分班组卷'}}</h2><el-button v-if="batch" @click="show([]);$router.replace({path:$route.path,query:{tab:'review'}})">返回自主组卷</el-button><el-button link type="primary" @click="$router.push('/teacher/api-keys')">管理 API 密钥</el-button></header>
+      <el-form v-if="!batch" label-position="top" :disabled="busy" class="fields">
+        <el-form-item label="测验名称"><el-input v-model="title" maxlength="105"/></el-form-item>
+        <el-form-item label="教学班"><el-select v-model="targets" multiple collapse-tags collapse-tags-tooltip><el-option v-for="r in rooms" :key="r.id" :value="r.id" :label="r.className"/></el-select></el-form-item>
+        <el-form-item label="知识点"><el-select v-model="topic" filterable clearable placeholder="全部知识点"><el-option v-for="n in confirmed" :key="n.id" :value="n.id" :label="n.nodeName"/></el-select></el-form-item>
+        <el-form-item label="题数"><el-input-number v-model="count" :min="1" :max="30" :precision="0"/></el-form-item>
+        <el-form-item label="总分"><el-input-number v-model="total" :min="count" :max="300" :precision="0"/></el-form-item>
+        <el-form-item label="时限（分钟）"><el-input-number v-model="minutes" :min="1" :max="300" :precision="0"/></el-form-item>
+        <div class="generate">
+          <span>已选 <b>{{targets.length}}</b> 个教学班</span>
+          <el-button type="primary" :icon="View" :loading="busy" @click="generate">生成预览</el-button>
+        </div>
+      </el-form>
+      <el-alert v-if="message" type="warning" :title="message"/>
+    </section>
+    <section v-if="plan.length" ref="preview" class="sheet preview" tabindex="-1" aria-label="方案预览">
+      <header><h2><el-icon><Tickets/></el-icon>{{batch?'外部助手预览':'整卷核对'}} · {{plan.length}} 份<span v-if="plan.length>1"> · 重复 {{duplicates}} 题次</span></h2>
+        <SegmentedControl v-model="answers" variant="inline" label="审阅模式" v-if="plan.some(p=>p.proposal.kind==='PAPER')" :options="[{id:false,label:'看题面'},{id:true,label:'核对答案'}]" />
       </header>
-      <div class="switcher" :class="{show:plan.length>2}"><el-radio-group v-model="tab"><el-radio-button v-for="(r,i) in plan" :key="r.requestId" :value="i">{{roomName(r.proposal.classId)}}</el-radio-button></el-radio-group></div>
+      <div class="switcher" :class="{show:plan.length>2}"><SegmentedControl v-model="tab" variant="inline" label="预览教学班" :options="plan.map((r,id)=>({id,label:roomName(r.proposal.classId)}))" /></div>
       <div class="papers" :class="{pair:plan.length===2}">
         <article v-for="(r,i) in plan" :key="r.requestId" :class="{other:i!==tab}" v-show="plan.length<=2||tab===i">
-          <small>{{roomName(r.proposal.classId)}}</small>
           <h3>{{r.proposal.title}}</h3>
+          <small>{{roomName(r.proposal.classId)}}</small>
           <p v-if="r.proposal.kind==='TASK'">补练 · {{knowledgeNames(r.proposal.knowledgeNodeIds||[]).join('、')}}</p>
-          <p v-if="r.proposal.minutes&&r.proposal.kind==='PAPER'">{{picked(r.proposal).length}} 题　{{picked(r.proposal).reduce((s,q)=>s+q.points,0)}} 分　限时 {{r.proposal.minutes}} 分钟<span v-if="estimated(r.proposal)">　预计 {{estimated(r.proposal)}} 分钟</span></p>
+          <p class="metadata" v-if="r.proposal.minutes&&r.proposal.kind==='PAPER'">{{picked(r.proposal).length}} 题　{{picked(r.proposal).reduce((s,q)=>s+q.points,0)}} 分　限时 {{r.proposal.minutes}} 分钟<span v-if="estimated(r.proposal)">　预计 {{estimated(r.proposal)}} 分钟</span></p>
           <p v-if="r.proposal.description">{{r.proposal.description}}</p>
           <div v-for="src in r.proposal.sources" :key="src.source+src.location"><small>{{src.source}} · {{src.location}}</small><p>{{src.text}}</p></div>
           <div class="question" v-for="(q,j) in picked(r.proposal)" :key="j">
-            <p><strong>{{j+1}}.</strong> {{q.stem}} <small>（{{q.points}} 分）</small></p>
-            <p v-for="(opt,k) in q.options" :key="k">{{String.fromCharCode(65+k)}}. {{opt}}</p>
-            <div class="answer" v-if="answers"><b>答案　{{q.answer}}</b><p>{{q.analysis}}</p><small>{{q.source}} · {{knowledgeNames(q.knowledgeNodeIds).join('、')}}</small></div>
+            <QuestionPreview :number="j+1" :stem="q.stem" :points="q.points" :options="q.options"
+              :answer="answers ? q.answer : undefined" :analysis="answers ? q.analysis : undefined"
+              :source="answers ? q.source : undefined"
+              :knowledge="answers ? knowledgeNames(q.knowledgeNodeIds).join('、') : undefined" />
           </div>
-          <p v-if="r.proposal.probe">独立复测　{{r.proposal.probe}}</p>
+          <dl v-if="r.proposal.probe || r.proposal.aiPolicy">
+            <template v-if="r.proposal.probe"><dt>独立复测</dt><dd>{{r.proposal.probe}}</dd></template>
+            <template v-if="r.proposal.aiPolicy"><dt>工具使用</dt><dd>{{r.proposal.aiPolicy}}</dd></template>
+          </dl>
           <el-button v-if="receipt.length&&r.proposal.kind==='TASK'&&r.proposal.taskType==='HOMEWORK'" @click="editPractice($router,{classId:r.proposal.classId,ids:r.proposal.knowledgeNodeIds||[],title:r.proposal.title,description:[r.proposal.description,r.proposal.probe,r.proposal.aiPolicy].filter(Boolean).join('\n')})">带到任务编辑页</el-button>
-          <p v-if="r.proposal.aiPolicy">{{r.proposal.aiPolicy}}</p>
           <el-button v-if="receipt.length&&r.proposal.kind==='PAPER'" :disabled="!!saved[r.requestId]||busy" @click="toBank(r,i)">{{saved[r.requestId]?'已存为试卷 #'+saved[r.requestId]:'存为试卷草稿'}}</el-button>
         </article>
       </div>
-      <header><el-tag v-if="receipt.length">送审记录 #{{receipt.join('、#')}} · 未发布</el-tag><span v-else>整批送审后仍需教师发布</span>
-        <el-button v-if="!receipt.length" :loading="busy" type="primary" @click="approve">确认整批送审</el-button>
-        <el-button v-else-if="plan.some(p=>p.proposal.kind==='PAPER')" @click="$router.push('/teacher/exams')">前往题库组卷</el-button>
-      </header>
-    </template>
-    <header><b>最近送审</b></header>
-    <el-empty v-if="!history.length" :image-size="70" description="暂无送审记录"/>
-    <button v-for="row in history" :key="row.id" class="history" @click="show([row],[row.id!])"><el-icon><Document/></el-icon>{{row.proposal.title}}<small>{{roomName(row.proposal.classId)}} · #{{row.id}}</small></button>
+      <ContextNote class="decision">
+        <strong v-if="receipt.length">送审记录 #{{receipt.join('、#')}} · 未发布</strong>
+        <template v-else>本次送审 {{plan.length}} 份方案，教师发布后学生才能查看。</template>
+        <template #action>
+          <el-button v-if="!receipt.length" :loading="busy" type="primary" @click="approve">确认整批送审</el-button>
+          <el-button v-else-if="plan.some(p=>p.proposal.kind==='PAPER')" @click="$router.push('/teacher/exams')">前往题库组卷</el-button>
+        </template>
+      </ContextNote>
+    </section>
+    <section class="sheet recent">
+      <header><h2><el-icon><Clock/></el-icon>最近送审</h2><small>{{history.length}} 条记录</small></header>
+      <div v-if="!history.length" class="blank"><el-icon><Document/></el-icon>暂无送审记录</div>
+      <button v-for="row in history" :key="row.id" class="history" @click="show([row],[row.id!])"><el-icon><Document/></el-icon>{{row.proposal.title}}<small>{{roomName(row.proposal.classId)}} · #{{row.id}}</small><el-icon><ArrowRight/></el-icon></button>
+    </section>
   </section>
 </template>
 <style scoped>
-.desk{background:white;border:1px solid #dde8e8;border-radius:10px;padding:22px;min-width:0;color:#193940}
-header,.history{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0}
-header:first-child{margin-top:0}.fields{display:grid;grid-template-columns:1.2fr 1.7fr 1.4fr 95px 95px 105px auto;gap:12px;align-items:end}.fields .el-input-number{width:100%}
-.papers{display:grid;gap:18px}.papers.pair{grid-template-columns:1fr 1fr}article{border:1px solid #dce7e7;border-radius:9px;padding:20px;min-width:0}
-small{color:#587079;font-size:13px}h3{margin:8px 0}p{line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:14px}
-.question{border-top:1px solid #e4edec;margin-top:16px;padding-top:10px}.answer{background:#edf8f5;color:#176658;padding:12px;font-size:14px;border-radius:6px}
-.history{justify-content:flex-start;background:none;border:none;cursor:pointer;padding:14px 0;border-top:1px solid #e0ecea;width:100%;color:#17675e;margin:0;font:inherit;font-size:14px;text-align:left}.history small{margin-left:auto}.switcher{display:none;margin:12px 0}.switcher.show{display:block}
-@media(max-width:1340px){.fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:900px){.papers.pair,.fields{grid-template-columns:1fr}.other{display:none}.switcher{display:block}.desk,article{padding:12px}}
+.desk { display:grid; gap:14px; container-type:inline-size; color:#20363e; font-size:14px }
+.sheet { padding:18px 22px; background:white; border:1px solid #e2e9ed; border-radius:14px; min-width:0 }
+header,.generate,.history,h2 { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+header,.generate { justify-content:space-between }
+header { margin-bottom:16px }
+h2,h3 { margin:0; font-size:16px }
+h2 .el-icon,.generate b { color:var(--el-color-primary) }
+.fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 18px }
+.fields .el-form-item { margin:0; min-width:0 }
+.fields :deep(.el-form-item__label) { font-weight:550; margin-bottom:6px; color:#4e5969 }
+.fields .el-input-number { width:100% }
+.generate { grid-column:1/-1; padding-top:14px; border-top:1px solid #edf0f5 }
+.generate span,small,.metadata,.blank { color:#637083; font-size:13px }
+.sheet .el-alert,.decision { margin-top:14px }
+.papers { display:grid; gap:14px }
+.papers.pair { grid-template-columns:repeat(2,minmax(0,1fr)) }
+article { min-width:0; overflow-wrap:anywhere; line-height:1.65 }
+.pair article+article { border-left:1px solid #edf0f5; padding-left:14px }
+p { white-space:pre-wrap; margin:6px 0 }
+.question { border-top:1px solid #edf0f5; padding:14px 0 }
+dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:13px; margin:0; padding-block:12px; border-top:1px solid #edf0f5 }
+dt { color:#637083 }
+dd { margin:0; white-space:pre-wrap }
+.history { background:none; border:none; cursor:pointer; padding:14px 0; border-top:1px solid #edf0f5; width:100%; color:#17675e; font:inherit; text-align:left; overflow-wrap:anywhere }
+.history small { margin-left:auto }
+.history:hover { background:#f5faf9 }
+.blank { display:flex; align-items:center; justify-content:center; gap:8px; padding:18px; background:#f7f9fa; border-radius:9px }
+.switcher { display:none; margin:12px 0 }
+.switcher.show { display:block }
+.preview:focus-visible { outline-offset:-2px }
+@media(max-height:780px) {
+  .preview { padding-block:14px }
+  .preview header { margin-bottom:10px }
+  .question { padding-block:10px }
+  .decision { margin-top:8px }
+}
+@container(max-width:720px) {
+  .papers.pair { grid-template-columns:1fr }
+  .pair article+article { border:0; padding:0 }
+  .other { display:none }
+  .switcher { display:block }
+  .sheet { padding:14px }
+  .fields { gap:12px 8px }
+  .fields .el-form-item:nth-child(-n+3) { grid-column:1/-1 }
+}
+@container(max-width:390px) {
+  .fields { grid-template-columns:1fr }
+  .fields .el-form-item:nth-child(n+4) { display:grid; grid-template-columns:1fr 55%; align-items:center }
+  .fields :deep(.el-form-item__label) { margin:0 }
+}
 </style>

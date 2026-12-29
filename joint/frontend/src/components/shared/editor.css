@@ -80,8 +80,34 @@
 @container editor (max-width: 480px) {
   .editor-grid { grid-template-columns: minmax(0, 1fr) }
 }
-@media (max-width: 760px), (max-height: 600px) {
+@media (max-width: 760px), (max-height: 780px) {
   .el-dialog.editor-dialog { --editor-gap: 12px }
   .el-dialog.editor-dialog > .el-dialog__header, .el-dialog.editor-dialog > .el-dialog__footer { padding-block: 10px }
   .editor-dialog > .el-dialog__body { padding-block: 14px }
 }
+
+
+/* 日期面板传送到 body，单独约束空间，保留底部确认操作。 */
+.editor-calendar .el-date-picker {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+}
+.editor-calendar .el-picker-panel__body-wrapper { overflow: auto; overscroll-behavior: contain }
+.editor-calendar .el-date-picker .el-picker-panel__content { width: auto }
+@media (max-height: 480px) {
+  .editor-calendar .el-date-picker__header { padding-top: 6px }
+  .editor-calendar .el-picker-panel__content { margin-block: 5px }
+  .editor-calendar .el-date-table td { padding-block: 1px }
+}
+
+/* 切换题型或预览时，标题和操作区保持原位。 */
+.question-dialog > .el-dialog__body { flex:1; scrollbar-gutter:stable }
+
+
+/* 切换局部表单时保持视窗锚点，长内容由正文滚动。 */
+.el-dialog.multi-view-editor { height:min(840px,92dvh) }
+.el-dialog.member-editor { height:min(520px,92dvh) }
+.el-dialog.lesson-editor { height:min(530px,92dvh) }
+:is(.multi-view-editor,.member-editor,.lesson-editor) > .el-dialog__body { flex:1; scrollbar-gutter:stable }

@@ -7,7 +7,7 @@ import { User, DataLine, CircleCheck, Medal, EditPen } from '@element-plus/icons
 import { useListTable } from '../../composables/useListTable'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
-import { Download, Refresh, Search, Promotion } from '@element-plus/icons-vue'
+import { Download, Refresh, Search, Promotion, Filter } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { teaching, scopedClasses, selectScope } from '../../stores/teaching'
 import { useUserStore } from '../../stores/user'
@@ -138,6 +138,7 @@ function search(){
   apply(next)
 }
 function reset(){
+  expanded.value=false
   apply({page:1,pageSize:current.value.pageSize})
 }
 function switchTab(name:Tab){
@@ -188,8 +189,11 @@ const panel = ref<HTMLElement>()
 const panelWidth = ref(1200)
 const panelHeight = ref(720)
 const fitMastery = computed(() => tab.value === 'mastery' && panelHeight.value >= 390 && !narrow.value)
-const foldFilters = computed(() => narrow.value || panelHeight.value < 320)
+const secondaryCount = computed(() => [
+  draft.value.taskType, draft.value.status, draft.value.minScore!=null || draft.value.maxScore!=null,
+].filter(Boolean).length)
 const narrow = computed(() => panelWidth.value < 660)
+const foldTask = computed(() => panelWidth.value < 1020)
 const concise = computed(() => panelWidth.value < 1175)
 const foldWeights = computed(() => concise.value && panelWidth.value < 460 + 112*(book.value?.weights.length || 0))
 const compact = computed(() => panelWidth.value < 1300)
@@ -210,7 +214,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 
 <template>
   <div class="sc-page grades list-page">
-    <ListOverview v-if="classId && !error && book && stats" title="成绩分析" analytics class="sc-head totals" :stats="[
+    <ListOverview v-if="classId && !error && book && stats" title="成绩分析" analytics class="totals" :stats="[
       { label:'有效成绩 / 班级人数', value:stats.count, unit:'/ ' + stats.size + ' 人', icon:User, tone:'blue' },
       { label:task ? '任务平均分' : '阶段平均分', value:fmt(stats.average), icon:DataLine, tone:'primary' },
       { label:'及格率', value:pct(stats.passRate), icon:CircleCheck, tone:'success' },
@@ -269,31 +273,33 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-button @click="reset">返回任务列表</el-button>
             </div>
           </div>
-          <button v-if="foldFilters" type="button" class="filter-toggle" :aria-expanded="expanded" @click="expanded=!expanded">
-            {{expanded?'收起筛选':'展开筛选'}}{{current.taskType||current.status||current.keyword||current.minScore!=null||current.maxScore!=null||task?' · 已筛选':''}}
-          </button>
-          <form v-show="!foldFilters || expanded" class="filters" :class="{ 'task-filters': tab==='tasks'&&!task }" @submit.prevent="search">
-            <el-input v-if="tab!=='tasks' || task" v-model="draft.keyword" clearable placeholder="姓名或学号" :prefix-icon="Search" @clear="search"/>
-            <el-select v-model="draft.taskType" placeholder="考核类型" clearable aria-label="考核类型" @change="draft.taskId=undefined">
-              <el-option v-for="kind in possibleTypes" :key="kind" :label="taskTypes[kind]||kind" :value="kind"/>
-            </el-select>
-            <el-select v-model="draft.taskId" filterable clearable placeholder="教学任务" aria-label="教学任务" class="task-choice">
-              <el-option v-for="item in tasks" :key="item.taskId" :label="item.taskTitle" :value="item.taskId">{{item.taskTitle}} · #{{item.taskId}}</el-option>
-            </el-select>
-            <el-select v-model="draft.status" clearable placeholder="成绩状态" aria-label="成绩状态">
-              <el-option v-for="option in statusList" :key="option.label" :label="option.label" :value="option.value!"/>
-            </el-select>
-            <div v-if="tab!=='tasks' || task" class="range">
-              <el-input-number v-model="draft.minScore" :controls="false" :precision="2" placeholder="最低分" aria-label="最低分"/>
-              <span>至</span><el-input-number v-model="draft.maxScore" :controls="false" :precision="2" placeholder="最高分" aria-label="最高分"/>
+          <form class="filters" @submit.prevent="search">
+            <div class="primary-fields">
+              <el-input v-if="tab!=='tasks' || task" v-model="draft.keyword" clearable placeholder="姓名或学号" aria-label="姓名或学号" :prefix-icon="Search" @clear="search"/>
+              <el-select v-model="draft.taskId" filterable clearable placeholder="教学任务" aria-label="教学任务" class="task-choice">
+                <el-option v-for="item in tasks" :key="item.taskId" :label="item.taskTitle" :value="item.taskId">{{item.taskTitle}} · #{{item.taskId}}</el-option>
+              </el-select>
+              <div class="sc-tools">
+                <el-button :icon="Filter" :aria-expanded="expanded" @click="expanded=!expanded">{{expanded?'收起筛选':'更多筛选'}}{{secondaryCount?' ('+secondaryCount+')':''}}</el-button>
+                <el-button type="primary" native-type="submit" :disabled="!rangeValid">查询</el-button>
+                <el-button :icon="Refresh" @click="reset">重置</el-button>
+              </div>
             </div>
-            <div class="sc-tools">
-              <el-button type="primary" native-type="submit" :disabled="!rangeValid">查询</el-button>
-              <el-button :icon="Refresh" @click="reset">重置</el-button>
+            <div v-show="expanded" class="secondary-fields">
+              <el-select v-model="draft.taskType" placeholder="考核类型" clearable aria-label="考核类型" @change="draft.taskId=undefined">
+                <el-option v-for="kind in possibleTypes" :key="kind" :label="taskTypes[kind]||kind" :value="kind"/>
+              </el-select>
+              <el-select v-model="draft.status" clearable placeholder="成绩状态" aria-label="成绩状态">
+                <el-option v-for="option in statusList" :key="option.label" :label="option.label" :value="option.value!"/>
+              </el-select>
+              <div v-if="tab!=='tasks' || task" class="range">
+                <el-input-number v-model="draft.minScore" :controls="false" :precision="2" placeholder="最低分" aria-label="最低分"/>
+                <span>至</span><el-input-number v-model="draft.maxScore" :controls="false" :precision="2" placeholder="最高分" aria-label="最高分"/>
+              </div>
             </div>
           </form>
           <p v-if="!rangeValid" role="alert" class="invalid">请输入 0 到 100 的分数范围，最低分不能高于最高分。</p>
-          <div v-if="task" class="scope">
+          <div v-if="task" class="scope"><el-icon><CircleCheck v-if="task.published"/><EditPen v-else/></el-icon>
             <span>{{task.published?'成绩已发布':'成绩未发布，仅教师可见'}}</span>
           </div>
           <GradeAnalytics v-if="tab==='analysis'" :book="book" :filters="current" @range="selectRange" @task="showTask" />
@@ -348,11 +354,13 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-table-column label="发布状态" width="98"><template #default="{row}">{{row.published?'已发布':'未发布'}}</template></el-table-column>
               <el-table-column label="截止时间" width="152"><template #default="{row}">{{dateTime(row.deadlineAt)}}</template></el-table-column>
               </template>
-              <el-table-column label="操作" :fixed="pinColumns?'right':false" width="184">
+              <el-table-column label="操作" align="center" :fixed="pinColumns?'right':false" width="184">
                 <template #default="{row}">
-                  <el-button link type="primary" @click="showTask(row.taskId)">详情</el-button>
-                  <el-button link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
-                  <el-button v-if="!row.published" link type="primary" @click="targets=[row.taskId]">发布成绩</el-button>
+                  <div class="table-actions">
+                    <el-button link type="primary" @click="showTask(row.taskId)">详情</el-button>
+                    <el-button link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
+                    <el-button v-if="!row.published" link type="primary" @click="targets=[row.taskId]">发布成绩</el-button>
+                  </div>
                 </template>
               </el-table-column>
               </template>
@@ -378,11 +386,21 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               </el-table-column>
               </template>
               <template v-if="task">
-                <el-table-column prop="metric" label="百分制" sortable="custom" align="right" width="112"><template #default="{row}"><b>{{fmt(row.record?.percent)}}</b></template></el-table-column>
-                <el-table-column label="得分 / 满分" align="right" width="130"><template #default="{row}">{{fmt(row.record?.score)}} / {{task.totalScore}}</template></el-table-column>
-                <el-table-column label="提交时间" width="154"><template #default="{row}">{{dateTime(row.record?.submittedAt)}}</template></el-table-column>
-                <el-table-column label="成绩状态" width="100"><template #default="{row}">{{states[row.record?.status as GradeRecord['status']] || '—'}}</template></el-table-column>
-                <el-table-column label="教师评语" min-width="148" show-overflow-tooltip><template #default="{row}">{{row.record?.comment || '—'}}</template></el-table-column>
+                <el-table-column prop="metric" label="百分制" sortable="custom" align="right" :width="foldTask?128:112">
+                  <template #default="{row}">
+                    <b>{{fmt(row.record?.percent)}}</b>
+                    <span v-if="foldTask" class="sc-secondary">{{fmt(row.record?.score)}} / {{task.totalScore}} 分</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="!foldTask" label="得分 / 满分" align="right" width="130"><template #default="{row}">{{fmt(row.record?.score)}} / {{task.totalScore}}</template></el-table-column>
+                <el-table-column :label="foldTask?'成绩状态 / 提交时间':'提交时间'" width="154">
+                  <template #default="{row}">
+                    <template v-if="foldTask">{{states[row.record?.status as GradeRecord['status']] || '—'}}</template>
+                    <span :class="{ 'sc-secondary':foldTask }">{{dateTime(row.record?.submittedAt)}}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="!foldTask" label="成绩状态" width="100"><template #default="{row}">{{states[row.record?.status as GradeRecord['status']] || '—'}}</template></el-table-column>
+                <el-table-column label="教师评语" min-width="140" show-overflow-tooltip><template #default="{row}">{{row.record?.comment || '—'}}</template></el-table-column>
               </template>
               <template v-else>
                 <template v-if="!foldWeights">
@@ -406,14 +424,16 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                 </el-table-column>
                 <el-table-column v-if="!concise" label="核算状态" width="112"><template #default="{row}">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</template></el-table-column>
               </template>
-              <el-table-column v-if="task || !narrow" :fixed="pinColumns?'right':false" label="操作" :width="task ? 190 : 96">
+              <el-table-column v-if="task || !narrow" :fixed="pinColumns?'right':false" label="操作" align="center" :width="task ? 190 : 96">
                 <template #default="{row}">
-                  <template v-if="task && row.record">
-                    <el-button link type="primary" @click="answer(row.record,row)">详情</el-button>
-                    <el-button link type="primary" @click="submissions(task.taskId,row.studentId)">{{task.published?'查看提交':'批改'}}</el-button>
-                    <el-button v-if="task.published && row.record.sourceId && row.record.score!=null" link type="primary" @click="correction(row.record,row)">更正</el-button>
-                  </template>
-                  <el-button v-else link type="primary" @click="studentId=row.studentId">个人详情</el-button>
+                  <div class="table-actions">
+                    <template v-if="task && row.record">
+                      <el-button link type="primary" @click="answer(row.record,row)">详情</el-button>
+                      <el-button link type="primary" @click="submissions(task.taskId,row.studentId)">{{task.published?'查看提交':'批改'}}</el-button>
+                      <el-button v-if="task.published && row.record.sourceId && row.record.score!=null" link type="primary" @click="correction(row.record,row)">更正</el-button>
+                    </template>
+                    <el-button v-else link type="primary" @click="studentId=row.studentId">个人详情</el-button>
+                  </div>
                 </template>
               </el-table-column>
             </el-table>
@@ -432,20 +452,26 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 </template>
 
 <style scoped>
-.filter-toggle{background:transparent;color:#066f63;text-align:left;border:0;padding:4px 0 12px;font-size:14px;align-self:flex-start}
 .mobile-counts{display:flex;gap:0 12px;flex-wrap:wrap;font-size:12px}
 .grid-panel :deep(.task-results th .cell){padding-inline:6px;white-space:nowrap}
 .grades{font-variant-numeric:tabular-nums;gap:15px}
 .grade-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between }
-.grade-tools :deep(.segment-btn) { padding-inline:clamp(9px,1.6cqw,24px) }
-.grade-tools .sc-tools { gap:8px }
+.grade-tools :deep(.segment-btn) { padding-inline:clamp(6px, calc(5cqw - 32px), 21px) }
+.grade-tools .sc-tools { gap:8px; flex-shrink:0 }
 .grade-tools .el-button { margin:0 }
 .grade-tools nav { min-width:0 }
+@container (min-width:756px) and (max-width:920px) {
+  .grade-tools :deep(.segment-btn) { font-size:13px; padding-inline:8px }
+  .grade-tools .el-button { padding-inline:9px }
+}
 @container (max-width:850px) {
   .grade-tools .el-button { padding-inline:6px; font-size:13px }
 }
-@container (max-width:665px) {
+@container (max-width:755px) {
   .grade-tools nav { width:100% }
+  .grade-tools .sc-tools { min-height:32px; width:100%; justify-content:flex-end }
+  .grade-tools :deep(.segmented-control) { width:100% }
+  .grade-tools :deep(.segment-btn) { flex:1 }
   .grade-tools :deep(.segment-btn) { padding-inline:2px; white-space:nowrap }
 }
 @media (max-height:600px) {
@@ -454,14 +480,15 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 .grade-method p{line-height:1.65;margin:0 0 10px}.grade-method p:last-child{margin:0}
 .list-page .scope { margin:0 0 10px }
 .text-button:hover { color:var(--el-color-primary) }
-.filters,.scope{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
-.filters{margin-bottom:14px}
-.filters>.el-input{width:166px}
-.filters .el-select{width:134px}
-.filters .task-choice{width:194px}
-.range{display:flex;align-items:center;gap:5px;color:#526971}
-.range .el-input-number{width:78px}
-.scope{color:#62767d;line-height:1.65;margin:12px 0 16px;justify-content:space-between}
+.filters { margin-bottom:12px }
+.primary-fields,.secondary-fields,.range,.scope { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:13px }
+.primary-fields>.el-input,.primary-fields>.el-select,.secondary-fields>.el-select { flex:1 1 145px; max-width:290px; min-width:0 }
+.primary-fields .sc-tools { margin-left:auto; gap:8px }
+.secondary-fields { margin-top:10px; background:#f6f8fa; padding:10px; border-radius:8px }
+.range { gap:6px; color:#526971 }
+.range .el-input-number { width:85px }
+.scope { color:#526b72; line-height:1.65; gap:6px }
+.scope .el-icon { color:var(--el-color-primary) }
 .results .sc-tools{font-size:13px;color:#546a74}
 .text-button{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:block;white-space:nowrap;color:#056f66;font-weight:500;padding:0;border:0;text-align:left;background:none}
 .invalid{color:#b34427}
@@ -470,7 +497,6 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 .grid-panel :deep(.el-table .cell){padding-inline:10px}
 .grid-panel :deep(.el-table .el-button+.el-button){margin-left:9px}
 @media(max-width:1460px){
- .filters{gap:8px}.filters>.el-input{width:146px}.filters .el-select{width:118px}.filters .task-choice{width:165px}
  .grid-panel :deep(.el-table td.el-table__cell){padding:8px 0}
 }
 .grades{container-type:inline-size}
@@ -482,7 +508,6 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 .table-pane > .list-stack { flex:1 0 auto }
 @media (max-height:600px) {
   .grades.list-page .grid-panel { flex-basis:190px; padding-block:8px }
-  .filter-toggle { padding:0 0 5px }
   .results :deep(.el-table.list-table) { flex-basis:105px }
   .grid-panel :deep(.el-table td.el-table__cell) { padding-block:4px }
   .grid-panel :deep(.el-table th.el-table__cell) { padding-block:3px }
@@ -493,22 +518,11 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 }
 .grade-content>.results{min-width:0}
 .extremes{font-size:12px}
-@container (min-width:830px) and (max-width:1080px){
- .filters:not(.task-filters){display:grid;grid-template-columns:1.15fr 1fr 1.35fr 1fr auto auto;gap:7px}
- .filters:not(.task-filters)>:is(.el-input,.el-select){width:100%;min-width:0}
- .filters .range .el-input-number{width:70px}
- .filters .sc-tools{gap:6px;flex-wrap:nowrap}
- .filters .el-button{padding-inline:10px}
-}
-@container (max-width:829px){
- .filters:not(.task-filters){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
- .filters:not(.task-filters)>:is(.el-input,.el-select){width:100%;min-width:0}
- .filters :is(.range,.sc-tools){grid-column:span 2}
-}
-@container (max-width:665px){
- .filters,.filters:not(.task-filters){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .filters>:is(.el-input,.el-select){width:100%;min-width:0}
- .filters :is(.range,.sc-tools){grid-column:span 2}
+@container (max-width:665px) {
+ .primary-fields,.secondary-fields { gap:6px }
+ .primary-fields>.el-input,.primary-fields>.el-select,.secondary-fields>.el-select { max-width:none; flex-basis:45% }
+ .primary-fields .sc-tools { margin:0; width:100% }
+ .primary-fields .el-button { padding-inline:8px; flex:auto }
  .grades.list-page .grid-panel{padding-inline:10px;min-height:280px}
  .grades .scope{gap:5px}
 }

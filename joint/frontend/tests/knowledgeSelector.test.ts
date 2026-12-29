@@ -163,7 +163,7 @@ describe('knowledge HTTP contract', () => {
     expect(await getQuestionBank()).toEqual([{ id: 1 }, { id: 2 }])
   })
 
-  it('renders question counts per tag, chapter names and old-paper warnings from server coverage', async () => {
+  it('groups coverage by chapter, filters knowledge and keeps old-paper warnings visible', async () => {
     request.get.mockResolvedValueOnce({ data: {
       hasSnapshot: false, knowledgeCount: 2, chapterIds: [110], unlinkedQuestionCount: 1,
       nodes: [{ ...nodes[0], questionCount: 3 }, { ...nodes[2], questionCount: 1 }],
@@ -171,8 +171,17 @@ describe('knowledge HTTP contract', () => {
     const view = mount(PaperKnowledgeCoverage, { global, props: { paperId: 21 } })
     await flushPromises()
     expect(request.get).toHaveBeenLastCalledWith('/api/papers/21/coverage')
-    for (const label of ['2 个知识点', '章节110', '未关联有效知识点 1 题', '循环 · 3 题', '函数 · 1 题', '另存新卷']) {
+    for (const label of ['2 个知识点', '未关联有效知识点 1 题', '另存新卷']) {
       expect(view.text()).toContain(label)
     }
+    await view.get('.knowledge-link button').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('.chapters h3')?.textContent).toContain('章节110')
+    expect(Array.from(document.querySelectorAll('.chapters li'), li => li.textContent)).toEqual(['循环3 题', '函数1 题'])
+    const search = view.findAllComponents(ElInput).find(input => input.props('placeholder') === '搜索章节或知识点')!
+    await search.setValue('函数')
+    expect(Array.from(document.querySelectorAll('.chapters li'), li => li.textContent)).toEqual(['函数1 题'])
+    await search.setValue('不存在')
+    expect(document.querySelector('.chapters')?.textContent).toContain('没有匹配')
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Document, EditPen } from '@element-plus/icons-vue'
+import ContextNote from '../shared/ContextNote.vue'
 import SegmentedControl from '../shared/SegmentedControl.vue'
 import ReviewScores from './ReviewScores.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
@@ -41,12 +42,13 @@ const suggestion=computed(()=>desk.value?.suggestion)
 const amount=computed(()=>desk.value?weighted(dims.value,desk.value.rubric.weights,props.max):undefined)
 const changed=computed(()=>amount.value!=null&&form.value.score!=null&&form.value.score!==amount.value)
 const generated=computed(()=>!!suggestion.value?.suggestionId)
+const hasDimensions=computed(()=>codes.some(k=>dims.value[k]!=null) || !!suggestion.value?.dimensions?.length)
 const published=computed(()=>desk.value?.state==='PUBLISHED')
 const confirmed=computed(()=>!!desk.value?.confirmed||desk.value?.state==='CONFIRMED')
 const writable=computed(()=>props.editable&&!published.value)
 const editable=computed(()=>writable.value&&!locked.value)
 const reason=computed(()=>{
-  if(published.value)return '成绩已发布，本份作业仅供查看。请在任务中心选择待批改的作业使用智能批改。'
+  if(published.value)return '成绩已发布，本份作业仅供查看。'
   if(!props.editable)return '当前任务仅供查看。'
   if(confirmed.value)return '教师已确认评分，不能再次发起 AI 批改。发布前仍可手动修改成绩。'
   if(!desk.value?.rubric.enabled)return '智能批改已关闭，可在评分标准中开启。'
@@ -160,10 +162,10 @@ function split(text:string){
       <header><el-icon><Document /></el-icon><b>{{filename||'文字作答'}}</b><a v-if="source" :href="source" target="_blank" rel="noopener noreferrer" download>下载原件</a></header>
       <SegmentedControl v-model="mode" label="作答材料" variant="panel" :options="sourceTabs" />
       <div v-if="mode==='正文'" ref="doc" class="submitted-summary">
-        <small v-if="desk?.scope">{{ desk.scope }}</small>
+        <small v-if="desk?.scope && (desk.blocks.length!==1 || !!filename)">{{ desk.scope }}</small>
         <p v-if="desk?.warning" class="notice">{{desk.warning}}</p>
         <div class="submitted-text" v-for="(block,i) in desk?.blocks" :key="i" :class="{focus:location===block.location}">
-          <small>{{block.location}}</small>
+          <small v-if="desk && (desk.blocks.length>1 || !!filename)">{{block.location}}</small>
           <pre v-if="location===block.location">{{split(block.text)[0]}}<mark v-if="split(block.text)[1]">{{quote}}</mark>{{split(block.text)[2]}}</pre>
           <pre v-else>{{block.text}}</pre>
         </div>
@@ -180,13 +182,13 @@ function split(text:string){
       <small v-if="locked&&!generating" role="status">正在处理，请稍候…</small>
       <p v-if="error" class="notice" role="alert">{{error}} <el-button link @click="load">重新读取</el-button></p>
       <template v-if="desk">
+        <SegmentedControl :model-value="pane" label="批改内容" variant="panel" :options="reviewTabs" @update:model-value="selectPane"/>
         <ReviewScores class="summary" :suggested="suggestion?.score" :final="form.score" :max="max"
           :dirty="pending?.has(id)" label="教师最终分">
           <template v-if="writable" #default>
             <el-input-number :key="String(locked)" v-model="form.score" aria-label="教师最终分" :min="0" :max="max" :precision="2" :controls="false" :disabled="locked" placeholder="未定分"/>
           </template>
         </ReviewScores>
-        <SegmentedControl :model-value="pane" label="批改内容" variant="panel" :options="reviewTabs" @update:model-value="selectPane"/>
         <div ref="panel" class="review-body">
         <p v-if="desk.state==='STALE'" class="notice" role="status">当前版本与上次批改不同，旧建议和暂存分未套用。请先核对批改历史。</p>
         <small v-if="suggestion?.reweighted">已按最新权重换算，沿用原有分析。</small>
@@ -194,6 +196,12 @@ function split(text:string){
         <el-button v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">查看 AI 状态</el-button>
         <GradingDialogue v-if="pane==='智能批改'" v-model="teacherNote" :desk="desk" :max="max" :reason="reason"
           :editable="writable" :busy="locked" :generating="generating" @generate="generate" @adopt="adopt" @basis="selectPane('四维评分')"/>
+        <div v-else-if="pane==='四维评分' && !writable && !hasDimensions">
+          <ContextNote>本次未记录分项评分，以下为评分权重。</ContextNote>
+          <dl class="rubric-summary">
+            <div v-for="k in codes" :key="k"><dt>{{axes[k]}}</dt><dd>{{desk.rubric.weights[k]}}%</dd></div>
+          </dl>
+        </div>
         <div v-else-if="pane==='四维评分'">
           <div class="line legend"><span>维度（百分制）</span><span>权重</span><span>AI 分</span><span>教师分</span></div>
           <div class="section" v-for="k in codes" :key="k">
@@ -207,7 +215,7 @@ function split(text:string){
               <p>优点　{{d.strengths}}</p><p>不足　{{d.issues}}</p><p>改进　{{d.improvement}}</p>
             </InfoPanel>
           </div>
-          <div class="weighted">教师加权得分　<b>{{amount??'—'}} / {{max}}</b></div>
+          <div v-if="amount!=null" class="weighted">教师加权得分　<b>{{amount}} / {{max}}</b></div>
           <div v-if="editable" class="buttons">
             <el-button v-if="generated" link type="primary" @click="adopt(true,false)">采用建议分</el-button>
             <el-button v-if="generated" link type="primary" @click="adopt(true,true)">采用评分与评语</el-button>
@@ -215,8 +223,8 @@ function split(text:string){
           </div>
         </div>
         <div v-else-if="pane==='知识点'">
-          <small>仅说明本次报告的覆盖情况，不计入考试掌握度。</small>
-          <p v-if="!suggestion?.knowledgePoints?.length">暂无覆盖分析，请核对关联知识点和批改状态。</p>
+          <ContextNote v-if="!suggestion?.knowledgePoints?.length">暂无覆盖分析，请核对关联知识点和批改状态。</ContextNote>
+          <ContextNote v-else>仅说明本次报告的覆盖情况，不计入考试掌握度。</ContextNote>
           <article v-for="n in suggestion?.knowledgePoints" :key="n.knowledgeNodeId"><b>{{n.knowledgeNodeName}} · {{n.correctness}}</b>
             <p>{{n.suggestion}}</p><button v-if="n.location" class="evidence" @click="jump(n.location,n.evidence)">{{n.location}}　{{n.evidence}}</button>
           </article>
@@ -225,7 +233,7 @@ function split(text:string){
           <article v-if="generated"><b>完成较好</b><p v-for="s in suggestion?.strengths" :key="s">{{s}}</p>
             <b>主要不足</b><p v-for="s in suggestion?.issues" :key="s">{{s}}</p>
             <b>改进建议</b><p v-for="s in suggestion?.improvements" :key="s">{{s}}</p>
-          </article><p v-else>{{ writable ? '可直接在下方填写教师评语。' : '暂无智能批改反馈。' }}</p>
+          </article>
         </div>
         <section class="feedback">
           <label v-if="writable" for="student-comment">给学生的评语</label>
@@ -253,7 +261,7 @@ function split(text:string){
   font-size:14px; line-height:1.6; color:var(--text-main); font-variant-numeric:tabular-nums; min-width:0; min-height:0;
 }
 .review,.source,.review-body { min-width:0; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#a7c1bf transparent }
-.review { display:flex; flex-direction:column; gap:12px }
+.review { display:flex; flex-direction:column; gap:10px }
 .review > * { flex-shrink:0 }
 .review .review-body { flex:1 1 auto; min-height:140px; padding-right:4px }
 header,.buttons { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
@@ -261,8 +269,11 @@ header { min-height:26px; font-size:16px }
 header b { flex:1; overflow-wrap:anywhere }
 header .el-icon,a,.evidence { color:var(--el-color-primary) }
 header :deep(.el-button) { margin:0; font-size:13px }
-.source > header,.source > .segmented-control { margin-bottom:12px }
-.source .submitted-summary { gap:8px; padding:12px }
+.source > header,.source > .segmented-control { margin-bottom:10px }
+.source .submitted-summary { gap:10px; border:0; background:none; padding:0 }
+.source .submitted-text { padding:10px 12px; background:#f7f9fb; border:0; font-size:14px; line-height:1.75 }
+.submitted-feedback { background:#f7f9fb; border:0; font-size:14px; line-height:1.65 }
+.submitted-feedback strong { color:var(--text-main) }
 .source .submitted-text { white-space:normal; overflow-wrap:anywhere }
 .source .submitted-text small { display:block; margin-bottom:5px }
 pre,.source pre.submitted-text { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; margin:0 }
@@ -271,6 +282,9 @@ button:focus-visible { outline:2px solid var(--el-color-primary); outline-offset
 small,.legend { color:var(--text-secondary); font-size:12px }
 .focus{background:#fff7dc;box-shadow:-4px 0 #cf9420}.focus mark{background:#ffde83;color:#402903}
 iframe{border:0;width:100%;height:clamp(325px,calc(100vh - 514px),835px)}img{max-width:100%}
+.rubric-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px; margin:10px 0; font-size:13px; color:#526571 }
+.rubric-summary div { display:flex; justify-content:space-between; align-items:center }
+.rubric-summary dd { margin:0; font-weight:600 }
 .weighted{margin-top:10px;text-align:right}
 .feedback{display:grid;gap:7px;margin:14px 0 6px;}
 .feedback label{font-weight:600}

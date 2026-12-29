@@ -931,7 +931,6 @@ const goCourseHome = () => {
 .lesson-list {
   margin: 8px 0 0 22px;
   padding-left: 14px;
-  border-left: 2px solid #dce5ff;
   color:#2955d9;
 }
 

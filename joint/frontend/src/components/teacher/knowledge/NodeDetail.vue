@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SourceExcerpt from '../../shared/SourceExcerpt.vue'
 import { computed, ref, watch } from 'vue'
 import { Close, Right } from '@element-plus/icons-vue'
 import { getKnowledgeAssociations, type KnowledgeAssociations, type KnowledgeNodeRecord as Node } from '../../../api/knowledge'
@@ -61,9 +62,7 @@ watch(() => props.node, (node, previous) => {
       <p class="meta">{{ node.nodeCode }} · {{ node.difficulty }} · {{ statusNames[node.status] }}</p>
       <p class="chapter">{{ node.catalogNodeId ? chapterTitle(node.catalogNodeId) : '待补充章节' }}</p>
       <p v-if="node.description" class="description">{{ node.description }}</p>
-      <blockquote v-for="(item,i) in references" :key="i" style="margin:10px 0;background:#eff7f5;border-left:3px solid #0d8278;padding:10px;line-height:1.65;overflow-wrap:anywhere">
-        <b>{{item.filename}} · {{item.source.location}}</b><br>{{item.source.text}}
-      </blockquote>
+      <SourceExcerpt v-for="(item,i) in references" :key="i" :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
       <section class="counts" aria-label="教学关联统计">
         <button v-for="(name, key) in labels" :key="key" :data-jump="key" :title="'前往' + name" @click="emit('jump', key)">
           <b>{{ records?.[key].length ?? counts[node.id]?.[key] ?? '—' }}</b>{{ name }}

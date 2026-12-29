@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { getRecord, type GradeRecord } from '../../api/gradebook'
 import { errorText, type ReviewRef } from '../../api/gradeActions'
 import QuestionStem from '../shared/QuestionStem.vue'
+import QuestionPreview from '../shared/QuestionPreview.vue'
 import { fmt, dateTime, states } from './gradeLabels'
 const props=defineProps<{classId:number; revision:number}>()
 const target=defineModel<(ReviewRef & {name:string})|null>({required:true})
@@ -26,7 +27,7 @@ async function load(){
 watch([target,()=>props.revision,()=>props.classId],load,{immediate:true})
 </script>
 <template>
-  <el-dialog v-model="open" :title="(target?.name || '')+' · 任务成绩详情'" width="min(830px,94vw)" append-to-body align-center>
+  <el-dialog class="editor-dialog" v-model="open" :title="(target?.name || '')+' · 任务成绩详情'" width="min(830px,94vw)" append-to-body align-center>
     <div class="detail">
       <el-skeleton v-if="loading" animated :rows="4"/>
       <el-result v-else-if="error" :title="error" icon="warning"><template #extra><el-button @click="load">重试</el-button></template></el-result>
@@ -39,9 +40,7 @@ watch([target,()=>props.revision,()=>props.classId],load,{immediate:true})
         <p v-if="record.comment || !record.questions?.length">教师评语　{{record.comment || '暂无评语'}}</p>
         <article v-for="(q,i) in record.questions" :key="q.questionId">
           <div class="sc-head"><strong>第 {{i+1}} 题　{{q.knowledgeNodeNames?.join('、')}}</strong><strong>{{fmt(q.score)}} / {{q.maxScore}} 分</strong></div>
-          <QuestionStem :stem="q.stem"/>
-          <div v-for="(choice,j) in q.options" :key="j">{{choice}}</div>
-          <p>学生作答　{{q.answer || '未作答'}}</p><p>教师评语　{{q.comment || '暂无评语'}}</p>
+          <QuestionPreview :stem="q.stem" :options="q.options" :response="q.answer || '未作答'" :comment="q.comment || '暂无评语'" />
         </article>
       </template>
     </div>

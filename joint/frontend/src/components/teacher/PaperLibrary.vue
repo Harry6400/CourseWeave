@@ -150,11 +150,13 @@ useListTable(slice)
       </el-table-column>
       <el-table-column label="操作" fixed="right" width="232" align="center">
         <template #default="{row}">
-          <el-button link type="primary" @click="preview = row">预览</el-button>
-          <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="edit(row)">编辑草稿</el-button>
-          <el-button v-else link type="primary" :disabled="!eligible(row)" @click="publication(row)">发布考试</el-button>
-          <el-button link type="primary" @click="copy(row)">复制</el-button>
-          <el-button link type="danger" :disabled="!!row.publicationCount" @click="remove([row])">删除</el-button>
+          <div class="table-actions">
+            <el-button link type="primary" @click="preview = row">预览</el-button>
+            <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="edit(row)">编辑草稿</el-button>
+            <el-button v-else link type="primary" :disabled="!eligible(row)" @click="publication(row)">发布考试</el-button>
+            <el-button link type="primary" @click="copy(row)">复制</el-button>
+            <el-button link type="danger" :disabled="!!row.publicationCount" @click="remove([row])">删除</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -173,6 +175,5 @@ useListTable(slice)
 .title:hover,.status { color:#06766b; }
 small { color:#60737d; font-size:13px; margin-left:8px; font-weight:400; }
 .chapters { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-.el-table :deep(.el-button + .el-button) { margin-left:7px; }
 @media (max-width:1050px) { .paper-filter { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style>

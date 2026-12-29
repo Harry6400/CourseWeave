@@ -4,7 +4,7 @@ import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
-import { useListTable } from '../../composables/useListTable'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { useRoute, useRouter } from 'vue-router'
@@ -353,7 +353,7 @@ const pagedResources = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredResources.value.slice(start, start + pageSize.value)
 })
-useListTable(pagedResources)
+const tableWidth = useTableWidth(useListTable(pagedResources))
 watch(pagedResources, () => { selectedRows.value = [] })
 watch([keyword, selectedCatalogId, selectedKnowledge, selectedType, pageSize], () => { currentPage.value = 1 })
 watch(totalCount, total => { currentPage.value = Math.min(currentPage.value, Math.max(1, Math.ceil(total / pageSize.value))) })
@@ -1073,6 +1073,7 @@ const resetFilters = () => {
           <template #default="{ row }">
             <div class="resource-title-cell" :title="row.fileName">
               <strong>{{ row.title }}</strong>
+              <span v-if="tableWidth < 1160" class="sc-secondary">{{ row.uploadTime }}</span>
             </div>
           </template>
         </el-table-column>
@@ -1081,15 +1082,18 @@ const resetFilters = () => {
             <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="关联目录" min-width="138">
+        <el-table-column v-if="tableWidth >= 870" label="关联目录" min-width="138">
           <template #default="{ row }">
             <span :class="{ muted: row.catalogName === '未关联目录' }">{{ row.catalogName }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="className" label="教学班" min-width="170" show-overflow-tooltip />
-        <el-table-column prop="semester" label="学期" width="110" show-overflow-tooltip />
-        <el-table-column label="知识点" min-width="136">
+        <el-table-column prop="className" :label="tableWidth < 1160 ? '教学班 / 学期' : '教学班'" min-width="129" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.className }}<span v-if="tableWidth < 1160" class="sc-secondary">{{ row.semester }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="tableWidth >= 1160" prop="semester" label="学期" width="110" show-overflow-tooltip />
+        <el-table-column :label="tableWidth < 870 ? '目录 / 知识点' : '知识点'" min-width="136">
           <template #default="{ row }">
+            <span v-if="tableWidth < 870" class="sc-secondary">{{ row.catalogName }}</span>
             <div class="knowledge-mini-list">
               <span v-for="(point, i) in knowledgeNames(row.knowledgeNodeIds.slice(0, 2))" :key="row.knowledgeNodeIds[i]">{{ point }}</span>
               <span v-if="row.knowledgeNodeIds.length > 2">+{{ row.knowledgeNodeIds.length - 2 }}</span>
@@ -1097,15 +1101,15 @@ const resetFilters = () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="uploadTime" label="上传时间" width="146" />
-        <el-table-column label="操作" width="210" align="center" fixed="right">
+        <el-table-column v-if="tableWidth >= 1160" prop="uploadTime" label="上传时间" width="146" />
+        <el-table-column label="操作" width="188" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.standaloneVideo" plain type="primary" size="small" @click="editVideoTags(row)">管理视频知识点</el-button>
+            <el-button v-if="row.standaloneVideo" link type="primary" size="small" @click="editVideoTags(row)">管理视频知识点</el-button>
             <div v-else class="table-actions">
-              <el-button plain type="primary" size="small" @click="openPreview(row)">预览</el-button>
-              <el-button plain type="primary" size="small" @click="openDetailDialog(row)">详情</el-button>
-              <el-button plain type="primary" size="small" @click="downloadResource(row)">下载</el-button>
-              <el-button plain type="danger" size="small" @click="confirmDanger(
+              <el-button link type="primary" size="small" @click="openPreview(row)">预览</el-button>
+              <el-button link type="primary" size="small" @click="openDetailDialog(row)">详情</el-button>
+              <el-button link type="primary" size="small" @click="downloadResource(row)">下载</el-button>
+              <el-button link type="danger" size="small" @click="confirmDanger(
                 `确认删除资源“${row.title}”吗？删除后无法恢复。`,
                 () => deleteResource(row),
                 '删除资源',
@@ -1121,9 +1125,8 @@ const resetFilters = () => {
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
-            background
             :pager-count="5"
-            layout="sizes, prev, pager, next, jumper"
+            :layout="totalCount > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
             :total="totalCount"
             :page-sizes="[5, 10, 20, 50]"
           />
@@ -1472,15 +1475,6 @@ const resetFilters = () => {
   color: #94a3b8 !important;
 }
 
-.table-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.table-actions :deep(.el-button) { padding-inline: 6px; }
-.table-actions :deep(.el-button + .el-button) { margin-left: 0; }
 .file-section { margin-top: var(--editor-gap) }
 .upload-tip { margin: 8px 0 0; color: #637083; font-size: 13px; line-height: 1.6 }
 

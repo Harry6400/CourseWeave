@@ -3,7 +3,7 @@ import InfoPanel from '../shared/InfoPanel.vue'
 import MyVideos from '../video/MyVideos.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { getMasteryDetail, type MasteryDashboard, type MasteryDetail, type MasteryScope } from '../../api/mastery'
-import QuestionStem from '../shared/QuestionStem.vue'
+import QuestionPreview from '../shared/QuestionPreview.vue'
 import { neighbors } from '../teacher/knowledge/graph'
 import { examDate, levels, percentage } from './mastery'
 
@@ -127,10 +127,8 @@ function url(raw?:string) {
               <header><strong>{{ item.task }} · #{{ item.questionId }}</strong>
                 <b :class="{weak:item.score<item.full}">{{ item.score }} / {{ item.full }} 分</b></header>
               <small>{{ examDate(item.time) }} · 答卷 #{{ item.attemptId }}</small>
-              <QuestionStem :stem="item.stem"/>
-              <div v-for="(opt,i) in options(item.optionsJson)" :key="i" class="option">{{ opt }}</div>
-              <section class="response"><span>{{ personal?'我的作答':'学生作答' }}</span><pre>{{ answer(item.answer) }}</pre></section>
-              <p class="feedback">教师评语　{{ item.comment || '暂无评语' }}</p>
+              <QuestionPreview :stem="item.stem" :options="options(item.optionsJson)"
+                :response-label="personal?'我的作答':'学生作答'" :response="answer(item.answer)" :comment="item.comment || '暂无评语'" />
             </article>
           </el-tab-pane>
           <el-tab-pane v-if="!individual" :label="'实际考题（'+detail.questions.length+'）'" name="questions">
@@ -139,7 +137,7 @@ function url(raw?:string) {
               <InfoPanel v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId">
                 <template #title><strong>{{ q.task }} · #{{ q.questionId }}</strong>
                   <span class="question-rate">得分率 {{ percentage(q.stats.rate) }}</span></template>
-                <QuestionStem :stem="q.stem"/>
+                <QuestionPreview :stem="q.stem"/>
                 <p>有效作答 {{ q.stats.valid }} 人，其中 {{ q.stats.weakCount }} 人得分率低于 60%。合计得分 {{ q.stats.score }} / {{ q.stats.full }}。</p>
               </InfoPanel>
             </div>
@@ -181,9 +179,6 @@ function url(raw?:string) {
 article { border-top:1px solid #dae6e8; padding:14px 0; }
 article header { display:flex; gap:20px; justify-content:space-between; }
 article small { display:block; margin:4px 0 14px; }
-.response { background:#f4f7f8; border-radius:6px; padding:12px; margin-top:14px; }
-.response pre,.option { font:14px/1.6 Consolas,monospace; white-space:pre-wrap; margin:4px 0; }
-.feedback { color:#536f7a; }
 .weak { color:#b04725; }
 .question-rate { margin-left:auto; margin-right:18px; font-size:13px; }
 </style>

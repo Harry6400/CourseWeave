@@ -136,10 +136,10 @@ function view(taskId: number) {
         <div v-for="entry in schedules" :key="entry.id" class="editor-wide editor-grid" role="group" :aria-label="entry.label">
           <strong v-if="entry.id" class="editor-wide">{{ entry.label }}</strong>
           <el-form-item label="开始时间">
-            <el-date-picker v-model="entry.times.startAt" type="datetime" placeholder="开始时间" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" />
+            <el-date-picker popper-class="editor-calendar" v-model="entry.times.startAt" type="datetime" placeholder="开始时间" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" />
           </el-form-item>
           <el-form-item label="截止时间">
-            <el-date-picker v-model="entry.times.deadlineAt" type="datetime" placeholder="截止时间" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" />
+            <el-date-picker popper-class="editor-calendar" v-model="entry.times.deadlineAt" type="datetime" placeholder="截止时间" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" />
           </el-form-item>
         </div>
         <el-form-item label="成绩设置"><el-switch v-model="form.counted" active-text="计入课程成绩" /></el-form-item>

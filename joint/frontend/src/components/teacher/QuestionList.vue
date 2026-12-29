@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useListTable } from '../../composables/useListTable'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, ref, watch } from 'vue'
-import { ArrowDown, Search } from '@element-plus/icons-vue'
+import { Filter, Search } from '@element-plus/icons-vue'
 import { useRoute } from 'vue-router'
 import type { QuestionDto } from '../../api/questions'
 import { teaching } from '../../stores/teaching'
@@ -30,6 +30,10 @@ const difficulty = ref('')
 const source = ref('')
 const status = ref('')
 const match = ref<'all' | 'any' | 'unlinked'>('any')
+const matchOptions = [
+  { id:'any', label:'任一' }, { id:'all', label:'全部' }, { id:'unlinked', label:'待补充' },
+] as const
+const difficultyOptions = [{ id:'', label:'不限' }, ...Object.entries(diffLabels).map(([id,label])=>({id,label}))]
 const size = ref(10)
 const page = ref(1)
 const active = ref<QuestionDto>()
@@ -46,8 +50,8 @@ function contains(q: QuestionDto, text: string) {
   if (/^#\d+$/.test(term)) return q.id === Number(term.slice(1))
   return !term || text.includes(term) || !!q.bankCode?.toLowerCase().includes(term)
 }
-const scopeCount = computed(() => [chapter.value, nodes.value.length, difficulty.value].filter(Boolean).length)
-const extraCount = computed(() => [match.value !== 'any', source.value, status.value].filter(Boolean).length)
+const scopeCount = computed(() => [chapter.value, nodes.value.length].filter(Boolean).length)
+const extraCount = computed(() => [match.value !== 'any', source.value, status.value, difficulty.value].filter(Boolean).length)
 const groups = computed(() => {
   const result = new Map(typeKeys.map(key => [key, [] as QuestionDto[]]))
   for (const { q, text, kind } of searchable.value) {
@@ -81,6 +85,8 @@ function choose(key: Kind | 'all') {
 }
 const slice = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
 const table = useListTable(page, size, filtered)
+const tableWidth = useTableWidth(table)
+const mergeChapter = computed(() => !props.compose && tableWidth.value < 890)
 function reset() {
   chapter.value = undefined
   nodes.value = []
@@ -119,29 +125,22 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
         <el-option v-for="ch in teaching.course?.catalogNodes" :key="ch.id" :label="ch.title" :value="ch.id" />
       </el-select>
       <KnowledgeTagInput class="scope-choice" v-model="nodes" compact :disabled="match === 'unlinked'" :placeholder="match === 'unlinked' ? '待补充知识点' : undefined" />
-      <el-select class="scope-choice" v-model="difficulty" aria-label="难度" clearable placeholder="全部难度">
-        <el-option v-for="(label, key) in diffLabels" :key="key" :value="key" :label="label" />
-      </el-select>
       <div class="sc-tools">
-        <el-button :aria-expanded="more" :type="extraCount ? 'primary' : 'default'" plain @click="more = !more">
+        <el-button :icon="Filter" :aria-expanded="more" :type="extraCount ? 'primary' : 'default'" plain @click="more = !more">
           {{ more ? '收起筛选' : '更多筛选' }}<span class="advanced-count">{{ extraCount ? ' (' + extraCount + ')' : '' }}</span>
           <span class="all-count">{{ extraCount + scopeCount ? ' (' + (extraCount + scopeCount) + ')' : '' }}</span>
-          <el-icon class="el-icon--right" :class="{ rotated: more }"><ArrowDown /></el-icon>
         </el-button>
         <el-button link @click="reset">重置</el-button>
       </div>
     </div>
     <div v-show="more" class="extra-filters">
-      <label>知识点匹配<el-select v-model="match" aria-label="知识点匹配">
-        <el-option label="匹配任一" value="any" /><el-option label="匹配全部" value="all" />
-        <el-option v-if="!compose" label="待补充" value="unlinked" />
-      </el-select></label>
-      <label>来源<el-select v-model="source" aria-label="来源" clearable placeholder="所有来源">
-        <el-option label="公共题库" value="PUBLIC" /><el-option label="个人题库" value="PRIVATE" />
-      </el-select></label>
-      <label v-if="!compose">状态<el-select v-model="status" aria-label="状态" clearable placeholder="全部状态">
-        <el-option label="可用" value="PUBLISHED" /><el-option label="已停用" value="DISABLED" />
-      </el-select></label>
+      <div>难度<SegmentedControl label="难度" variant="panel" v-model="difficulty" :options="difficultyOptions" /></div>
+      <div>知识点匹配<SegmentedControl label="知识点匹配" variant="panel" v-model="match"
+        :options="compose ? matchOptions.slice(0,2) : matchOptions" /></div>
+      <div>来源<SegmentedControl label="来源" variant="panel" v-model="source"
+        :options="[{id:'',label:'全部'},{id:'PUBLIC',label:'公共题库'},{id:'PRIVATE',label:'个人题库'}]" /></div>
+      <div v-if="!compose">状态<SegmentedControl label="状态" variant="panel" v-model="status"
+        :options="[{id:'',label:'全部'},{id:'PUBLISHED',label:'可用'},{id:'DISABLED',label:'已停用'}]" /></div>
     </div>
     <div v-if="selected.length" class="sc-tools selection-tools">
       <el-button link type="primary" :aria-pressed="reviewing" @click="reviewing = !reviewing">
@@ -173,11 +172,13 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
       <el-table-column label="难度" width="62" align="center">
         <template #default="{row}">{{ difficultyName(row.difficulty) }}</template>
       </el-table-column>
-      <el-table-column v-if="!compose" label="章节" min-width="112" show-overflow-tooltip>
+      <el-table-column v-if="!compose && !mergeChapter" label="章节" min-width="112" show-overflow-tooltip>
         <template #default="{row}">{{ chapterTitle(row.catalogNodeId) }}</template>
       </el-table-column>
-      <el-table-column label="知识点" :min-width="compose ? 102 : 133">
-        <template #default="{row}"><span v-if="!validKnowledge(row.knowledgeNodeIds || []).length" class="muted">待补充知识点</span>
+      <el-table-column :label="mergeChapter ? '章节 / 知识点' : '知识点'" :min-width="compose ? 102 : 133">
+        <template #default="{row}">
+          <span v-if="mergeChapter" class="sc-secondary chapter-short" :title="chapterTitle(row.catalogNodeId)">{{ chapterTitle(row.catalogNodeId) }}</span>
+          <span v-if="!validKnowledge(row.knowledgeNodeIds || []).length" class="muted">待补充知识点</span>
           <span :title="names(row)" class="tag-names">{{ names(row) }}</span></template>
       </el-table-column>
       <el-table-column prop="score" label="建议分" align="center" width="74" />
@@ -203,11 +204,11 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
     </el-table>
     <el-pagination v-model:current-page="page" v-model:page-size="size" :page-sizes="[10,20,50]" :pager-count="5"
       :total="filtered.length" layout="total, sizes, prev, pager, next" />
-    <el-dialog v-if="active" :model-value="true" title="题目详情" width="790px" align-center style="margin-block:auto" @close="active = undefined">
-      <div class="meta-line">{{ typeName(displayType(active)) }}　{{ difficultyName(active.difficulty) }}　{{ active.score }} 分　{{ chapterTitle(active.catalogNodeId) }}</div>
-      <QuestionRead :question="active" answers tags />
+    <el-dialog append-to-body v-if="active" :model-value="true" title="题目详情" class="editor-dialog" width="790px" align-center style="margin-block:auto" @close="active = undefined">
+      <div class="meta-line">{{ typeName(displayType(active)) }}　{{ difficultyName(active.difficulty) }}　{{ chapterTitle(active.catalogNodeId) }}</div>
+      <QuestionRead :question="active" :points="active.score" answers tags />
       <template #footer>
-        <div class="sc-head">
+        <div class="sc-head" style="width:100%">
           <span class="sc-secondary">试卷引用 {{ active.paperCount ?? 0 }} 次　任务引用 {{ active.usageCount ?? 0 }} 次　正确率 {{ active.successRate == null ? '—' : active.successRate + '%' }}</span>
           <div class="sc-tools">
             <el-button @click="active = undefined">关闭</el-button>
@@ -220,13 +221,19 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 </template>
 
 <style scoped>
+.chapter-short { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .question-list { container-type:inline-size; }
-.filters { display:grid; grid-template-columns:1.5fr 1.15fr 1.2fr minmax(108px,.75fr) auto; gap:12px; margin:16px 0; }
+.filters { display:grid; grid-template-columns:1.5fr 1fr 1fr auto; gap:12px; margin:16px 0; }
 .filters > * { min-width:0; }
-.rotated { transform:rotate(180deg); }
-.extra-filters { display:flex; flex-wrap:wrap; gap:12px 24px; color:#526870; font-size:14px; margin-bottom:16px; }
-.extra-filters label { display:flex; align-items:center; gap:10px; }
-.extra-filters .el-select { width:144px; }
+.extra-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 24px; color:#526870; font-size:13px; margin-bottom:12px }
+.extra-filters > div { display:grid; grid-template-columns:5.5em minmax(0,1fr); align-items:center; gap:6px }
+.extra-filters :deep(.segment-btn) { padding:4px; font-size:13px }
+@container(max-width:690px) {
+  .extra-filters { grid-template-columns:minmax(0,1fr) }
+}
+@container(max-width:300px) {
+  .extra-filters > div { grid-template-columns:minmax(0,1fr); gap:4px }
+}
 .selection-tools { margin-bottom:14px; }
 .stem-link,.tag-names { text-align:left; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; line-height:1.5; }
 .stem-link { padding:0; cursor:pointer; border:none; color:#234149; background:none; font:inherit; font-weight:500; }
@@ -243,6 +250,7 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 @container (max-width:850px) {
   .filters { grid-template-columns: 1fr 1fr auto; gap:10px; }
   .filters > :first-child { grid-column:span 2; }
+  .filters .scope-choice { grid-column:span 1 }
   .filters .sc-tools { grid-area:1 / 3; }
 }
 @container (max-width:600px) {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SegmentedControl from '../shared/SegmentedControl.vue'
+import ContextNote from '../shared/ContextNote.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
 import {computed,onMounted,ref,watch} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
@@ -19,6 +21,7 @@ const templates={
  SUM:{title:'循环累加',first:'3, 2, 1',retest:'4, -1, 5',label:'循环输入'},
  UNIQUE:{title:'集合去重',first:'1, 2, 1',retest:'4, 4, 1, 3',label:'列表元素'}
 }
+const templateOptions = (Object.keys(templates) as Type[]).map(id => ({ id, label:templates[id].title }))
 const reports=ref<Report[]>([]),tasks=ref<LearningTask[]>([]),busy=ref(false),failed=ref(false)
 const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>()
 const first=ref(''),retest=ref(''),preview=ref<Preview>()
@@ -157,14 +160,14 @@ async function close(r:Report){
           <el-form-item label="来源任务（可选）"><el-select v-model="taskId" clearable filterable aria-label="来源任务" placeholder="关联本班同知识点任务" no-data-text="没有同知识点的正式任务">
             <el-option v-for="t in sources" :key="t.id" :value="t.id" :label="t.taskTitle+' · #'+t.id"/>
           </el-select></el-form-item>
-          <el-form-item class="editor-wide" label="反例验题类型"><el-radio-group v-model="type"><el-radio-button v-for="(tpl,k) in templates" :key="k" :value="k">{{tpl.title}}</el-radio-button></el-radio-group></el-form-item>
+          <el-form-item class="editor-wide" label="反例验题类型"><SegmentedControl v-model="type" :disabled="busy" variant="inline" label="反例验题类型" :options="templateOptions" /></el-form-item>
           <template v-if="type">
           <el-form-item :label="'首题 · '+templates[type].label"><el-input v-model="first" maxlength="60" aria-label="首题数据"/></el-form-item>
           <el-form-item :label="'独立复测 · '+templates[type].label"><el-input v-model="retest" maxlength="60" aria-label="复测数据"/></el-form-item>
           </template>
         </el-form>
-        <p v-if="!type">请选择适合本课的验题类型。验题后仍需手动开放练习。</p>
-        <p v-else-if="!preview">每组填入 2 至 8 个整数，以逗号分隔。检查两组数据能否区分正确方法和常见误解。</p>
+        <ContextNote v-if="!type">请选择适合本课的验题类型。验题后仍需手动开放练习。</ContextNote>
+        <ContextNote v-else-if="!preview">每组填入 2 至 8 个整数，以逗号分隔。验题后可核对正确答案和常见误答。</ContextNote>
         <template v-else>
           <el-alert :closable="false" show-icon :type="preview.distinguishable?'success':'warning'"
             :title="preview.distinguishable?'两题均能区分常见误解，且复测答案已变化。':'正确方法和误解得出相同结果，或两题答案相同。请更换数据。'"/>
@@ -176,8 +179,10 @@ async function close(r:Report){
               <p>{{q.reasoning}}</p>
             </div>
           </div>
-          <p>反例针对的误解　{{preview.first.mistake}}</p>
-          <p>仅首次答错时提示　{{preview.first.hint}}</p>
+          <dl class="guidance">
+            <dt>常见误解</dt><dd>{{preview.first.mistake}}</dd>
+            <dt>首次答错提示</dt><dd>{{preview.first.hint}}</dd>
+          </dl>
         </template>
       </div>
       <template #footer>
@@ -191,6 +196,9 @@ async function close(r:Report){
   </section>
 </template>
 <style scoped>
+.guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
+.guidance dt { color:#637388 }
+.guidance dd { margin:0; overflow-wrap:anywhere }
 .checks{background:white;border:1px solid #dce6e5;border-radius:10px;padding:20px 22px}
 header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tools .el-button{margin:0}
@@ -204,6 +212,9 @@ article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
 .examples b{color:#007569;cursor:pointer}.examples span{color:#985620}
 .builder .editor-grid{margin-bottom:var(--editor-gap)}
 .examples{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:900px){.stages{grid-template-columns:1fr}.checks{padding:14px}}
-@media(max-width:620px){.examples{grid-template-columns:1fr}.builder :deep(.el-radio-button__inner){padding:9px}}
+@media(max-width:900px){.stages{grid-template-columns:1fr}.guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
+.guidance dt { color:#637388 }
+.guidance dd { margin:0; overflow-wrap:anywhere }
+.checks{padding:14px}}
+@media(max-width:620px){.examples{grid-template-columns:1fr}}
 </style>

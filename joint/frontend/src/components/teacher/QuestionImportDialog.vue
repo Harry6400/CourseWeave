@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../shared/ContextNote.vue'
 import { computed, ref } from 'vue'
 import { questionWorkbook, importQuestions, type ImportReport } from '../../api/questions'
 import { typeName } from './questionData'
@@ -41,7 +42,7 @@ async function template() {
 </script>
 
 <template>
-  <el-dialog :model-value="true" title="导入题目" width="860px" :close-on-click-modal="false" align-center
+  <el-dialog append-to-body class="editor-dialog" :model-value="true" title="导入题目" width="860px" :close-on-click-modal="false" align-center
     style="margin-block:auto" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
     <div class="sc-tools">
       <el-button @click="template">下载导入模板</el-button>
@@ -49,7 +50,7 @@ async function template() {
       <input ref="workbook" type="file" accept=".xlsx" hidden @change="upload" />
       <span>{{ file?.name || '仅支持 .xlsx 工作簿' }}</span>
     </div>
-    <p>按模板填写知识点编码，仅导入校验通过的题目。</p>
+    <ContextNote style="margin-block:12px">按模板填写知识点编码，仅导入校验通过的题目。</ContextNote>
     <el-alert v-if="error" type="error" :closable="false" :title="error" />
     <template v-if="report">
       <div class="overview">
@@ -74,7 +75,6 @@ async function template() {
   </el-dialog>
 </template>
 <style scoped>
-p { margin: 14px 0; line-height: 1.6; color: #587078; }
-.overview { margin-block: 16px; padding: 12px; background: #f3f8f7; display: flex; flex-wrap: wrap; gap: 24px; color: #20655a; }
+.overview { border-radius:10px; margin-block: 16px; padding: 12px; background: #f3f8f7; display: flex; flex-wrap: wrap; gap: 24px; color: #20655a; }
 .warning { color: #a54815; }
 </style>

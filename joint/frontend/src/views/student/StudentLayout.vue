@@ -498,7 +498,8 @@ function handleWindowFocus() {
   background: #f8fbff;
 }
 .all-message-item.active {
-  box-shadow: inset 3px 0 0 var(--primary-color);
+  background: #e5f5f1;
+  border-radius: 10px;
 }
 .all-message-item.is-read {
   opacity: 0.68;

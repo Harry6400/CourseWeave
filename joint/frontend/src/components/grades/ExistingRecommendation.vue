@@ -86,7 +86,7 @@ const { result: selectedStudentRecommendation, busy, error, generate: generateLe
 .section-head{align-items:center;justify-content:space-between}
 .recommendation-grid section{flex:1;min-width:min(240px,100%);padding:12px;border:1px solid #dbe9e6;border-radius:10px}
 .recommendation-tags{margin:14px 0}
-.recommendation-summary{margin:16px 0;padding:14px 16px;background:#eef8f5;border-left:3px solid #0c8272;border-radius:4px 10px 10px 4px}
+.recommendation-summary{margin:16px 0;padding:14px 16px;background:#eef8f5;border-radius:12px}
 .recommendation-summary p,.recommendation-grid p{margin:5px 0 0}
 .recommendation-actions{padding-left:22px;margin:14px 0}
 .recommendation-grid article{margin-top:8px}

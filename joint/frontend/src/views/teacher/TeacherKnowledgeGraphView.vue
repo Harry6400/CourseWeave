@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="knowledge-page sc-page" :class="{ expanded }">
-    <WorkspaceHeading title="知识图谱">
+    <WorkspaceHeading class="graph-heading" title="知识图谱">
       <div class="sc-tools">
         <el-button v-if="route.query.from==='lesson'" link type="primary"
           @click="router.push({path:'/teacher/assistant',query:{tab:'today',classId:route.query.classId}})">← 返回教学日程</el-button>
@@ -387,6 +387,20 @@ onBeforeUnmount(() => {
 <style scoped>
 .knowledge-page { --kg-line: #dfe8e8; --nav-width: clamp(232px, 16vw, 272px); height: 100%; min-height: 595px;
   grid-template-rows: auto minmax(0, 1fr); align-content: stretch; gap: 16px }
+.knowledge-page { container-type:inline-size }
+.graph-heading { justify-content:flex-start; padding:12px 18px }
+.graph-heading > :last-child { margin-left:auto }
+.graph-heading .view-switch :deep(.segment-btn) { padding-inline:12px }
+@container(max-width:1080px) {
+  .graph-heading > :last-child { width:100%; margin:0; min-height:32px }
+}
+@container(max-width:540px) {
+  .graph-heading { padding:12px; gap:8px }
+  .graph-heading .sc-tools { width:100%; gap:6px }
+  .graph-heading .view-switch :deep(.segment-btn) { padding-inline:5px; flex:auto }
+  .graph-heading :deep(.el-button) { padding-inline:8px }
+  .graph-heading .report-scope { gap:6px }
+}
 .knowledge-page.expanded { position: fixed; inset: 0; z-index: 100; background: #f5f7f8; padding: 14px !important; gap: 12px; overflow: auto }
 .report { overflow:auto; min-width:0; }
 .report-scope { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; }

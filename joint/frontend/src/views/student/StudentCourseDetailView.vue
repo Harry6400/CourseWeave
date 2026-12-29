@@ -764,7 +764,7 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
 .catalog-scroll-area::-webkit-scrollbar-thumb { background: #E5E6EB; border-radius: 10px; }
 
 .chapter-group { margin-bottom: 16px; }
-.chapter-group.section { margin-left: 14px; padding-left: 12px; border-left: 2px solid #dce5ff; }
+.chapter-group.section { margin-left: 14px; padding-left: 12px; }
 .chapter-group.section .chapter-title { color: #2955d9; }
 .chapter-group:last-child { margin-bottom: 0; }
 .chapter-heading {

@@ -2,7 +2,7 @@
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
-import { useListTable } from '../../composables/useListTable'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CopyDocument, Download, Plus, Search, Upload, OfficeBuilding, CircleCheck } from '@element-plus/icons-vue'
@@ -275,7 +275,7 @@ async function importClasses() {
     busy.value = false
   }
 }
-useListTable(rows)
+const tableWidth = useTableWidth(useListTable(rows))
 </script>
 
 <template>
@@ -299,8 +299,10 @@ useListTable(rows)
       </div>
       <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on v-loading="busy" :data="rows" row-key="id" empty-text="当前范围暂无教学班" @selection-change="selected = $event">
         <el-table-column type="selection" width="42" />
-        <el-table-column label="教学班" prop="className" min-width="165" show-overflow-tooltip />
-        <el-table-column label="学期" prop="semester" min-width="140" show-overflow-tooltip />
+        <el-table-column :label="tableWidth < 900 ? '教学班 / 学期' : '教学班'" prop="className" min-width="138" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.className }}<span v-if="tableWidth < 900" class="sc-secondary">{{ row.semester }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="tableWidth >= 900" label="学期" prop="semester" min-width="140" show-overflow-tooltip />
         <el-table-column label="人数" prop="studentCount" width="68" align="center" />
         <el-table-column label="邀请码" width="122">
           <template #default="{row}">
@@ -308,22 +310,24 @@ useListTable(rows)
             <el-button v-if="row.inviteCode" link :icon="CopyDocument" aria-label="复制邀请码" title="复制邀请码" @click="copyInvite(row)" />
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="80">
           <template #default="{row}"><el-tag :type="row.status === 'OPEN' ? 'success' : 'info'">{{ statuses[row.status] ?? row.status }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="操作" width="288" fixed="right">
+        <el-table-column label="操作" width="251" align="center" fixed="right">
           <template #default="{row}">
-            <el-button link type="primary" @click="openDetails(row)">详情</el-button>
-            <el-button link type="primary" @click="openForm(row)">编辑</el-button>
-            <el-button link type="primary" :disabled="row.status !== 'OPEN'" @click="addingTo = row">添加学生</el-button>
-            <el-button link type="primary" :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-button>
-            <el-button link type="danger" @click="remove([row])">删除</el-button>
+            <div class="table-actions">
+              <el-button link type="primary" @click="openDetails(row)">详情</el-button>
+              <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+              <el-button link type="primary" :disabled="row.status !== 'OPEN'" @click="addingTo = row">添加学生</el-button>
+              <el-button link type="primary" :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-button>
+              <el-button link type="danger" @click="remove([row])">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
       <el-config-provider :locale="zhCn">
         <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="filtered.length"
-          layout="sizes, prev, pager, next, jumper" :page-sizes="[10,20,50]" background />
+          :layout="filtered.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'" :pager-count="5" :page-sizes="[10,20,50]" />
       </el-config-provider>
     </section>
 
@@ -338,8 +342,8 @@ useListTable(rows)
           </el-select>
         </el-form-item>
         <div class="editor-grid">
-          <el-form-item label="开始日期"><el-date-picker v-model="form.startDate" value-format="YYYY-MM-DD" :clearable="!editId" placeholder="可选" /></el-form-item>
-          <el-form-item label="结束日期"><el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" :clearable="!editId" placeholder="可选" /></el-form-item>
+          <el-form-item label="开始日期"><el-date-picker popper-class="editor-calendar" v-model="form.startDate" value-format="YYYY-MM-DD" :clearable="!editId" placeholder="可选" /></el-form-item>
+          <el-form-item label="结束日期"><el-date-picker popper-class="editor-calendar" v-model="form.endDate" value-format="YYYY-MM-DD" :clearable="!editId" placeholder="可选" /></el-form-item>
         </div>
       </el-form>
       <template #footer>
@@ -365,7 +369,7 @@ useListTable(rows)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showDetails" title="教学班详情" width="780px">
+    <el-dialog v-model="showDetails" title="教学班详情" class="editor-dialog" width="780px">
       <template v-if="detail">
         <div class="class-overview">
           <div><strong>{{detail.className}}</strong><el-tag>{{statuses[detail.status] ?? detail.status}}</el-tag></div>
@@ -384,7 +388,7 @@ useListTable(rows)
           <el-table-column prop="name" label="姓名" min-width="100"/>
           <el-table-column prop="studentNo" label="学号" min-width="130"/>
           <el-table-column prop="major" label="专业" min-width="125" show-overflow-tooltip/>
-          <el-table-column prop="email" label="邮箱" min-width="165" show-overflow-tooltip/>
+          <el-table-column prop="email" label="邮箱" min-width="165" show-overflow-tooltip><template #default="{ row }">{{ row.email || '—' }}</template></el-table-column>
           <el-table-column v-if="detail.status === 'OPEN'" label="操作" width="72">
             <template #default="{row}"><el-button type="danger" link @click="removeStudent(row)">移出</el-button></template>
           </el-table-column>

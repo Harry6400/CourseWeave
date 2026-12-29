@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SegmentedControl from '../shared/SegmentedControl.vue'
 import { useListTable } from '../../composables/useListTable'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -171,10 +172,7 @@ useListTable(page, sorted)
           </template>
         </nav>
         <div v-if="tab==='graph'&&!personal&&!studentId" class="audience">
-          <el-radio-group v-model="audience" aria-label="查看范围" @change="$event === 'class' && showClass()">
-            <el-radio-button value="class">全班</el-radio-button>
-            <el-radio-button value="student">个人</el-radio-button>
-          </el-radio-group>
+          <SegmentedControl v-model="audience" variant="inline" label="查看范围" @update:model-value="$event === 'class' && showClass()" :options="[{id:'class',label:'全班'},{id:'student',label:'个人'}] as const" />
           <el-select v-if="audience==='student'" v-model="selected" filterable
             class="student-choice" placeholder="搜索姓名或学号" aria-label="选择学生" no-match-text="未找到匹配的学生" no-data-text="班内暂无学生">
             <el-option v-for="s in roster" :key="s.id" :value="s.id" :label="s.name+' · '+s.number" />
@@ -254,25 +252,25 @@ useListTable(page, sorted)
             :height="fitList ? '100%' : undefined" :max-height="fitList === undefined ? '58vh' : undefined"
             :data="sorted.slice((page-1)*10,page*10)" row-key="id"
             :empty-text="tab==='weak'?'暂无满足样本要求的薄弱知识点':'暂无符合条件的知识点'">
-            <el-table-column label="知识点 / 章节" min-width="195">
+            <el-table-column label="知识点 / 章节" min-width="160">
               <template #default="{row}">
                 <button class="topic-name" @click="show(row.id)">{{ row.name }}</button>
                 <span class="sub">{{ row.chapter }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="题数 / 考核" width="105" align="right">
+            <el-table-column label="题数 / 考核" width="94" align="right">
               <template #default="{row}">{{ row.stats.questionCount }} / {{ row.stats.taskCount }} 次</template>
             </el-table-column>
-            <el-table-column v-if="!individual" label="人数 / 覆盖率" width="125" align="right">
+            <el-table-column v-if="!individual" label="人数 / 覆盖率" width="111" align="right">
               <template #default="{row}">{{ row.stats.valid }} / {{ row.stats.total }} <span class="sub">{{ percentage(row.stats.coverage) }}</span></template>
             </el-table-column>
-            <el-table-column :label="individual?'个人掌握度':'平均掌握度'" width="119" align="right">
+            <el-table-column :label="individual?'个人掌握度':'平均掌握度'" width="98" align="right">
               <template #default="{row}"><b>{{ percentage(row.stats.average) }}</b><span class="sub" v-if="row.stats.small">样本较少</span></template>
             </el-table-column>
-            <el-table-column :label="individual?'得分 / 满分':'整体得分率'" width="118" align="right">
+            <el-table-column :label="individual?'得分 / 满分':'整体得分率'" width="98" align="right">
               <template #default="{row}">{{ individual?(row.stats.valid?row.stats.score+' / '+row.stats.full:'—'):percentage(row.stats.rate) }}</template>
             </el-table-column>
-            <el-table-column v-if="tab==='weak'" label="判断依据" min-width="210">
+            <el-table-column v-if="tab==='weak'" label="判断依据" min-width="166">
               <template #default="{row}">{{ row.advice }}</template>
             </el-table-column>
             <el-table-column v-else-if="individual" label="掌握情况" width="130" align="center">
@@ -280,7 +278,7 @@ useListTable(page, sorted)
                 <span class="grade"><i :style="{background:levels[row.stats.level as keyof typeof levels].color}"/>{{ levels[row.stats.level as keyof typeof levels].title }}</span>
               </template>
             </el-table-column>
-            <el-table-column v-else label="掌握等级分布" min-width="180">
+            <el-table-column v-else label="掌握等级分布" min-width="163">
               <template #default="{row}">
                 <div class="bands" :title="breakdown(row.stats)">
                   <span v-for="(part,i) in bands(row.stats)" :key="i" :style="{background:part.color,flexGrow:part.n}" />
@@ -288,7 +286,7 @@ useListTable(page, sorted)
                 <span class="sub">{{ row.stats.weakCount }} 人有待加强 · {{ row.stats.noData }} 人暂无数据</span>
               </template>
             </el-table-column>
-            <el-table-column width="74" fixed="right" align="right" label="操作">
+            <el-table-column width="66" fixed="right" align="right" label="操作">
               <template #default="{row}"><el-button type="primary" link @click="show(row.id)">详情</el-button></template>
             </el-table-column>
           </el-table>

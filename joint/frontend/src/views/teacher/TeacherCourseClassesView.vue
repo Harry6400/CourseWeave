@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { Download, Search } from '@element-plus/icons-vue'
 import type { UploadUserFile } from 'element-plus'
@@ -131,15 +132,11 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog :model-value="true" append-to-body width="850px" title="添加学生" :show-close="!saving"
+  <el-dialog :model-value="true" append-to-body width="860px" class="editor-dialog member-editor" title="添加学生" :show-close="!saving"
     :close-on-click-modal="false" :close-on-press-escape="!saving" @close="emit('close')">
     <div class="target">目标教学班　<strong>{{ target.className }} · {{ target.semester }}</strong></div>
-    <el-tabs v-model="tab">
-      <el-tab-pane name="classes" label="从行政班导入" :disabled="saving"/>
-      <el-tab-pane name="students" label="从学生库选择" :disabled="saving"/>
-      <el-tab-pane name="manual" label="新增学生" :disabled="saving"/>
-      <el-tab-pane name="file" label="CSV 导入" :disabled="saving"/>
-    </el-tabs>
+    <SegmentedControl label="添加方式" variant="panel" v-model="tab" :disabled="saving"
+      :options="[{id:'classes', label:'从行政班导入'}, {id:'students',label:'从学生库选择'}, {id:'manual',label:'新增学生'}, {id:'file',label:'CSV 导入'}]" />
     <template v-if="tab === 'classes' || tab === 'students'">
       <div class="sc-tools library-tools">
         <el-input v-model="keyword" clearable :prefix-icon="Search" :placeholder="isClassTab ? '搜索行政班、学校或年级' : '搜索姓名、学号或行政班'" style="width:240px"/>
@@ -167,7 +164,7 @@ async function submit() {
         <el-pagination v-model:current-page="page" :page-size="size" :total="matched.length" layout="prev, pager, next"/>
       </div>
     </template>
-    <el-form v-else-if="tab === 'manual'" label-position="top" class="member-form" @submit.prevent="submit">
+    <el-form v-else-if="tab === 'manual'" label-position="top" class="editor-grid" @submit.prevent="submit">
       <el-form-item label="姓名" required><el-input v-model="form.name" /></el-form-item>
       <el-form-item label="学号" required><el-input v-model="form.studentNo" /></el-form-item>
       <el-form-item label="学校"><el-input v-model="form.school" /></el-form-item>
@@ -195,5 +192,9 @@ async function submit() {
 .target { padding: 12px 14px; background: #eff8f6; color: #255d59; border-radius: 6px; }
 .library-tools { margin-bottom: 14px; }
 .library-foot { margin-top: 12px; }
-.member-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.segmented-control { margin-block:12px }
+@container editor (max-width:500px) {
+  .segmented-control.panel { display:grid; grid-template-columns:1fr 1fr }
+  .library-tools :is(.el-input,.el-select) { flex:auto; min-width:0 }
+}
 </style>

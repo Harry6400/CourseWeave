@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import InfoPanel from '../shared/InfoPanel.vue'
+import PaperKnowledgeGroups from './PaperKnowledgeGroups.vue'
 import { computed } from 'vue'
 import type { GenerationResult, PaperRules } from '../../api/paperRules'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
@@ -8,8 +8,11 @@ import { difficulties, diffLabels } from './questionData'
 
 const props = defineProps<{ rows: PaperRow[]; result?: GenerationResult; rule: PaperRules; checking: boolean }>()
 const stats = computed(() => paperStats(props.rows))
-const { knowledgeNames } = useCourseKnowledge()
+const { byId } = useCourseKnowledge()
 const summary = computed(() => props.result?.summary)
+const missing = computed(() => (summary.value?.missingNodeIds ?? []).map(id =>
+  byId.value.get(id) ?? { id, nodeName: '#' + id }
+))
 const targeted = computed(() => summary.value?.targetNodeIds?.length || 0)
 </script>
 
@@ -38,25 +41,28 @@ const targeted = computed(() => summary.value?.targetNodeIds?.length || 0)
       <div class="measure">目标覆盖 {{ targeted - summary.missingNodeIds.length }} / {{ targeted }} <strong>{{ summary.coverageRate }}%</strong></div>
       <el-progress :percentage="Math.min(100, Number(summary.coverageRate))" :show-text="false" color="#168273" />
       <small>{{ rule.knowledgeNodeIds?.length ? '按指定知识点统计' : '按可考核知识点统计' }}</small>
-      <InfoPanel v-if="summary.missingNodeIds.length">
-        <template #title>未覆盖 {{ summary.missingNodeIds.length }} 个目标知识点</template>
-        {{ knowledgeNames(summary.missingNodeIds).join('、') }}
-      </InfoPanel>
+      <PaperKnowledgeGroups v-if="missing.length" title="未覆盖" :nodes="missing" />
     </template>
   </aside>
 </template>
 
 <style scoped>
-.summary { position:sticky; top:12px; max-height:calc(100dvh - 170px); overflow-y:auto; font-size:14px; line-height:1.65; }
+.summary { font-size:14px; line-height:1.65; }
 .summary small { display:block; font-size:12px; color:#577079; }
-.status { padding:10px 12px; margin-bottom:14px; border-radius:5px; color:#445e68; }
+.status { padding:10px 12px; margin-bottom:14px; border-radius:10px; color:#445e68; }
 .good { background:#eaf7f1; color:#096552; }
 .warn { background:#fff5e8; color:#9b4906; }
 .line { display:grid; grid-template-columns:1fr 1fr auto; margin:7px 0; }
 h3 { font-size:14px; margin:14px 0 8px; border-top:1px solid #e5efee; padding-top:12px; }
-.diff, .measure { display:flex; gap:10px; justify-content:space-between; }
+.diff, .measure { display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; }
 .mismatch { color:#a54e06; }
 .measure { margin-top:10px; font-size:13px; }
 .el-progress { margin:6px 0; }
 
+@media(max-height:800px) {
+  .summary .sc-head { margin-bottom:10px }
+  .status { padding-block:7px; margin-bottom:10px }
+  .line { margin-block:5px }
+  h3 { margin-block:10px 6px; padding-top:9px }
+}
 </style>

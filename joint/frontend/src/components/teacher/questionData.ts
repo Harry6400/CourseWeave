@@ -1,5 +1,6 @@
 import type { QuestionDto } from '../../api/questions'
-import { stemText } from '../shared/statement'
+export { stripOption } from '../shared/statement'
+import { stemText, stripOption } from '../shared/statement'
 import type { RuleType, Difficulty } from '../../api/paperRules'
 
 export const backendTypes = {
@@ -15,9 +16,6 @@ export const difficulties = Object.keys(diffLabels) as Difficulty[]
 export function typeName(type: string) { return typeLabels[type as RuleType] ?? type }
 export function difficultyName(type: string) { return diffLabels[type as Difficulty] ?? type }
 export function formatClock(stamp?: string) { return stamp?.slice(0, 16).replace('T', ' ') || '—' }
-export function stripOption(text: string, index: number) {
-  return text.replace(new RegExp('^' + String.fromCharCode(65 + index) + '[.、．]\\s*'), '')
-}
 function parse(source?: string) {
   if (!source) return null
   try { return JSON.parse(source) as unknown } catch { return source }

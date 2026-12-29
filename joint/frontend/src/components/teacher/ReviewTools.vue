@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../shared/ContextNote.vue'
 import {ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import {path,read,saveRubric,problem,states,axes,codes,type Desk,type Rubric,type Review,type Advice} from '../../api/grading'
@@ -34,7 +35,7 @@ async function save(){
   <el-button link type="primary" @click="history=true;record=undefined">批改历史</el-button>
   <el-dialog :model-value="!!config" width="min(620px,94vw)" append-to-body class="editor-dialog" title="任务评分标准" @close="config=undefined">
     <GradingRubric v-if="config" v-model="config" :questions="questions" scope/>
-    <p>适用于本任务所有提交。仅调整权重会重新换算建议分，已确认的分数保持不变。</p>
+    <ContextNote style="margin-block:12px">适用于本任务所有提交。仅调整权重会重新换算建议分，已确认的分数保持不变。</ContextNote>
     <template #footer><el-button @click="config=undefined">关闭</el-button><el-button v-if="desk.state!=='PUBLISHED'" type="primary" :loading="saving" @click="save">保存标准</el-button></template>
   </el-dialog>
   <el-drawer class="review-drawer" v-model="history" @closed="ticket++;selectedEvent=undefined" title="批改历史" size="min(520px,96vw)" append-to-body>

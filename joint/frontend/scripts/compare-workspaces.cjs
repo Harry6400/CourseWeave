@@ -96,10 +96,10 @@ const table = {
   hover: ['.el-table', '--el-table-row-hover-bg-color'],
 }
 
-async function sample(page, fields) {
+async function sample(page, fields, settled = true) {
   await page.evaluate(() => document.fonts.ready.then(() => null))
   // 等待展开、悬停和由此触发的布局过渡结束，忽略循环动画。
-  await page.evaluate(async () => {
+  if (settled) await page.evaluate(async () => {
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
     await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished))
   })
@@ -132,6 +132,42 @@ async function sample(page, fields) {
     }
     return result
   }, fields)
+}
+
+// 切换前、点击后的第一帧和内容就绪后都要保留相同的可点击区域。
+async function checkStudyTabs(page) {
+  await page.setViewportSize({width:1206,height:728})
+  await page.goto(origin + '/teacher/video-study')
+  await page.locator('.study-page').waitFor()
+  if (!await page.locator('.analysis-tools').count()) {
+    await page.locator('.room .el-select__wrapper').click()
+    await page.locator('.el-select-dropdown__item:visible').nth(1).click()
+  }
+  await page.locator('.period').waitFor()
+  const fields = {
+    overview:['.study-page .list-overview','x y width height'],
+    tabs:['.analysis-tools .segmented-control','x y width height'],
+    body:['.study-body','x y width height'],
+  }
+  for (const id of ['videos','chapters','analysis'])
+    fields[id] = ['.analysis-tools [data-value="' + id + '"]','x y width height']
+  for (const [width,height] of [[1206,760],[1440,900],[900,420],[390,780]]) {
+    await page.setViewportSize({width,height})
+    const before = await sample(page, fields)
+    const check = (after,id) => {
+      for (const key of Object.keys(before))
+        if (after[key] !== before[key]) throw new Error(
+          '视频视图发生位移 ' + [width,id,key,before[key],after[key]].join(' '))
+    }
+    for (const id of ['chapters','analysis','chapters','videos']) {
+      const button=page.locator(fields[id][0])
+      await button.click()
+      await page.locator(fields[id][0]+'[aria-pressed=true]').waitFor()
+      check(await sample(page, fields, false),id)
+      await page.locator(id==='analysis' ? '.correlation-toolbar' : '.period').waitFor()
+      check(await sample(page, fields),id)
+    }
+  }
 }
 
 async function collect(page, teacher) {
@@ -241,6 +277,7 @@ async function collect(page, teacher) {
       })
     }
   }
+  if (teacher) await checkStudyTabs(page)
   return data
 }
 
@@ -260,7 +297,20 @@ async function main() {
     }
     const shellDiff = differences.filter(row => row.state.startsWith('外框')).length
     console.log(JSON.stringify({count,shellDiff,differences}, null, 2))
-    if (shellDiff || differences.some(row => row.state.startsWith('作业详情'))) process.exitCode = 1
+    // 批改使用紧凑页头。继续逐项对照外框、颜色、字重、可见性和返回入口样式。
+    const compactFields = new Set([
+      'header.height','header.padding','header.borderRadius','back.x','back.y','back.height',
+      'title.x','title.y','title.width','title.height','title.fontSize','title.lineHeight',
+      'status.y','status.padding','meta.x','meta.y','meta.width','meta.height','meta.gap',
+    ])
+    for (const [state,values] of Object.entries(actual)) {
+      if (!state.startsWith('作业详情')) continue
+      if (values['header.height'] >= reference[state]['header.height'] || values['title.fontSize'] !== '20px' ||
+          values['title.x'] !== values['meta.x'] || values['back.x'] >= values['title.x'])
+        throw new Error('批改页头未收紧或任务信息未对齐 ' + state)
+    }
+    if (shellDiff || differences.some(row => row.state.startsWith('作业详情') && !compactFields.has(row.key)))
+      process.exitCode = 1
   } finally {
     await browser.close()
   }

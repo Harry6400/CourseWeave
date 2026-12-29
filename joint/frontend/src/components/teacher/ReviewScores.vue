@@ -4,9 +4,9 @@ defineProps<{ suggested?: number | null; final?: number | null; max: number; lab
 
 <template>
   <div class="score-pair" aria-live="polite">
-    <div>
+    <div v-if="suggested != null">
       <span>AI 建议分</span>
-      <div class="value"><strong>{{ suggested ?? '—' }}</strong><small> / {{ max }}</small></div>
+      <div class="value"><strong>{{ suggested }}</strong><small> / {{ max }}</small></div>
     </div>
     <div>
       <span>{{ label }} <small v-if="dirty">· 未保存</small></span>
@@ -29,4 +29,9 @@ small { font-size:12px; color:#637083 }
   .score-pair > div { padding:6px 9px }
   strong { font-size:19px }
 }
+.score-pair > div:only-child {
+  grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:4px; padding-block:7px;
+}
+.score-pair > div:only-child .value { margin:0 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../shared/ContextNote.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { MagicStick } from '@element-plus/icons-vue'
 import request from '../../api/request'
@@ -44,7 +45,7 @@ watch(showConnection,open=>{if(open && !status.value?.active)void refresh()})
       <el-icon><MagicStick/></el-icon>{{label}}
     </button>
   </slot>
-  <el-dialog v-model="showConnection" title="教学 AI" width="min(480px,94vw)" append-to-body align-center>
+  <el-dialog class="editor-dialog" v-model="showConnection" title="教学 AI" width="min(480px,94vw)" append-to-body align-center>
     <div class="connect" :aria-busy="busy">
       <section class="current" :class="{unavailable:!status?.active}" role="status">
         <strong>{{busy?'正在检查教学 AI…':label}}</strong>
@@ -56,7 +57,7 @@ watch(showConnection,open=>{if(open && !status.value?.active)void refresh()})
           <i aria-hidden="true"/>{{name}}<small>{{status.scenes[id]?'可用':'暂不可用'}}</small>
         </span>
       </div>
-      <p>使用 AI 时，相关课程材料或作答会发送到教学服务。请只使用获准的资料。</p>
+      <ContextNote style="margin-block:12px">使用 AI 时，相关课程材料或作答会发送到教学服务。请只使用获准的资料。</ContextNote>
     </div>
     <template #footer>
       <el-button text :loading="busy" @click="refresh">重新检查</el-button>

@@ -10,6 +10,7 @@ import { useUserStore } from '../../stores/user'
 import { studentScope } from '../../stores/studentClass'
 import MasteryPanel from '../../components/grades/MasteryPanel.vue'
 import QuestionStem from '../../components/shared/QuestionStem.vue'
+import QuestionPreview from '../../components/shared/QuestionPreview.vue'
 import { labelFor, gradeText, answerText } from '../../utils/studentScores'
 
 const route=useRoute()
@@ -248,10 +249,8 @@ useListTable(filtered)
           <section v-for="q in questions" :key="q.questionId" class="mark">
             <header><strong>第 {{ detail.questions.indexOf(q)+1 }} 题　{{ q.knowledgeNodeNames?.join('、') }}</strong>
               <b :class="{low:q.score!=null&&q.score<q.maxScore}">{{ gradeText(q.score) }} / {{ q.maxScore }}</b></header>
-            <QuestionStem :stem="q.stem" />
-            <div v-for="(v,i) in q.options" :key="i" class="choice">{{ String.fromCharCode(65+i) }}. {{ v.replace(/^[A-F][.、．]\s*/, '') }}</div>
-            <div class="answer"><small>我的作答</small><pre>{{ answerText(q) }}</pre></div>
-            <small>教师评语</small><QuestionStem :stem="q.comment || '暂无评语'" />
+            <QuestionPreview :stem="q.stem" :options="q.options" response-label="我的作答"
+              :response="answerText(q)" :comment="q.comment || '暂无评语'" />
           </section>
         </template>
       </div>
@@ -334,8 +333,6 @@ article :deep(.el-table) { margin-top: 12px }
 .feedback b { color: var(--el-color-primary); font-size: 18px; white-space: nowrap }
 .mark { border-top: 1px solid #e5eaf4; padding: 14px 0 }
 .mark header { margin-bottom: 10px }
-.choice { padding: 3px 8px; white-space: pre-wrap }
-.answer { background: #f5f7fb; padding: 10px 14px; margin: 10px 0 }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0 }
 .feedback .low { color: #b8542a }
 @media (max-width: 1170px) {

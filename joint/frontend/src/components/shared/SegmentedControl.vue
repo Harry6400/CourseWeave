@@ -1,17 +1,21 @@
-<script setup lang="ts" generic="T extends string">
+<script setup lang="ts" generic="T extends string | number | boolean">
 import type { Component } from 'vue'
 
 const props = defineProps<{
   label: string
-  variant?: 'task' | 'resource' | 'panel' | 'bank'
-  options: readonly { id: T; label: string; short?: string; icon?: Component; count?: number }[]
+  variant?: 'task' | 'resource' | 'panel' | 'bank' | 'inline'
+  options: readonly { id: T; label: string; short?: string; icon?: Component; count?: number; disabled?: boolean }[]
+  disabled?: boolean
   modelValue: T | undefined
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
 function move(event: KeyboardEvent, index: number) {
   const step = event.key === 'ArrowRight' ? 1 : -1
-  const next = (index + step + props.options.length) % props.options.length
+  const count = props.options.length
+  let next = (index + step + count) % count
+  while (next !== index && props.options[next]?.disabled) next = (next + step + count) % count
+  if (next === index) return
   const option = props.options[next]
   if (!option) return
   const group = (event.currentTarget as HTMLElement).parentElement
@@ -22,13 +26,13 @@ function move(event: KeyboardEvent, index: number) {
 
 <template>
   <div class="segmented-control" :class="variant" role="group" :aria-label="label">
-    <button v-for="(item, index) in options" :key="item.id" :data-value="item.id" type="button"
+    <button v-for="(item, index) in options" :key="String(item.id)" :disabled="disabled || item.disabled" :data-value="item.id" type="button"
       class="segment-btn" :class="{ 'is-active': modelValue === item.id, compact: item.short }"
       :aria-pressed="modelValue === item.id" :aria-label="item.short ? item.label : undefined"
       @keydown.left.prevent="move($event, index)" @keydown.right.prevent="move($event, index)"
       @click="emit('update:modelValue', item.id)">
       <el-icon v-if="item.icon" aria-hidden="true"><component :is="item.icon" /></el-icon>
-      <span class="label">{{ item.label }}</span>
+      <span class="label" :data-label="item.label">{{ item.label }}</span>
       <span v-if="item.short" class="short">{{ item.short }}</span>
       <em v-if="item.count != null">{{ item.count }}</em>
     </button>
@@ -50,7 +54,12 @@ function move(event: KeyboardEvent, index: number) {
   min-width: 20px; padding: 1px 6px; border-radius: 999px;
   background: rgb(134 144 156 / 14%); color: #637083; font-style: normal; font-size: 12px;
 }
-.segment-btn:hover { color: #1d2129 }
+.segment-btn:disabled { opacity:.5; cursor:not-allowed }
+.segment-btn:focus-visible { outline:2px solid var(--el-color-primary); outline-offset:-2px }
+.segmented-control.inline { width:fit-content; gap:2px; padding:3px; border-radius:11px }
+.inline .segment-btn { min-width:0; max-width:100%; font-size:13px; padding:5px 12px; line-height:20px; overflow-wrap:anywhere }
+.inline .segment-btn:not(.is-active) { font-weight:500 }
+.segment-btn:enabled:hover { color: #1d2129 }
 .segment-btn.is-active {
   background: white; color: var(--el-color-primary);
   box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
@@ -71,6 +80,11 @@ function move(event: KeyboardEvent, index: number) {
 @media (min-width: 761px) and (max-width: 1120px) {
   :is(.task, .resource) .segment-btn { padding-inline: 10px }
   .task .segment-btn:has(em) { padding-inline: 7px }
+}
+/* 英文资源名在切换字重后会改变宽度，预留选中时的文字宽度。 */
+.segment-btn .label { display:grid }
+.segment-btn .label::after {
+  content:attr(data-label); font-weight:600; height:0; overflow:hidden; visibility:hidden;
 }
 .short { display: none }
 @media (max-width: 760px) {

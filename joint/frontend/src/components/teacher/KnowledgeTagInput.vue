@@ -7,6 +7,7 @@ const props = defineProps<{
   chapterId?: number | null
   disabled?: boolean
   compact?: boolean
+  followChapter?: boolean
   activeOnly?: boolean
   placeholder?: string
   // Catalog moves require a separate confirmation and a single target node.
@@ -72,7 +73,7 @@ async function create() {
       <el-button link type="primary" @click="refreshKnowledge">重新加载</el-button>
     </div>
     <div class="picker-row">
-      <el-select v-if="!compact && !disabled" v-model="chapter" clearable filterable placeholder="按章节筛选知识点"
+      <el-select v-if="!compact && !disabled && !followChapter" v-model="chapter" clearable filterable placeholder="按章节筛选知识点"
         class="picker-chapter" aria-label="按章节筛选知识点">
         <el-option v-for="c in chapters" :key="c.id" :value="c.id" :label="c.title" />
       </el-select>
@@ -91,7 +92,9 @@ async function create() {
       </el-select>
     </div>
     <div v-if="!compact && !disabled" class="picker-meta">
-      <span>已选 {{ selected.length }} 个{{ chapter ? ' · 清除章节可跨章选择' : '' }}</span>
+      <el-button v-if="followChapter && chapterId" link type="primary" :aria-pressed="!chapter"
+        @click="chapter = chapter ? undefined : chapterId">{{ chapter ? '跨章节选择' : '只看本章' }}</el-button>
+      <span v-else>已选 {{ selected.length }} 个{{ chapter ? ' · 清除章节可跨章选择' : '' }}</span>
       <slot name="hint" />
       <el-button class="create-node" v-if="teaching.course?.canEdit" link type="primary" :disabled="loading || !!error" @click="openCreate">＋新增知识点</el-button>
     </div>

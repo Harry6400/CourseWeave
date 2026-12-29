@@ -92,7 +92,7 @@ const instructions='请从 '+url+' 下载文枢 CLI，解压至本机固定的�
       <div class="tools"><el-button @click="copy(instructions)">复制安装说明</el-button>
         <a :href="url" download><el-icon><Download/></el-icon>下载 CLI</a></div>
     </section>
-    <el-dialog v-model="open" append-to-body :title="secret?'保存 API 密钥':'新建 API 密钥'" width="480px"
+    <el-dialog class="editor-dialog" v-model="open" append-to-body :title="secret?'保存 API 密钥':'新建 API 密钥'" width="480px"
       :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @closed="secret=''">
       <div class="key-form" v-if="secret">
         <p>完整密钥只显示这一次。请复制到本机 CLI 的登录提示中，切勿发到聊天或写进连接器配置。</p>

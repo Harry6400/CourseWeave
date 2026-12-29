@@ -79,10 +79,10 @@ watch([()=>props.matrix,visible],redraw,{flush:'post'})
     <div class="step">
       <span>共 {{ matrix.total }} 人</span>
       <span>知识点 {{ offset+1 }}–{{ offset+visible.length }} / {{ nodes.length }}</span>
-      <el-button-group size="small">
-        <el-button :disabled="!offset" @click="offset=Math.max(0,offset-length)">上一组</el-button>
-        <el-button :disabled="offset+length>=nodes.length" @click="offset+=length">下一组</el-button>
-      </el-button-group>
+      <div class="sc-tools">
+        <el-button size="small" :disabled="!offset" @click="offset=Math.max(0,offset-length)">上一组</el-button>
+        <el-button size="small" :disabled="offset+length>=nodes.length" @click="offset+=length">下一组</el-button>
+      </div>
     </div>
     <div ref="chart" class="matrix" :style="{height:height+'px'}" role="img" aria-label="学生与知识点掌握度热力图" />
     <el-pagination v-if="matrix.total>matrix.pageSize" :current-page="matrix.page" :page-size="matrix.pageSize"

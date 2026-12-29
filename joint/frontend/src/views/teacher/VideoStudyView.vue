@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { VideoPlay, User, CircleCheck, DataLine, Clock } from '@element-plus/icons-vue'
+import ContextNote from '../../components/shared/ContextNote.vue'
+import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
+import { Download, VideoPlay, User, CircleCheck, DataLine, Clock } from '@element-plus/icons-vue'
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListEmpty from '../../components/shared/ListEmpty.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
@@ -25,22 +27,24 @@ function selectView(view: string) {
   q.value = ''
   dates.value = undefined
 }
+const body=ref<HTMLElement>()
 const q=ref(''),chapter=ref<number>(),node=ref<number>(),page=ref(1),task=ref<number>(),order=ref(''),dates=ref<[Date,Date]>(),days=ref(30)
 const key=computed(()=>String(route.query.asset||''))
 const taskId=computed(()=>Number(route.query.taskId)||undefined)
 const params=computed<Params>(()=>({classId:cid.value!,taskId:taskId.value||task.value,chapterId:chapter.value,nodeId:node.value,
   since:dates.value?.[0]?.getTime(),until:dates.value?.[1]?dates.value[1].getTime()+86400000:undefined}))
 const full=ref<Overview>()
+watch(tab,()=>{ if(body.value) body.value.scrollTop=0 })
 watch(()=>[cid.value,key.value,taskId.value],()=>{
- tab.value=route.query.mode==='analysis'?'analysis':'videos';q.value='';node.value=chapter.value=task.value=undefined;dates.value=undefined;page.value=1;full.value=undefined
-})
+ tab.value=route.query.mode==='analysis'?'analysis':'videos';q.value='';node.value=chapter.value=task.value=undefined;dates.value=undefined;page.value=1;full.value=data.value=undefined
+},{immediate:true})
 watch(()=>[params.value,key.value,reload.value],async(_,__,cleanup)=>{
  let live=true;cleanup(()=>{live=false})
- data.value=undefined;error.value=false;page.value=1
- if(!cid.value||key.value)return
+ error.value=false;page.value=1
+ if(!cid.value||key.value){loading.value=false;return}
  loading.value=true
  try{const r=await overview(params.value);if(live){data.value=r;if(!full.value)full.value=r}}
- catch{if(live)error.value=true}finally{if(live)loading.value=false}
+ catch{if(live){error.value=true;data.value=undefined}}finally{if(live)loading.value=false}
 },{immediate:true})
 const tasks=computed(()=>[...new Map(full.value?.videos.flatMap(v=>v.asset.tasks.map(t=>[t.id,t] as const))).values()])
 const nodes=computed(()=>[...new Map(full.value?.videos.flatMap(v=>v.asset.nodes.map(t=>[t.id,t] as const))).values()])
@@ -84,39 +88,41 @@ async function save(){
 useListTable(page, list)
 </script>
 <template>
-<main class="study-page" :class="{ 'chapter-view': tab==='chapters' && !key }">
+<main class="study-page" :class="{ 'study-index': cid && !key }">
   <template v-if="!cid">
     <WorkspaceHeading title="视频学习分析" />
     <el-empty description="请在顶部选择教学班" />
   </template>
   <VideoDetail v-else-if="key" :key="cid+key" :params="{classId:cid,asset:key,taskId}" @back="open()"/>
   <template v-else>
-    <ListOverview v-if="data && tab !== 'analysis'" title="视频学习分析" analytics :stats="[
-      {label: data.assigned===data.videos.length ? '视频资源' : '视频 · 已布置 ' + data.assigned, value:data.videos.length, icon:VideoPlay, tone:'blue'},
-      {label:'已布置平均完成率', value:pct(data.meanCompletion), icon:CircleCheck, tone:'success'},
-      {label:'平均覆盖率', value:pct(data.meanCoverage), icon:DataLine, tone:'primary'},
-      {label:'人均有效播放', value:clock(data.meanSeconds || 0), icon:Clock, tone:'warning'},
-      {label:'参与学习 / 班级人数', value:data.active, unit:'/ ' + data.people + ' 人', icon:User, tone:'primary'},
-    ]" />
-    <WorkspaceHeading v-else title="视频学习分析" />
-    <div class="analysis-tools">
-      <SegmentedControl label="视频学习视图" :model-value="tab" @update:model-value="selectView"
-        :options="[{id:'videos',label:'学习概览',short:'概览'}, {id:'chapters',label:'章节统计',short:'章节'}, {id:'analysis',label:'学习行为与成绩',short:'行为与成绩'}]" />
-      <div class="vs-tools" v-if="tab!=='analysis'">
+    <div class="study-banner">
+      <ListOverview v-loading="loading && !!data" title="视频学习分析" inline analytics :stats="[
+        {label: !data || data.assigned===data.videos.length ? '视频资源' : '视频 · 已布置 ' + data.assigned, value:data?.videos.length ?? '—', icon:VideoPlay, tone:'blue'},
+        {label:'平均完成率', value:pct(data?.meanCompletion), icon:CircleCheck, tone:'success'},
+        {label:'平均覆盖率', value:pct(data?.meanCoverage), icon:DataLine, tone:'primary'},
+        {label:'人均有效播放', value:data ? clock(data.meanSeconds || 0) : '—', icon:Clock, tone:'warning'},
+        {label:'参与 / 班级人数', value:data?.active ?? '—', unit:data ? '/ ' + data.people + ' 人' : '', icon:User, tone:'primary'},
+      ]" />
+      <div class="analysis-tools">
+        <SegmentedControl label="视频学习视图" :model-value="tab" @update:model-value="selectView"
+          :options="[{id:'videos',label:'学习概览',short:'概览'}, {id:'chapters',label:'章节统计',short:'章节'}, {id:'analysis',label:'学习行为与成绩',short:'行为与成绩'}]" />
         <el-button v-if="taskId" @click="open()">查看全部任务</el-button>
-        <el-date-picker v-model="dates" type="daterange" range-separator="至" start-placeholder="全部学习日期" end-placeholder="截止日期" style="max-width:290px"/>
-        <el-button v-if="tab==='videos'" :disabled="!data" @click="follow=true">未完成明细</el-button>
-        <el-button :disabled="!data" :loading="exporting" @click="save">导出{{tab==='chapters'?'章节统计':'视频统计'}}</el-button>
       </div>
     </div>
-    <el-skeleton v-if="loading" animated :rows="7"/>
+    <div ref="body" class="study-body" :aria-busy="loading">
+      <div v-if="tab!=='analysis'" class="vs-panel period">
+        <el-date-picker v-model="dates" type="daterange" range-separator="至" start-placeholder="全部学习日期" end-placeholder="截止日期" />
+        <el-button v-if="tab==='videos'" :disabled="!data || loading" @click="follow=true">未完成明细</el-button>
+        <el-button :icon="Download" :disabled="!data || loading" :loading="exporting" @click="save">导出{{tab==='chapters'?'章节统计':'视频统计'}}</el-button>
+      </div>
+    <el-skeleton v-if="loading && !data" animated :rows="7"/>
     <el-empty v-else-if="error" description="加载视频统计失败"><el-button @click="reload++">重试</el-button></el-empty>
     <template v-else-if="data">
-      <CorrelationView v-if="tab==='analysis'" :data="data"/>
+      <CorrelationView v-if="tab==='analysis'" :data="full ?? data"/>
       <template v-else>
         <section v-if="tab==='chapters'" class="vs-panel chapters-panel">
           <h2>章节学习与考核</h2>
-          <el-table height="100%" scrollbar-always-on :data="data.chapters" empty-text="暂无可统计章节">
+          <el-table v-loading="loading" max-height="62vh" scrollbar-always-on :data="data.chapters" empty-text="暂无可统计章节">
             <el-table-column label="章节" prop="title" min-width="210"/>
             <el-table-column label="视频数" prop="videos" width="80"/>
             <el-table-column label="已布置" prop="assigned" width="80"/>
@@ -127,11 +133,11 @@ useListTable(page, list)
           </el-table>
         </section>
         <template v-else>
-          <ListEmpty v-if="!data.videos.length && !data.chapters.length && !trend.some(t=>t.students)"
+          <ListEmpty v-if="!full?.videos.length && !data.videos.length && !data.chapters.length && !trend.some(t=>t.students)"
             class="no-videos" title="当前范围暂无视频学习记录" />
-          <div v-else class="vs-pair">
+          <div v-else v-loading="loading" class="vs-pair">
             <section class="vs-panel">
-              <div class="vs-head"><h2>学习趋势</h2><el-radio-group v-if="!dates" v-model="days" size="small"><el-radio-button :value="7">7 天</el-radio-button><el-radio-button :value="30">30 天</el-radio-button></el-radio-group></div>
+              <div class="vs-head"><h2>学习趋势</h2><SegmentedControl v-model="days" variant="inline" label="趋势周期" v-if="!dates" :options="[{id:7,label:'7 天'},{id:30,label:'30 天'}]" /></div>
               <ChartFrame v-if="trend.some(t=>t.students)" :options="trendConfig"/><el-empty v-else description="这段时间暂无学习记录" :image-size="80"/>
             </section>
             <section class="vs-panel">
@@ -148,14 +154,17 @@ useListTable(page, list)
                 <div>完成率按全班应学人数计算，包含未观看的学生。平均完成率只统计已布置的视频。</div>
                 <p>重复观看同一片段不增加覆盖率。人均有效播放按实际播放时间计算。</p>
               </el-popover></div>
-            <div class="vs-tools">
+            <RecordToolbar compact label="筛选视频" :active="[chapter,node,task].filter(Boolean).length">
               <el-input v-model="q" placeholder="搜索视频名称" clearable style="width:190px" @input="page=1"/>
-              <el-select v-model="chapter" clearable placeholder="全部章节"><el-option v-for="c in full?.chapters.filter(c=>c.id)" :key="c.id" :label="c.title" :value="c.id"/></el-select>
-              <el-select v-model="node" clearable placeholder="全部知识点"><el-option v-for="n in nodes" :key="n.id" :label="n.name" :value="n.id"/></el-select>
-              <el-select v-if="!taskId" v-model="task" clearable placeholder="全部视频任务"><el-option v-for="t in tasks" :key="t.id" :label="t.title" :value="t.id"/></el-select>
               <el-select v-model="order" clearable placeholder="完成率排序"><el-option label="完成率从低到高" value="asc"/><el-option label="完成率从高到低" value="desc"/></el-select>
-            </div>
-            <el-table ref="listTable" max-height="58vh" scrollbar-always-on :data="list.slice((page-1)*10,page*10)" empty-text="没有匹配的视频">
+              <template #filters>
+                <el-select v-model="chapter" aria-label="章节" clearable placeholder="全部章节"><el-option v-for="c in full?.chapters.filter(c=>c.id)" :key="c.id" :label="c.title" :value="c.id"/></el-select>
+                <el-select v-model="node" aria-label="知识点" clearable placeholder="全部知识点"><el-option v-for="n in nodes" :key="n.id" :label="n.name" :value="n.id"/></el-select>
+                <el-select v-if="!taskId" v-model="task" aria-label="视频任务" clearable placeholder="全部视频任务"><el-option v-for="t in tasks" :key="t.id" :label="t.title" :value="t.id"/></el-select>
+                <el-button @click="chapter=node=task=undefined">重置范围</el-button>
+              </template>
+            </RecordToolbar>
+            <el-table ref="listTable" v-loading="loading" max-height="58vh" scrollbar-always-on :data="list.slice((page-1)*10,page*10)" empty-text="没有匹配的视频">
               <el-table-column label="视频与章节" min-width="200" fixed><template #default="{row}"><b>{{row.asset.title}}</b><small class="vs-sub">{{row.asset.chapter}} · {{clock(row.asset.duration)}}</small></template></el-table-column>
               <el-table-column label="知识点" min-width="135" show-overflow-tooltip><template #default="{row}">{{row.asset.nodes.map((n:{name:string})=>n.name).join('、')||'—'}}</template></el-table-column>
               <el-table-column label="应学" prop="stats.expected" width="60"/>
@@ -172,9 +181,10 @@ useListTable(page, list)
         </template>
       </template>
     </template>
+    </div>
   </template>
-  <el-dialog v-model="follow" title="未完成明细" width="min(930px,94vw)" append-to-body destroy-on-close>
-    <p>仅统计已布置且时长有效的视频，重复资源只计一次。覆盖率和剩余内容只看未达标视频。</p>
+  <el-dialog class="editor-dialog" v-model="follow" title="未完成明细" width="min(930px,94vw)" append-to-body destroy-on-close>
+    <ContextNote>仅统计已布置且时长有效的视频，重复资源只计一次。覆盖率和剩余内容只看未达标视频。</ContextNote>
     <el-input v-model="studentText" clearable placeholder="姓名或学号" style="width:220px;margin:8px 0"/>
     <el-table max-height="54vh" scrollbar-always-on :data="waiting.slice((studentPage-1)*8,studentPage*8)" empty-text="暂无符合条件的记录">
       <el-table-column prop="person.number" label="学号" width="108"/>
@@ -192,20 +202,28 @@ useListTable(page, list)
 
 <style scoped>
 .study-page { container-type:inline-size }
-.analysis-tools { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin:18px 0 }
-.analysis-tools .vs-tools { min-width:0 }
-.analysis-tools .el-button { margin:0 }
-.no-videos { margin-bottom:16px }
-.chapter-view { display:flex; flex-direction:column; height:100%; min-height:0 }
-.chapters-panel { display:flex; flex-direction:column; min-height:220px; flex:1; margin-bottom:0 }
-.chapters-panel .el-table { min-height:0; flex:1 }
-@container (max-width:1080px) {
-  .analysis-tools :deep(.segment-btn) { padding-inline:12px }
-  .analysis-tools :deep(.el-date-editor) { width:230px }
-  .analysis-tools .el-button { padding-inline:10px }
+.study-index { display:flex; flex-direction:column; flex:1; min-height:0; gap:14px }
+/* 标题和正文为系统滚动条预留同样的空间，切换空表与长列表时保持右边线。 */
+.study-banner { display:grid; gap:inherit; overflow:hidden; scrollbar-gutter:stable; flex:none; grid-template-columns:minmax(0,1fr) }
+.analysis-tools,.period { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between; flex:none }
+.study-body { flex:1 0 200px; min-width:0; overflow:auto; scrollbar-gutter:stable }
+.period { padding:14px 18px; justify-content:flex-end; margin-bottom:12px }
+.period :deep(.el-date-editor) { flex:0 1 300px; min-width:0; margin-right:auto }
+.period .el-button { margin:0 }
+.record-toolbar { margin-bottom:12px }
+.chapters-panel h2 { margin-bottom:10px }
+@container(max-width:680px) {
+  .analysis-tools :deep(.segment-btn) { padding-inline:10px }
+  .period :deep(.el-date-editor) { flex-basis:100% }
+  .period { padding:12px }
 }
-@container (max-width:660px) {
-  .analysis-tools { margin:12px 0 }
-  .analysis-tools :deep(.el-date-editor) { flex-basis:100%; min-width:0 }
+@media(max-height:600px) {
+  .study-index { gap:8px }
+  .period { padding-block:8px }
+}
+.period .el-button:last-child { min-width:138px }
+@container(max-width:475px) {
+  .period .el-button { padding-inline:9px; min-width:0 }
+  .period .el-button:last-child { min-width:122px }
 }
 </style>

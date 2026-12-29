@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import StatsGrid from '../../components/shared/StatsGrid.vue'
 import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
 import ListOverview from '../../components/shared/ListOverview.vue'
@@ -409,7 +410,7 @@ const pageSize = ref(10)
 const publishDialogVisible = ref(false)
 const activeTask = ref<TaskItem | null>(null)
 const selectedTasks = ref<TaskItem[]>([])
-const taskTable = ref<{ clearSelection(): void; setScrollTop(top: number): void }>()
+
 const composeMode = ref<ComposeMode>('create')
 const taskFormSyncing = ref(false)
 
@@ -721,7 +722,8 @@ watch([searchKeyword, selectedType, selectedStatus, selectedKnowledge], () => {
   currentPage.value = 1
 })
 
-watch([currentPage, pageSize, filteredTasks], () => taskTable.value?.setScrollTop(0), { flush: 'post' })
+const taskTable = useListTable(currentPage, pageSize, filteredTasks)
+const tableWidth = useTableWidth(taskTable)
 
 watch(filteredTasks, (items) => {
   const maxPage = Math.max(1, Math.ceil(items.length / pageSize.value))
@@ -1214,7 +1216,7 @@ const batchDeleteTasks = async () => {
       </RecordToolbar>
 
       <el-table
-        ref="taskTable"
+        ref="listTable"
         class="list-table task-table"
         height="100%"
         scrollbar-always-on
@@ -1224,10 +1226,11 @@ const batchDeleteTasks = async () => {
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="40" align="center" />
-        <el-table-column label="任务名称" min-width="146">
+        <el-table-column label="任务名称" min-width="134">
           <template #default="{ row }">
             <div class="task-title-cell">
               <strong>{{ row.title }}</strong>
+              <span v-if="!teaching.classId && tableWidth < 960" :title="row.className">{{ row.className }}</span>
               <span v-if="selectedType === '全部'">{{ typeLabel(row.type) }}</span>
               <span v-if="row.related && row.related !== row.title" :title="row.related">{{ row.related }}</span>
               <el-popover v-if="associatedKnowledge(row).length" trigger="click" width="245" :content="knowledgeNames(associatedKnowledge(row)).join('、')">
@@ -1236,20 +1239,20 @@ const batchDeleteTasks = async () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column v-if="!teaching.classId" prop="className" label="教学班 · 学期" min-width="142" show-overflow-tooltip />
-        <el-table-column label="起止时间" width="184">
+        <el-table-column v-if="!teaching.classId && tableWidth >= 960" prop="className" label="教学班 · 学期" min-width="142" show-overflow-tooltip />
+        <el-table-column label="起止时间" width="170">
           <template #default="{ row }">
             <div class="task-time">{{ row.startTime || '待设置' }}</div>
             <div class="task-time">至 {{ row.deadline || '待设置' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="96" align="center">
+        <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <span class="status-tag" :class="getStatusMeta(row.status).className">{{ getStatusMeta(row.status).label }}</span>
             <div class="score-note">{{ row.scoreEnabled ? '计入总评' : '不计入总评' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="完成率" min-width="102">
+        <el-table-column label="完成率" min-width="88">
           <template #default="{ row }">
             <span v-if="row.statsUnavailable">统计暂不可用</span>
             <div v-else class="progress-cell">
@@ -1258,20 +1261,20 @@ const batchDeleteTasks = async () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="244" align="center" :fixed="smallTasks ? false : 'right'">
+        <el-table-column label="操作" width="226" align="center" :fixed="smallTasks ? false : 'right'">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button plain type="primary" size="small" @click="viewTask(row)">查看</el-button>
-              <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
+              <el-button link type="primary" size="small" @click="viewTask(row)">查看</el-button>
+              <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button
                 v-if="row.status !== 'draft' && !row.gradePublished"
-                plain type="primary" size="small" :icon="Promotion" @click="gradeTargets = [row.id]"
+                link type="primary" size="small" :icon="Promotion" @click="gradeTargets = [row.id]"
               >
                 发布成绩
               </el-button>
-              <el-button v-else-if="row.gradePublished" plain type="primary" size="small" :icon="Promotion" disabled>已发布</el-button>
-              <el-button v-else plain type="primary" size="small" :icon="Promotion" disabled title="完成批改后可发布">发布成绩</el-button>
-              <el-button v-if="row.type !== 'exam'" plain type="danger" size="small" @click="confirmDanger(
+              <el-button v-else-if="row.gradePublished" link type="primary" size="small" :icon="Promotion" disabled>已发布</el-button>
+              <el-button v-else link type="primary" size="small" :icon="Promotion" disabled title="完成批改后可发布">发布成绩</el-button>
+              <el-button v-if="row.type !== 'exam'" link type="danger" size="small" @click="confirmDanger(
                 `确认删除任务“${row.title}”吗？删除后无法恢复。`,
                 () => deleteTask(row),
                 '删除任务',
@@ -1287,8 +1290,8 @@ const batchDeleteTasks = async () => {
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
-            background
-            :layout="smallTasks ? 'sizes, prev, next' : 'sizes, prev, pager, next, jumper'"
+            :pager-count="5"
+            :layout="filteredTasks.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
             :total="filteredTasks.length"
             :page-sizes="[5, 10, 20, 50]"
           />
@@ -1296,7 +1299,7 @@ const batchDeleteTasks = async () => {
       </div>
     </section>
 
-    <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" :width="isTaskReadOnly?'700px':'820px'" class="editor-dialog task-compose-dialog" :close-on-click-modal="isTaskReadOnly" :close-on-press-escape="!savingTask" :show-close="!savingTask">
+    <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" :width="isTaskReadOnly?'700px':'820px'" class="editor-dialog task-compose-dialog" :class="{ 'multi-view-editor': !isTaskReadOnly }" :close-on-click-modal="isTaskReadOnly" :close-on-press-escape="!savingTask" :show-close="!savingTask">
       <article class="task-summary" v-if="isTaskReadOnly && activeTask">
         <div class="summary-top"><span>{{typeLabel(activeTask.type)}} · #{{activeTask.id}}</span><el-tag>{{statusMeta[activeTask.status].label}}</el-tag></div>
         <h2>{{activeTask.title}}</h2>
@@ -1324,11 +1327,11 @@ const batchDeleteTasks = async () => {
             <el-input v-model="taskForm.title" placeholder="请输入任务名称" />
           </el-form-item>
           <el-form-item label="开始时间">
-            <el-date-picker v-model="taskStartDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
+            <el-date-picker popper-class="editor-calendar" v-model="taskStartDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
               value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" />
           </el-form-item>
           <el-form-item v-if="taskForm.type !== 'checkin'" label="截止时间">
-            <el-date-picker v-model="taskEndDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
+            <el-date-picker popper-class="editor-calendar" v-model="taskEndDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
               value-format="YYYY-MM-DD HH:mm:ss" placeholder="截止时间" />
           </el-form-item>
           <el-form-item v-else label="签到限时">
@@ -1480,15 +1483,6 @@ const batchDeleteTasks = async () => {
 </template>
 
 <style scoped>
-.task-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-button-bg-color: var(--el-color-primary);
-  --el-button-border-color: var(--el-color-primary);
-  --el-button-hover-bg-color: var(--el-color-primary-dark-2);
-  --el-button-hover-border-color: var(--el-color-primary-dark-2);
-  background-color: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-}
-
 .task-title-cell {
   display: flex;
   flex-direction: column;
@@ -1547,27 +1541,7 @@ const batchDeleteTasks = async () => {
   color: #c2410c;
 }
 
-.table-actions {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
 
-.table-actions :deep(.el-button) {
-  padding-inline: 6px;
-  margin: 0;
-  border-radius: 6px;
-}
-
-.task-pagination :deep(.el-pagination) {
-  --el-pagination-font-size: 14px;
-  --el-pagination-button-width: 32px;
-  --el-pagination-button-height: 32px;
-  --el-pagination-button-bg-color: #ffffff;
-  --el-pagination-hover-color: var(--el-color-primary);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
 
 
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px }
@@ -1859,7 +1833,7 @@ const batchDeleteTasks = async () => {
   min-height: 90px;
   margin: 18px 0;
   padding: 16px;
-  border-left: 3px solid var(--el-color-primary);
+  border-radius: 12px;
   background: #f5f9f8;
   color: #334155;
   line-height: 1.8;

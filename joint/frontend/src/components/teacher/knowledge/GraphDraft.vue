@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../../shared/ContextNote.vue'
 import { ref } from 'vue'
 import { MagicStick } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -46,11 +47,11 @@ async function save() {
   <el-tooltip content="仅空图谱可生成课程草稿" :disabled="!nodes.length">
     <span><el-button :icon="MagicStick" :disabled="!!nodes.length || loading || !!error" @click="visible = true">生成图谱草稿</el-button></span>
   </el-tooltip>
-  <el-dialog v-model="visible" title="AI 图谱草稿" width="590px" style="margin-block: auto" :show-close="!busy" :close-on-click-modal="false"
+  <el-dialog class="editor-dialog" v-model="visible" title="AI 图谱草稿" width="590px" style="margin-block: auto" :show-close="!busy" :close-on-click-modal="false"
     :close-on-press-escape="!busy" align-center>
-    <p v-if="!draft">生成草稿会调用 AI，预览后可选择保存。</p>
+    <ContextNote v-if="!draft">生成草稿会调用 AI，预览后可选择保存。</ContextNote>
     <template v-else>
-      <p>选择暂存章节。逐项确认后，知识点才可使用。</p>
+      <ContextNote>选择暂存章节。逐项确认后，知识点才可使用。</ContextNote>
       <el-select v-model="chapterId" placeholder="请选择所属章节">
         <el-option v-for="chapter in teaching.course?.catalogNodes" :key="chapter.id" :label="chapter.title" :value="chapter.id" />
       </el-select>

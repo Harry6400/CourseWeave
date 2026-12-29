@@ -70,7 +70,7 @@ const submitAiPaper = async () => {
 </script>
 
 <template>
-    <el-dialog :model-value="true" title="AI 组卷" :show-close="!aiPaperGenerating" :close-on-click-modal="false" :close-on-press-escape="!aiPaperGenerating" @close="emit('close')" style="margin-block:auto" align-center width="min(920px,96vw)" class="exam-dialog ai-paper-dialog">
+    <el-dialog append-to-body :model-value="true" title="AI 组卷" :show-close="!aiPaperGenerating" :close-on-click-modal="false" :close-on-press-escape="!aiPaperGenerating" @close="emit('close')" style="margin-block:auto" align-center width="min(920px,96vw)" class="editor-dialog exam-dialog ai-paper-dialog">
       <el-form class="ai-paper-form" label-position="top" :disabled="aiPaperGenerating">
         <div class="starter"><span>从本课自有题库选题，生成后可核对修改。公共题请先复制到自有题库。</span>
           <el-button type="primary" plain size="small" @click="useShortQuiz">重置为小测 · 2 道中等单选</el-button></div>
@@ -79,13 +79,13 @@ const submitAiPaper = async () => {
             <el-input v-model="aiPaperForm.title" maxlength="120" placeholder="Python 基础测验" />
           </el-form-item>
           <el-form-item label="题目总数">
-            <el-input-number :model-value="aiPaperQuestionTotal" :min="0" disabled controls-position="right" />
+            <output class="total">{{ aiPaperQuestionTotal }} 道</output>
           </el-form-item>
           <el-form-item label="时长（分钟）">
-            <el-input-number v-model="aiPaperForm.durationMinutes" :min="10" :max="240" controls-position="right" />
+            <el-input-number v-model="aiPaperForm.durationMinutes" :min="10" :max="240" />
           </el-form-item>
           <el-form-item label="总分">
-            <el-input-number v-model="aiPaperForm.totalScore" :min="10" :max="200" controls-position="right" />
+            <el-input-number v-model="aiPaperForm.totalScore" :min="10" :max="200" />
           </el-form-item>
         </div>
 
@@ -95,22 +95,22 @@ const submitAiPaper = async () => {
             <span>按题数均分总分</span>
           </div>
           <div class="ai-type-grid">
-            <label><span>单选题</span><el-input-number v-model="aiPaperForm.singleCount" :min="0" :max="50" controls-position="right" /></label>
-            <label><span>多选题</span><el-input-number v-model="aiPaperForm.multipleCount" :min="0" :max="50" controls-position="right" /></label>
-            <label><span>填空题</span><el-input-number v-model="aiPaperForm.fillCount" :min="0" :max="50" controls-position="right" /></label>
-            <label><span>简答题</span><el-input-number v-model="aiPaperForm.shortCount" :min="0" :max="50" controls-position="right" /></label>
+            <label><span>单选题</span><el-input-number v-model="aiPaperForm.singleCount" :min="0" :max="50" /></label>
+            <label><span>多选题</span><el-input-number v-model="aiPaperForm.multipleCount" :min="0" :max="50" /></label>
+            <label><span>填空题</span><el-input-number v-model="aiPaperForm.fillCount" :min="0" :max="50" /></label>
+            <label><span>简答题</span><el-input-number v-model="aiPaperForm.shortCount" :min="0" :max="50" /></label>
           </div>
         </section>
 
         <section class="ai-paper-section">
           <div class="ai-section-title">
             <strong>难度比例</strong>
-            <span :class="{ 'is-warning': aiPaperDifficultyTotal !== 100 }">当前合计 {{ aiPaperDifficultyTotal }}%，需要等于 100%。</span>
+            <span :class="{ 'is-warning': aiPaperDifficultyTotal !== 100 }">合计 {{ aiPaperDifficultyTotal }}%{{ aiPaperDifficultyTotal === 100 ? '' : '，请调整至 100%' }}</span>
           </div>
           <div class="ai-type-grid difficulty-ratio-grid">
-            <label><span>简单</span><el-input-number v-model="aiPaperForm.easyRatio" :min="0" :max="100" controls-position="right" /><em>%</em></label>
-            <label><span>中等</span><el-input-number v-model="aiPaperForm.mediumRatio" :min="0" :max="100" controls-position="right" /><em>%</em></label>
-            <label><span>困难</span><el-input-number v-model="aiPaperForm.hardRatio" :min="0" :max="100" controls-position="right" /><em>%</em></label>
+            <label><span>简单（%）</span><el-input-number v-model="aiPaperForm.easyRatio" :min="0" :max="100" /></label>
+            <label><span>中等（%）</span><el-input-number v-model="aiPaperForm.mediumRatio" :min="0" :max="100" /></label>
+            <label><span>困难（%）</span><el-input-number v-model="aiPaperForm.hardRatio" :min="0" :max="100" /></label>
           </div>
         </section>
 
@@ -129,14 +129,16 @@ const submitAiPaper = async () => {
     </el-dialog>
 </template>
 <style scoped>
-.ai-paper-form { padding: 10px; }
+.ai-paper-form { display:grid; gap:var(--editor-gap); grid-template-columns:minmax(0,1fr) }
 .ai-paper-grid, .ai-type-grid { display:grid; gap:16px; grid-template-columns:repeat(4,minmax(0,1fr)); }
 .ai-paper-grid :deep(.el-input-number), .ai-type-grid :deep(.el-input-number) { width:100%; }
-.ai-paper-section { padding: 16px 0; border-top:1px solid #e0e9e7; }
+.ai-paper-section { padding-top:var(--editor-gap); border-top:1px solid #e0e9e7; }
 .ai-section-title { display:flex; gap:16px; margin:0 0 12px; }
-.ai-type-grid label { display:flex; gap:8px; align-items:center; white-space:nowrap; }
+.ai-type-grid label { display:grid; gap:6px; align-items:center; min-width:0 }
+.total { width:100%; line-height:36px; padding-inline:12px; border-radius:7px; background:#f4f7f8; font-variant-numeric:tabular-nums }
+.ai-section-title span:not(.is-warning) { font-size:13px; color:#637083 }
+.difficulty-ratio-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .is-warning { color:#a04a0c; }
-.starter{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;color:#46645e;background:#edf7f5;margin-bottom:16px;padding:12px;border-radius:8px;font-size:13px;line-height:1.6}
-.ai-paper-form{overflow:auto;max-height:65vh}
-@media(max-width:800px){.ai-paper-grid,.ai-type-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ai-type-grid label{display:grid;gap:4px}.ai-type-grid em{display:none}.ai-section-title{flex-wrap:wrap;gap:6px}.ai-paper-form{padding:4px}}
+.starter{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;color:#46645e;background:#edf7f5;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.6}
+@media(max-width:800px){.ai-paper-grid,.ai-type-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ai-type-grid label{display:grid;gap:4px}.ai-section-title{flex-wrap:wrap;gap:6px}}
 </style>

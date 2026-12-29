@@ -71,3 +71,7 @@ export function statementParts(raw: string): Fragment[] {
 export function stemText(raw: string) {
   return statementParts(raw).map(part => part.kind === 'image' ? '[图片]' : part.text).join('\n')
 }
+
+export function stripOption(text: string, index: number) {
+  return text.replace(new RegExp('^' + String.fromCharCode(65 + index) + '[.、．]\\s*'), '')
+}

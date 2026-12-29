@@ -71,8 +71,8 @@ function subtotal(type: RuleType) {
           <tr v-for="{ type,item } in typeRows" :key="type" class="rule-row" :data-type="type">
             <td>{{ typeName(type) }}</td>
             <td :class="{ warning:(result?.available?.[type] ?? Infinity) < item.count }">{{ result?.available?.[type] ?? '—' }}</td>
-            <td><el-input-number v-model="item.count" controls-position="right" :min="0" :precision="0" :aria-label="typeName(type)+'数量'" /></td>
-            <td><el-input-number v-model="item.score" controls-position="right" :min=".01" :precision="2" :aria-label="typeName(type)+'每题分值'" /></td>
+            <td><el-input-number v-model="item.count" :min="0" :precision="0" :aria-label="typeName(type)+'数量'" /></td>
+            <td><el-input-number v-model="item.score" :controls="false" :min=".01" :precision="2" :aria-label="typeName(type)+'每题分值'" /></td>
             <td>{{ subtotal(type) }} 分</td>
           </tr>
         </tbody>

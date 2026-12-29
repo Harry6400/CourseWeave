@@ -81,7 +81,7 @@ def main(args):
         web = launch(['node',str(VITE),'preview','--host','127.0.0.1','--port','15438','--strictPort'],
                      WEB,dict({k:v for k,v in os.environ.items() if not k.startswith(('WENSHU_','OPENAI_','DEEPSEEK_'))},COURSE_PROXY='http://127.0.0.1:18138'))
         ready(web,'http://127.0.0.1:15438/',b'<html')
-        print('请打开 http://127.0.0.1:15438/teacher/assistant?tab=notes',flush=True)
+        print('请打开 http://localhost:15438/teacher/assistant?tab=notes',flush=True)
         print('按 Ctrl+C 结束本窗口启动的课程服务。',flush=True)
         while True:
             time.sleep(2)

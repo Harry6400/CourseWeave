@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestionPreview from '../../components/shared/QuestionPreview.vue'
 import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { computed, ref, watch } from 'vue'
@@ -197,10 +198,10 @@ async function remove(r:Row){
       <div class="line"><h2>知识点得分率</h2><el-select v-model="task" clearable placeholder="全部计分考试" style="width:260px" aria-label="考试范围"><el-option v-for="c in choices" :key="c.id" :label="c.title" :value="c.id"/></el-select></div>
       <el-alert v-if="reports&&(reports.omitted||reports.unlinked)" :title="'有 '+reports.omitted+' 条证据未计入，'+reports.unlinked+' 条未关联'" type="warning"/>
       <el-table :key="task" height="100%" :data="metrics" empty-text="尚无已公布的逐题成绩" @row-click="inspect" style="cursor:pointer">
-        <el-table-column prop="name" label="知识点" min-width="170"/><el-table-column prop="chapter" label="章节" min-width="180"/>
-        <el-table-column label="得分率" min-width="95"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
-        <el-table-column prop="stats.valid" label="有效人数" width="98"/><el-table-column prop="stats.noData" label="无数据" width="85"/>
-        <el-table-column label="判断" width="120"><template #default="{row}">{{row.stats.small?'样本较少':row.stats.weak?'建议补讲':'—'}}</template></el-table-column>
+        <el-table-column prop="name" label="知识点" min-width="136"/><el-table-column prop="chapter" label="章节" min-width="150"/>
+        <el-table-column label="得分率" min-width="80"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
+        <el-table-column prop="stats.valid" label="有效人数" width="88"/><el-table-column prop="stats.noData" label="无数据" width="76"/>
+        <el-table-column label="判断" width="94"><template #default="{row}">{{row.stats.small?'样本较少':row.stats.weak?'建议补讲':'—'}}</template></el-table-column>
         <el-table-column width="96"><template #default="{row}"><el-button link type="primary" @click.stop="inspect(row)">查看依据</el-button></template></el-table-column>
       </el-table>
     </section>
@@ -210,7 +211,7 @@ async function remove(r:Row){
         <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
         <el-alert v-if="detail.node.stats.small" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
         <p>{{detail.description}}</p><h3>考核依据</h3>
-        <article v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId"><small>{{q.task}} · {{fmt(q.stats.rate)}}</small><p>{{q.stem}}</p></article>
+        <article v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId"><small>{{q.task}} · {{fmt(q.stats.rate)}}</small><QuestionPreview :stem="q.stem" /></article>
         <p v-if="!detail.questions.length">暂无可展示的题目证据</p>
         <h3>关联资料</h3>
         <article v-for="r in detail.resources" :key="r.id">
@@ -225,8 +226,8 @@ async function remove(r:Row){
       <div class="lesson-scope"><b>{{rooms.find(r=>r.id===draft.classId)?.className}}</b><span v-if="draft.start && draft.end && draft.end>draft.start">{{Math.round((Date.parse(draft.end)-Date.parse(draft.start))/60000)}} 分钟</span></div>
       <el-form label-position="top" class="editor-stack">
         <el-form-item label="课次名称" required><el-input v-model="draft.title" maxlength="100"/></el-form-item>
-        <div class="editor-grid"><el-form-item label="开始时间" required><el-date-picker v-model="draft.start" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item>
-        <el-form-item label="结束时间" required><el-date-picker v-model="draft.end" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item></div>
+        <div class="editor-grid"><el-form-item label="开始时间" required><el-date-picker popper-class="editor-calendar" v-model="draft.start" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item>
+        <el-form-item label="结束时间" required><el-date-picker popper-class="editor-calendar" v-model="draft.end" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item></div>
         <el-form-item label="知识点"><el-select clearable filterable v-model="draft.nodeId" placeholder="选择后可发起课堂练习"><el-option v-for="n in confirmed" :key="n.id" :value="n.id" :label="n.nodeName"/></el-select></el-form-item>
         <el-form-item label="本班资料"><el-select clearable filterable v-model="draft.resourceId" placeholder="可选，关联本班讲义或视频" no-data-text="本班还没有资料"><el-option v-for="m in resources" :key="m.id" :value="m.id" :label="m.resourceTitle"/></el-select></el-form-item>
         <el-form-item label="教学安排"><el-input type="textarea" v-model="draft.note" :rows="3" maxlength="2000"/></el-form-item>

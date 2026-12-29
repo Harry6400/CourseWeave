@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../shared/ContextNote.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -46,7 +47,7 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog v-model="open" title="发布成绩" width="min(900px,94vw)" align-center append-to-body
+  <el-dialog class="editor-dialog" v-model="open" title="发布成绩" width="min(900px,94vw)" align-center append-to-body
     :show-close="!saving" :close-on-click-modal="false" :close-on-press-escape="!saving">
     <div class="checks">
       <el-skeleton v-if="loading" :rows="4" animated />
@@ -69,7 +70,7 @@ async function submit() {
             <p>{{ r.missingStudents.map(s=>s.name+'（'+s.studentNo+'）'+(s.assignedScore!=null?'已录入 '+s.assignedScore+' 分':'')).join('、') }}</p>
           </InfoPanel>
         </template>
-        <p v-if="blocked">请先处理上述问题，再重新检查。</p>
+        <el-alert v-if="blocked" type="warning" :closable="false" show-icon title="请先处理上述问题，再重新检查。"/>
         <div v-else-if="omitted" class="choice">
           <strong>请确认 {{ omitted }} 条缺考或缺交记录的计分方式</strong>
           <span>已有手动录入分值的记录保留原分。</span>
@@ -78,7 +79,7 @@ async function submit() {
             <el-radio value="EXEMPT">免计入本次考核</el-radio>
           </el-radio-group>
         </div>
-        <p>发布后学生可查看本人成绩与评语。已发布成绩如需更正，请在成绩管理中记录原因。</p>
+        <ContextNote>发布后学生可查看本人成绩与评语。更正已发布的成绩时，需在成绩分析中记录原因。</ContextNote>
       </template>
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
     </div>
@@ -90,8 +91,10 @@ async function submit() {
   </el-dialog>
 </template>
 <style scoped>
-.checks{max-height:calc(100dvh - 186px);overflow:auto;line-height:1.65;color:#54676f}
-.checks .warn{color:#ad472e}
+.checks{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;line-height:1.65;color:#54676f}
+.checks .warn{color:#ad472e;margin:0}
+.choice :deep(.el-radio__label){white-space:normal;line-height:1.5}
+.choice .el-radio{height:auto;min-height:32px;margin:0 10px 0 0}
 
 .choice{display:grid;gap:5px;background:#f4f8f8;padding:14px;border-radius:7px}
 </style>

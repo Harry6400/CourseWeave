@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SegmentedControl from '../shared/SegmentedControl.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {Document,Right,Clock,Calendar,Warning,Select} from '@element-plus/icons-vue'
@@ -106,15 +107,12 @@ async function run(){
 
 <template>
   <el-button @click="open">调课与换版</el-button>
-  <el-dialog v-model="visible" append-to-body title="调课与换版" class="lesson-editor" width="min(824px,95vw)"
+  <el-dialog v-model="visible" append-to-body title="调课与换版" class="editor-dialog lesson-editor" width="min(824px,95vw)"
     :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" destroy-on-close>
     <div class="planner">
-      <nav aria-label="调整类型">
-        <button v-for="(icon,name) in {调课:Calendar,资料换版:Document,调整记录:Clock}" :key="name"
-          type="button" :disabled="busy" :aria-pressed="name===mode" @click="mode=String(name)">
-          <el-icon><component :is="icon"/></el-icon>{{name}}
-        </button>
-      </nav>
+      <SegmentedControl v-model="mode" label="调整类型" variant="panel" :disabled="busy" :options="[
+        {id:'调课',label:'调课',icon:Calendar}, {id:'资料换版',label:'资料换版',icon:Document}, {id:'调整记录',label:'调整记录',icon:Clock}
+      ]" />
       <section v-if="mode==='调整记录'" v-loading="busy">
         <el-button v-if="failed" @click="readHistory">重新读取记录</el-button>
         <p v-else-if="!history.length">本班暂无调整记录</p>
@@ -205,7 +203,7 @@ async function run(){
 
 <style scoped>
 .planner{color:#253f47;line-height:1.65;overflow-wrap:anywhere}
-section{max-height:calc(90dvh - 186px);min-height:min(255px,36vh);overflow:auto;scrollbar-gutter:stable;padding:18px 6px 4px 0}
+section{padding-top:16px}
 h3{font-size:15px;margin:18px 0 8px}section>h3:first-child{margin-top:0}
 .shift,.schedule{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .schedule{justify-content:space-between;border-bottom:1px solid #e2ebea;padding:8px 0}
@@ -218,17 +216,7 @@ a,b,article strong{color:#006f61}
 article{padding:12px 16px;background:#f3f8f7;border-radius:8px;margin:12px 0}
 article small{display:block;margin:4px 0}article .pair>div+div{border-left:1px solid #d5e3e2;padding-left:14px}
 
-:global(.el-dialog.lesson-editor){padding:0;border-radius:14px;overflow:hidden}
-:global(.lesson-editor .el-dialog__header){padding:21px 26px 6px;margin:0}
-:global(.lesson-editor .el-dialog__headerbtn){top:10px;right:9px}
-:global(.lesson-editor .el-dialog__title){font-size:20px;font-weight:650;color:#183c40}
-:global(.lesson-editor .el-dialog__footer){padding:15px 26px;background:#f8faf9;border-top:1px solid #e1eae8}
-.planner{padding-inline:26px 20px}
-nav,nav button,.impact,.impact h3,.versions,.diff-head,.scope-note{display:flex;align-items:center}
-nav{gap:25px;border-bottom:1px solid #e0eae8}
-nav button{background:none;cursor:pointer;gap:7px;color:#496167;border:0;border-bottom:3px solid transparent;font-weight:500;padding:14px 1px 11px}
-nav button:hover,nav button[aria-pressed=true]{color:#007467}
-nav button[aria-pressed=true]{border-color:#087f70;font-weight:650}
+.impact,.impact h3,.versions,.diff-head,.scope-note{display:flex;align-items:center}
 .impact{justify-content:space-between;flex-wrap:wrap;gap:6px}
 .impact h3{font-size:16px;margin:0;gap:10px}.impact h3 span{font-weight:400;color:#586f75;font-size:13px}
 .impact p{margin:0;color:#136f64}
@@ -251,9 +239,7 @@ nav button[aria-pressed=true]{border-color:#087f70;font-weight:650}
 @media(max-width:600px){
  .pair{grid-template-columns:1fr}.el-checkbox span{display:block}
  .diff .pair>div+div{border:0;border-top:1px solid #e2ebe9}
- .planner{padding-inline:15px 9px}.versions{flex-direction:column;align-items:flex-start;gap:6px}
- .versions .el-icon{display:none}nav{gap:16px}nav button{font-size:13px;gap:4px}
- :global(.lesson-editor .el-dialog__header){padding:18px 16px 4px}
- :global(.lesson-editor .el-dialog__footer){padding:12px 16px}
+ .versions{flex-direction:column;align-items:flex-start;gap:6px}
+ .versions .el-icon{display:none}
 }
 </style>

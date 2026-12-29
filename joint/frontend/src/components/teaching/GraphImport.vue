@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SourceExcerpt from '../shared/SourceExcerpt.vue'
 import { ref,computed,watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -38,7 +39,7 @@ async function extract(){
     ticket.value=result.ticket;method.value=ai.value?'AI 提取':'本地提取';omitted.value=result.preview.omitted
     picks.value=result.preview.nodes.map(n=>({...n,use:true,existingId:n.reuse,chapterId:chapter.value}))
     links.value=result.preview.edges
-    document.querySelector('.cw-import .import-body')?.scrollTo(0,0)
+    document.querySelector('.cw-import .el-dialog__body')?.scrollTo(0,0)
   }finally{busy.value=false}
 }
 function exportSuggestions(){
@@ -66,7 +67,7 @@ async function save(){
 </script>
 <template>
   <el-button :icon="MagicStick" type="primary" @click="open=true">{{ticket?'继续核对':'从课件构图'}}</el-button>
-  <el-dialog v-model="open" class="cw-import" width="min(920px,95vw)" :title="ticket?'核对知识点与关系':'从课件构图'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy" append-to-body>
+  <el-dialog v-model="open" class="cw-import editor-dialog" width="min(920px,95vw)" :title="ticket?'核对知识点与关系':'从课件构图'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy" append-to-body>
     <div class="import-body" v-loading="busy" :element-loading-text="ai&&report?'正在提取知识点和关系…':'正在处理材料…'">
       <template v-if="!ticket">
         <el-upload drag :auto-upload="false" :show-file-list="false" :on-change="choose" accept=".pdf,.pptx,.docx,.txt,.md,.py,.csv,.srt,.vtt">
@@ -78,7 +79,7 @@ async function save(){
           <div class="spread"><b>核对原文</b><el-select v-model="batch" aria-label="处理批次" style="width:225px">
             <el-option v-for="(b,i) in report.batches" :key="i" :value="i" :label="'第 '+(i+1)+' 批 · '+b.first+' 至 '+b.last"/>
           </el-select></div>
-          <blockquote>{{report.batches[batch]?.excerpt}}</blockquote>
+          <SourceExcerpt label="课件摘录" :text="report.batches[batch]?.excerpt" />
           <div class="matches" v-if="report.matches.length">已有关联候选 <el-tag v-for="m in report.matches" :key="m.id">{{m.name}}</el-tag></div>
           <section class="methods">
             <b>提取方式</b>
@@ -110,7 +111,7 @@ async function save(){
             </el-select><el-tag v-else>复用 · 不改原点</el-tag>
           </div>
           <el-input v-if="n.use&&!n.existingId" v-model="n.description" type="textarea" autosize maxlength="1000" placeholder="知识点说明"/>
-          <blockquote>{{n.evidence.location}}　{{n.evidence.text}}</blockquote>
+          <SourceExcerpt :label="n.evidence.location" :text="n.evidence.text" />
         </article>
         <div class="spread"><b>知识关系 · {{links.length}}</b><el-button :icon="Plus" :disabled="chosen.length<2" @click="links.push({from:'',to:'',type:'PREREQUISITE'})">添加关系</el-button></div>
         <div class="edge" v-for="(e,i) in links" :key="i">
@@ -134,9 +135,9 @@ async function save(){
 .methods{display:grid;gap:6px;padding:14px 16px;background:#f3f8f7;border:1px solid #dae9e5;border-radius:8px;line-height:1.6}
 .methods .el-radio-group{gap:5px 20px}.methods .el-radio{margin:0}
 .source-label{color:var(--el-color-primary);font-size:13px;margin-top:6px}
-.import-body{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;max-height:67vh;overflow:auto;padding:0 8px;display:grid;gap:14px;color:#1e3e41}
+.import-body{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;display:grid;gap:14px;color:#1e3e41}
 .spread,.matches,.edge,.line{display:flex;align-items:center;gap:10px;min-width:0}.spread{justify-content:space-between;flex-wrap:wrap}
 .matches{flex-wrap:wrap}.edge .el-select:nth-child(2){max-width:122px}article{display:grid;gap:9px;border-bottom:1px solid #e2ebea;padding-bottom:14px}
-h3{margin:8px 0}small,span{color:#607579}blockquote{margin:0;background:#f2f8f7;color:#405f60;padding:10px 14px;line-height:1.6;border-left:3px solid #60a79f;overflow-wrap:anywhere}
+h3{margin:8px 0}small,span{color:#607579}
 @media(max-width:650px){.line,.edge{display:grid;grid-template-columns:auto minmax(0,1fr)}.line .el-select,.line .el-tag{grid-column:2}.edge{grid-template-columns:minmax(0,1fr) auto}.edge .el-select{grid-column:1}.edge>.el-icon{display:none}.edge button{grid-column:2;grid-row:2}.edge .el-select:nth-child(2){max-width:none}}
 </style>

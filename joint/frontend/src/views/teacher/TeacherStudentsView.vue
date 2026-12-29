@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
-import { useListTable } from '../../composables/useListTable'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -127,7 +127,7 @@ const pagedStudents = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredStudents.value.slice(start, start + pageSize.value)
 })
-useListTable(pagedStudents)
+const tableWidth = useTableWidth(useListTable(pagedStudents))
 
 watch([searchKeyword, selectedMajor], () => {
   currentPage.value = 1
@@ -344,7 +344,7 @@ onMounted(fetchStudents)
       { label: '学生人数', value: studentCount, icon: User, tone: 'primary' },
       { label: '选课记录', value: filteredStudents.length, icon: Notebook, tone: 'blue' },
     ]" />
-    <ListToolbar v-model="searchKeyword" search-label="学生信息" placeholder="搜索姓名 / 学号 / 邮箱" @submit="handleSearch">
+    <ListToolbar search-first v-model="searchKeyword" search-label="学生信息" placeholder="搜索姓名 / 学号 / 邮箱" @submit="handleSearch">
       <div class="roster-filters" role="search" aria-label="筛选学生">
         <el-select aria-label="专业" v-model="selectedMajor" class="student-filter">
           <el-option v-for="option in majorOptions" :key="option" :label="option === '全部' ? '全部专业' : option" :value="option" />
@@ -384,19 +384,23 @@ onMounted(fetchStudents)
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="44" align="center" />
-        <el-table-column prop="name" label="姓名" min-width="104" />
-        <el-table-column prop="studentNo" label="学号" min-width="120" />
-        <el-table-column label="教学班 · 学期" min-width="172" show-overflow-tooltip>
+        <el-table-column :label="tableWidth < 830 ? '姓名 / 学号' : '姓名'" min-width="118" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.name }}<span v-if="tableWidth < 830" class="sc-secondary">{{ row.studentNo }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="tableWidth >= 830" prop="studentNo" label="学号" min-width="115" show-overflow-tooltip />
+        <el-table-column label="教学班 · 学期" min-width="151" show-overflow-tooltip>
           <template #default="{ row }">{{ classLabel(row.classId) }}</template>
         </el-table-column>
-        <el-table-column prop="major" label="专业" min-width="125" show-overflow-tooltip />
-        <el-table-column prop="email" label="邮箱" min-width="155" show-overflow-tooltip />
-        <el-table-column label="操作" width="204" align="center" fixed="right">
+        <el-table-column prop="major" label="专业" min-width="106" show-overflow-tooltip />
+        <el-table-column v-if="studentList.some(student => student.email)" prop="email" label="邮箱" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.email || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="146" align="center" fixed="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
-              <el-button plain type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button plain type="danger" size="small" @click="confirmDanger(
+              <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" size="small" @click="confirmDanger(
                 `确认将学生“${row.name}”移出“${classLabel(row.classId)}”吗？`,
                 () => handleDelete(row),
                 '移除学生',
@@ -412,9 +416,8 @@ onMounted(fetchStudents)
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
-            background
             :pager-count="5"
-            layout="sizes, prev, pager, next, jumper"
+            :layout="filteredStudents.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
             :total="filteredStudents.length"
             :page-sizes="[5, 10, 20, 50]"
           />
@@ -422,7 +425,7 @@ onMounted(fetchStudents)
       </div>
     </section>
 
-    <el-dialog v-model="credentialsVisible" title="新账号初始密码" width="580px"
+    <el-dialog class="editor-dialog" v-model="credentialsVisible" title="新账号初始密码" width="580px"
       :close-on-click-modal="false" :close-on-press-escape="false" destroy-on-close @closed="importCredentials = []">
       <p>初始密码仅显示一次，请单独发给学生本人并提醒登录后改密。</p>
       <el-table :data="importCredentials" max-height="360">
@@ -456,7 +459,7 @@ onMounted(fetchStudents)
         <el-button @click="studentImportDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="detailDialogVisible" title="学生详情" width="680px" class="student-detail-dialog">
+    <el-dialog v-model="detailDialogVisible" title="学生详情" width="680px" class="editor-dialog student-detail-dialog">
       <div v-if="selectedStudent" class="detail-dialog-content">
         <section class="detail-section detail-section-main">
           <h3>{{ selectedStudent.name }}　<small>{{ selectedStudent.studentNo }}</small></h3>
@@ -521,7 +524,7 @@ onMounted(fetchStudents)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="addDialogVisible" title="从学生库添加" width="760px">
+    <el-dialog v-model="addDialogVisible" title="从学生库添加" width="860px" class="editor-dialog">
       <div class="add-student-picker">
         <div class="picker-toolbar">
           <div class="picker-class-select">
@@ -567,39 +570,16 @@ onMounted(fetchStudents)
 </template>
 
 <style scoped>
-.roster-filters { display:flex; align-items:center; gap:10px; min-width:0; flex:1; flex-wrap:wrap }
+.roster-filters { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 390px }
 .roster-filters .el-button { margin:0 }
-.student-filter { flex: 0 1 230px; min-width: 0 }
-@media (max-width: 760px) { .student-filter { flex:1 1 120px } }
-
-.dialog-actions :deep(.el-button--primary),
-.student-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
-  --el-button-bg-color: var(--el-color-primary);
-  --el-button-border-color: var(--el-color-primary);
-  --el-button-hover-bg-color: var(--el-color-primary-dark-2);
-  --el-button-hover-border-color: var(--el-color-primary-dark-2);
-  background-color: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-}
+.student-filter { flex: 1 1 205px; min-width: 0 }
+@media (max-width: 768px) { .roster-filters { flex:auto; flex-wrap:wrap } .student-filter { flex:1 1 120px } }
 
 .upload-icon {
   margin-bottom: 8px;
   color: var(--el-color-primary);
   font-size: 32px;
 }
-.table-actions {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-.table-actions :deep(.el-button) {
-  min-width: 52px;
-  margin-left: 0;
-  border-radius: 6px;
-  font-weight: 500;
-}
-
 .detail-dialog-content {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

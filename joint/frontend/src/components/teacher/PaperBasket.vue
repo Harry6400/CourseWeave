@@ -78,14 +78,14 @@ function uniform() {
         </div>
       </div>
     </div>
-    <el-dialog :model-value="!!detail" title="题目详情" width="730px" align-center style="margin-block:auto" @close="detail = undefined">
-      <QuestionRead v-if="detail" :question="detail" tags answers />
+    <el-dialog append-to-body :model-value="!!detail" title="题目详情" class="editor-dialog" width="730px" align-center style="margin-block:auto" @close="detail = undefined">
+      <QuestionRead v-if="detail" :question="detail" :points="detail.questionScore" tags answers />
     </el-dialog>
   </section>
 </template>
 
 <style scoped>
-.basket { display:flex; flex-direction:column; position:sticky; top:12px; max-height:calc(100dvh - 170px); box-sizing:border-box; min-height:230px; font-size:14px; }
+.basket { display:flex; flex-direction:column; container: basket / inline-size; min-width:0; box-sizing:border-box; min-height:230px; font-size:14px; }
 .basket strong { color:#076d61; font-size:18px; }
 .knowledge-stats,.type-stats,.uniform,.points,.operations { display:flex; align-items:center; gap:8px; }
 .knowledge-stats,.type-stats { font-size:13px; flex-wrap:wrap; color:#526b72; }
@@ -95,7 +95,7 @@ function uniform() {
 .uniform .el-select { flex:1; min-width:0; }
 .uniform .el-input-number { width:77px; }
 .empty { margin:30px 0; font-size:14px; color:#627880; text-align:center; }
-.basket-rows { margin-top:12px; overflow-y:auto; min-height:0; }
+.basket-rows { margin-top:12px; overflow-y:auto; min-height:0; overscroll-behavior:contain; scrollbar-width:thin; padding-right:6px; }
 .basket-row { display:grid; grid-template-columns:25px minmax(0,1fr) auto auto; align-items:center; gap:10px; padding:14px 0; border-top:1px solid #e5eceb; }
 .order { font-weight:600; color:#6c8186; align-self:start; line-height:1.6; }
 .body { min-width:0; }
@@ -111,9 +111,9 @@ function uniform() {
 .operations .el-button { margin:0; }
 .small .basket-row { grid-template-columns:21px minmax(0,1fr) auto; gap:6px; padding-block:12px; }
 .small .operations { grid-column:2/4; }
-@media (max-width:1260px) {
+@container basket (max-width:720px) {
   .basket-row { grid-template-columns:21px minmax(0,1fr) auto; }
   .operations { grid-column:2/4; }
 }
-@media (max-height:790px) { .basket { max-height:calc(100dvh - 140px); } }
+
 </style>

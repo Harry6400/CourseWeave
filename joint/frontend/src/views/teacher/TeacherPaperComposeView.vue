@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, reactive, ref, type Ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -32,6 +32,8 @@ const byId = computed(() => new Map(bank.value.map(q => [q.id, q])))
 const papers = ref<PaperItem[]>([])
 const selected = ref<QuestionDto[]>([])
 const rows = ref<PaperRow[]>([])
+const toolbar = ref<HTMLElement>()
+const reviewPanel = ref<'basket' | 'analysis'>('basket')
 const manualPanel = ref<'basics' | 'bank' | 'basket'>('bank')
 const loaded = ref(false)
 const failure = ref('')
@@ -52,6 +54,12 @@ const display = computed(() => completed.value?.questions.map(q => paperRow(q, q
 const picked = computed(() => rows.value.map(q => q.id))
 const source = Number(route.query.paperId)
 const savedState = ref('')
+// 从长规则页切回结果时回到第一题。原地换题、调分时保留当前位置。
+watch(configuring, editing => {
+  if (!auto) return
+  if (!editing) reviewPanel.value = 'basket'
+  toolbar.value?.scrollIntoView?.({ block:'nearest' })
+}, { flush:'post' })
 const currentState = computed(() => JSON.stringify([form, entries(rows.value), auto ? rule.value : null]))
 const dirty = computed(() => loaded.value && !completed.value && currentState.value !== savedState.value)
 const scopeGuard = inject<Ref<(() => Promise<boolean>) | null> | null>('teacherScopeGuard',null)
@@ -59,6 +67,7 @@ async function confirmLeave() {
   if (saving.value) { notify('正在保存试卷，请稍候。'); return false }
   if (!dirty.value) return true
   return ElMessageBox.confirm('离开后将丢失本次调整的试题、顺序和分值。可以先保存草稿。','试卷尚未保存',{
+    customClass:'smart-confirm-dialog',type:'warning',confirmButtonType:'danger',
     confirmButtonText:'放弃修改',cancelButtonText:'继续组卷',closeOnClickModal:false,
   }).then(()=>true,()=>false)
 }
@@ -179,8 +188,8 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 </script>
 
 <template>
-  <div v-loading="loading" class="sc-page compose" :data-panel="auto ? undefined : manualPanel" :class="{ 'list-page': !auto && !completed }">
-    <header class="sc-head">
+  <div v-loading="loading" class="sc-page compose" :data-panel="auto ? undefined : manualPanel" :class="{ 'list-page': !completed && (!auto || !configuring) }">
+    <header ref="toolbar" class="sc-head">
       <PaperComposeNav :active="auto ? 'auto' : 'manual'" />
       <div v-if="completed" class="sc-tools">
         <span class="saved">试卷已保存</span>
@@ -223,7 +232,9 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
         <el-alert v-if="problem" :title="problem" type="error" :closable="false">
           <el-button link @click="scheduleCheck">重新校验</el-button>
         </el-alert>
-        <div v-if="auto" class="auto-result">
+        <SegmentedControl v-if="auto" v-model="reviewPanel" class="review-panels" label="组卷结果视图"
+          :options="[{ id:'basket', label:'组卷结果', count:rows.length }, { id:'analysis', label:'试卷分析' }]" />
+        <div v-if="auto" class="auto-result" :data-panel="reviewPanel">
           <PaperBasket v-model="rows" auto :locked="rule.lockedQuestionIds" :busy="disabled"
             @lock="toggleLock" @replace="generate" />
           <GenerationSummaryPanel :rows="rows" :result="result" :checking="checking" :rule="rule" />
@@ -263,11 +274,11 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 
 <style scoped>
 .compose { gap:14px; }
-.compose > header { position:sticky; z-index:10; top:0; background:#f5f7f8; padding:5px 0; }
+.compose > header { padding:5px 0; }
 .saved { color:#126657; }
 .basics { display:grid; grid-template-columns:minmax(220px,1.1fr) auto minmax(190px,1fr); padding:14px 20px; gap:18px; }
 .basics.auto { grid-template-columns:minmax(250px,1.3fr) auto auto minmax(180px,1fr); }
-.basics label { display:flex; align-items:center; gap:9px; font-size:14px; white-space:nowrap; }
+.basics label { min-width:0; display:flex; align-items:center; gap:9px; font-size:14px; white-space:nowrap; }
 .basics .el-input-number { width:76px; }
 .basics :deep(.el-input-number .el-input__wrapper) { padding-inline:6px; }
 .auto-result,.manual { display:grid; gap:16px; grid-template-columns:minmax(0,1fr) clamp(310px,26vw,380px); align-items:start; }
@@ -280,7 +291,19 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
   .manual > :deep(.basket) { position:static; min-height:0; max-height:none; }
   .manual > :deep(.basket .basket-rows) { flex:1; contain:size; }
 }
-.manual-panels { display:none }
+.manual-panels,.review-panels { display:none }
+.auto-result { flex:1 1 0; min-height:260px; align-items:stretch }
+.auto-result > :deep(.basket), .auto-result > :deep(.summary) { min-height:0; min-width:0 }
+.auto-result > :deep(.summary) { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+@media(max-width:1000px), (max-height:600px) {
+  .compose .review-panels { display:flex }
+  .compose.list-page:has(.auto-result) { height:auto; flex:none }
+  .compose .auto-result { grid-template-columns:minmax(0,1fr); flex:none }
+  .auto-result > :deep(.basket) { display:block }
+  .auto-result[data-panel="basket"] > :deep(.summary),
+  .auto-result[data-panel="analysis"] > :deep(.basket) { display:none }
+  .auto-result > :deep(.summary), .auto-result :deep(.basket-rows) { overflow:visible }
+}
 @media (max-width:1140px), (max-height:600px) {
   .compose .manual-panels { display:flex }
   .compose[data-panel="basics"] .manual,
@@ -293,8 +316,6 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
   .manual > :deep(.basket .basket-rows) { contain:none }
 }
 @media (max-height:600px) {
-  .compose.list-page > header { position:static }
-  .compose .manual-panels { position:sticky; top:0; z-index:5 }
   .compose .manual-panels :deep(.segment-btn) { padding-block:5px }
   .compose .manual .sc-head { margin:0 }
   .compose .manual .sc-head h2 { display:none }
@@ -303,7 +324,6 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 
 }
 .manual > section { padding-inline:17px; }
-.auto-result > :deep(.basket),.manual > :deep(.basket),.compose :deep(.summary),.compose :deep(.rule-check) { top:68px; }
 .done { text-align:center; padding-block:52px; }
 .done p { color:#5a737d; margin-block:20px; }
 @media (max-height:800px) {
@@ -322,13 +342,12 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 }
 @media (max-width:1140px) {
   .basics,.basics.auto { grid-template-columns:1fr 1fr; }
-  .auto-result,.manual { grid-template-columns:1fr; }
-  .compose > header { position:static; }
+  .manual { grid-template-columns:1fr; }
 }
 
 @media(max-width:760px){
  .sc-page.compose{width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
- .compose>.sc-head{position:static;align-items:stretch}
+ .compose>.sc-head{align-items:stretch}
  .compose .basics,.compose .basics.auto{grid-template-columns:minmax(0,1fr);padding:14px;gap:10px}
  .compose .basics label{min-width:0;display:grid;grid-template-columns:65px minmax(0,1fr) auto}
  .basics .el-input-number{width:100%}

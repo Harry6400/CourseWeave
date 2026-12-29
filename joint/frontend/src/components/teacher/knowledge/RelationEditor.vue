@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../../shared/ContextNote.vue'
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createKnowledgeEdge, deleteKnowledgeEdge, type KnowledgeEdgeRecord as Edge } from '../../../api/knowledge'
@@ -65,7 +66,7 @@ function remove(edge: Edge) {
 </script>
 
 <template>
-  <el-dialog :model-value="true" title="关系管理" width="790px" align-center style="margin-block: auto" @close="emit('close')"
+  <el-dialog class="editor-dialog" :model-value="true" title="关系管理" width="790px" align-center style="margin-block: auto" @close="emit('close')"
     :show-close="!busy" :close-on-press-escape="!busy" :close-on-click-modal="false">
     <el-form class="edge-form" label-position="top" :disabled="busy || !!error" @submit.prevent="save">
       <el-form-item label="起始知识点">
@@ -81,7 +82,7 @@ function remove(edge: Edge) {
       </el-form-item>
       <el-button type="primary" :loading="busy" @click="save">添加关系</el-button>
     </el-form>
-    <p>{{ hints[type] }}</p>
+    <ContextNote style="margin-block:12px">{{ hints[type] }}</ContextNote>
     <p v-if="validation" role="alert">{{ validation }}</p>
     <div v-if="error" role="alert">{{ error }} <el-button link type="primary" @click="refreshKnowledge">重试</el-button></div>
     <template v-else>

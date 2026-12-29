@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import TaskDetailHeader from '../../components/shared/TaskDetailHeader.vue'
+import DirectoryHeading from '../../components/shared/DirectoryHeading.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
 import { sceneStatus } from '../../stores/portable'
 import {parseKnowledgeIds} from '../../stores/knowledgeHub'
@@ -10,14 +11,14 @@ import ReviewScores from '../../components/teacher/ReviewScores.vue'
 import ReviewTools from '../../components/teacher/ReviewTools.vue'
 import ReportReview from '../../components/teacher/ReportReview.vue'
 import {read,send,path,type Desk,type ExamAdvice} from '../../api/grading'
-import QuestionStem from '../../components/shared/QuestionStem.vue'
+import QuestionPreview from '../../components/shared/QuestionPreview.vue'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import type { PendingReview } from '../../api/grading'
 import { useUserStore } from '../../stores/user'
 import { teaching } from '../../stores/teaching'
-import { ArrowLeft, User, MagicStick } from '@element-plus/icons-vue'
+import { ArrowLeft, User, MagicStick, Refresh } from '@element-plus/icons-vue'
 import type { TeachingClass } from '../../api/classes'
 import { getTeachingRoster, type TeacherStudent } from '../../api/teacherStudents'
 import { getTaskDetail, gradeMissingSubmission, gradeSubmission, listTaskSubmissions, type LearningTask, type TaskSubmission } from '../../api/tasks'
@@ -799,10 +800,13 @@ const saveSubmissionScore = async () => {
 
 <template>
   <div v-if="taskContext" class="submission-page task-detail-page">
-    <TaskDetailHeader class="submission-topbar" :back-label="returnLabel" @back="goBack"
+    <TaskDetailHeader compact class="submission-topbar" :back-label="returnLabel" @back="goBack"
       :title="task.title" :kind="task.type" :status="task.taskStatus"
       :tone="taskPhase === 'published' ? 'success' : taskPhase === 'active' ? 'primary' : 'warning'"
       :deadline="task.deadlineAt?.replace('T',' ').slice(0,16) || '无截止日期'" :score="task.maxScore">
+      <template #context>
+        <span v-if="task.className" class="class-name" :title="task.className">{{ task.className }}</span>
+      </template>
       <template #actions>
         <ReviewBatch v-if="['homework','exam'].includes(task.type)" :key="task.id" :tid="task.id" :room="task.classId" :topics="task.knowledgeIds" :editable="canGrade" @pick="pickWork"/>
       </template>
@@ -811,20 +815,18 @@ const saveSubmissionScore = async () => {
     <section class="submission-master-detail" :class="{reviewing:inReview && selectedSubmission,'report-layout':task.type==='homework'||task.type==='exam'}">
       <aside ref="directory" class="detail-card submission-student-panel">
         <div class="submission-list-head">
-          <div class="card-title"><el-icon><User /></el-icon><h2>学生目录</h2></div>
-          <span class="list-count">{{ filteredSubmissions.length }} 名</span>
-          <span v-if="task.className" class="class-name" :title="task.className">{{ task.className }}</span>
+          <DirectoryHeading compact title="学生目录" :count="filteredSubmissions.length+' 名'"><el-icon><User /></el-icon></DirectoryHeading>
           <div v-if="task.type === 'exam'" class="exam-counts">
             已交 {{ task.completed }} 人 · 未交 {{ Math.max(0,task.total-task.completed) }} 人
           </div>
         </div>
         <div class="directory-tools">
-          <ListToolbar v-model="searchKeyword" placeholder="搜索姓名 / 学号" search-label="学生姓名或学号" @submit="handleSearch" />
+          <ListToolbar v-model="searchKeyword" placeholder="姓名 / 学号" search-label="学生姓名或学号" @submit="handleSearch" />
           <el-select v-model="selectedStatus" aria-label="提交状态">
             <el-option label="全部状态" value="全部" />
             <el-option v-for="option in visibleStatusOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
-          <el-button text type="primary" @click="handleReset">重置</el-button>
+          <el-button class="reset-students" text type="primary" aria-label="重置" title="重置" @click="handleReset"><el-icon><Refresh/></el-icon><span>重置</span></el-button>
         </div>
         <div v-if="filteredSubmissions.length" class="submission-student-list">
           <button v-for="student in filteredSubmissions" :key="student.id" type="button" class="submission-student-item" :class="{ active: selectedSubmission?.id === student.id }" :aria-pressed="selectedSubmission?.id === student.id" @click="openSubmission(student)">
@@ -840,7 +842,7 @@ const saveSubmissionScore = async () => {
           <button ref="returnToDirectory" type="button" class="return-list" @click="showDirectory"><el-icon><ArrowLeft /></el-icon>学生目录</button>
           <div class="submission-name"><h2>{{ selectedSubmission.name }}</h2><p>{{ selectedSubmission.studentNo }}</p></div>
           <div class="profile-status-group">
-            <el-button-group v-if="filteredSubmissions.length>1"><el-button size="small" @click="move(-1)">上一份</el-button><el-button size="small" @click="move(1)">下一份</el-button></el-button-group>
+            <div v-if="filteredSubmissions.length>1" class="sc-tools"><el-button size="small" @click="move(-1)">上一份</el-button><el-button size="small" @click="move(1)">下一份</el-button></div>
             <span class="submission-status large" :class="getDirectoryStatus(selectedSubmission).className">{{ getDirectoryStatus(selectedSubmission).label }}</span>
             <span v-if="task.gradingMode === 'manual' && canGrade && getDirectoryStatus(selectedSubmission).value === 'submitted'" class="review-status" :class="selectedSubmission.reviewStatus === 'graded' ? 'is-graded' : 'is-ungraded'">{{ selectedSubmission.reviewStatus === 'graded' ? '已批改' : '待批改' }}</span>
           </div>
@@ -894,15 +896,11 @@ const saveSubmissionScore = async () => {
             <section v-for="(question, index) in selectedSubmission.examQuestions" :key="question.id"
               v-show="!subjectiveOnly||!subjective.length||!isObjectiveQuestion(question.type)" class="exam-question">
               <div class="exam-question-head"><span>第 {{ index + 1 }} 题 · {{ questionTypeLabels[question.type] }}</span><strong>{{ question.maxScore }} 分</strong></div>
-              <QuestionStem :stem="question.stem" />
-              <div v-if="question.options.length" class="exam-options">
-                <div v-for="option in question.options" :key="option" :class="{ 'student-selected': isStudentOption(question, option), 'reference-option': isReferenceOption(question, option) }"><span>{{ option }}</span><em v-if="isStudentOption(question, option)">学生选择</em><em v-if="isReferenceOption(question, option)">正确答案</em></div>
-              </div>
-              <div class="exam-answer-review">
-                <p><span>学生答案</span><strong>{{ displayAnswer(question.type, question.studentAnswer) }}</strong></p>
-                <p><span>参考答案</span><strong>{{ displayAnswer(question.type, question.referenceAnswer) }}</strong></p>
-                <p><span>{{isObjectiveQuestion(question.type)?'答案解析':'评分要点'}}</span><span>{{ question.analysis }}</span></p>
-              </div>
+              <QuestionPreview :stem="question.stem" :options="question.options"
+                :selected="option => isStudentOption(question,option)" :correct="option => isReferenceOption(question,option)"
+                :response="displayAnswer(question.type, question.studentAnswer)" response-label="学生答案"
+                :answer="displayAnswer(question.type, question.referenceAnswer)" :analysis="question.analysis"
+                :analysis-label="isObjectiveQuestion(question.type) ? '答案解析' : '评分要点'" />
               <div v-if="isObjectiveQuestion(question.type)" class="objective-review-row">
                 <div>系统自动判定</div>
                 <div class="objective-score-result"><strong :class="question.objectiveResult === 'correct' ? 'is-correct' : 'is-wrong'">{{ question.objectiveResult === 'correct' ? '回答正确' : '回答错误' }}</strong><b>{{ question.score ?? 0 }}</b><em>/ {{ question.maxScore }} 分</em></div>
@@ -982,36 +980,33 @@ const saveSubmissionScore = async () => {
 
 <style scoped src="../../components/shared/task-detail.css"></style>
 <style scoped>
-.point-review{margin-bottom:12px;padding:12px;border-left:3px solid #38877f;background:#f6faf9;line-height:1.7;color:#2c4657}
+.point-review{margin-bottom:12px;padding:12px;border-radius: 12px;background:#f6faf9;line-height:1.7;color:#2c4657}
 .point-review span{color:#176761}
 
 .submission-content-panel{min-width:0;grid-template-columns:minmax(0,1fr)}
 .comment-field{display:grid;gap:10px;padding:16px 20px;line-height:1.6;background:#fff}
 .comment-field p{white-space:pre-wrap;margin:0}
 
-.exam-answer-review p > strong, .exam-answer-review p > span:last-child { white-space:pre-wrap; overflow-wrap:anywhere; }
 .submission-page { height: 100%; min-height: 0; }
 .submission-list-head {
-  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center;
-  padding:18px 16px 14px; border-bottom:1px solid var(--border-light);
+  display:grid; grid-template-columns:minmax(0,1fr); gap:6px; align-items:center;
+  padding:12px 14px 4px;
 }
-.list-count {
-  padding:3px 9px; border-radius:999px; background:#f0f2f6;
-  font-size:12px; color:var(--text-secondary);
-}
-.class-name,.exam-counts { grid-column:1 / -1; color:var(--text-secondary); font-size:13px; line-height:1.6 }
-.class-name { overflow-wrap:anywhere }
+.exam-counts { grid-column:1 / -1; color:var(--text-secondary); font-size:13px; line-height:1.6 }
+.class-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0 }
 .directory-tools {
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
-  gap:8px; padding:12px 12px 4px;
+  gap:6px; padding:8px 12px 10px; border-bottom:1px solid var(--border-light);
 }
 .directory-tools .list-toolbar { grid-column:1 / -1; min-width:0 }
 .directory-tools :deep(.capsule-search) { width:100% }
+.reset-students .el-icon { display:none }
+.directory-tools :deep(.el-input__wrapper) { height:32px; border-radius:6px; padding-inline:10px }
+.submission-page,.submission-master-detail { gap:14px }
 .return-list { display:none }
 .submission-master-detail {
   display: grid;
-  grid-template-columns: minmax(300px, 350px) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: clamp(230px,21vw,310px) minmax(0, 1fr);
   flex: 1 0 310px;
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
@@ -1028,15 +1023,15 @@ const saveSubmissionScore = async () => {
 .submission-profile-head,
 .submission-section-head,
 .submission-score-section { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
-.submission-student-list { display: grid; grid-auto-rows: max-content; gap: 4px; padding: 8px; overflow-y: auto; }
+.submission-student-list { display: grid; grid-auto-rows: max-content; gap: 2px; padding: 6px; overflow-y: auto; }
 .submission-student-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 62px;
-  padding: 8px 12px;
+  min-height: 52px;
+  padding: 6px 10px;
   border: none; border-radius: 10px; background: white; text-align: left; cursor: pointer;
   transition: background-color .2s ease;
 }
@@ -1044,13 +1039,13 @@ const saveSubmissionScore = async () => {
 .submission-student-item.active { background: #def2ed }
 .submission-student-item.active .submission-student-main strong { color:#005f55 }
 .submission-student-item:focus-visible { outline:2px solid var(--primary-color); outline-offset:-2px }
-.submission-student-main { display: grid; gap: 6px; min-width: 0; }
+.submission-student-main { display: grid; gap: 2px; min-width: 0; }
 .submission-student-main strong,
 .submission-student-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .submission-student-main strong { color: var(--text-main); font-size: 14px; font-weight:600 }
 .submission-student-main em { color: var(--text-secondary); font-size: 12px; font-style: normal; }
-.submission-student-side { display: grid; justify-items: end; gap: 6px; }
-.directory-score { color: var(--primary-color); font-size: 16px; line-height: 1; }
+.submission-student-side { display: grid; justify-items: end; gap: 3px; }
+.directory-score { color: var(--primary-color); font-size: 14px; font-variant-numeric:tabular-nums; line-height: 1; }
 
 .submission-status,.review-status {
   display:inline-flex; align-items:center; justify-content:center; padding:3px 8px;
@@ -1079,7 +1074,7 @@ const saveSubmissionScore = async () => {
 .submission-section-head span,
 .submission-score-section span { color:var(--text-secondary); font-size: 13px; }
 .submission-section-head :deep(.el-icon) { color: var(--el-color-primary); font-size: 26px; }
-.submission-work-content { min-height: 110px; margin: 18px 0; padding: 16px; border-left: 3px solid var(--el-color-primary); background: #f8fbff; color: #334155; line-height: 1.8; }
+.submission-work-content { min-height: 110px; margin: 18px 0; padding: 16px; border-radius: 12px; background: #f8fbff; color: #334155; line-height: 1.8; }
 
 .submission-file-list { display: grid; gap: 10px; }
 .submission-file-item,
@@ -1191,15 +1186,10 @@ const saveSubmissionScore = async () => {
 .exam-paper-head h3 { font-size:15px; }
 .exam-paper-head p { font-size:13px; margin-top:4px; }
 .exam-question { padding:14px; margin:12px 0; background:white; border:1px solid var(--border-light); border-radius:10px; overflow-wrap:anywhere; }
-.exam-work .exam-answer-review { padding:10px; }
-.exam-work .exam-answer-review p { gap:8px; flex-wrap:wrap; }
-.exam-work .exam-answer-review p>span:first-child { width:68px; }
-.exam-work .exam-answer-review p>:last-child { min-width:min(146px,100%); }
 .exam-work .question-score-editor { flex-wrap:wrap; }
 .exam-work .plain-score-input { width:90px; }
 .exam-work .objective-review-row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; padding:10px; }
 .exam-work .objective-score-result { min-width:0; }
-.exam-work .exam-options { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); }
 .exam-work .ai-grading-reason > div { flex-wrap:wrap; }
 @media(max-width:1150px){
   .exam-work.has-subjective { grid-template-columns:minmax(0,1fr); }
@@ -1209,19 +1199,6 @@ const saveSubmissionScore = async () => {
 .exam-question-head span { color: #52637a; font-size: 13px; font-weight: 700; }
 .exam-question-head strong { color: #14213d; font-size: 14px; }
 .exam-question > h4 { margin: 16px 0; color: #14213d; font-size: 17px; line-height: 1.7; }
-.exam-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
-.exam-options > div { display: flex; min-height: 46px; align-items: center; gap: 8px; padding: 10px 13px; border: 1px solid #e2e8f0; border-radius: 7px; color: #42526e; }
-.exam-options > div span { flex: 1; }
-.exam-options > div em { padding: 2px 6px; border-radius: 4px; background: #f1f5f9; color: #64748b; font-size: 13px; font-style: normal; white-space: nowrap; }
-.exam-options > div.reference-option { border-color: #74cfc3; background: #f0fbf9; }
-.exam-options > div.student-selected:not(.reference-option) { border-color: #f2b36b; background: #fff8ed; }
-.exam-options > div.student-selected.reference-option { box-shadow: 0 0 0 2px rgba(47, 184, 170, 0.13); }
-.exam-answer-review { margin: 16px 0 12px; padding: 14px 16px; border-radius: 7px; background: #f8fafc; }
-.exam-answer-review p { display: flex; gap: 14px; margin: 6px 0; color: #42526e; line-height: 1.6; }
-.exam-answer-review p > span:first-child { width: 112px; flex-shrink: 0; color: #576c82; }
-.exam-answer-review p > :last-child { flex:1; min-width:0; }
-.exam-answer-review + .el-textarea { margin-top:12px; }
-.exam-answer-review p > strong { color: #076f65; }
 .question-score-editor { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .question-score-editor > span { color: #52637a; font-size: 13px; font-weight: 700; }
 .question-score-editor > em { color: #64748b; font-size: 13px; font-style: normal; }
@@ -1232,11 +1209,6 @@ const saveSubmissionScore = async () => {
 .objective-review-row > div:first-child { display: grid; gap: 4px; }
 .objective-review-row > div:first-child > span { color: #14213d; font-size: 13px; font-weight: 700; }
 .objective-review-row > div:first-child > em { color:var(--text-secondary); font-size: 13px; font-style: normal; }
-.objective-review-switch :deep(.el-radio-button__inner) { min-width: 66px; border-radius: 5px; box-shadow: none; font-weight: 700; }
-.objective-review-switch :deep(.el-radio-button:first-child .el-radio-button__inner) { border: 1px solid #d8e2ee; }
-.objective-review-switch :deep(.el-radio-button + .el-radio-button .el-radio-button__inner) { margin-left: 8px; border: 1px solid #d8e2ee; }
-.objective-review-switch :deep(.el-radio-button.is-active:first-child .el-radio-button__inner) { border-color: var(--el-color-primary); background: var(--el-color-primary); color: #ffffff; }
-.objective-review-switch :deep(.el-radio-button.is-active:last-child .el-radio-button__inner) { border-color: #e36a63; background: #e36a63; color: #ffffff; }
 .objective-score-result { display: flex; min-width: 190px; align-items: center; justify-content: flex-end; gap: 9px; }
 .objective-score-result > strong { padding: 5px 8px; border-radius: 5px; font-size: 12px; }
 .objective-score-result > strong.is-correct { background: #e8f8f5; color: #076f65; }
@@ -1264,7 +1236,7 @@ const saveSubmissionScore = async () => {
 .homework-prompt > span { color: #2f8f86; font-size: 12px; font-weight: 700; }
 .homework-prompt h3 { margin-top: 7px; font-size: 19px; }
 .homework-prompt p { margin: 8px 0 0; color: #64748b; font-size: 13px; }
-.homework-text-answer { padding: 16px; border-left: 3px solid var(--el-color-primary); background: #f8fbff; }
+.homework-text-answer { padding: 16px; border-radius: 12px; background: #f8fbff; }
 .homework-text-answer p { margin: 14px 0 0; color: #334155; line-height: 1.85; }
 .attachment-preview { border: 1px solid #e3eaf3; border-radius: 8px; overflow: hidden; }
 .attachment-preview-head { min-height: 58px; padding: 8px 10px 8px 16px; border-bottom: 1px solid #e8edf5; background: #f8fbff; }
@@ -1293,7 +1265,7 @@ const saveSubmissionScore = async () => {
 .submission-empty span { color: #64748b; font-size: 13px; }
 
 @media (max-width: 1100px) {
-  .submission-master-detail { grid-template-columns: 290px minmax(0, 1fr); }
+  .submission-master-detail { grid-template-columns: 220px minmax(0, 1fr); }
   .submission-summary-grid { grid-template-columns: 1fr; }
 }
 
@@ -1303,7 +1275,6 @@ const saveSubmissionScore = async () => {
   .record-metric-grid,
   .tracking-metrics,
   .tracking-detail-grid,
-  .exam-options { grid-template-columns: 1fr; }
   .submission-master-detail:not(.reviewing) .submission-content-panel,
   .submission-master-detail.reviewing .submission-student-panel { display:none }
   .submission-master-detail { flex-basis:350px }
@@ -1328,7 +1299,19 @@ const saveSubmissionScore = async () => {
 }
 @media(max-height:600px) and (min-width:761px) {
   .submission-list-head,.directory-tools { padding:5px 10px; gap:4px }
-  .submission-master-detail { flex-basis:205px }
+  .submission-page { gap:8px }
+  .submission-master-detail { flex-basis:205px; gap:10px }
+  .submission-master-detail.report-layout { grid-template-columns:260px minmax(0,1fr) }
+  .directory-tools { grid-template-columns:minmax(0,1fr) 92px 26px; padding:4px 7px 6px }
+  .directory-tools .list-toolbar { grid-column:1 }
+  .directory-tools :deep(.el-input__wrapper),.directory-tools :deep(.el-select__wrapper) { padding-inline:6px; font-size:12px }
+  .directory-tools :deep(.el-input__prefix) { display:none }
+  .reset-students .el-icon { display:inline-flex }
+  .reset-students .el-icon+span { display:none }
+  .reset-students.el-button { padding:4px }
+  .submission-student-item { min-height:44px; padding:4px 8px }
+  .submission-student-list { padding:4px }
+  .report-layout .submission-content-panel { gap:8px }
   .class-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
   .submission-student-panel { overflow:auto; grid-template-rows:auto auto minmax(72px,1fr) }
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ContextNote from '../shared/ContextNote.vue'
+import SegmentedControl from '../shared/SegmentedControl.vue'
 import { useListTable } from '../../composables/useListTable'
 import {computed,watch,ref,nextTick} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
@@ -7,12 +9,28 @@ import {useUserStore} from '../../stores/user'
 import {createTask} from '../../api/tasks'
 import ChartFrame from './ChartFrame.vue'
 import {color,tiles,hint} from './heat'
+const tileOptions = (Object.keys(tiles) as (keyof typeof tiles)[]).map(id => ({ id, label:tiles[id] }))
 const user=useUserStore()
 const props=defineProps<{params:Params}>()
 defineEmits<{back:[]}>()
 const box=ref<Detail>(),profile=ref<Detail>(),player=ref<HTMLVideoElement>(),wait=ref(false),failure=ref(false),broken=ref(false)
 const query=ref(''),state=ref(''),step=ref(10),page=ref(1),refresh=ref(0),mode=ref<keyof typeof tiles>('rate')
+const breakdown = ref<HTMLElement>()
+const breakdownTabs = [
+  {id:'matrix',label:'学生与时间片',short:'时间片'},
+  {id:'people',label:'学生明细',short:'明细'},
+  {id:'high',label:'重点片段',short:'片段'},
+  {id:'marks',label:'知识点标注',short:'标注'},
+] as const
 const list=ref('matrix'),task=ref(props.params.taskId),left=ref<number>(),right=ref<number>(),zoom=ref(1)
+// Keep the tab row in place when a shorter view would clamp the page scroll.
+watch(list, () => {
+ const panel = breakdown.value
+ if (!panel) return
+ const bounds = panel.getBoundingClientRect()
+ const visible = Math.min(bounds.height, Math.max(0, window.innerHeight - bounds.top))
+ panel.style.minHeight = 'min(' + Math.ceil(visible) + 'px, 100dvh)'
+})
 const keyword=ref('')
 watch(query,(text,_,cleanup)=>{
  const timer=window.setTimeout(()=>keyword.value=text,260)
@@ -119,7 +137,7 @@ useListTable(page, query, state)
   </div>
   <div class="vs-head timeline">
    <h2>观看热力图</h2>
-   <div class="vs-tools"><el-radio-group v-model="mode" size="small"><el-radio-button v-for="(label,id) in tiles" :key="id" :value="id">{{label}}</el-radio-button></el-radio-group>
+   <div class="vs-tools"><SegmentedControl v-model="mode" variant="inline" label="热力图指标" :options="tileOptions" />
    <el-select v-model="step" size="small" style="width:94px" aria-label="时间片粒度"><el-option v-for="n in [5,10,15,30,60]" :key="n" :label="n+' 秒'" :value="n"/></el-select>
    <el-button size="small" @click="save('timeline')">导出热力统计</el-button></div>
   </div>
@@ -132,11 +150,8 @@ useListTable(page, query, state)
   </div>
   <div class="vs-head"><small>{{over?hint(a.title,over):'点击时间片定位视频'}}</small><span class="legend">无覆盖 <i :class="{amber:mode==='repeated'}"/> {{mode==='rate'?'100%':'高'}}　灰色为无数据</span></div>
  </section>
- <section class="vs-panel" id="study-breakdown" v-loading="wait">
-  <el-tabs v-model="list">
-   <el-tab-pane label="学生与时间片" name="matrix"/><el-tab-pane label="学生明细" name="people"/>
-   <el-tab-pane label="重点片段" name="high"/><el-tab-pane label="知识点标注" name="marks"/>
-  </el-tabs>
+ <section class="vs-panel" id="study-breakdown" ref="breakdown" v-loading="wait">
+  <SegmentedControl v-model="list" :options="breakdownTabs" label="学习明细" variant="panel" />
   <div v-if="list==='high'" class="high">
    <div v-for="(set,index) in [high,low,drops]" :key="index"><h3>{{['重复观看集中','覆盖较低','观看人数下降'][index]}}</h3>
     <button v-for="b in set" :key="b.start" @click="jump(b.start);player?.scrollIntoView({block:'center'})">
@@ -146,7 +161,7 @@ useListTable(page, query, state)
    <small>观看次数不代表掌握程度。</small>
   </div>
   <div v-else-if="list==='marks'">
-    <p v-if="!a.nodes.length">请先在教学资源中关联本视频的知识点。</p>
+    <ContextNote v-if="!a.nodes.length">请先在教学资源中关联本视频的知识点。</ContextNote>
     <div v-else class="vs-tools">
      <el-select v-model="form.nodeId" placeholder="选择知识点" aria-label="标注知识点"><el-option v-for="n in a.nodes" :key="n.id" :value="n.id" :label="n.name"/></el-select>
      <el-input-number v-model="form.start" aria-label="开始秒" :min="0" :max="a.duration" :controls="false" style="width:90px"/><el-button @click="point('start')">取当前为起点</el-button>
@@ -184,14 +199,16 @@ useListTable(page, query, state)
      </div><el-empty v-else description="暂无匹配的学生或时间片"/>
     </template>
     <el-table v-else ref="listTable" max-height="58vh" scrollbar-always-on :data="box.rows" empty-text="暂无匹配的学生">
-      <el-table-column prop="person.number" label="学号" width="105"/><el-table-column prop="person.name" label="姓名" width="90"/>
-      <el-table-column label="进度 / 状态" width="135"><template #default="{row}">{{pct(row.progress.percent)}} · {{row.progress.complete?'已完成':row.progress.covered?'学习中':'未开始'}}</template></el-table-column>
-      <el-table-column label="有效播放" width="93"><template #default="{row}">{{clock(row.progress.seconds)}}</template></el-table-column>
-      <el-table-column label="覆盖 / 重复" width="137"><template #default="{row}">{{clock(row.progress.covered)}} / {{clock(row.progress.repeated)}}</template></el-table-column>
+      <el-table-column label="姓名 / 学号" min-width="109" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.person.name }}<span class="sc-secondary">{{ row.person.number }}</span></template>
+      </el-table-column>
+      <el-table-column label="进度 / 状态" width="117"><template #default="{row}">{{pct(row.progress.percent)}} · {{row.progress.complete?'已完成':row.progress.covered?'学习中':'未开始'}}</template></el-table-column>
+      <el-table-column label="有效播放" width="85"><template #default="{row}">{{clock(row.progress.seconds)}}</template></el-table-column>
+      <el-table-column label="覆盖 / 重复" width="126"><template #default="{row}">{{clock(row.progress.covered)}} / {{clock(row.progress.repeated ?? 0)}}</template></el-table-column>
       <el-table-column label="会话" prop="progress.sessions" width="60"/>
-      <el-table-column label="首次 / 最近学习" min-width="165"><template #default="{row}">{{stamp(row.progress.first)}}<br>{{stamp(row.progress.last)}}</template></el-table-column>
-      <el-table-column label="剩余内容" width="92"><template #default="{row}">{{clock(a.duration-row.progress.covered)}}</template></el-table-column>
-      <el-table-column label="操作" width="100" fixed="right"><template #default="{row}"><el-button link type="primary" @click="inspect(row.person.id)">查看轨迹</el-button></template></el-table-column>
+      <el-table-column label="首次 / 最近学习" min-width="147"><template #default="{row}">{{stamp(row.progress.first)}}<br>{{stamp(row.progress.last)}}</template></el-table-column>
+      <el-table-column label="剩余内容" width="84"><template #default="{row}">{{clock(a.duration-row.progress.covered)}}</template></el-table-column>
+      <el-table-column label="操作" width="96" fixed="right"><template #default="{row}"><el-button link type="primary" @click="inspect(row.person.id)">查看轨迹</el-button></template></el-table-column>
     </el-table>
     <small v-if="task">任务截止 {{a.tasks.find(t=>t.id===task)?.deadline?.replace('T',' ')||'未设置'}}</small>
     <el-pagination v-model:current-page="page" :page-size="12" :total="box.total" layout="total,prev,pager,next"/>
@@ -199,13 +216,13 @@ useListTable(page, query, state)
  </section>
 </template>
 
-<el-dialog v-model="publish" width="510px" title="发布视频学习任务">
- <el-form label-position="top">
+<el-dialog class="editor-dialog" v-model="publish" width="510px" title="发布视频学习任务">
+ <el-form class="editor-stack" label-position="top">
   <el-form-item label="任务名称"><el-input v-model="title"/></el-form-item>
   <el-form-item label="完成覆盖率（%）"><el-input-number v-model="threshold" aria-label="完成阈值" :min="1" :max="100" :precision="0"/></el-form-item>
   <el-form-item label="截止时间（选填）"><el-date-picker v-model="deadline" type="datetime"/></el-form-item>
  </el-form>
- <small>立即开始，达标后自动提交。如需计入总评，请从任务中心发布。</small>
+ <ContextNote style="margin-top:14px">发布后立即开始，学生达到覆盖率要求后自动提交。如需计入总评，请从任务中心发布。</ContextNote>
  <template #footer><el-button @click="publish=false">取消</el-button><el-button type="primary" :loading="saving" @click="assign">确认发布</el-button></template>
 </el-dialog>
 <el-drawer v-model="drawer" title="个人学习轨迹" size="min(650px,94vw)">
@@ -231,6 +248,8 @@ useListTable(page, query, state)
 </el-drawer>
 </template>
 <style scoped>
+#study-breakdown > .segmented-control { margin-bottom:14px }
+#study-breakdown .vs-tools :deep(.el-button + .el-button) { margin-left:0 }
 video{width:100%;aspect-ratio:16/9;max-height:345px;display:block;background:#132f3a;border-radius:6px;object-fit:contain}
 h3{font-size:14px;margin:14px 0 8px}.figures{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;color:#607784;font-size:13px}.figures b{display:block;color:#143e4a;font-size:22px;margin-top:3px}
 .timeline{margin-top:16px;border-top:1px solid #e1ebea;padding-top:16px}

@@ -72,7 +72,7 @@ it('retains one grade header, summary and tab bar across all five views',async()
   request.get.mockResolvedValue({data:book(21)})
   const page=mount(TeacherGradesView,{global})
   await flushPromises()
-  const anchors=['.sc-head h1','.totals','nav'].map(s=>page.get(s).element)
+  const anchors=['.list-overview h1','.totals .stats-grid','nav'].map(s=>page.get(s).element)
   const tabs=page.findAll('nav button')
   expect(tabs).toHaveLength(5)
   for(const tab of tabs){

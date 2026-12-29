@@ -80,7 +80,7 @@ it('previews import row errors before sending confirmation for the original file
     { row:3, stem:'计算模',questionType:'SINGLE',errors:['未知知识点'] },
   ] }
   request.post.mockResolvedValueOnce({data:report}).mockResolvedValueOnce({data:{...report,imported:1}})
-  const page = mount(QuestionImportDialog,{global})
+  const page = mount(QuestionImportDialog,{global: { ...global, stubs: { teleport: true } }})
   await flushPromises()
   const input = page.get('input[type=file]')
   const file = new File(['input'],'题库.xlsx')
@@ -122,6 +122,17 @@ it('preserves actual ids, order, versions and decimal scores and counts each nod
   expect(groups([rows[0]!,rows[2]!,rows[1]!]).map(g=>g.start)).toEqual([0,1,2])
 })
 
+it('opens basket details outside the scrolling compose panels', async () => {
+  const page = mount(PaperBasket, { global, props: { modelValue: makeRows(), auto: true } })
+  await page.get('.basket-row .stem').trigger('click')
+  await flushPromises()
+  const dialog = document.body.querySelector('.el-overlay .el-dialog')
+  expect(dialog?.textContent).toContain('题目详情')
+  expect(dialog?.textContent).toContain('幂运算')
+  expect(dialog?.querySelector('.el-dialog__headerbtn')).toBeTruthy()
+  expect(page.find('.el-overlay').exists()).toBe(false)
+})
+
 it('applies a uniform type score independently of the bank, reorders and removes by identifier', async () => {
   let rows = makeRows()
   const page = mount(PaperBasket, {global,props:{modelValue:rows,'onUpdate:modelValue':(next:PaperRow[])=>{ rows=next; void page.setProps({modelValue:rows}) }}})
@@ -139,7 +150,7 @@ it('applies a uniform type score independently of the bank, reorders and removes
 })
 
 it('shows the whole paper in the requested order, with answers hidden until the teacher switches views', async () => {
-  const page = mount(ExamPreview,{global, props:{rows:makeRows(),title:'Python 测验',minutes:8}})
+  const page = mount(ExamPreview,{global: { ...global, stubs: { teleport: true } }, props:{rows:makeRows(),title:'Python 测验',minutes:8}})
   await flushPromises()
   expect(page.findAll('.printed-question').map(n=>n.attributes('data-question-id'))).toEqual(['84','313','26'])
   expect(page.findAll('.paper-preview h3')).toHaveLength(2)
@@ -224,4 +235,19 @@ it('submits locks and seed to replacement, revalidates a changed score, and keep
   await vi.advanceTimersByTimeAsync(300)
   expect(request.post.mock.lastCall?.[1]).toMatchObject({action:'VALIDATE',questions:[{id:84,questionScore:50},{id:773,questionScore:4}]})
   expect(ctl.result.value?.feasible).toBe(false)
+})
+
+it('separates personal feedback from the teacher answer and labels marked options', async () => {
+  const { default: Preview } = await import('../src/components/shared/QuestionPreview.vue')
+  const page = mount(Preview, { props:{
+    stem:'选择输出', options:['A. <0>', 'B. <1>'], response:'A', responseLabel:'我的作答', comment:'再看起点',
+  } })
+  expect(page.text()).toContain('我的作答')
+  expect(page.text()).toContain('再看起点')
+  expect(page.find('.reference').exists()).toBe(false)
+  expect(page.find('.marks').exists()).toBe(false)
+  await page.setProps({answer:'B', selected:(option:string)=>option.startsWith('A.'), correct:(option:string)=>option.startsWith('B.')})
+  expect(page.findAll('.marks').map(mark=>mark.text())).toEqual(['学生选择','正确答案'])
+  expect(page.get('.question-response').text()).toBe('A')
+  expect(page.get('.answer').text()).toBe('B')
 })

@@ -160,3 +160,17 @@ it('复评失败后保留追问、上轮建议与教师未保存的修改', asyn
   expect(comment(page)).toBe('暂存的意见')
   expect(page.emitted('saved')).toBeUndefined()
 })
+
+it('只记录总分时保留零分与评语，权重不冒充分项得分', async () => {
+  const page = await openReview({
+    ...desk(), state:'PUBLISHED', confirmed:{score:0, comment:'需补充依据', share:false},
+  })
+  await button(page, '四维评分').trigger('click')
+  expect(page.get('.summary strong').text()).toBe('0')
+  expect(page.get('.summary').text()).not.toContain('AI 建议分')
+  expect(page.text()).toContain('需补充依据')
+  expect(page.text()).toContain('未记录分项评分')
+  expect(page.findAll('.rubric-summary dt')).toHaveLength(4)
+  expect(page.find('.weighted').exists()).toBe(false)
+  expect(page.findComponent(ElInputNumber).exists()).toBe(false)
+})

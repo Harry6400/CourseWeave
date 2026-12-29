@@ -6,7 +6,9 @@ import {color,hint} from '../src/components/video/heat'
 import {clock,pct,type Batch,type Progress} from '../src/api/videoStudy'
 import Player from '../src/components/video/StudyPlayer.vue'
 import Correlation from '../src/components/video/CorrelationView.vue'
-const api=vi.hoisted(()=>({detail:vi.fn(),begin:vi.fn(),analysis:vi.fn(),reporter:vi.fn()}))
+vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({push:vi.fn()})}))
+vi.mock('../src/stores/teaching',()=>({teaching:{classId:1},scopedClasses:{value:[]}}))
+const api=vi.hoisted(()=>({overview:vi.fn(),detail:vi.fn(),begin:vi.fn(),analysis:vi.fn(),reporter:vi.fn()}))
 vi.mock('../src/api/videoStudy',async orig=>({...await orig<object>(),...api}))
 const progress={percent:91,complete:true,seconds:60,repeated:0,watched:[],gaps:[],repeatedRanges:[]} as unknown as Progress
 afterEach(()=>{vi.restoreAllMocks();vi.clearAllMocks()})
@@ -83,4 +85,33 @@ it('switches exams and renders insufficient sample state',async()=>{
  expect(api.analysis.mock.calls.map(a=>a[0].examId)).toEqual([1,2])
  expect(w.text()).toContain('样本不足');expect(w.text()).toContain('不可计算')
  w.unmount()
+})
+
+it('切换学习视图时保留同一组统计和导航，无样本时只列出排除原因', async () => {
+  const { default: Study } = await import('../src/views/teacher/VideoStudyView.vue')
+  api.overview.mockResolvedValue({
+    classId:1, assigned:0, active:0, people:30, videos:[], chapters:[], trend:[],
+    exams:[{id:10,title:'测验'}], outstanding:[],
+  })
+  api.analysis.mockResolvedValue({
+    exam:'测验', total:30, stats:{message:'样本不足'}, points:[], excluded:{无考前视频任务:30}, groups:[], quadrants:[],
+  })
+  const page=mount(Study,{global:{plugins:[ElementPlus],stubs:{ChartFrame:true}}})
+  await flushPromises()
+  const anchors=['.list-overview','.stats-grid','.analysis-tools','.study-body'].map(selector=>page.get(selector).element)
+  for(const id of ['chapters','analysis','videos','analysis']){
+    await page.get('[data-value="'+id+'"]').trigger('click')
+    await flushPromises()
+    for(const el of anchors)expect(page.element.contains(el)).toBe(true)
+  }
+  expect(page.findAll('.stat-card')).toHaveLength(5)
+  expect(page.get('.sample-summary').text()).toContain('无考前视频任务')
+  expect(page.find('.vs-pair').exists()).toBe(false)
+  expect(page.findAll('.table-toolbar .el-select')).toHaveLength(2)
+  const toggle=page.get('.show-filters')
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  expect(page.get('.record-filters').attributes('id')).toBe(toggle.attributes('aria-controls'))
+  page.unmount()
 })

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import ElementPlus, { ElSelect, ElButton, ElDropdownItem } from 'element-plus'
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import ElementPlus, { ElButton, ElDropdownItem } from 'element-plus'
 import TeacherExamsView from '../src/views/teacher/TeacherExamsView.vue'
 import TeacherPaperComposeView from '../src/views/teacher/TeacherPaperComposeView.vue'
 import QuestionEditorFields from '../src/components/teacher/QuestionEditorFields.vue'
@@ -54,12 +54,13 @@ it('applies graph navigation, any/all and unlinked filters to actual question ID
   picker.vm.$emit('update:modelValue', [14, 31])
   await flushPromises()
   expect(page.text()).toContain('条件练习')
-  const mode = page.findAllComponents(ElSelect).find(select => select.props('modelValue') === 'any')!
-  mode.vm.$emit('update:modelValue', 'all')
+  await page.get('.filters button[aria-expanded]').trigger('click')
+  const mode = page.get('[aria-label="知识点匹配"]')
+  await mode.get('[data-value="all"]').trigger('click')
   await flushPromises()
   expect(page.text()).toContain('循环练习')
   expect(page.text()).not.toContain('条件练习')
-  mode.vm.$emit('update:modelValue', 'unlinked')
+  await mode.get('[data-value="unlinked"]').trigger('click')
   await flushPromises()
   expect(page.text()).toContain('旧练习')
   expect(page.text()).not.toContain('循环练习')
@@ -163,4 +164,24 @@ it('requires a real knowledge selection for a new question inside a manually com
   expect(request.post).toHaveBeenCalledWith('/api/papers', expect.objectContaining({
     questions: [expect.objectContaining({ id: 132, updatedAt: '2026-01-01T08:00:00' })],
   }))
+})
+
+it('keeps the answer attached to its option through deletion, full preview and editing', async () => {
+  const { default: QuestionEditorDialog } = await import('../src/components/teacher/QuestionEditorDialog.vue')
+  mount(QuestionEditorDialog, { global })
+  await flushPromises()
+  const page = new DOMWrapper(document.querySelector<HTMLElement>('.question-dialog')!)
+  expect(page.find('.picker-chapter').exists()).toBe(false)
+  expect(page.find('.settings .el-input-number__increase').exists()).toBe(false)
+  const values = ['A. <1>', '<2>', '3', '4']
+  for (const [index, field] of page.findAll('.choice-editor-row input').entries()) await field.setValue(values[index])
+  await page.get('[aria-label="设为正确答案 C"]').trigger('click')
+  await page.get('[aria-label="删除选项 B"]').trigger('click')
+  expect(page.get('[aria-label="设为正确答案 B"]').attributes('aria-pressed')).toBe('true')
+  await page.get('[data-value="preview"]').trigger('click')
+  expect(page.findAll('.draft-preview .option').map(row=>row.text())).toEqual(['A<1>','B3','C4'])
+  expect(page.get('.draft-preview .answer').text()).toBe('B')
+  await page.get('[data-value="write"]').trigger('click')
+  expect(page.get('[aria-label="设为正确答案 B"]').attributes('aria-pressed')).toBe('true')
+  expect(request.post).not.toHaveBeenCalled()
 })

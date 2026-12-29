@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { getPaperCoverage, type PaperCoverage } from '../../api/papers'
-import { chapterTitle } from '../../stores/knowledgeHub'
+import PaperKnowledgeGroups from './PaperKnowledgeGroups.vue'
 
 const props = defineProps<{ paperId: number }>()
 const coverage = ref<PaperCoverage>()
@@ -28,20 +28,14 @@ watch(() => props.paperId, load, { immediate: true })
       <strong>知识点覆盖</strong>
       <span>{{ coverage.knowledgeCount }} 个知识点 · {{ coverage.chapterIds.length }} 个章节 · 未关联有效知识点 {{ coverage.unlinkedQuestionCount }} 题</span>
       <p v-if="!coverage.hasSnapshot" class="warning">旧卷缺少知识点快照，按当前题库展示。发布前请另存新卷。</p>
-      <p v-if="coverage.chapterIds.length">{{ coverage.chapterIds.map(chapterTitle).join('、') }}</p>
-      <div class="nodes">
-        <el-tag v-for="item in coverage.nodes" :key="item.id" :title="chapterTitle(item.catalogNodeId)">
-          {{ item.nodeName }}{{ item.status === 'DISABLED' ? '（停用）' : '' }} · {{ item.questionCount }} 题
-        </el-tag>
-      </div>
+      <PaperKnowledgeGroups v-if="coverage.nodes.length" title="已覆盖" :nodes="coverage.nodes" />
     </template>
   </section>
 </template>
 
 <style scoped>
-.coverage { margin: 18px 0; padding: 14px 18px; background: #f3f9f8; border-left: 3px solid #258a7a; font-size: 14px; color: #43596b; line-height: 1.65; }
+.coverage { margin: 18px 0; padding: 14px 18px; background: #f3f9f8; border-radius: 12px; font-size: 14px; color: #43596b; line-height: 1.65; }
 .coverage strong { color: #17554f; margin-right: 14px; }
 .coverage p { margin: 6px 0; }
-.nodes { display: flex; flex-wrap: wrap; gap: 6px; max-height: 128px; overflow-y: auto; }
 .warning { color: #93491b; }
 </style>

@@ -67,9 +67,9 @@ it('separates the class graph from student search and resets student scope on cl
     global:{plugins:[ElementPlus], stubs:{MasteryGraph:true}},
   })
   await flushPromises()
-  const mode = (label:string) => view.findAll('.audience input').find(input => input.attributes('value') === label)!
+  const mode = (label:string) => view.findAll('.audience button').find(input => input.attributes('data-value') === label)!
   expect(view.find('.student-choice').exists()).toBe(false)
-  await mode('student').setValue()
+  await mode('student').trigger('click')
   expect(view.find('mastery-graph-stub').exists()).toBe(false)
   expect(view.get('.actions .el-dropdown button').attributes('disabled')).toBeDefined()
   view.findAllComponents(ElSelect).find(select=>select.classes().includes('student-choice'))!.vm.$emit('update:modelValue',36)

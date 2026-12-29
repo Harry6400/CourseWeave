@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContextNote from '../../components/shared/ContextNote.vue'
 import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -161,8 +162,8 @@ async function download(scope: string) {
         </el-dropdown>
       </QuestionList>
     </section>
-    <el-dialog v-model="batch" title="批量补充知识点" width="610px" align-center style="margin-block:auto">
-      <p>已选择 {{ selection.length }} 道个人题目，原有知识点将保留。</p>
+    <el-dialog class="editor-dialog" v-model="batch" title="批量补充知识点" width="610px" align-center style="margin-block:auto">
+      <ContextNote style="margin-block:12px">已选择 {{ selection.length }} 道个人题目，原有知识点将保留。</ContextNote>
       <KnowledgeTagInput v-model="tags" />
       <template #footer>
         <el-button @click="batch = false">取消</el-button>

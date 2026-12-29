@@ -295,7 +295,7 @@ button {
 }
 .el-overlay .el-dialog__headerbtn:focus-visible,.el-overlay button:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:-2px}
 .el-overlay-dialog .el-dialog__title,.el-drawer__title{line-height:1.45;overflow-wrap:anywhere}
-.el-overlay .el-message-box{max-width:calc(100vw - 28px);border-radius:12px}
+.el-overlay .el-message-box{max-width:min(440px, calc(100vw - 28px));border-radius:12px}
 .el-overlay .el-message-box__btns{flex-wrap:wrap;row-gap:8px}
 .el-overlay .el-message-box__message{overflow-wrap:anywhere}
 .el-dialog .el-form-item__content,.el-dialog .el-form-item{min-width:0}
@@ -311,3 +311,65 @@ button {
 
 /* Center compact dialogs without stretching their contents to the viewport. */
 .el-overlay-dialog .el-dialog.is-align-center:not(.is-fullscreen){align-self:center;margin-block:auto}
+
+/* 计数和时长使用完整高度的左右按钮。成绩表格的直接输入不占用按钮空间。 */
+.el-input-number:not(.is-without-controls) {
+  --step-size: 29px;
+  max-width: 100%;
+}
+.el-input-number:not(.is-without-controls) .el-input__wrapper {
+  padding-inline: calc(var(--step-size) + 5px);
+}
+.el-input-number .el-input__inner { font-variant-numeric: tabular-nums }
+.el-input-number :is(.el-input-number__decrease, .el-input-number__increase) {
+  inset-block: 3px;
+  width: var(--step-size);
+  height: auto;
+  border: 0;
+  border-radius: 6px;
+  background: #f0f6f5;
+  color: #176a60;
+  font-size: 15px;
+}
+.el-input-number .el-input-number__decrease { left: 3px }
+.el-input-number .el-input-number__increase { right: 3px }
+.el-input-number:not(.is-disabled) :is(.el-input-number__decrease,.el-input-number__increase):not(.is-disabled):hover {
+  background: #d6eee8;
+  color: #005d50;
+}
+.el-input-number :is(.el-input-number__decrease,.el-input-number__increase).is-disabled {
+  background: #f7f8fa;
+  color: #abb5c0;
+}
+
+/* 所有列表沿用同一套页码、每页条数和跳页样式。 */
+.el-pagination {
+  --el-pagination-font-size:13px;
+  --el-pagination-button-width:30px;
+  --el-pagination-button-height:30px;
+  --el-pagination-border-radius:9px;
+  --el-pagination-text-color:#526575;
+  --el-pagination-hover-color:var(--el-color-primary);
+  min-width:0; max-width:100%; flex-wrap:wrap; gap:6px 10px; font-variant-numeric:tabular-nums;
+}
+.el-pagination > :is(.el-pagination__sizes,.el-pagination__total,.el-pagination__jump) { margin:0; font-size:13px; color:#617383 }
+.el-pagination .el-pagination__sizes .el-select { width:110px }
+.el-pagination .el-pagination__sizes .el-select__wrapper,
+.el-pagination .el-pagination__jump .el-input__wrapper { min-height:30px; border-radius:9px; font-size:13px; background:#f5f7fa; box-shadow:none }
+.el-pagination .el-pagination__jump .el-input { width:46px }
+.el-pagination .el-pager { gap:3px }
+.el-pagination .el-pager li,.el-pagination :is(.btn-prev,.btn-next) {
+  border-radius:9px; font-weight:500; background:transparent; margin:0; transition:background-color .15s,color .15s;
+}
+.el-pagination .el-pager li:hover,.el-pagination :is(.btn-prev,.btn-next):enabled:hover { background:#f1f5f7; color:#07675e }
+.el-pagination .el-pager li.is-active { color:#00685c; font-weight:650; background:#dcf2ec }
+.el-pagination :is(.el-input__wrapper,.el-select__wrapper):focus-within { box-shadow:0 0 0 1px var(--el-color-primary) }
+.list-footer .total-text { color:#637385; font-size:13px; font-variant-numeric:tabular-nums }
+.el-table .table-actions { display:flex; white-space:nowrap; align-items:center; justify-content:center; gap:10px }
+.el-table .table-actions .el-button { margin:0; padding:3px 0; font-size:13px; min-height:26px }
+@media(max-width:760px){
+  .el-pagination { justify-content:center; row-gap:5px }
+  .el-pagination .el-pager { gap:1px }
+  .el-pagination .el-pager li,.el-pagination :is(.btn-prev,.btn-next) { min-width:26px }
+  .list-footer { justify-content:center; gap:4px 10px }
+}

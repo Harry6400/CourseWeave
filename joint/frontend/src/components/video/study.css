@@ -8,5 +8,4 @@
 .vs-numbers>div>small:first-child{display:block;font-size:14px;color:#445d63;margin-bottom:4px}.vs-numbers strong{display:block;font-size:24px;line-height:1.35;font-weight:600;color:#193e4a}.vs-pair{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:16px}
 .study-page .el-table{--el-table-header-bg-color:#f2f7f7;--el-table-border-color:#e5eded;--el-table-header-text-color:#475f6b}.study-page .el-pagination{margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
 .chapters{max-height:245px;overflow:auto}.chapters>div{margin:17px 4px 22px 0}
-.study-page .el-tabs__header{margin-bottom:14px}.study-page .el-tabs__content:empty{display:none}
 @media(max-width:1110px){.vs-pair{grid-template-columns:1fr}.vs-numbers>div{padding:0 12px}.vs-panel{padding:12px}}
