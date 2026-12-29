@@ -27,7 +27,11 @@ async function load(){
 function refresh(){if(!visible.value&&!busy.value)void load()}
 onMounted(()=>{refresh();window.addEventListener('focus',refresh)})
 onUnmounted(()=>window.removeEventListener('focus',refresh))
-defineExpose({refresh})
+defineExpose({refresh:async()=>{
+  if(visible.value||busy.value)return
+  await load()
+  if(!failed.value)ElMessage.info(cards.value.length?'课堂练习已刷新':'本班暂无课堂练习')
+}})
 async function send(){
   const c=current.value
   if(!c||busy.value)return
@@ -48,7 +52,7 @@ async function send(){
     <p v-if="failed">课堂练习读取失败，请刷新重试</p>
     <div class="line item" v-for="c in cards" :key="c.id">
       <div><strong>{{c.title}}</strong><small>{{c.node}} · {{labels[c.stage]}}</small></div>
-      <el-button type="primary" :plain="c.stage==='DONE'" @click="show(c)">{{c.stage==='DONE'?'查看解析':c.stage==='FIRST'?'开始练习':'继续练习'}}</el-button>
+      <el-button type="primary" :disabled="busy" :plain="c.stage==='DONE'" @click="show(c)">{{c.stage==='DONE'?'查看解析':c.stage==='FIRST'?'开始练习':'继续练习'}}</el-button>
     </div>
     <el-dialog v-model="visible" width="min(520px,94vw)" append-to-body :title="current?labels[current.stage]:'课堂练习'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
       <div v-if="current" class="answer" aria-live="polite">

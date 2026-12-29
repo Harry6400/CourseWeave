@@ -35,7 +35,8 @@ export function focus(r:CheckSummary){
   if(r.preview.draft.type!=='JOIN')return '请学生逐步写出中间结果，核对与预期第一次不同的位置。'
   const missing=marks.filter(m=>m?.evidence?.includes('漏留')).length
   const repeats=marks.filter(m=>m?.evidence?.includes('漏展开')).length
-  return '复测错误中，漏留 '+missing+' 人，漏展开 '+repeats+' 人（可重叠）。'+
+  const pending=marks.filter(m=>!m?.evidence?.includes('漏')).length
+  return '复测错误 '+marks.length+' 人中，漏留 '+missing+' 人，漏展开 '+repeats+' 人（可重叠），另有 '+pending+' 人待核对。'+
     (missing?'用零次匹配演示空值占位。':'')+(repeats?'用一对多逐行展开。':'')+
     '请对照逐行结果追问，单凭合计无法判断原因。'
 }

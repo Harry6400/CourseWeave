@@ -182,6 +182,8 @@ class LessonExtraction {
             }
             for(var part:parts){
                 String title=part.text().split("\n",2)[0].trim();
+                if(SKIP.matcher(title).find())continue;
+                if(filename.toLowerCase(Locale.ROOT).endsWith(".py")&&!title.startsWith("#"))continue;
                 if(title.startsWith("#")||title.length()<=26){
                     title=title.replaceFirst("^#+\\s*","").trim();
                     if(title.isBlank()||title.length()>55||names.values().stream().map(Candidate::name).toList().contains(title))continue;

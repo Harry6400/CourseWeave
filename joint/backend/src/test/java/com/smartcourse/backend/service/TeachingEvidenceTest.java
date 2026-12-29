@@ -32,6 +32,14 @@ class TeachingEvidenceTest {
             names.stream().map(this::node).toList())).extracting(Suggestion::name).containsExactlyElementsOf(names);
     }
 
+    @Test void shortCodeAndNegativeHeadingsAreNotNewConcepts(){
+        var engine=new LessonExtraction(null,null,null);
+        var snap=new TeachingWorkspace.Snapshot(1,List.of(node("数据分组")),List.of());
+        var preview=engine.propose(snap,"analysis.py",List.of(new Source("第1段","# 下周才讲左连接"),
+            new Source("第2段","df.groupby('a')"),new Source("第3段","i = 0")),false,"","auto");
+        assertThat(preview.nodes()).extracting(Candidate::name).containsExactly("数据分组");
+    }
+
     MaterialText document(String format,String text)throws Exception{
         var bytes=new ByteArrayOutputStream();
         if(format.equals("docx")){
