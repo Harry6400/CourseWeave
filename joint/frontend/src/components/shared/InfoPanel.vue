@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, useId } from 'vue'
-const open = ref(false)
+const props = defineProps<{ defaultOpen?: boolean }>()
+const open = ref(Boolean(props.defaultOpen))
 const id = useId()
 </script>
 <template>

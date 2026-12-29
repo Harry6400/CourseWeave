@@ -135,7 +135,7 @@ async function save(){
             </el-select><el-tag v-else>复用 · 不改原点</el-tag>
           </div>
           <div v-if="n.warning" class="flag-row">
-            <el-tag type="warning" effect="plain" size="small">{{n.warning}}</el-tag>
+            <el-tag class="flag-tag" type="warning" effect="light" size="small" disable-transitions>{{n.warning}}</el-tag>
             <small>默认不勾选；确认为独立知识点后再勾选并核对名称</small>
           </div>
           <el-input v-if="n.use&&!n.existingId" v-model="n.description" type="textarea" autosize maxlength="1000" placeholder="知识点说明"/>
@@ -167,7 +167,7 @@ async function save(){
 .methods .el-radio-group{gap:5px 20px}.methods .el-radio{margin:0}
 .source-label{color:var(--el-color-primary);font-size:13px;margin-top:6px}
 .import-body{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;display:grid;gap:14px;color:#1e3e41}
-.spread,.matches,.edge,.line,.flag-row{display:flex;align-items:center;gap:10px;min-width:0}.spread{justify-content:space-between;flex-wrap:wrap}.flag-row{flex-wrap:wrap}
+.spread,.matches,.edge,.line,.flag-row{display:flex;align-items:center;gap:10px;min-width:0}.spread{justify-content:space-between;flex-wrap:wrap}.flag-row{flex-wrap:wrap}.flag-tag{color:#8c4c00;background:#fff7e8;border-color:#f0d29c;font-weight:600}
 .matches{flex-wrap:wrap}.edge .el-select:nth-child(2){max-width:122px}article{display:grid;gap:9px;border-bottom:1px solid #e2ebea;padding-bottom:14px}
 h3{margin:8px 0}small,span{color:#607579}
 @media(max-width:650px){.line,.edge{display:grid;grid-template-columns:auto minmax(0,1fr)}.line .el-select,.line .el-tag{grid-column:2}.edge{grid-template-columns:minmax(0,1fr) auto}.edge .el-select{grid-column:1}.edge>.el-icon{display:none}.edge button{grid-column:2;grid-row:2}.edge .el-select:nth-child(2){max-width:none}}

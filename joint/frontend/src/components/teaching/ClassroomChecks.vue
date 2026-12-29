@@ -219,7 +219,7 @@ async function close(r:Report){
         </template>
       </div>
       <template v-for="c in [comparisons.get(r.preview.stamp)]" :key="r.preview.stamp">
-        <InfoPanel v-if="c">
+        <InfoPanel v-if="c" :default-open="!!selectedReport || !!r.sourceCheck">
           <template #title>上次复测 → 本次首答 · 同一批 {{c.count}} 人</template>
           <p>{{c.baseline}}。上次复测错误 {{c.missed}} 人，其中本次首答正确 {{c.improved}} 人。</p>
           <p v-if="c.improvedNames">上次错、本次首答对 · {{c.improvedNames}}</p>
@@ -229,7 +229,7 @@ async function close(r:Report){
           <p v-if="sourceOf(r)">关联补讲前练习：{{sourceOf(r)!.preview.title}}（上次复测 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人答对） <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
           <small>仅比较本次开放前完成上次复测、且本次已首答的学生。题目难度可能不同，不能据此认定补讲效果。</small>
         </InfoPanel>
-        <InfoPanel v-else-if="sourceOf(r)">
+        <InfoPanel v-else-if="sourceOf(r)" :default-open="!!selectedReport || !!r.sourceCheck">
           <template #title>补讲前练习关联 · {{sourceOf(r)!.preview.title}}</template>
           <p>补讲前复测答对 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人。待学生完成本次首答后自动生成同人换题对照。 <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
         </InfoPanel>
