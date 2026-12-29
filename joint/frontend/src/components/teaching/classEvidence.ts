@@ -7,6 +7,7 @@ export type Counts=Record<string,number>
 export interface ClassEvidence {
   homework:{taskId:number;title:string;nodes:Record<number,Counts>}[]
   usedIds:number[];usedStems:string[];unavailable:number
+  manualConfirmed?:number;manualByNode?:Record<number,number>
 }
 
 const CACHE_TTL=15_000
@@ -65,8 +66,11 @@ export function coverage(data:ClassEvidence|undefined,node:number){
     const code='RLKI'[i]!,count=get(code+'Count')
     return count?[name+' '+(get(code)/count).toFixed(1)+'（'+count+' 份）']:[]
   })
+  const nodeManual=data?.manualByNode?.[node]??0
+  const hasNodeBuckets=Object.keys(data?.manualByNode??{}).length>0
+  const classManual=!nodeManual&&!hasNodeBuckets?(data?.manualConfirmed??0):0
   return {weak,correct:get('CORRECT'),unknown:get('UNCERTAIN'),total:get('CORRECT')+weak+get('UNCERTAIN'),dimensions,
-    error:get('ERROR'),partial:get('PARTIAL'),missing:get('MISSING')}
+    error:get('ERROR'),partial:get('PARTIAL'),missing:get('MISSING'),manual:nodeManual,classManual}
 }
 export const stemKey=(s:string)=>s.trim().replace(/\s+/gu,' ')
 export function unseen(history:ClassEvidence){

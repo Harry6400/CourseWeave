@@ -23,20 +23,36 @@ public class ClassEvidence {
         this.access=access; this.tasks=tasks; this.papers=papers; this.grades=grades; this.scope=scope;
     }
     public record Homework(long taskId,String title,Map<Long,Map<String,java.math.BigDecimal>> nodes){}
-    public record Evidence(List<Homework> homework,Set<Long> usedIds,Set<String> usedStems,int unavailable){}
+    public record Evidence(List<Homework> homework,Set<Long> usedIds,Set<String> usedStems,int unavailable,
+                           int manualConfirmed,Map<Long,Integer> manualByNode){
+        public Evidence(List<Homework> homework,Set<Long> usedIds,Set<String> usedStems,int unavailable){
+            this(homework,usedIds,usedStems,unavailable,0,Map.of());
+        }
+    }
     @GetMapping("/evidence")
     public ApiResponse<Evidence> evidence(@RequestParam Long classId){
         access.manage(classId);
         var work=new ArrayList<Homework>();
+        var homeworks=new ArrayList<com.smartcourse.backend.entity.LearningTask>();
         var exams=new LinkedHashMap<Long,Long>();
         var ids=new TreeSet<Long>();
         var stems=new TreeSet<String>();
         for(var t:tasks.findByClassIdAndDeletedFalse(classId)){
             if(!scope.visible(t)||"DRAFT".equals(t.getStatus()))continue;
             if("EXAM".equals(t.getTaskType())&&t.getPaperId()!=null)exams.put(t.getId(),t.getPaperId());
-            if("HOMEWORK".equals(t.getTaskType())){
-                var nodes=grades.coverage(t.getId());
-                if(!nodes.isEmpty())work.add(new Homework(t.getId(),t.getTaskTitle(),nodes));
+            if("HOMEWORK".equals(t.getTaskType()))homeworks.add(t);
+        }
+        int manualConfirmed=0;
+        var manualByNode=new TreeMap<Long,Integer>();
+        var coverageByTask=grades.coverageByTask(classId,homeworks);
+        for(var t:homeworks){
+            var item=coverageByTask.get(t.getId());
+            if(item==null)continue;
+            if(!item.nodes().isEmpty())work.add(new Homework(t.getId(),t.getTaskTitle(),item.nodes()));
+            if(item.unlinkedConfirmed()>0){
+                manualConfirmed+=item.unlinkedConfirmed();
+                for(long nodeId:new LinkedHashSet<>(KnowledgeBindingService.parse(t.getKnowledgeNodeIdsJson())))
+                    if(nodeId>0)manualByNode.merge(nodeId,item.unlinkedConfirmed(),Integer::sum);
             }
         }
         int available=0;
@@ -53,6 +69,6 @@ public class ClassEvidence {
                 available++;
             }catch(com.smartcourse.backend.common.BusinessException ignored){ /* Unreadable history is reported below. */ }
         }
-        return ApiResponse.success(new Evidence(work,ids,stems,exams.size()-available));
+        return ApiResponse.success(new Evidence(work,ids,stems,exams.size()-available,manualConfirmed,manualByNode));
     }
 }

@@ -35,4 +35,25 @@ class CourseMarkdownTest {
         assertThat(lesson.nodes()).extracting(Candidate::name).containsExactly("乙");
         assertThat(lesson.edges()).isEmpty();
     }
+    @Test void supportsListBlockquoteAndChainedPrerequisites(){
+        var parts=paragraphs("# 变量赋值","# 条件判断","# 循环累加",
+            "- 先修关系：变量赋值 → 条件判断 → 循环累加",
+            "> 先修关系：条件判断 -> 循环累加",
+            "> - 先修关系：变量赋值 → ");
+        var snap=new TeachingWorkspace.Snapshot(1,List.of(),List.of());
+        var preview=new LessonExtraction(null,null,null).propose(snap,"chain.md",parts,false,"","auto");
+        assertThat(preview.nodes()).extracting(Candidate::name).containsExactly("变量赋值","条件判断","循环累加");
+        assertThat(preview.edges()).containsExactly(
+            new Link("K0","K1","PREREQUISITE"),
+            new Link("K1","K2","PREREQUISITE"));
+    }
+    @Test void unclosedFenceRecoversAtNextHeadingWithoutSwallowingProse(){
+        var parts=paragraphs("# 第一节","```python","count = 0","for x in data:","## 第二节",
+            "本节讲解左连接保留左表行。","```python","y = 1","# 数据分组","```");
+        var nodes=List.of(node(1,"左连接"),node(2,"数据分组"),node(3,"for循环"));
+        var preview=new LessonExtraction(null,null,null).propose(new TeachingWorkspace.Snapshot(1,nodes,List.of()),
+            "unclosed.md",parts,false,"","auto");
+        assertThat(preview.nodes()).extracting(Candidate::name).contains("for循环","左连接","第一节","第二节")
+            .doesNotContain("数据分组");
+    }
 }

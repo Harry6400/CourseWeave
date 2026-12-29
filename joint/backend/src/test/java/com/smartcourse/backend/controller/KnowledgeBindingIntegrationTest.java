@@ -166,7 +166,7 @@ class KnowledgeBindingIntegrationTest {
         var nodeId=node(0,"字典计数");
         var time=java.time.LocalDateTime.now().plusDays(2);
         var key=(String)teaching.saveLesson(new TeachingController.Lesson(room,"字典",time,time.plusMinutes(20),nodeId,null,"",null),null).getData();
-        var d=new ClassroomChecks.Draft(room,key,1,null,"DICT",List.of(4,7,4,4),List.of(3,2,5,3));
+        var d=new ClassroomChecks.Draft(room,key,1,null,"DICT",List.of(4,7,4,4,4),List.of(3,2,5,3));
         var p=checks.preview(d).getData();
         var id=checks.publish(new ClassroomChecks.Publish(d,p.stamp())).getData();
         assertThat(evidence.evidence(room).getData().homework()).isEmpty();
@@ -174,7 +174,7 @@ class KnowledgeBindingIntegrationTest {
         members.save(m);
         student(210L);
         assertThatThrownBy(()->evidence.evidence(room)).isInstanceOf(BusinessException.class);
-        var response=checks.answer(id,new ClassroomChecks.Answer(room,"FIRST",3,"UNSURE",true,null,List.of(1,1,2,3))).getData();
+        var response=checks.answer(id,new ClassroomChecks.Answer(room,"FIRST",4,"UNSURE",true,null,List.of(1,1,2,3,4))).getData();
         assertThat(response.stage()).isEqualTo("SUPPORT");
         teacher();
         checks.feedback(id,new ClassroomChecks.Feedback(room,"继续核对键值"));
@@ -290,6 +290,7 @@ class KnowledgeBindingIntegrationTest {
         var other=classes.findById(section()).orElseThrow();
         other.setTeacherId(92L);
         classes.saveAndFlush(other);
+        String sharedTicket=null;
         for(boolean share:List.of(false,true)){
             var file=new MockMultipartFile("file",share?"shared.md":"private.md","text/plain",
                 "# 跨店匹配".getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -297,13 +298,41 @@ class KnowledgeBindingIntegrationTest {
             var json=new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(data);
             String code=json.path("preview").path("nodes").get(0).path("code").asText();
             var pick=new TeachingController.Pick(code,"跨店匹配",id,null,null);
-            teaching.confirm(new TeachingController.Decision((String)data.get("ticket"),List.of(pick),List.of(),share));
+            String ticket=(String)data.get("ticket");
+            if(share)sharedTicket=ticket;
+            teaching.confirm(new TeachingController.Decision(ticket,List.of(pick),List.of(),share));
         }
-        assertThat(teaching.sources().getData().toString()).contains("private.md","shared.md");
+        assertThat(teaching.sources().getData().toString()).contains("private.md","shared.md","shared=true");
         login(92L);
         assertThat(teaching.sources().getData().toString()).contains("shared.md","跨店匹配").doesNotContain("private.md","decision");
+        String targetTicket=sharedTicket;
+        assertThatThrownBy(()->teaching.unshare(targetTicket)).isInstanceOf(BusinessException.class);
         login(93939L);
         assertThat(teaching.sources().getData().toString()).doesNotContain("shared.md","private.md");
+        // Original teacher revokes sharing; own import stays visible while other teacher loses access.
+        teacher();
+        teaching.unshare(targetTicket);
+        assertThatThrownBy(()->teaching.unshare(targetTicket)).isInstanceOf(BusinessException.class);
+        assertThat(teaching.sources().getData().toString()).contains("shared.md","shared=false");
+        login(92L);
+        assertThat(teaching.sources().getData().toString()).doesNotContain("shared.md");
+    }
+
+    @Autowired TeachingRecordRepository teachingRecords;
+    @Test void sourcesQueryCapsReturnedBatchesToRecentLimit() {
+        for(int i=0;i<60;i++){
+            var row=new TeachingRecord();
+            row.teacher=91L;
+            row.course=course.courseId();
+            row.kind="IMPORT";
+            row.recordKey="bulk-"+i;
+            row.payload="{\"filename\":\"batch-"+i+".md\",\"method\":\"本地提取\",\"sources\":[]}";
+            teachingRecords.save(row);
+        }
+        var items=(List<?>)teaching.sources().getData();
+        assertThat(items).hasSize(TeachingController.MAX_SOURCES);
+        assertThat(items.get(0).toString()).contains("batch-59.md");
+        assertThat(items.toString()).doesNotContain("batch-0.md");
     }
 
     private void refresh() { em.flush(); em.clear(); }

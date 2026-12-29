@@ -41,6 +41,8 @@ const advice=computed(()=>targetFor(props.node,data.value,rows.value))
         <div><b>作业覆盖</b>
           <p v-if="hw.total">{{hw.correct}} / {{hw.total}} 份正确 · {{hw.weak}} 份需复习 · {{hw.unknown}} 份待核实</p>
           <p v-else>暂无已确认的覆盖记录</p>
+          <p v-if="hw.manual" class="gap-note">另有 {{hw.manual}} 份人工已确认作业未关联知识点覆盖</p>
+          <p v-else-if="hw.classManual" class="gap-note">本班另有 {{hw.classManual}} 份人工已确认作业未关联知识点覆盖</p>
         </div>
         <div><b>最近有效复测</b>
           <p v-if="check?.retest.submitted">{{check.retest.correct}} / {{check.retest.submitted}} 人答对 · {{check.enrolled-check.retest.submitted}} 人未复测</p>
@@ -77,5 +79,6 @@ const advice=computed(()=>targetFor(props.node,data.value,rows.value))
 .signals>div{background:#f6fbfa;padding:9px 12px}
 .signals b{color:#096d62}
 .sources .note{margin-top:8px;color:#52676c}
+.gap-note{color:#7c5821;font-size:12px}
 @container(max-width:380px){.signals{grid-template-columns:1fr}}
 </style>

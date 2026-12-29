@@ -65,11 +65,12 @@ public class ClassroomChecks {
     }
 
     static String explainSteps(String type,List<Integer> input,List<Integer> steps){
+        if(TraceExercises.supports(type))return TraceExercises.run(type,input).explain(steps);
         var target=states(type,input);
         int i=0;
         while(i<input.size() && steps.get(i).equals(target.get(i)))i++;
         if(i==input.size())return "各步正确";
-        String why=TraceExercises.supports(type)?TraceExercises.run(type,input).explain(steps):"待追问";
+        String why="填了 "+steps.get(i)+"，预期 "+target.get(i)+"，待追问";
         if("SUM".equals(type)&&steps.equals(input))why="每轮覆盖累加值";
         if("UNIQUE".equals(type)&&steps.equals(java.util.stream.IntStream.rangeClosed(1,input.size()).boxed().toList()))
             why="重复值也计数";
@@ -284,13 +285,23 @@ public class ClassroomChecks {
         var names=new HashMap<Long,String>();
         users.findAllById(enrolled.stream().map(m->m.getStudentId()).toList())
             .forEach(u->names.put(u.getId(),u.getRealName()));
+        var activities=inClass(teacher,classId);
+        var byCheck=new HashMap<String,Map<String,Attempt>>();
+        if(!activities.isEmpty()){
+            var stamps=new HashSet<String>();
+            for(var activity:activities)stamps.add(activity.preview().stamp());
+            for(var row:ws.mine(teacher,"RESPONSE")){
+                int dash=row.recordKey.lastIndexOf('-');
+                if(dash<=0)continue;
+                String stamp=row.recordKey.substring(0,dash);
+                if(!stamps.contains(stamp))continue;
+                byCheck.computeIfAbsent(stamp,x->new HashMap<>()).put(row.recordKey,attempt(row));
+            }
+        }
         var results=new ArrayList<Report>();
-        for(var activity:inClass(teacher,classId)){
+        for(var activity:activities){
             var p=activity.preview();
-            var records=ws.records.findByTeacherAndCourseAndKindAndRecordKeyStartingWithAndDeletedFalse(
-                teacher,ws.course.courseId(),"RESPONSE",p.stamp()+"-");
-            var attempts=new HashMap<String,Attempt>();
-            for(var row:records)attempts.put(row.recordKey,attempt(row));
+            var attempts=byCheck.getOrDefault(p.stamp(),Map.of());
             var rows=new ArrayList<Attempt>();
             var learners=new ArrayList<Learner>();
             for(var member:enrolled){
@@ -374,12 +385,19 @@ public class ClassroomChecks {
     public ApiResponse<List<StudentCard>> available(@RequestParam Long classId){
         var student=ws.access.studentId();
         var teacher=ws.access.read(classId).getTeacherId();
+        var activities=inClass(teacher,classId);
+        var byKey=new HashMap<String,Attempt>();
+        if(!activities.isEmpty()){
+            var keys=activities.stream().map(a->a.preview().stamp()+"-"+student).toList();
+            for(var row:ws.records.findByTeacherAndCourseAndKindAndRecordKeyInAndDeletedFalse(
+                teacher,ws.course.courseId(),"RESPONSE",keys))byKey.put(row.recordKey,attempt(row));
+        }
         var cards=new ArrayList<StudentCard>();
-        for(var a:inClass(teacher,classId)){
+        for(var a:activities){
             var p=a.preview();
-            var response=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"RESPONSE",p.stamp()+"-"+student);
-            if(a.closed()==null || response.map(this::attempt).map(r->r.first()!=null).orElse(false))
-                cards.add(card(a,response.map(this::attempt).orElse(new Attempt(null,null,null))));
+            var response=byKey.get(p.stamp()+"-"+student);
+            if(a.closed()==null || (response!=null && response.first()!=null))
+                cards.add(card(a,response!=null?response:new Attempt(null,null,null)));
         }
         return ApiResponse.success(cards);
     }

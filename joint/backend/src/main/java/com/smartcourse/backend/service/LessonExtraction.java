@@ -38,7 +38,11 @@ class LessonExtraction {
         return "AI 提取";
     }
     record Source(String location,String text) {}
-    record Candidate(String code,String name,String description,Long reuse,Source evidence) {}
+    record Candidate(String code,String name,String description,Long reuse,Source evidence,String warning) {
+        Candidate(String code,String name,String description,Long reuse,Source evidence){
+            this(code,name,description,reuse,evidence,null);
+        }
+    }
     record Link(String from,String to,String type) {}
     record Preview(long version,String filename,String method,List<Candidate> nodes,List<Link> edges,int omitted) {}
     record Match(long id,String name,Source evidence) {}
@@ -312,8 +316,26 @@ class LessonExtraction {
         check(!names.isEmpty(),"没有可核对的原文概念，请换用带小标题的章节或调整提取方式");
         return new Preview(snap.version(),filename,method,List.copyOf(names.values()),List.copyOf(links),omitted);
     }
+    private static final Set<String> KNOWN_TERMS=Set.of(
+        "python","pandas","numpy","matplotlib","scipy","sklearn","jupyter","sqlite","mysql","http","html","json","regex");
+    private static final Pattern CJK=Pattern.compile("[\\u4e00-\\u9fff]");
+    static String symbolWarning(String name,Long reuse){
+        if(reuse!=null||name==null)return null;
+        String s=name.strip();
+        if(s.isEmpty()||CJK.matcher(s).find())return null;
+        if(KNOWN_TERMS.contains(s.toLowerCase(Locale.ROOT)))return null;
+        if(s.matches("^[a-z_][a-z0-9_]{0,15}$")
+            || s.matches("^[a-z_][a-z0-9_]*_[a-z0-9_]+$")
+            || s.matches("^[a-z]+[A-Z][a-zA-Z0-9]*$")
+            || s.matches("^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$")
+            || (!s.contains(" ") && s.matches(".*[()\\[\\]=+*/].*"))
+            || s.matches("^[a-z_][a-z0-9_]*\\s*(?:[+\\-*/]?=|==|!=|<=|>=|<|>)\\s*\\S+$"))
+            return "疑似代码符号，建议核对";
+        return null;
+    }
     private Candidate candidate(Snapshot snap,String code,String name,String description,Source evidence){
         var existing=snap.nodes().stream().filter(n->norm(n.getNodeName()).equals(norm(name))).toList();
-        return new Candidate(code,name,description,existing.size()==1?existing.get(0).getId():null,evidence);
+        Long reuse=existing.size()==1?existing.get(0).getId():null;
+        return new Candidate(code,name,description,reuse,evidence,symbolWarning(name,reuse));
     }
 }

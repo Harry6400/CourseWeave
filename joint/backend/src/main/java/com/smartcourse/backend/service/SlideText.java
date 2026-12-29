@@ -9,6 +9,31 @@ import com.smartcourse.backend.common.BusinessException;
 /** Bounded text-only path for long presentations. Never load notes, linked files, images or embedded objects. */
 final class SlideText {
     private static final int MB=1024*1024;
+    private static final ThreadLocal<XMLInputFactory> XML_FACTORY=ThreadLocal.withInitial(SlideText::xmlFactory);
+    private static XMLInputFactory xmlFactory(){
+        var factory=XMLInputFactory.newFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD,false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES,false);
+        return factory;
+    }
+    static String normalizeSlideTarget(String target){
+        if(target==null||target.isBlank()||target.indexOf('\\')>=0||target.indexOf(':')>=0)return null;
+        String cleaned=target.strip();
+        boolean relsRelative=cleaned.startsWith("../slides/")&&!cleaned.substring(3).contains("..");
+        String combined=cleaned.startsWith("/")?cleaned.substring(1)
+            :relsRelative?"ppt/"+cleaned.substring(3)
+            :"ppt/"+cleaned;
+        var stack=new ArrayDeque<String>();
+        for(String seg:combined.split("/")){
+            if(seg.isEmpty()||".".equals(seg))continue;
+            if("..".equals(seg)){
+                if(stack.isEmpty())return null;
+                stack.removeLast();
+            }else stack.addLast(seg);
+        }
+        String normalized=String.join("/",stack);
+        return normalized.matches("ppt/slides/slide[0-9]{1,6}[.]xml")?normalized:null;
+    }
     private static void require(boolean ok){
         if(!ok)throw new BusinessException(400,"请按章节拆分或修复幻灯片后再导入");
     }
@@ -45,9 +70,9 @@ final class SlideText {
             });
             scan(files.get("ppt/_rels/presentation.xml.rels"),r->{
                 if(!r.isStartElement()||!"Relationship".equals(r.getLocalName()))return;
-                String target=r.getAttributeValue(null,"Target");
-                if(target!=null&&target.matches("slides/slide[0-9]{1,6}[.]xml")&&!"External".equals(r.getAttributeValue(null,"TargetMode")))
-                    require(paths.put(r.getAttributeValue(null,"Id"),"ppt/"+target)==null);
+                if("External".equals(r.getAttributeValue(null,"TargetMode")))return;
+                String normalized=normalizeSlideTarget(r.getAttributeValue(null,"Target"));
+                if(normalized!=null)require(paths.put(r.getAttributeValue(null,"Id"),normalized)==null);
             });
             require(!ids.isEmpty()&&ids.size()<=500&&new HashSet<>(ids).size()==ids.size());
             int chars=0;
@@ -68,10 +93,7 @@ final class SlideText {
     interface Handler {void event(XMLStreamReader reader)throws XMLStreamException;}
     private static void scan(byte[] xml,Handler handler)throws XMLStreamException{
         require(xml!=null);
-        var factory=XMLInputFactory.newFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD,false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES,false);
-        var reader=factory.createXMLStreamReader(new ByteArrayInputStream(xml));
+        var reader=XML_FACTORY.get().createXMLStreamReader(new ByteArrayInputStream(xml));
         try{
             while(reader.hasNext()){
                 int event=reader.next();

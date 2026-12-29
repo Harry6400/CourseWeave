@@ -9,7 +9,7 @@ import {get,post,studio,type Row} from '../../api/teaching'
 import {invalidateClassEvidence} from './classEvidence'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
-import {timing,paths,describe,focus,confidenceGroups,contrast,followUp,inputKey,seenInputs,type CheckSummary,type Learner} from './checkEvidence'
+import {timing,paths,describe,focus,confidenceGroups,contrast,followUp,inputKey,seenInputs,stepDiagnostics,type CheckSummary,type Learner} from './checkEvidence'
 type Type=keyof typeof templates
 interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
 interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
@@ -22,7 +22,7 @@ const api=studio+'/checks'
 const templates={
  PAIR:{title:'复合键匹配',first:'1111, -2111, -1111, -1111',retest:'2120, -1120, -2120, -2120, 1112, -1112',label:'订单与退款'},
  LIST:{title:'列表操作',first:'4, 7, 0',retest:'6, 3, 8, 0',label:'追加与弹出'},
- DICT:{title:'字典计数',first:'4, 7, 4, 4',retest:'3, 2, 5, 3',label:'键的顺序'},
+ DICT:{title:'字典计数',first:'4, 7, 4, 4, 4',retest:'3, 2, 5, 3',label:'键的顺序'},
  JOIN:{title:'左连接行数',first:'1, 0, 2',retest:'0, 3, 0, 1',label:'右表匹配次数'},
  SUM:{title:'循环累加',first:'3, -2, 5',retest:'4, -1, 5',label:'循环输入'},
  POSITIVE:{title:'正数计数',first:'2, 0, -1, 3',retest:'0, -2, 1, 4, 2',label:'循环输入'},
@@ -34,8 +34,10 @@ const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>()
 const first=ref(''),retest=ref(''),preview=ref<Preview>()
 const lessons=computed(()=>props.rows.filter(r=>r.lesson.nodeId))
 const selectedReport=ref(props.initialReport)
+watch(()=>props.initialReport,v=>{selectedReport.value=v})
 const filterNode=ref<number>(),state=ref('全部'),page=ref(1)
 const expanded=ref<string[]>([])
+function sourceOf(r:Report){return r.sourceCheck?reports.value.find(x=>x.preview.stamp===r.sourceCheck):undefined}
 const topics=computed(()=>[...new Map(reports.value.map(r=>[r.preview.nodeId,r.preview.node])).entries()])
 const filtered=computed(()=>reports.value.filter(r=>selectedReport.value?r.preview.stamp===selectedReport.value:
   (!filterNode.value||r.preview.nodeId===filterNode.value)&&(state.value==='全部'||!!r.closed===(state.value==='已结束'))))
@@ -56,7 +58,7 @@ const stages={first:'首次作答',support:'提示后作答',retest:'独立复�
 const variants:Record<Type,string[][]>={
   PAIR:[['1123, -2123, -1123, -1123','2144, -1144, -2144, -2144, -2144']],
   LIST:[['8, 6, 0','2, 9, 7, 0']],
-  DICT:[['2, 8, 2, 2','4, 5, 6, 4']],
+  DICT:[['2, 8, 2, 2, 2','4, 5, 6, 4']],
   JOIN:[['0, 2, 1, 0','3, 0, 2, 0'],['2, 0, 3','0, 1, 0, 4, 1']],
   SUM:[['5, -2, 3, 1','-2, 4, 1'],['2, 4, -3','1, -3, 4, 3']],
   UNIQUE:[['3, 2, 3, 4','5, 1, 5, 1'],['2, 3, 2','1, 4, 1, 3, 2']],
@@ -208,7 +210,14 @@ async function close(r:Report){
         {{group.people.map(l=>l.name+' #'+l.studentId).join('、')}}
       </InfoPanel>
       <p v-for="line in contrast(r.learners,r.preview.draft.type)" :key="line"><b>{{line}}</b></p>
-      <p v-if="r.first.submitted">{{focus(r)}}</p>
+      <div v-if="r.first.submitted" class="review-ref">
+        <p><b>讲评参考</b>　{{focus(r)}}</p>
+        <template v-for="diag in [stepDiagnostics(r)]" :key="r.preview.stamp+'-diag'">
+          <ul v-if="diag.lines.length" class="diag-list" :aria-label="diag.stage+'首偏步诊断'">
+            <li v-for="line in diag.lines" :key="line">{{diag.stage}}首偏步 · {{line}}</li>
+          </ul>
+        </template>
+      </div>
       <template v-for="c in [comparisons.get(r.preview.stamp)]" :key="r.preview.stamp">
         <InfoPanel v-if="c">
           <template #title>上次复测 → 本次首答 · 同一批 {{c.count}} 人</template>
@@ -217,7 +226,12 @@ async function close(r:Report){
           <p v-if="c.still">两次均错 · {{c.still}}</p>
           <p v-if="c.slipped">由对转错 · {{c.slipped}}</p>
           <p v-if="c.late">有 {{c.late}} 人在本次开放后才完成旧复测，该次记录未纳入对照。</p>
+          <p v-if="sourceOf(r)">关联补讲前练习：{{sourceOf(r)!.preview.title}}（上次复测 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人答对） <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
           <small>仅比较本次开放前完成上次复测、且本次已首答的学生。题目难度可能不同，不能据此认定补讲效果。</small>
+        </InfoPanel>
+        <InfoPanel v-else-if="sourceOf(r)">
+          <template #title>补讲前练习关联 · {{sourceOf(r)!.preview.title}}</template>
+          <p>补讲前复测答对 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人。待学生完成本次首答后自动生成同人换题对照。 <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
         </InfoPanel>
       </template>
       <small>首答 → 提示后 → 独立复测 · 仅反映本次表现</small>
@@ -304,6 +318,9 @@ header,.row,.tools{display:flex;align-items:center;justify-content:space-between
 h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:16px;line-height:1.6;margin:4px 0 8px;color:#193c40}
 small,p,.metric{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
 .reply{background:#eff8f5;padding:12px 14px;border-radius:7px;color:#184c46;white-space:pre-line;overflow-wrap:anywhere}.note{font-size:13px;color:#81592a}
+.review-ref{background:#f4f9f8;border:1px solid #d9eae6;border-radius:8px;padding:10px 14px;margin:8px 0}
+.review-ref b{color:#096d62}
+.diag-list{margin:6px 0 0;padding-left:18px;color:#2c4d52;font-size:13px;line-height:1.65}
 article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
 .stages,.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
 .stages section,.examples>div{padding:15px;background:#f4f8f8;border-radius:8px}

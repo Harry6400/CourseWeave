@@ -4,10 +4,10 @@ export const studio='/api/teacher/teaching'
 export interface Evidence {location:string;text:string}
 export interface Match {id:number;name:string;evidence:Evidence;alternatives?:Evidence[]}
 export interface Inspection {courseConfigured?:boolean;difyConfigured?:boolean;version:number;localModel:boolean;batches:{first:string;last:string;excerpt:string}[];matches:Match[]}
-export interface Candidate {code:string;name:string;description:string;reuse?:number;evidence:Evidence}
+export interface Candidate {code:string;name:string;description:string;reuse?:number;evidence:Evidence;warning?:string}
 export interface Link {from:string;to:string;type:string}
 export interface Preview {ticket:string;preview:{method:string;nodes:Candidate[];edges:Link[];omitted:number}}
-export interface Import {filename:string;method:string;sources:{nodeId:number;name:string;source:Evidence}[]}
+export interface Import {ticket?:string;mine?:boolean;shared?:boolean;filename:string;method:string;sources:{nodeId:number;name:string;source:Evidence}[]}
 export async function get<T>(path:string){
   return (await request.get<unknown,{data:T}>(path)).data
 }

@@ -120,6 +120,67 @@ public class GradingResults {
         collect(tid,counts);
         return counts;
     }
+
+    record TaskCoverage(Map<Long,Map<String,BigDecimal>> nodes,int unlinkedConfirmed) {}
+
+    // Batch-read class roster and grading ledger once across all visible homework tasks to avoid N+1 queries.
+    Map<Long,TaskCoverage> coverageByTask(Long classId,List<LearningTask> homeworkTasks){
+        var result=new LinkedHashMap<Long,TaskCoverage>();
+        if(homeworkTasks==null||homeworkTasks.isEmpty())return result;
+        var filter=new GradebookService.Filter(null,"HOMEWORK",null,null,null,null,null,null,null,null);
+        var people=book.read(classId,filter,true).students();
+        Map<String,Map<Long,List<AiResult>>> byTask=new HashMap<>();
+        for(var r:ledger.entries(classId,homeworkTasks)){
+            if(r.getStudentId()==null)continue;
+            byTask.computeIfAbsent(r.getTargetType(),x->new HashMap<>())
+                .computeIfAbsent(r.getTargetId(),x->new ArrayList<>()).add(r);
+        }
+        Map<Long,Map<Long,GradebookService.Entry>> entriesByTask=new HashMap<>();
+        for(var student:people){
+            if(student.records()==null)continue;
+            for(var e:student.records())
+                entriesByTask.computeIfAbsent(e.taskId(),x->new HashMap<>()).put(student.studentId(),e);
+        }
+        for(var task:homeworkTasks){
+            var counts=new LinkedHashMap<Long,Map<String,BigDecimal>>();
+            int unlinkedConfirmed=0;
+            var taskEntries=entriesByTask.getOrDefault(task.getId(),Map.of());
+            var history=byTask.getOrDefault(target(task),Map.of());
+            for(var student:people){
+                var e=taskEntries.get(student.studentId());
+                if(e==null||e.submittedAt()==null||e.sourceId()==null||e.score()==null)continue;
+                boolean covered=false;
+                for(var event:history.getOrDefault(e.sourceId(),List.of())){
+                    if(!student.studentId().equals(event.getStudentId()))continue;
+                    var meta=data(event);
+                    if(!matches(meta,e.submittedAt()))continue;
+                    if(kind(event,"CONFIRMED")){
+                        if(meta.has("weighted")){
+                            var recorded=new HashSet<Long>();
+                            for(var k:meta.path("approved").path("knowledgePoints")){
+                                long node=k.path("knowledgeNodeId").asLong();
+                                if(node<=0||!recorded.add(node))continue;
+                                var grouped=counts.computeIfAbsent(node,x->new TreeMap<>());
+                                grouped.merge(k.path("coverageStatus").asText(),BigDecimal.ONE,BigDecimal::add);
+                                for(var code:CODES){
+                                    var score=meta.path("review").path("dimensions").path(code);
+                                    if(score.isNumber()){
+                                        grouped.merge(code,score.decimalValue(),BigDecimal::add);
+                                        grouped.merge(code+"Count",BigDecimal.ONE,BigDecimal::add);
+                                    }
+                                }
+                            }
+                            covered=!recorded.isEmpty();
+                        }
+                        break;
+                    }
+                }
+                if(!covered)unlinkedConfirmed++;
+            }
+            result.put(task.getId(),new TaskCoverage(counts,unlinkedConfirmed));
+        }
+        return result;
+    }
     private Stats collect(long tid,Map<Long,Map<String,BigDecimal>> counts){
         var task=ledger.scope().manage(tid);
         var filter=new GradebookService.Filter(null,null,tid,null,null,null,null,null,null,null);

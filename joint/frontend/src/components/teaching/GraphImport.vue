@@ -27,6 +27,7 @@ function existingLink(link:Link){
   return edges.value.some(e=>e.sourceNodeId===id(link.from)&&e.targetNodeId===id(link.to)&&e.relationType===link.type)
 }
 const chosen=computed(()=>picks.value.filter(n=>n.use))
+const flaggedCount=computed(()=>picks.value.filter(n=>n.warning).length)
 const catalog=computed(()=>teaching.course?.catalogNodes||[])
 const names:Record<string,string>={PREREQUISITE:'先修于',RELATED:'相关',CONTAINS:'包含'}
 function reset(){shareSources.value=false;ticket.value='';picks.value=[];links.value=[]}
@@ -55,8 +56,9 @@ async function extract(){
     const reused=new Set(result.preview.nodes.map(n=>n.reuse).filter(Boolean))
     const chapters=new Set(confirmed.value.filter(n=>reused.has(n.id)).map(n=>n.catalogNodeId))
     chapter.value=chapters.size===1?[...chapters][0]??undefined:undefined
-    picks.value=result.preview.nodes.map(n=>({...n,use:true,existingId:n.reuse,chapterId:chapter.value}))
-    links.value=result.preview.edges
+    picks.value=result.preview.nodes.map(n=>({...n,use:!n.warning,existingId:n.reuse,chapterId:chapter.value}))
+    const initialCodes=new Set(picks.value.filter(n=>n.use).map(n=>n.code))
+    links.value=result.preview.edges.filter(e=>initialCodes.has(e.from)&&initialCodes.has(e.to))
     document.querySelector('.cw-import .el-dialog__body')?.scrollTo(0,0)
   }finally{busy.value=false}
 }
@@ -120,6 +122,7 @@ async function save(){
         </el-select></div>
         <small v-if="chosen.some(n=>!n.existingId&&!n.chapterId)">请为新增知识点选择章节。命中多个章节或没有章节依据时不自动分配。</small>
         <el-alert v-if="omitted" type="warning" :closable="false" :title="omitted+' 项未在原文中找到，已排除'"/>
+        <el-alert v-if="flaggedCount" type="warning" :closable="false" :title="flaggedCount+' 项疑似代码符号，已默认取消勾选，请核对后再决定是否采用'"/>
         <article v-for="n in picks" :key="n.code">
           <div class="line">
             <el-checkbox v-model="n.use" :aria-label="'选用'+n.name"/>
@@ -130,6 +133,10 @@ async function save(){
             <el-select v-if="!n.existingId" v-model="n.chapterId" filterable placeholder="所属章节" aria-label="所属章节">
               <el-option v-for="c in catalog" :key="c.id" :label="c.title" :value="c.id"/>
             </el-select><el-tag v-else>复用 · 不改原点</el-tag>
+          </div>
+          <div v-if="n.warning" class="flag-row">
+            <el-tag type="warning" effect="plain" size="small">{{n.warning}}</el-tag>
+            <small>默认不勾选；确认为独立知识点后再勾选并核对名称</small>
           </div>
           <el-input v-if="n.use&&!n.existingId" v-model="n.description" type="textarea" autosize maxlength="1000" placeholder="知识点说明"/>
           <SourceExcerpt :label="n.evidence.location" :text="n.evidence.text" />
@@ -160,7 +167,7 @@ async function save(){
 .methods .el-radio-group{gap:5px 20px}.methods .el-radio{margin:0}
 .source-label{color:var(--el-color-primary);font-size:13px;margin-top:6px}
 .import-body{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;display:grid;gap:14px;color:#1e3e41}
-.spread,.matches,.edge,.line{display:flex;align-items:center;gap:10px;min-width:0}.spread{justify-content:space-between;flex-wrap:wrap}
+.spread,.matches,.edge,.line,.flag-row{display:flex;align-items:center;gap:10px;min-width:0}.spread{justify-content:space-between;flex-wrap:wrap}.flag-row{flex-wrap:wrap}
 .matches{flex-wrap:wrap}.edge .el-select:nth-child(2){max-width:122px}article{display:grid;gap:9px;border-bottom:1px solid #e2ebea;padding-bottom:14px}
 h3{margin:8px 0}small,span{color:#607579}
 @media(max-width:650px){.line,.edge{display:grid;grid-template-columns:auto minmax(0,1fr)}.line .el-select,.line .el-tag{grid-column:2}.edge{grid-template-columns:minmax(0,1fr) auto}.edge .el-select{grid-column:1}.edge>.el-icon{display:none}.edge button{grid-column:2;grid-row:2}.edge .el-select:nth-child(2){max-width:none}}

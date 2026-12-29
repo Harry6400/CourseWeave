@@ -70,4 +70,35 @@ class TeachingEvidenceTest {
             new Match(2,"另一个点",new Source("第1段","填充NAN缺失值"))),next,warnings);
         assertThat(String.join("",warnings)).contains("新版未找到原句","新版移至第2段");
     }
+
+    @Test void flagsSuspectedCodeSymbolsWithoutDroppingOrFalseAlarmingConcepts(){
+        assertThat(LessonExtraction.symbolWarning("count",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("night_temp",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("rowCount",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("df.shape",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("count += 1",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("count",12L)).isNull();
+        assertThat(LessonExtraction.symbolWarning("温室夜温",null)).isNull();
+        assertThat(LessonExtraction.symbolWarning("for循环",null)).isNull();
+        assertThat(LessonExtraction.symbolWarning("DataFrame",null)).isNull();
+        assertThat(LessonExtraction.symbolWarning("Left Join",null)).isNull();
+        assertThat(LessonExtraction.symbolWarning("pandas",null)).isNull();
+
+        var parser=new AiKnowledgeGraphService(null,null,null,null,null);
+        var engine=new LessonExtraction(null,parser,null){
+            @Override String engine(boolean useAi,String requested){return "AI 提取";}
+            @Override String model(String text,String eng){
+                return "{\"nodes\":["
+                    +"{\"code\":\"K1\",\"name\":\"温室夜温\",\"description\":\"夜间温度监测\",\"level\":0,\"parentCode\":null,\"difficulty\":\"基础\"},"
+                    +"{\"code\":\"K2\",\"name\":\"count\",\"description\":\"计数变量\",\"level\":0,\"parentCode\":null,\"difficulty\":\"基础\"}"
+                    +"],\"edges\":[]}";
+            }
+        };
+        var parts=List.of(new Source("第1段","温室夜温统计使用 count 记录低温次数。"));
+        var preview=engine.propose(new TeachingWorkspace.Snapshot(1,List.of(),List.of()),"greenhouse.md",parts,true,"","auto");
+        assertThat(preview.nodes()).hasSize(2);
+        assertThat(preview.nodes().get(0).warning()).isNull();
+        assertThat(preview.nodes().get(1).name()).isEqualTo("count");
+        assertThat(preview.nodes().get(1).warning()).contains("疑似代码符号");
+    }
 }

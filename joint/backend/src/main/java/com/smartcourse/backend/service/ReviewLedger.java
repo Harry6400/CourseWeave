@@ -54,6 +54,10 @@ public class ReviewLedger {
         return scope.manage(id);
     }
     List<AiResult> entries(LearningTask t){return rows.findByClassIdAndTargetTypeOrderByIdDesc(t.getClassId(),target(t));}
+    List<AiResult> entries(Long classId,Collection<LearningTask> list){
+        if(list==null||list.isEmpty())return List.of();
+        return rows.findByClassIdAndTargetTypeInOrderByIdDesc(classId,list.stream().map(ReviewLedger::target).toList());
+    }
     List<AiResult> entries(LearningTask t,long id,long student){
         return rows.findByClassIdAndTargetTypeAndTargetIdAndStudentIdOrderByIdDesc(t.getClassId(),target(t),id,student);
     }

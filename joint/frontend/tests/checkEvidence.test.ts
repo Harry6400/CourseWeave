@@ -67,3 +67,30 @@ it('uses the latest eligible round per learner, skipping absence and late answer
   expect(followUp(c,[a,b,c])).toMatchObject({count:3,missed:2,improved:1,late:1,still:'S #3',slipped:'S #1'})
   expect(confidenceGroups(c.learners).map(g=>g.people.length)).toEqual([2,1])
 })
+
+import {lessonChecks,stepDiagnostics} from '../src/components/teaching/checkEvidence'
+it('aggregates first-divergence step diagnostics and links reteach lessons to before/after checks',()=>{
+  const makeMark=(evidence:string):Mark=>({value:2,correct:false,confidence:'SURE',example:false,evidence})
+  const report:CheckSummary={
+    opened:'2026-12-20T10:00',enrolled:3,first:{submitted:3,correct:0},retest:{submitted:3,correct:0},
+    preview:{nodeId:10,node:'复合键',title:'补讲 · 复合键',stamp:'after-1',draft:{type:'PAIR',lessonKey:'lesson-reteach'}},
+    sourceCheck:'before-1',
+    learners:[
+      {studentId:1,name:'甲',retest:makeMark('第 2 步填了 1，预期 0，该步与「只按订单号匹配，忽略门店」一致，待追问')},
+      {studentId:2,name:'乙',retest:makeMark('第 2 步填了 1，预期 0，该步与「只按订单号匹配，忽略门店」一致，待追问')},
+      {studentId:3,name:'丙',retest:makeMark('第 4 步填了 5，预期 2，未命中预设误解，待追问')},
+    ]
+  }
+  const diag=stepDiagnostics(report)
+  expect(diag.stage).toBe('复测')
+  expect(diag.lines).toEqual([
+    '第 2 步 2 人（填了 1，预期 0 · 该步与「只按订单号匹配，忽略门店」一致）',
+    '第 4 步 1 人（填了 5，预期 2 · 未命中预设误解）'
+  ])
+  expect(diag.lines.join('')).not.toMatch(/甲|乙|丙/)
+
+  const before:CheckSummary={...report,opened:'2026-12-18T10:00',sourceCheck:undefined,
+    preview:{...report.preview,title:'首轮 · 复合键',stamp:'before-1',draft:{type:'PAIR',lessonKey:'lesson-1'}}}
+  expect(lessonChecks('lesson-reteach','before-1',[report,before])).toEqual({before,after:report})
+  expect(lessonChecks('lesson-upcoming','before-1',[before])).toEqual({before,after:undefined})
+})

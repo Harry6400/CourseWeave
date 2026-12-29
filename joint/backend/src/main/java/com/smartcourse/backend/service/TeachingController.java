@@ -5,6 +5,7 @@ import com.smartcourse.backend.entity.*;
 import com.smartcourse.backend.repository.*;
 import java.util.*;
 import java.time.*;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.*;
@@ -97,16 +98,44 @@ public class TeachingController {
             Map.of("sources",sources,"filename",preview.filename(),"method",preview.method()),null);
         return ApiResponse.success(result);
     }
+    public static final int MAX_SOURCES=50;
     @GetMapping("/sources")
     public ApiResponse<?> sources(){
         var teacher=ws.access.teacherId();
+        var courseId=ws.course.courseId();
+        var limit=PageRequest.of(0,MAX_SOURCES);
+        var own=ws.records.findByTeacherAndCourseAndKindAndDeletedFalseOrderByIdDesc(teacher,courseId,"IMPORT",limit);
+        var sharedKeys=new HashSet<String>();
+        if(!own.isEmpty()){
+            var keys=own.stream().map(r->r.recordKey).toList();
+            ws.records.findByTeacherAndCourseAndKindAndRecordKeyInAndDeletedFalse(teacher,courseId,"COURSE_SOURCE",keys)
+                .forEach(r->sharedKeys.add(r.recordKey));
+        }
         var result=new ArrayList<Object>();
-        ws.mine(teacher,"IMPORT").forEach(r->result.add(body(r)));
+        for(var r:own){
+            var item=new LinkedHashMap<String,Object>();
+            if(body(r) instanceof Map<?,?> m)m.forEach((k,v)->item.put(String.valueOf(k),v));
+            item.put("ticket",r.recordKey);
+            item.put("mine",true);
+            item.put("shared",sharedKeys.contains(r.recordKey));
+            result.add(item);
+        }
         if(!ws.rooms(teacher).isEmpty()){
-            ws.records.findByCourseAndKindAndDeletedFalseOrderByIdDesc(ws.course.courseId(),"COURSE_SOURCE")
-                .stream().filter(r->!teacher.equals(r.teacher)).forEach(r->result.add(body(r)));
+            ws.records.findByCourseAndKindAndTeacherNotAndDeletedFalseOrderByIdDesc(courseId,"COURSE_SOURCE",teacher,limit)
+                .forEach(r->result.add(body(r)));
         }
         return ApiResponse.success(result);
+    }
+    @DeleteMapping("/sources/{ticket}/share")
+    @Transactional
+    public ApiResponse<Void> unshare(@PathVariable String ticket){
+        ws.binding.lock();
+        var teacher=ws.access.teacherId();
+        var row=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"COURSE_SOURCE",ticket)
+            .filter(r->!r.getDeleted())
+            .orElseThrow(()->new BusinessException(404,"未找到可撤回的共享记录"));
+        row.setDeleted(true);
+        return ApiResponse.success();
     }
     public record Location(Long resourceId,String fileVersion,List<Match> matches) {}
     @PostMapping("/locations/{resourceId}")

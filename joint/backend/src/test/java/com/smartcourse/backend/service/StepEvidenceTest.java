@@ -47,4 +47,32 @@ class StepEvidenceTest {
         assertThat(TraceExercises.run("DICT",List.of(4,7,4)).distinct()).isFalse();
         assertThat(new Attempt(new Mark(1,true,"UNSURE","",false,null,null,null),null,null).stage()).isEqualTo("SUPPORT");
     }
+
+    @Test void traceDistinctChecksPairwiseErrorsAndBoundaryTriggers(){
+        // Error models colliding on final value must be rejected even if neither equals the correct answer.
+        assertThat(TraceExercises.run("LIST",List.of(3,1,0)).distinct()).isFalse();
+        assertThat(TraceExercises.run("LIST",List.of(4,7,0)).distinct()).isTrue();
+        assertThat(TraceExercises.run("DICT",List.of(4,7,4,4)).distinct()).isFalse();
+        assertThat(TraceExercises.run("DICT",List.of(4,7,4,4,4)).distinct()).isTrue();
+        assertThat(TraceExercises.run("DICT",List.of(3,2,5,3)).distinct()).isTrue();
+        // PAIR must trigger both cross-shop conflict and multi-refund on the same order.
+        assertThat(TraceExercises.run("PAIR",List.of(1111,-2111,-1111)).distinct()).isFalse();
+        assertThat(TraceExercises.run("PAIR",List.of(1111,-1111,-1111)).distinct()).isFalse();
+        assertThat(TraceExercises.run("PAIR",List.of(1111,-2111,-1111,-1111)).distinct()).isTrue();
+    }
+
+    @Test void traceExplainPinpointsFirstDivergenceAndStepMisconception(){
+        var orders=List.of(1111,-2111,-1111,-1111);
+        // Partial mismatch: ignored shop at step 2, then deviated again at step 4.
+        var partial=evaluateSteps("PAIR",orders,List.of(0,1,2,2));
+        assertThat(partial.correct()).isFalse();
+        assertThat(partial.evidence()).contains("第 2 步填了 1，预期 0","只按订单号匹配，忽略门店");
+        // Unmatched arithmetic slip at step 4.
+        var slip=evaluateSteps("PAIR",orders,List.of(0,0,1,5));
+        assertThat(slip.correct()).isFalse();
+        assertThat(slip.evidence()).contains("第 4 步填了 5，预期 2","未命中预设误解");
+        // LIST step-level match even when full trajectory does not equal preset error.
+        var listPartial=evaluateSteps("LIST",List.of(4,7,0),List.of(4,7,1));
+        assertThat(listPartial.evidence()).contains("第 3 步填了 1，预期 4","记录列表长度");
+    }
 }

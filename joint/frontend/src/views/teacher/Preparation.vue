@@ -20,7 +20,7 @@ import { getResources,type CourseResource } from '../../api/resources'
 import request from '../../api/request'
 import PracticeNext from '../../components/teacher/PracticeNext.vue'
 import ActivityNotes from '../../components/teaching/ActivityNotes.vue'
-import {focus,recentEvidence,reviewChecks,type CheckSummary} from '../../components/teaching/checkEvidence'
+import {focus,lessonChecks,recentEvidence,reviewChecks,stepDiagnostics,type CheckSummary} from '../../components/teaching/checkEvidence'
 import ClassroomChecks from '../../components/teaching/ClassroomChecks.vue'
 import LessonPlanner from '../../components/teaching/LessonPlanner.vue'
 import { get,post,studio,type Evidence,type Lesson,type Row } from '../../api/teaching'
@@ -85,6 +85,7 @@ function edit(row?:Row,n?:Pick<MasteryMetric,'id'|'name'>,source?:CheckSummary){
     report?.preview.draft.type==='POSITIVE' && report.retest.submitted>report.retest.correct
       ?'先逐项判断是否大于零，再给出正确的真假序列让学生计数。判断错就核对比较条件，判断对但计数错就追踪每轮累加。'
       :report?focus(report):undefined,
+    ...(report?stepDiagnostics(report).lines.map(l=>'首偏步诊断 · '+l):[]),
     evidence?.node.sharedQuestions?'同题涉及多个知识点，先分开提问。':undefined,
     source?undefined:evidence?.questions[0]?.stem?.slice(0,220),
     '4 分钟 · '+(material?material.title+' '+positions.value[material.id]?.location+'，':'')+'逐步展示解法，对照最初的预测。',
@@ -134,7 +135,10 @@ function judgment(n:MasteryMetric){
   if((n.distinctQuestions??2)<n.stats.questionCount)return '重复题号'
   return n.stats.small?'样本较少':n.stats.weak?'建议补讲':'—'
 }
-const metrics=computed(()=>reports.value?.nodes.filter(n=>n.stats.valid||latest.value.has(n.id)||coverage(historyData.value,n.id).total).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
+const metrics=computed(()=>reports.value?.nodes.filter(n=>{
+  const hw=coverage(historyData.value,n.id)
+  return n.stats.valid||latest.value.has(n.id)||hw.total||hw.manual||hw.classManual
+}).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
 const evidenceWidth=useTableWidth(useListTable(task,room))
 const weak=computed(()=>metrics.value.filter(n=>attention(n)))
 const byTime=computed(()=>[...lessons.value].sort((a,b)=>a.lesson.start.localeCompare(b.lesson.start)))
@@ -271,6 +275,10 @@ async function remove(r:Row){
             <p v-if="r.lesson.note">{{r.lesson.note}}</p>
           </div>
           <div class="lesson-actions">
+            <template v-for="linked in [lessonChecks(r.key,r.lesson.sourceCheck,classroom)]" :key="r.key+'-checks'">
+              <el-button v-if="linked.after" link type="primary" @click="showReport(linked.after)">{{r.lesson.sourceCheck?'前后对照':'查看反馈'}}</el-button>
+              <el-button v-else-if="linked.before" link type="primary" @click="showReport(linked.before)">补讲前练习</el-button>
+            </template>
             <el-button v-if="r.lesson.nodeId && !pivot" link type="primary" @click="go('checks',r.key)">课堂练习</el-button>
             <el-button text :icon="EditPen" aria-label="调整课次" title="调整课次" @click="edit(r)"/><el-button text :icon="Delete" aria-label="取消课次" title="取消课次" @click="remove(r)"/></div>
         </article>

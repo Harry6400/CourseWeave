@@ -17,8 +17,13 @@ beforeEach(()=>{
   authState.user={id:41001,username:'demoTeacher',realName:'演示教师',userType:'TEACHER'}
 })
 it('counts reviewed submissions by node, keeping unknowns separate and averaging dimensions by report',()=>{
-  expect(coverage(history,5)).toMatchObject({total:4,weak:2,unknown:1,correct:1,dimensions:['内容相关性 77.0（3 份）']})
+  expect(coverage(history,5)).toMatchObject({total:4,weak:2,unknown:1,correct:1,manual:0,classManual:0,dimensions:['内容相关性 77.0（3 份）']})
   expect(coverage(history,8).total).toBe(0)
+  const withManual:ClassEvidence={...history,manualConfirmed:3,manualByNode:{5:2,9:1}}
+  expect(coverage(withManual,5)).toMatchObject({total:4,manual:2,classManual:0})
+  expect(coverage(withManual,8)).toMatchObject({total:0,manual:0,classManual:0})
+  const untagged:ClassEvidence={...history,manualConfirmed:2,manualByNode:{}}
+  expect(coverage(untagged,8)).toMatchObject({total:0,manual:0,classManual:2})
 })
 it('blocks both matching question ids and duplicate normalized stems',()=>{
   const accept=unseen(history)

@@ -3,7 +3,9 @@ import { useRouter } from 'vue-router'
 import EvidenceBoard from '../../teaching/EvidenceBoard.vue'
 import SourceExcerpt from '../../shared/SourceExcerpt.vue'
 import { computed, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Close, Right } from '@element-plus/icons-vue'
+import http from '../../../api/request'
 import { getKnowledgeAssociations, type KnowledgeAssociations, type KnowledgeNodeRecord as Node } from '../../../api/knowledge'
 import { useCourseKnowledge, chapterTitle } from '../../../stores/knowledgeHub'
 import { teaching } from '../../../stores/teaching'
@@ -30,7 +32,14 @@ watch(()=>props.node.id,async()=>{
   sources.value=[]
   try {sources.value=await get<Import[]>(studio+'/sources')} catch { /* associations still work */ }
 },{immediate:true})
-const references=computed(()=>sources.value.flatMap(r=>r.sources.filter(s=>s.nodeId===props.node.id).map(s=>({...s,filename:r.filename}))))
+const references=computed(()=>sources.value.flatMap(r=>r.sources.filter(s=>s.nodeId===props.node.id).map(s=>({...s,filename:r.filename,ticket:r.ticket,mine:r.mine,shared:r.shared}))))
+async function revokeShare(ticket?:string){
+  if(!ticket)return
+  if(!await ElMessageBox.confirm('撤回后，同课程其他教师将不再看到该批课件的出处摘录，本人记录保留。','撤回出处共享？').then(()=>true,()=>false))return
+  await http.delete(studio+'/sources/'+encodeURIComponent(ticket)+'/share')
+  sources.value=sources.value.map(r=>r.ticket===ticket?{...r,shared:false}:r)
+  ElMessage.success('已撤回共享')
+}
 const tab = ref('relations')
 const category = ref<keyof KnowledgeAssociations>('questions')
 const records = ref<KnowledgeAssociations>()
@@ -71,7 +80,10 @@ watch(() => props.node, (node, previous) => {
       <p class="chapter">{{ node.catalogNodeId ? chapterTitle(node.catalogNodeId) : '待补充章节' }}</p>
       <el-button v-if="node.status==='CONFIRMED' && node.catalogNodeId" link type="primary" :disabled="!teaching.classId" @click="plan">{{teaching.classId?'用此知识点备课':'请先选班再备课'}}</el-button>
       <p v-if="node.description" class="description">{{ node.description }}</p>
-      <SourceExcerpt v-for="(item,i) in references" :key="i" :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
+      <div v-for="(item,i) in references" :key="i" class="source-item">
+        <SourceExcerpt :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
+        <el-button v-if="item.mine && item.shared && item.ticket" link type="primary" size="small" @click="revokeShare(item.ticket)">撤回共享</el-button>
+      </div>
       <EvidenceBoard v-if="teaching.classId && node.status==='CONFIRMED'" :room="teaching.classId" :node="node.id"/>
       <p v-else-if="!teaching.classId" class="meta">选择一个教学班可查看本班教学证据。</p>
       <section class="counts" aria-label="教学关联统计">
@@ -131,6 +143,7 @@ p { margin: 0; line-height: 1.65; overflow-wrap: anywhere }
 .meta, .chapter { font-size: 13px; color: #526e74 }
 .meta { margin: 2px 0 }
 .description { margin: 12px 0 16px }
+.source-item { display: grid; gap: 4px; margin-bottom: 6px; justify-items: start }
 button:not(.el-button) { color: #086d62; padding: 0; border: 0; background: transparent; font-size: 13px; overflow-wrap: anywhere }
 button:not(.el-button):hover { text-decoration: underline; text-underline-offset: 3px }
 .counts { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 -4px 10px; background: #f1f8f7; border-radius: 6px; padding: 12px 2px }

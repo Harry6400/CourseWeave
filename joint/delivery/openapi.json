@@ -12610,7 +12610,7 @@
           }
         ],
         "summary": "提取本批候选",
-        "description": "教师。batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 成功响应 data 为ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence。票据有效两小时。ai=false 可传 batch=-1 本地核对全文。"
+        "description": "教师。batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 成功响应 data 为ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence 及可选 warning（疑似代码符号提醒）。票据有效两小时。ai=false 可传 batch=-1 本地核对全文。"
       }
     },
     "/api/teacher/teaching/locations/{resourceId}": {
@@ -13845,7 +13845,74 @@
         ],
         "parameters": [],
         "summary": "回查已采用批次",
-        "description": "教师。可读本人已采用记录。 成功响应 data 为批次数组，每项含 ids、filename、method、version、decision 和 sources[]（nodeId、name、source）。也可读取同课教师明确共享的文件名、方法与出处。"
+        "description": "教师。可读本人最近 50 批已采用记录（含 ticket、mine、shared 标记）以及同课教师明确共享的最近 50 批出处。 成功响应 data 为批次数组，本人批次含 ids、filename、method、version、decision、ticket、mine、shared 和 sources[]（nodeId、name、source），同课共享批次含 filename、method 与 sources[]。"
+      }
+    },
+    "/api/teacher/teaching/sources/{ticket}/share": {
+      "delete": {
+        "tags": [
+          "teaching-controller"
+        ],
+        "operationId": "unshare",
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "撤回出处共享",
+        "description": "原导入教师撤回指定 ticket 批次对同课程教师的出处共享，本人已采用记录保留；无权限或未共享返回 404。"
       }
     },
     "/api/teacher/teaching/locations": {
@@ -14584,7 +14651,7 @@
           }
         },
         "summary": "本班作业覆盖与已用试题",
-        "description": "本班管理教师按当前提交的已确认记录统计，unavailable 表示不可读的试卷快照数。",
+        "description": "本班管理教师按当前提交的已确认记录统计；unavailable 表示不可读的试卷快照数，manualConfirmed 为全班人工已确认但未关联知识点覆盖的作业份数，manualByNode 按任务关联知识点统计对应份数。",
         "security": [
           {
             "bearerAuth": []
@@ -22081,6 +22148,17 @@
           "unavailable": {
             "type": "integer",
             "format": "int32"
+          },
+          "manualConfirmed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "manualByNode": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
