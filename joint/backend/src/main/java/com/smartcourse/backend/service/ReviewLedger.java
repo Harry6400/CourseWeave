@@ -70,13 +70,13 @@ public class ReviewLedger {
         return subtotal;
     }
     // Teacher-only projection. Never copy the private discussion into an approved suggestion.
-    static List<Map<String,Object>> rounds(List<AiResult> entries,String version,boolean forModel){
+    static List<Map<String,Object>> rounds(List<AiResult> entries,Set<String> compatible,boolean forModel){
         var rounds=new ArrayList<Map<String,Object>>();
         for(var row:entries){
             if(forModel&&kind(row,"REJECTED"))break;
             if(!kind(row,"SUGGESTED"))continue;
             var meta=data(row);
-            if(!version.equals(meta.path("version").asText()))continue;
+            if(!compatible.contains(meta.path("version").asText()))continue;
             var value=meta.path("value");
             var score=suggestionScore(value);
             if(score==null)continue;

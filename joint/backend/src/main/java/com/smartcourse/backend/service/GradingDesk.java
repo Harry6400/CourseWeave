@@ -27,13 +27,13 @@ public class GradingDesk {
             ExamAttemptRepository attempts,TransactionTemplate tx,@Value("${file.upload-dir:uploads}") String uploads){
         this.ledger=ledger;this.engine=engine;this.submissions=submissions;this.attempts=attempts;this.tx=tx;this.uploads=uploads;
     }
-    record Work(LearningTask task,long id,long student,GradingEngine.Input input,String version,String revision,
+    record Work(LearningTask task,long id,long student,GradingEngine.Input input,String version,Set<String> compatible,String revision,
                 String occurrence,String submission,String attachment,String warning,boolean confirmed,List<AiResult> entries){
         boolean exam(){return input.scene()==AiScene.EXAM;}
         AiResult latest(String event){return entries.stream().filter(r->kind(r,event)).findFirst().orElse(null);}
         AiResult suggestion(){
             var row=latest("SUGGESTED");
-            if(row==null||!version.equals(data(row).path("version").asText()))return null;
+            if(row==null||!compatible.contains(data(row).path("version").asText()))return null;
             var rejected=latest("REJECTED");
             return rejected!=null&&rejected.getId()>row.getId()?null:row;
         }
@@ -96,10 +96,21 @@ public class GradingDesk {
         var history=ledger.entries(task,id,uid);
         var material=map(AiOutput.object(input.context()));
         material.remove("weights");
-        String version=digest(List.of(submitted,material,input.prompt(),engine.provider(input),engine.model(input),warning));
+        // Provider selection is provenance, not part of the student's work. Verify old
+        // digests against the current evidence and the recorded generation route.
+        String version=digest(List.of(submitted,material,input.prompt(),warning));
+        Set<String> compatible=new HashSet<>();
+        compatible.add(version);
+        compatible.add(digest(List.of(submitted,material,input.prompt(),engine.provider(input),engine.model(input),warning)));
+        for(var event:history){
+            var meter=data(event).path("meter");
+            if(meter.path("provider").isTextual() && meter.path("model").isTextual())
+                compatible.add(digest(List.of(submitted,material,input.prompt(),meter.get("provider").asText(),
+                    meter.get("model").asText(),warning)));
+        }
         long last=history.stream().filter(r->!kind(r,"FAILED")).mapToLong(AiResult::getId).max().orElse(0);
         String revision=digest(List.of(version,rubric.version(),formal,last,task.getStatus()));
-        return new Work(task,id,uid,input,version,revision,occurrence,submitted,attachment,warning,confirmed,history);
+        return new Work(task,id,uid,input,version,Set.copyOf(compatible),revision,occurrence,submitted,attachment,warning,confirmed,history);
     }
     static List<QuestionInput> questions(ExamMarking.Paper paper,ExamAttempt attempt,Rubric rubric){
         try{
@@ -155,7 +166,7 @@ public class GradingDesk {
         var rows=w.entries;
         var suggestion=current(w);
         var latest=rows.stream().filter(r->!kind(r,"FAILED")).findFirst().orElse(null);
-        boolean expired=latest!=null&&!w.version.equals(data(latest).path("version").asText());
+        boolean expired=latest!=null&&!w.compatible.contains(data(latest).path("version").asText());
         String state="GRADED".equals(w.task.getStatus())?"PUBLISHED":w.confirmed?"CONFIRMED":expired?"STALE":
             latest!=null&&kind(latest,"REJECTED")?"REJECTED":!suggestion.isEmpty()?"SUGGESTED":
             !rows.isEmpty()&&kind(rows.get(0),"FAILED")?"FAILED":"PENDING";
@@ -163,12 +174,12 @@ public class GradingDesk {
         view.put("rubric",w.input.rubric());view.put("blocks",w.input.blocks());view.put("scope",w.input.scope());
         view.put("aiConfigured",w.input.local() || engine.router.configured(w.input.scene()));
         view.put("warning",w.warning);view.put("suggestion",suggestion);
-        view.put("rounds",rounds(rows,w.version,false));
+        view.put("rounds",rounds(rows,w.compatible,false));
         // New AI suggestions do not replace a teacher's saved work or inherit consent to share it.
         var lastReview=rows.stream().filter(r->kind(r,"DRAFT")||kind(r,"CONFIRMED")||kind(r,"REJECTED")).findFirst().orElse(null);
         if(!w.confirmed&&lastReview!=null&&kind(lastReview,"DRAFT")){
             var draft=data(lastReview);
-            if(w.version.equals(draft.path("version").asText())&&w.input.rubric().version()==draft.path("rubric").path("version").asLong()){
+            if(w.compatible.contains(draft.path("version").asText())&&w.input.rubric().version()==draft.path("rubric").path("version").asLong()){
                 var review=map(draft.path("review"));
                 if(!Objects.equals(draft.path("review").path("suggestionId").asLong(0),suggestion.getOrDefault("suggestionId",0L))){
                     review.remove("suggestionId");
@@ -180,7 +191,7 @@ public class GradingDesk {
         if(w.confirmed&&w.latest("CONFIRMED")!=null&&w.occurrence.equals(data(w.latest("CONFIRMED")).path("submittedAt").asText()))
             view.put("confirmed",map(data(w.latest("CONFIRMED")).path("review")));
         view.put("history",rows.stream().limit(40).map(r->Map.of("id",r.getId(),"time",r.getCreatedAt(),"state",r.getStatus(),
-            "current",w.version.equals(data(r).path("version").asText()),"teacherId",r.getReviewedBy())).toList());
+            "current",w.compatible.contains(data(r).path("version").asText()),"teacherId",r.getReviewedBy())).toList());
         return view;
     }
     public Map<String,Object> history(long tid,long id,long event){
@@ -227,7 +238,7 @@ public class GradingDesk {
             if(!w.warning.isEmpty())throw new BusinessException(422,w.warning);
             if(w.input.max()==null||w.input.max().signum()<=0)throw bad("请检查任务满分");
             running.put(key,"GENERATING");
-            var input=request==null?w.input:GradingEngine.interactive(w.input,note,rounds(w.entries,w.version,true));
+            var input=request==null?w.input:GradingEngine.interactive(w.input,note,rounds(w.entries,w.compatible,true));
             var result=engine.run(input,m->measured[0]=m);
             var value=new LinkedHashMap<>(result.value());
             var reply=value.remove("teacherReply");

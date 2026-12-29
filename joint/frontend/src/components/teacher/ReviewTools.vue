@@ -32,7 +32,7 @@ async function save(){
 </script>
 <template>
   <el-button link type="primary" @click="config=JSON.parse(JSON.stringify(desk.rubric))">评分标准</el-button>
-  <el-button link type="primary" @click="history=true;record=undefined">批改历史</el-button>
+  <el-button link type="primary" @click="history=true;record=undefined;if(desk.history.length) inspect(desk.history[0]!.id)">批改历史</el-button>
   <el-dialog :model-value="!!config" width="min(620px,94vw)" append-to-body class="editor-dialog" title="任务评分标准" @close="config=undefined">
     <GradingRubric v-if="config" v-model="config" :questions="questions" scope/>
     <ContextNote style="margin-block:12px">适用于本任务所有提交。仅调整权重会重新换算建议分，已确认的分数保持不变。</ContextNote>
@@ -40,6 +40,7 @@ async function save(){
   </el-dialog>
   <el-drawer class="review-drawer" v-model="history" @closed="ticket++;selectedEvent=undefined" title="批改历史" size="min(520px,96vw)" append-to-body>
     <ListEmpty v-if="!desk.history.length" title="尚无复核记录" />
+    <p v-if="selectedEvent && !desk.history.find(h=>h.id===selectedEvent)?.current">历史版本，仅供对照，不会自动套用到当前提交。</p>
     <article v-if="record">
       <strong v-if="record.meter">处理用时 {{(record.meter.millis/1000).toFixed(1)}} 秒</strong>
       <p v-if="record.rubric">{{record.rubric.template}} · 版本 {{record.rubric.version}}</p>
@@ -51,7 +52,7 @@ async function save(){
       <p v-for="q in record.value?.questions" :key="q.questionId">题目 {{q.questionId}} · {{q.score}} 分　{{q.comment}}</p>
     </article>
     <button class="event" type="button" :aria-pressed="h.id===selectedEvent" v-for="h in desk.history" :key="h.id" @click="inspect(h.id)">
-      <b>{{states[h.state]}} {{h.current?'':'· 历史版本'}}</b>
+      <b>{{states[h.state] || '复核记录'}} {{h.current?'':'· 历史版本'}}</b>
       <span>{{h.time.replace('T',' ').slice(0,19)}} · 教师 {{h.teacherId}}</span>
     </button>
   </el-drawer>

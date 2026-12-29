@@ -223,6 +223,25 @@ class ReviewLedgerIntegrationTest {
         assertThrows(BusinessException.class,()->local.generateForTeacher(tid,id,true,null));
         assertEquals(1,calls.size());
     }
+    @Test void routeChangePreservesVerifiedLegacyDraftButNotChangedSubmission(){
+        var w=desk.read(tid,id);
+        var material=ReviewLedger.map(AiOutput.object(w.input().context()));
+        material.remove("weights");
+        var legacy=GradingDesk.digest(List.of(w.submission(),material,w.input().prompt(),"DIFY","past",w.warning()));
+        var value=GradingRules.report(GradingRulesTest.reportJson(),w.input().rubric(),w.input().max(),w.input().blocks(),Map.of(),"正文");
+        var event=ledger.add(task,id,sid,"SUGGESTED",Map.of("version",legacy,"submittedAt",w.occurrence(),
+            "rubric",w.input().rubric(),"value",value,"meter",new AiRouter.Meter("DIFY","past",1,null)));
+        ledger.add(task,id,sid,"DRAFT",Map.of("version",legacy,"rubric",w.input().rubric(),"review",review(event.getId(),null)));
+        var view=desk.details(tid,id);
+        assertEquals("SUGGESTED",view.get("state"));
+        assertNotNull(view.get("draft"));
+        assertEquals(1,((List<?>)view.get("rounds")).size());
+        assertNull(submission.getScore());
+        submission.setSubmitText("不同正文");desk.submissions.saveAndFlush(submission);
+        assertEquals("STALE",desk.details(tid,id).get("state"));
+        assertNull(desk.details(tid,id).get("draft"));
+        assertNotNull(desk.history(tid,id,event.getId()).get("value"));
+    }
     @Test void reuseDraftRejectAndResubmit(){
         long first=suggestion();
         assertEquals(first,desk.advice(tid,id,false,false).get("suggestionId"));
