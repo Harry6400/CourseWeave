@@ -5700,7 +5700,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": {}
+                "additionalProperties": {},
+                "properties": {
+                  "includePublic": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "加入本课无班级限定的只读公共题。个人题权限不变。"
+                  }
+                }
               }
             }
           },
@@ -10682,7 +10689,8 @@
               }
             }
           }
-        }
+        },
+        "description": " 节点支持 singleTaskAlert、distinctQuestions、sharedQuestions、sameEvidence，课堂练习另查 checks。"
       }
     },
     "/api/mastery/nodes/{nodeId}": {
@@ -12881,7 +12889,7 @@
           }
         ],
         "parameters": [],
-        "description": "教师。file 为可提取文字的 PDF、PPTX、DOCX、TXT、MD、PY、CSV，20 MB 以内，PDF 最多 150 页。正文与定位标记合计不超过 240000 字符。SRT/VTT 最多 4 MB。仅预检，不改图谱。 成功响应 data 为version、batches[]（first、last、excerpt）、matches[]（id、name、evidence.location、evidence.text）、courseConfigured、difyConfigured。localModel 固定为 false。",
+        "description": "教师。file 为可提取文字的 PDF、PPTX、DOCX、TXT、MD、PY、CSV，20 MB 以内，PDF 最多 150 页。正文与定位标记合计不超过 240000 字符。SRT/VTT 最多 4 MB。仅预检，不改图谱。 成功响应 data 为version、batches[]（first、last、excerpt）、matches[]（id、name、evidence.location、evidence.text）、courseConfigured、difyConfigured。localModel 固定为 false。 matches 每个点至多另有两条 alternatives，教师从中选择一条作为 evidence。",
         "summary": "预检课件与资源"
       }
     },
@@ -13018,7 +13026,7 @@
           }
         ],
         "summary": "读取课堂反馈",
-        "description": "教师。仅本班。提示后答对和复测不计入正式成绩。 成功响应 data 为报告数组，含 preview、opened、closed、enrolled、first、support、retest、recovered、missedAgain、alternativeAnswers、unanswered、examples、feedback。"
+        "description": "教师。仅本班。提示后答对和复测不计入正式成绩。 成功响应 data 为报告数组，含 preview、opened、closed、enrolled、first、support、retest、recovered、missedAgain、alternativeAnswers、unanswered、examples、feedback。 learners 仅向本班教师返回在班名单与每轮证据。未作答和跳过的轮次无记录。"
       },
       "post": {
         "tags": [
@@ -13265,7 +13273,7 @@
         ],
         "parameters": [],
         "summary": "反例验题",
-        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。"
+        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。 JOIN 每题必须同时包含零匹配和重复匹配。"
       }
     },
     "/api/teacher/teaching/changes/preview": {
@@ -13323,7 +13331,7 @@
         ],
         "parameters": [],
         "summary": "预览调课或资源换版",
-        "description": "教师。同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。 成功响应 data 为stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition。"
+        "description": "教师。同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。 成功响应 data 为stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition。 warnings 逐项提示原版已确认引用在新版中的位置与失效风险。"
       }
     },
     "/api/teacher/teaching/changes/confirm": {
@@ -13448,7 +13456,7 @@
           }
         ],
         "summary": "提交本轮作答",
-        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。"
+        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。 JOIN 网页提交 outputRows 和总行数，两项都对才算正确。仅数值记录不推断错因。"
       }
     },
     "/api/knowledge/v1/assistant/reviews/{id}/paper": {
@@ -14020,7 +14028,7 @@
           }
         ],
         "summary": "读取本人的课堂练习",
-        "description": "学生本人。仅限本人所在教学班。未完成的已关闭练习不再返回。 成功响应 data 为StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback。"
+        "description": "学生本人。仅限本人所在教学班。未完成的已关闭练习不再返回。 成功响应 data 为StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback。 未完成 JOIN 返回当前题 matches，按左表顺序展示。"
       }
     },
     "/api/knowledge/v1/assistant/version": {
@@ -19653,6 +19661,23 @@
           },
           "advice": {
             "type": "string"
+          },
+          "singleTaskAlert": {
+            "type": "boolean"
+          },
+          "distinctQuestions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sharedQuestions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sameEvidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -21431,6 +21456,17 @@
           "example": {
             "type": "boolean",
             "description": "希望老师再举一个例子"
+          },
+          "outputRows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "minItems": 2,
+            "maxItems": 8,
+            "description": "仅 JOIN，按左表顺序填写每行输出条数，与 matches 等长。旧客户端可省略。"
           }
         },
         "required": [
@@ -21509,6 +21545,13 @@
           },
           "feedback": {
             "type": "string"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
@@ -21771,6 +21814,12 @@
           },
           "feedback": {
             "type": "string"
+          },
+          "learners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassroomChecks.Learner"
+            }
           }
         }
       },
@@ -21797,6 +21846,58 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.ClassroomChecks.Learner": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "first": {
+            "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassroomChecks.Mark"
+          },
+          "support": {
+            "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassroomChecks.Mark"
+          },
+          "retest": {
+            "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassroomChecks.Mark"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.ClassroomChecks.Mark": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "example": {
+            "type": "boolean"
+          },
+          "outputRows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "evidence": {
+            "type": "string"
           }
         }
       }

@@ -185,7 +185,7 @@ POST /api/teacher/teaching/inspect
 | 权限 | 教师 |
 | 请求体 | multipart/form-data · file 必填，二进制文件 |
 | 调用条件 | file 为可提取文字的 PDF、PPTX、DOCX、TXT、MD、PY、CSV，20 MB 以内，PDF 最多 150 页。正文与定位标记合计不超过 240000 字符。SRT/VTT 最多 4 MB。仅预检，不改图谱。 |
-| 成功响应 | version、batches[]（first、last、excerpt）、matches[]（id、name、evidence.location、evidence.text）、courseConfigured、difyConfigured。localModel 固定为 false |
+| 成功响应 | version、batches[]（first、last、excerpt）、matches[]（id、name、evidence.location、evidence.text、alternatives[]）、courseConfigured、difyConfigured。localModel 固定为 false |
 
 ### 提取本批候选
 POST /api/teacher/teaching/preview
@@ -311,7 +311,7 @@ POST /api/teacher/teaching/checks/preview
 | --- | --- |
 | 权限 | 教师 |
 | 请求体 | JSON · classId 整数、lessonKey 字符串、revision 整数、taskId 整数、type 字符串、first 整数[]、retest 整数[] |
-| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 |
+| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数，首题和复测各须包含 0 和大于 1 的数。 |
 | 成功响应 | stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative |
 
 ### 开放课堂练习
@@ -332,7 +332,7 @@ GET /api/teacher/teaching/checks
 | 权限 | 教师 |
 | 查询参数 | classId* 整数 |
 | 调用条件 | 仅本班。提示后答对和复测不计入正式成绩。 |
-| 成功响应 | 报告数组，含 preview、opened、closed、enrolled、first、support、retest、recovered、missedAgain、alternativeAnswers、unanswered、examples、feedback |
+| 成功响应 | 报告数组，含 preview、opened、closed、enrolled、first、support、retest、recovered、missedAgain、alternativeAnswers、unanswered、examples、feedback、learners（在班学生和三轮作答） |
 
 ### 更新课堂讲评
 POST /api/teacher/teaching/checks/{id}/feedback
@@ -537,7 +537,7 @@ POST /api/questions/export
 ## 第八章  试卷与自动组卷
 先求解再保存试卷。优先约束题型数量、分值、知识点、排除项与难度。feasible=false 时向教师展示 reason 和 messages，禁止按成功处理。规则算法与 AI 组卷是独立入口。
 
-POST /api/papers/ai-generate 由模型提出候选题号顺序，规则求解器核对题型、难度和必选知识点，分值精确到 0.01 分。成功保存试卷后仍须单独发布。限流返回 429，不自动重试。
+POST /api/papers/ai-generate 可传 includePublic=true 加入本课程只读公共题，默认仅个人题。由模型提出候选题号顺序，规则求解器核对题型、难度和必选知识点，分值精确到 0.01 分。成功保存试卷后仍须单独发布。限流返回 429，不自动重试。
 
 ### 规则组卷
 POST /api/papers/generation
@@ -1163,7 +1163,7 @@ GET /api/student/checks
 | 权限 | 学生本人 |
 | 查询参数 | classId* 整数 |
 | 调用条件 | 仅限本人所在教学班。未完成的已关闭练习不再返回。 |
-| 成功响应 | StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback |
+| 成功响应 | StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback、matches（JOIN 当前输入） |
 
 ### 提交本轮作答
 POST /api/student/checks/{id}/answers
@@ -1172,11 +1172,15 @@ POST /api/student/checks/{id}/answers
 | --- | --- |
 | 权限 | 学生本人 |
 | 路径必填 | id 字符串 |
-| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔 |
+| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔、outputRows 可选整数数组（JOIN 逐行输出 0 到 99） |
 | 调用条件 | stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 |
 | 成功响应 | 新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交 |
 
 ## 第十八章  典型调用示例
+
+### 分来源核对学情
+
+GET /api/mastery 的 nodes 新增 singleTaskAlert（单次失分）、distinctQuestions（不同题号数）、sharedQuestions（多标签题次）、sameEvidence（考题相同的其他节点）。课堂练习按 classId、nodeId 单独关联，不写正式成绩。详见[联调说明](课程大脑联调.md)。
 
 ### 从课次到反例验题
 
