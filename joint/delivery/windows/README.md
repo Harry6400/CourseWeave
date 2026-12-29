@@ -1,20 +1,20 @@
 # 文枢 Windows 单机教师版
 
-[下载与课堂操作](../../../README.md) · [随包图文说明](README.html) · [可选的 WorkBuddy 组卷](../../cli/README.md)
+[启动与课堂操作](../../../README.md) · [随包图文说明](README.html) · [可选的 Agent 组卷](../../cli/README.md)
 
 ## 统一服务与费用
 
-Mac 和 Windows 共用[教学 AI](../教学AI.md)。课程后端提供 GPT-6 Luna 时，教师直接使用，费用计入课程账户。独立包无密钥，未配置时显示「连接 AI」。可以手动批改、规则组卷，或主动选择个人 GPT 并核对费用。
+Mac 和 Windows 共用[教学 AI](../教学AI.md)。课程后端提供 DeepSeek Flash 时，教师直接使用，费用计入课程账户。[课程授权包](../gateway/README.md)启动时自动连接，教师无需输入密钥。普通包未配置服务时显示「AI 暂不可用」。可以继续手动批改和规则组卷。教师与学生都不需要选择供应商。
 
-受控机器上可在启动前将课程专用 WENSHU_OPENAI_API_KEY 注入后台环境。请勿在陌生电脑上设置自己的长期密钥，勿转发已运行的目录。单机服务只监听 127.0.0.1:18438。启动地址单次有效，过期后用窗口中的账号、密码登录，进度在 data 中。
+受控机器上可在启动前将课程专用 WENSHU_DEEPSEEK_API_KEY 注入后台环境。请勿在陌生电脑上设置自己的长期密钥，勿转发已运行的目录。单机服务只监听 127.0.0.1:18438。启动地址单次有效，过期后用窗口中的账号、密码登录，进度在 data 中。
 
-## 课程负责人准备一次
+## 学校 Dify 接入（可选）
 
-仅在学校使用 Dify 时需要以下步骤。课程 GPT 不依赖 Dify。
+仅在学校使用 Dify 时需要以下步骤。课程 AI 不依赖 Dify。
 
-1. 将 [teaching.yml](teaching.yml) 导入学校 Dify，设置保密变量 OPENAI_API_KEY。模板调用 GPT-6 Luna，有模型用量费用。使用合成材料验证后再发布。
-2. 创建应用密钥，后台配置 WENSHU_SCHOOL_DIFY_KEY 和 WENSHU_DIFY_URL。服务地址以 /v1 结尾，非回环须使用 HTTPS。不要混用 OpenAI、Dify 和文枢外部助手的密钥。
-3. 在教师右上角选择「学校 Dify」，核对地址与额度后确认。连接检查核对 system_prompt 和 chat_context 两个字段，运行时返回 result 文本。学生不会继承此选择。
+1. 将 [teaching.yml](teaching.yml) 导入学校 Dify，设置保密变量 DEEPSEEK_API_KEY。模板调用 DeepSeek Flash，有模型用量费用。使用合成材料验证后再发布。
+2. 创建应用密钥，在受控后端设置 WENSHU_AI_PROVIDER=school、WENSHU_SCHOOL_DIFY_KEY 和 WENSHU_DIFY_URL。服务地址以 /v1 结尾，非回环须使用 HTTPS。不要混用 DeepSeek、Dify 和文枢外部助手的密钥。
+3. 重启受控后端后，使用隔离的师生账号分别验证。连接检查核对 system_prompt 和 chat_context 两个字段，运行时返回 result 文本。该配置供平台统一使用。不可把学校应用密钥放入分发包。
 
 ## 与 smart-course 的数据关系
 

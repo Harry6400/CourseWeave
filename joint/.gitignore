@@ -42,3 +42,6 @@ Thumbs.db
 /delivery/子项目二数据对接说明.md
 /delivery/database/migrations/
 /docs/TASK-*/**/*.png
+
+# Private, revocable course invitations
+course-access.json

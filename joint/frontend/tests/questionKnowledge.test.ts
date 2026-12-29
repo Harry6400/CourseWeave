@@ -77,7 +77,7 @@ it('groups the entire filtered bank before paging and keeps checked questions ac
     ? Promise.resolve({ data: { records, total: records.length } }) : get(url))
   const page = mount(TeacherExamsView, { global })
   await flushPromises()
-  const tab = (type: string) => page.get('[data-question-type="' + type + '"]')
+  const tab = (type: string) => page.get('.question-groups [data-value="' + type + '"]')
   const rows = () => page.findAll('.bank-table .stem-link')
   const pick = () => page.get('.bank-table tbody input[type=checkbox]').setValue(true)
   expect(tab('all').text()).toContain('14')

@@ -1,3 +1,5 @@
+@import './components/shared/editor.css';
+
 :root {
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -165,7 +167,7 @@ button {
 .sc-panel{background:white;border:1px solid #e0e8e9;border-radius:10px;padding:22px;min-width:0}
 .sc-panel .sc-head{margin-bottom:16px}
 .sc-secondary{display:block;color:#62767f;font-size:12px}
-.sc-page .el-table,.workspace-body .el-table {--el-table-header-bg-color:#f3f7f7;--el-table-header-text-color:#435b61;--el-table-border-color:#e8eeee;--el-table-row-hover-bg-color:#f3faf8}
+.sc-page .el-table,:where(.teacher-admin-layout) .app-main .el-table {--el-table-header-bg-color:#f3f7f7;--el-table-header-text-color:#435b61;--el-table-border-color:#e8eeee;--el-table-row-hover-bg-color:#f3faf8}
 .sc-page .el-pagination{margin-top:18px;justify-content:flex-end}
 .el-dialog{max-width:calc(100vw - 48px);max-height:calc(100dvh - 64px);display:flex;flex-direction:column;--el-dialog-border-radius:10px}
 .el-dialog__body{overflow:auto;min-height:0}
@@ -202,23 +204,28 @@ button {
 .list-page .list-table .el-scrollbar__wrap { overscroll-behavior: contain; }
 .list-page .list-stack > .el-pagination { margin-top: 12px; }
 .list-page .list-stack > .sc-head { margin-bottom: 12px; }
-.list-page .list-tools { padding: 14px 18px; }
-.list-tools .filter-form { display: grid; align-items: center; gap: 12px; }
-.list-tools .filter-form > * { min-width: 0; }
-.list-tools .filter-actions, .list-records .table-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+/* 学生概览与工具栏下，教师保留批量操作、分页和内部滚动表格。 */
+.sc-page.list-page:has(> .list-overview) { gap: 20px }
+.list-page .list-records {
+  padding: 0; overflow: hidden; border-color: #edf0f5; border-radius: 16px;
+  box-shadow: 0 4px 18px rgb(25 40 74 / 4%);
 }
-.list-tools .filter-actions { justify-content: flex-end; }
-.list-tools .filter-actions .el-button, .list-records .table-toolbar .el-button { margin: 0; }
-.list-page .list-records { padding: 0; overflow: hidden; }
+.list-records .record-filters,
 .list-records .table-toolbar {
-  flex-wrap: wrap;
-  padding: 12px 18px;
-  border-bottom: 1px solid #edf1f7;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 12px 18px; border-bottom: 1px solid #edf0f5;
 }
-.list-records .list-table th.el-table__cell { height: 42px; }
+.list-records .record-filters { border: 0; padding-bottom: 0 }
+.record-filters > :not(.filter-actions) { min-width: 0; flex: 1 1 170px }
+.record-filters .filter-actions { display: flex; gap: 10px; margin-left: auto }
+.list-records :is(.filter-actions, .table-toolbar) .el-button,
+.list-toolbar .el-button { margin: 0; border-radius: 8px; font-weight: 500; height: 36px }
+.list-toolbar .el-select__wrapper { min-height: 40px; border-radius: 10px }
+.list-records .list-table { --el-table-header-text-color: #40565f; --el-table-text-color: #34474f }
+.list-records .list-table .cell { line-height: 23px }
+.list-records .list-table th.el-table__cell { height: 40px; font-weight: 600 }
+.list-records > .empty-state { border: 0; min-height: 164px; border-radius: 0 }
+.list-records > .el-pagination { padding: 0 18px 12px }
 .list-footer {
   display: flex;
   align-items: center;
@@ -233,8 +240,24 @@ button {
 @media (max-width: 1180px), (max-height: 780px) {
   .sc-page.list-page { gap: 10px; }
   .list-page > .sc-panel.list-stack:not(.list-records) { padding-block: 12px; }
-  .list-page .list-tools, .list-records .table-toolbar, .list-footer { padding: 9px 14px; }
+  .list-records .record-filters { padding: 9px 14px 0 }
+  .list-records .table-toolbar, .list-footer { padding: 9px 14px; }
   .list-page .list-stack > .el-pagination { margin-top: 8px; }
+}
+
+@media (max-height: 600px) and (min-width:761px) {
+  .teacher-admin-layout .sc-page.list-page:has(> .list-overview) { gap: 6px }
+  .list-records .table-toolbar, .list-records .list-footer { padding-block: 4px }
+  .list-records .table-toolbar .el-button { height: 30px; padding-inline:10px }
+  .teacher-admin-layout .list-records > .empty-state { min-height: 124px }
+  .list-records .list-table th.el-table__cell { height: 34px; padding-block:4px }
+  .teacher-admin-layout .list-records > .list-table { flex-basis: 134px }
+}
+@media (max-height: 600px), (max-width: 760px) {
+  .sc-page.list-page:has(> .list-overview) { gap: 12px }
+  .list-records .record-filters { gap: 8px }
+  .record-filters > :not(.filter-actions) { flex-basis: 128px }
+  .list-records .table-toolbar { gap: 8px }
 }
 
 /* Student and teacher workspaces share the same restrained document surfaces. */
@@ -246,13 +269,13 @@ button {
  .el-dialog:not(.is-fullscreen){max-width:calc(100vw - 24px);--el-dialog-padding-primary:16px}
  .el-dialog .el-dialog__footer{display:flex;justify-content:end;flex-wrap:wrap;gap:8px}
  .el-dialog__footer>.el-button+.el-button{margin-left:0}
- .workspace-body .el-table .el-table-fixed-column--right,
- .workspace-body .el-table .el-table-fixed-column--left{position:static!important}
- .workspace-body .el-table .el-table-fixed-column--right::before,
- .workspace-body .el-table .el-table-fixed-column--left::before{display:none}
- .workspace-body .el-table .el-scrollbar__bar.is-horizontal{height:6px;opacity:.85}
- .workspace-body .el-pagination{flex-wrap:wrap;gap:6px}
- .workspace-body .sc-panel{padding-inline:12px}
+ :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--right,
+ :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--left{position:static!important}
+ :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--right::before,
+ :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--left::before{display:none}
+ :where(.teacher-admin-layout) .app-main .el-table .el-scrollbar__bar.is-horizontal{height:6px;opacity:.85}
+ :where(.teacher-admin-layout) .app-main .el-pagination{flex-wrap:wrap;gap:6px}
+ :where(.teacher-admin-layout) .app-main .sc-panel:not(.list-records){padding-inline:12px}
 }
 @media(prefers-reduced-motion:reduce){
  .teacher-admin-layout *, .wenshu-layout *, .el-overlay *{scroll-behavior:auto!important;transition-duration:0s!important}
@@ -261,6 +284,15 @@ button {
 /* Keep actions accessible while long forms and previews scroll. */
 .el-overlay-dialog .el-dialog:not(.is-fullscreen){margin:auto;max-height:calc(100dvh - clamp(24px,8vh,64px))}
 .el-dialog .el-dialog__body,.el-drawer .el-drawer__body{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bdcfcc transparent}
+.el-drawer.review-drawer { color:#20363e; font-size:14px }
+.review-drawer .el-drawer__header {
+  margin-bottom:0; padding:18px 22px; border-bottom:1px solid #edf0f5;
+}
+.review-drawer .el-drawer__title { color:#1c3b3f; font-size:18px; font-weight:650 }
+.review-drawer .el-drawer__body { padding:20px 22px }
+@media(max-width:520px){
+  .review-drawer .el-drawer__header,.review-drawer .el-drawer__body { padding:16px }
+}
 .el-overlay .el-dialog__headerbtn:focus-visible,.el-overlay button:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:-2px}
 .el-overlay-dialog .el-dialog__title,.el-drawer__title{line-height:1.45;overflow-wrap:anywhere}
 .el-overlay .el-message-box{max-width:calc(100vw - 28px);border-radius:12px}
@@ -270,9 +302,6 @@ button {
 .el-dialog .el-form-item__error{position:static;line-height:1.5;width:100%}
 @media(max-width:760px){
  .el-overlay-dialog .el-dialog:not(.is-fullscreen){max-height:calc(100dvh - 24px)}
- .el-dialog.task-compose-dialog .el-dialog__body,.el-dialog.catalog-form-dialog .el-dialog__body,.el-dialog.resource-dialog .el-dialog__body{padding:10px 2px}
- .el-dialog.task-compose-dialog .el-dialog__header,.el-dialog.catalog-form-dialog .el-dialog__header,.el-dialog.resource-dialog .el-dialog__header{padding:0 32px 12px 0}
- .el-dialog.task-compose-dialog .el-dialog__footer,.el-dialog.catalog-form-dialog .el-dialog__footer,.el-dialog.resource-dialog .el-dialog__footer{padding:12px 0 0}
  .el-dialog .el-pagination,.el-drawer .el-pagination{flex-wrap:wrap;justify-content:center;row-gap:6px}
  .el-dialog .el-table .el-table-fixed-column--right,.el-dialog .el-table .el-table-fixed-column--left{position:static!important}
  .el-dialog .el-button+.el-button{margin-left:0}

@@ -195,8 +195,10 @@ class PlatformServiceControllerTest {
 
         List<Map<String, Object>> conversations = messageController.getConversations("Bearer user-1").getData();
         assertThat(conversations).hasSize(2);
-        assertThat(conversations.get(0)).containsEntry("userId", 2L).containsEntry("unreadCount", 1L);
-        assertThat(conversations.get(1)).containsEntry("userId", 3L).containsEntry("unreadCount", 1L);
+        assertThat(conversations.get(0)).containsEntry("userId", 3L).containsEntry("unreadCount", 1L)
+                .containsEntry("lastMessage", "incoming only");
+        assertThat(conversations.get(1)).containsEntry("userId", 2L).containsEntry("unreadCount", 1L)
+                .containsEntry("lastMessage", "incoming").containsEntry("lastTime", incoming.getCreatedAt());
         assertThatThrownBy(() -> messageController.getConversations("bad-token"))
                 .isInstanceOf(BusinessException.class);
 

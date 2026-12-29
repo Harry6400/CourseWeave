@@ -12,7 +12,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** The choice lives with the login ticket, including for grading workers. */
+/** Only the operator configures a provider. A login ticket never contains model credentials. */
 @RestController
 @RequestMapping("/api/teacher/portable-ai")
 public class PortableAi {
@@ -20,11 +20,8 @@ public class PortableAi {
     private final Map<String,String> env;
     private final String url;
     private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
-    record Choice(String mode,String key) {
-        @Override public String toString(){return mode;}
-    }
-    record Route(String url,String key,boolean luna) {
-        @Override public String toString(){return luna?"GPT":"Dify";}
+    record Route(String url,String key,boolean deepSeek) {
+        @Override public String toString(){return deepSeek?"DeepSeek":"Dify";}
     }
     @org.springframework.beans.factory.annotation.Autowired
     public PortableAi(ClassAccess access){this(access,System.getenv());}
@@ -33,33 +30,28 @@ public class PortableAi {
         this.env=env;
         url=env.getOrDefault("WENSHU_DIFY_URL","https://api.dify.ai/v1").replaceAll("/+$","");
     }
-    private SessionTokens.AiSession session(){
+    private boolean signedIn(){
         var auth=SecurityContextHolder.getContext().getAuthentication();
-        return auth!=null && auth.getDetails() instanceof SessionTokens.AiSession a ? a : null;
+        return auth!=null && auth.isAuthenticated() && auth.getDetails() instanceof SessionTokens.AiSession a && a.active();
     }
-    private SessionTokens.AiSession teacher(){
-        access.teacherId();
-        var a=session();
-        if(a==null)throw new BusinessException(401,"请重新登录");
-        return a;
+
+    Route route(){
+        if(!signedIn())return null;
+        String provider=env.getOrDefault("WENSHU_AI_PROVIDER","course");
+        if("school".equals(provider)){
+            String key=env.getOrDefault("WENSHU_SCHOOL_DIFY_KEY","").strip();
+            return key.isEmpty() || host().isEmpty()?null:new Route(url,key,false);
+        }
+        if(!"course".equals(provider))return null;
+        String key=env.getOrDefault("WENSHU_DEEPSEEK_API_KEY","").strip();
+        if(key.isEmpty())return null;
+        try{
+            String base=DeepSeekClient.endpoint(env.getOrDefault("WENSHU_DEEPSEEK_BASE_URL",DeepSeekClient.API));
+            // A custom gateway receives only an invitation, never a provider credential.
+            if(!DeepSeekClient.API.equals(base) && !key.matches("wc1_[a-f0-9]{64}"))return null;
+            return new Route(base,key,true);
+        }catch(BusinessException invalid){return null;}
     }
-    private String course(){return env.getOrDefault("WENSHU_OPENAI_API_KEY","").strip();}
-    private String courseUrl(){return LunaClient.endpoint(env.getOrDefault("WENSHU_OPENAI_BASE_URL",LunaClient.API));}
-    private String school(){return env.getOrDefault("WENSHU_SCHOOL_DIFY_KEY","").strip();}
-    private Choice current(){
-        var a=session();
-        var selected=a==null?null:a.choice;
-        return selected!=null?selected:new Choice(course().isEmpty()?"off":"course","");
-    }
-    private Route selected(Choice c){
-        return switch(c.mode()){
-            case "course" -> course().isEmpty()?null:new Route(courseUrl(),course(),true);
-            case "personal" -> new Route(LunaClient.API,c.key(),true);
-            case "school" -> new Route(url,school(),false);
-            default -> null;
-        };
-    }
-    Route route(){return selected(current());}
     private String host(){
         try{
             URI u=URI.create(url);
@@ -72,52 +64,29 @@ public class PortableAi {
 
     @GetMapping
     public ApiResponse<Map<String,Object>> state(){
-        teacher();
-        var c=current();
+        access.teacherId();
+        if(!signedIn())throw new BusinessException(401,"请重新登录");
         var scenes=new java.util.LinkedHashMap<String,Boolean>();
-        var r=selected(c);
-        String message="";
+        var route=route();
         boolean ready=false;
-        if(r!=null){
+        if(route!=null){
             try{
-                verify(r);
+                verify(route);
                 ready=true;
-            }catch(BusinessException e){message=e.getMessage();}
+            }catch(BusinessException ignored){
+                // Provider errors and endpoint details are never part of the teacher response.
+            }
         }
         for(var scene:AiScene.values())scenes.put(scene.name(),ready);
-        return ApiResponse.success(Map.of("active",ready,"scenes",scenes,"message",message,
-            "mode",c.mode(),"courseAvailable",!course().isEmpty(),"schoolAvailable",!school().isBlank(),
-            "host",r==null?"":URI.create(r.url()).getAuthority(),"schoolHost",host(),
-            "courseHost",course().isEmpty()?"":URI.create(courseUrl()).getAuthority(),
-            "model",r!=null&&!r.luna()?"由学校 Dify 应用指定":LunaClient.MODEL));
-    }
-
-    @DeleteMapping
-    public ApiResponse<Void> disconnect(){
-        teacher().choice=new Choice("off","");
-        return ApiResponse.success();
-    }
-
-    @PostMapping
-    public ApiResponse<Void> connect(@RequestBody Map<String,String> body){
-        var a=teacher();
-        String mode=body.getOrDefault("mode","");
-        if(!"true".equals(body.get("confirm")) ||
-            !("personal".equals(mode)||("school".equals(mode)&&!host().isBlank()&&!school().isEmpty())
-                ||("course".equals(mode)&&!course().isEmpty())))
-            throw new BusinessException(400,"请确认服务地址、资料发送范围与额度来源");
-        var c=new Choice(mode,"personal".equals(mode)?body.get("key"):"");
-        verify(selected(c));
-        a.choice=c;
-        return ApiResponse.success();
+        return ApiResponse.success(Map.of("active",ready,"scenes",scenes));
     }
 
     private void verify(Route route){
         String next=route.key();
         if(next==null||!next.matches("[a-zA-Z0-9._~-]{8,500}"))
             throw new BusinessException(400,"请核对 API Key");
-        if(route.luna()){
-            LunaClient.check(route.url(),next);
+        if(route.deepSeek()){
+            DeepSeekClient.check(route.url(),next);
             return;
         }
         try{

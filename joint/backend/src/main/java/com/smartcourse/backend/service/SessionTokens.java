@@ -16,8 +16,9 @@ public class SessionTokens {
     private final Map<String, Ticket> sessions = new ConcurrentHashMap<>();
 
     public static final class AiSession {
-        volatile PortableAi.Choice choice;
-        void end(){choice=new PortableAi.Choice("off","");}
+        private volatile boolean active=true;
+        boolean active(){return active;}
+        void end(){active=false;}
     }
     private record Ticket(Long userId, Instant expiresAt, AiSession ai) {}
 

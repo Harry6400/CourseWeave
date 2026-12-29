@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
 import { ref,onMounted } from 'vue'
 import { ElMessage,ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Download } from '@element-plus/icons-vue'
@@ -15,7 +16,7 @@ interface KeyRow {
 const api=assistant+'/grants'
 const rows=ref<KeyRow[]>([])
 const busy=ref(false),loading=ref(false),failed=ref(false),open=ref(false)
-const label=ref('WorkBuddy'),preview=ref(false),secret=ref('')
+const label=ref('Agent'),preview=ref(false),secret=ref('')
 const date=(v?:string)=>v?v.replace('T',' ').slice(0,19):'尚未使用'
 const url=location.origin+'/wenshu-cli.zip'
 async function load(){
@@ -30,7 +31,7 @@ async function copy(value:string){
   catch{ElMessage.warning('浏览器未允许复制，请手动复制')}
 }
 function create(){
-  label.value='WorkBuddy'
+  label.value='Agent'
   preview.value=false
   secret.value=''
   open.value=true
@@ -57,20 +58,21 @@ async function change(row:KeyRow,remove=false){
     await load()
   }finally{busy.value=false}
 }
-const instructions='请从 '+url+' 下载文枢 CLI，解压至本机固定的用户工具目录。使用 Python 3.10 或更新版本运行 python workbuddy.py config，按输出注册名为 wenshu 的本地 MCP 连接器。给我打开本机终端运行 python wenshu.py login，让我自己输入密钥。不要在聊天中索取或记录密钥。完成后运行 python wenshu.py status 核对连接，不发布任务。'
+const instructions='请从 '+url+' 下载文枢 CLI，解压至本机固定的用户工具目录。使用 Python 3.10 或更新版本运行 python agent.py config，按输出注册名为 wenshu 的本地 MCP 连接器。给我打开本机终端运行 python wenshu.py login，让我自己输入密钥。不要在聊天中索取或记录密钥。完成后运行 python wenshu.py status 核对连接，不发布任务。'
 </script>
 <template>
   <section class="keys">
-    <h1>API 密钥</h1>
-    <p>供 WorkBuddy 等外部助手访问本门课程。文枢内的 AI 批改和答疑无需创建此密钥。</p>
-    <div class="panel">
+    <WorkspaceHeading title="外部 Agent">
       <div class="tools">
         <el-button type="primary" :icon="Plus" @click="create">新建密钥</el-button>
         <el-button :icon="Refresh" :loading="loading" :disabled="busy" @click="load">刷新</el-button>
       </div>
+    </WorkspaceHeading>
+    <div class="panel">
+      <p>仅在接入外部 Agent 时创建文枢密钥。内置智能批改和答疑可直接使用。</p>
       <div v-if="failed" role="alert">读取密钥失败，请刷新重试。</div>
       <div v-else v-loading="loading">
-        <div class="key-row labels"><span>名称与密钥</span><span>访问权限</span><span>最近使用</span><span>创建时间</span><span>状态</span><span>操作</span></div>
+        <div v-if="rows.length" class="key-row labels"><span>名称与密钥</span><span>访问权限</span><span>最近使用</span><span>创建时间</span><span>状态</span><span>操作</span></div>
         <div v-for="r in rows" :key="r.id" class="key-row item">
           <div><b>{{r.grant.label}}</b><small>{{r.grant.suffix?'cw_••••'+r.grant.suffix:'旧密钥 #'+r.id}}</small></div>
           <div>{{r.grant.preview?'可提交预览':'只读'}}<small>{{r.expiresAt?date(r.expiresAt)+' 到期':'长期有效'}}</small></div>
@@ -80,13 +82,13 @@ const instructions='请从 '+url+' 下载文枢 CLI，解压至本机固定的�
           <div><el-button link type="primary" :disabled="busy" @click="change(r)">{{r.grant.disabled?'启用':'停用'}}</el-button>
             <el-button link type="danger" :disabled="busy" @click="change(r,true)">撤销</el-button></div>
         </div>
-        <p v-if="!rows.length&&!loading" class="empty">暂无密钥。首次接入外部助手时，点击「新建密钥」。</p>
+        <p v-if="!rows.length&&!loading" class="empty">暂无密钥。首次接入 Agent 时，点击「新建密钥」。</p>
       </div>
     </div>
     <section class="panel setup">
-      <h2>接入 WorkBuddy</h2>
-      <p>复制安装说明给助手。安装后只需在本机终端输入一次密钥，今后打开文枢即可使用。</p>
-      <p v-if="portable">也可双击文枢目录里的 WORKBUDDY.cmd，输入密钥后把生成的配置添加到 WorkBuddy。</p>
+      <h2>接入 Agent</h2>
+      <p>将安装说明交给支持本地 MCP 的 Agent。安装后，在本机终端输入一次密钥即可。</p>
+      <p v-if="portable">也可双击文枢目录里的 AGENT.cmd，输入密钥后把生成的配置添加到 Agent。</p>
       <div class="tools"><el-button @click="copy(instructions)">复制安装说明</el-button>
         <a :href="url" download><el-icon><Download/></el-icon>下载 CLI</a></div>
     </section>
@@ -112,8 +114,8 @@ const instructions='请从 '+url+' 下载文枢 CLI，解压至本机固定的�
   </section>
 </template>
 <style scoped>
-.keys{box-sizing:border-box;width:100%;padding:clamp(12px,2vw,28px);max-width:1276px;margin-inline:auto;color:#213f43;line-height:1.6;font-size:14px;container-type:inline-size}
-h1,h2,p{margin:0}h1{font-size:22px}h2{font-size:16px}
+.keys{box-sizing:border-box;width:100%;color:#213f43;line-height:1.6;font-size:14px;container-type:inline-size}
+h2,p{margin:0}h2{font-size:16px}
 p,.key-form{color:#53696e;line-height:1.75;margin:6px 0 12px}
 .panel{background:white;border:1px solid #dce6e8;padding:20px;border-radius:10px;margin:18px 0}
 .tools,.tools a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tools a{margin-left:10px;color:#076e63;text-decoration:none}

@@ -1,5 +1,5 @@
-.study-page{color:#213b49;min-width:0;font-size:14px;font-variant-numeric:tabular-nums;padding:18px 22px 26px;box-sizing:border-box}
-.study-page h1,.study-page h2,.study-page p{margin:0}.study-page h1{font-size:22px;line-height:1.6}.study-page h2{font-size:16px;line-height:30px}
+.study-page{color:#213b49;min-width:0;font-size:14px;font-variant-numeric:tabular-nums;box-sizing:border-box}
+.study-page h1,.study-page h2,.study-page p{margin:0}.study-page h2{font-size:16px;line-height:30px}
 .study-heading{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;color:#4e666e}.study-page small,.vs-note,.vs-sub{color:#536b75;font-size:13px;line-height:1.65}.vs-sub{display:block}.vs-note{padding:8px 0}
 .vs-head,.vs-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vs-head{justify-content:space-between;margin-bottom:10px}
 .vs-tools .el-select{width:156px}.vs-tools+.el-table{margin-top:12px}

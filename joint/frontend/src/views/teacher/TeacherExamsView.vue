@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, ArrowDown } from '@element-plus/icons-vue'
@@ -113,20 +115,16 @@ async function download(scope: string) {
 
 <template>
   <div class="sc-page list-page">
-    <header class="sc-head">
-      <div class="sc-tools">
-        <h1>题库组卷</h1>
-        <div class="mode-switch">
-          <button :aria-pressed="!paperTab" @click="navigate('questions')">题库管理</button>
-          <button :aria-pressed="paperTab" @click="navigate('papers')">试卷管理</button>
-        </div>
-      </div>
+    <WorkspaceHeading title="题库组卷" class="bank-heading">
+      <SegmentedControl label="管理内容" :model-value="paperTab ? 'papers' : 'questions'"
+        :options="[{id:'questions', label:'题库管理'}, {id:'papers', label:'试卷管理'}]"
+        @update:model-value="navigate" />
       <div class="sc-tools">
         <el-button @click="router.push('/teacher/exams/compose')">手动组卷</el-button>
         <el-button :type="paperTab ? 'primary' : 'default'" @click="router.push('/teacher/exams/compose/auto')">自动组卷</el-button>
         <el-button @click="showAi = true">AI 组卷</el-button>
       </div>
-    </header>
+    </WorkspaceHeading>
     <el-alert v-if="failure" title="加载失败，请重新获取题库及知识点。" type="error" :closable="false">
       <el-button link @click="reload">重试</el-button>
     </el-alert>
@@ -179,7 +177,21 @@ async function download(scope: string) {
 </template>
 
 <style scoped>
-.mode-switch { display:flex; margin-left:12px; padding:3px; background:#e7eeee; border-radius:7px; }
-.mode-switch button { font:inherit; font-size:14px; color:#4b6368; background:none; cursor:pointer; border:0; border-radius:5px; padding:7px 16px; }
-.mode-switch button[aria-pressed=true] { background:white; color:#006e5f; font-weight:600; box-shadow:0 1px 4px #113b3710; }
+.bank-heading .sc-tools { margin-left:auto }
+.bank-heading .el-button { margin:0 }
+@media (max-width: 900px), (max-height: 600px) {
+  .bank-heading { padding:10px 14px; gap:8px }
+  .bank-heading :deep(.segment-btn) { padding:7px 12px }
+  .bank-heading .el-button { padding-inline:9px }
+}
+@media (max-width:760px) {
+  .bank-heading .sc-tools { margin-left:0; gap:6px }
+  .bank-heading :deep(.segment-btn) { flex:1 }
+}
+@media (max-height:600px) and (min-width:761px) {
+  .bank-heading { padding-block:6px }
+  .sc-page.list-page { gap:6px }
+  .sc-page.list-page > .sc-panel.list-stack { padding-block:6px }
+  .list-page .list-stack > .sc-head { margin-bottom:4px }
+}
 </style>

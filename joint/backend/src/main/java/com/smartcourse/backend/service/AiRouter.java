@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 
 @Service
 public class AiRouter {
-    enum Provider {GEMINI,DIFY,OPENAI,SILICONFLOW,DISABLED}
+    enum Provider {GEMINI,DIFY,DEEPSEEK,SILICONFLOW,DISABLED}
     @org.springframework.beans.factory.annotation.Autowired
     private PortableAi portable;
     private final Environment env;
@@ -35,7 +35,7 @@ public class AiRouter {
         return scene.workflow==null?"":value("dify."+scene.workflow+"-workflow-key");
     }
     private static Provider selectedProvider(PortableAi.Route route){
-        return route==null?Provider.DISABLED:route.luna()?Provider.OPENAI:Provider.DIFY;
+        return route==null?Provider.DISABLED:route.deepSeek()?Provider.DEEPSEEK:Provider.DIFY;
     }
     Provider provider(AiScene scene){
         if(portable!=null)return selectedProvider(portable.route());
@@ -65,7 +65,7 @@ public class AiRouter {
         return !credential(scene,provider(scene)).isEmpty();
     }
     String model(AiScene scene,Provider p){
-        if(p==Provider.OPENAI)return LunaClient.MODEL;
+        if(p==Provider.DEEPSEEK)return DeepSeekClient.MODEL;
         if(p==Provider.DIFY)return scene.workflow==null?"chat":scene.workflow;
         String override=value(scene.prefix()+"model");
         if(!override.isBlank())return override;
@@ -73,7 +73,10 @@ public class AiRouter {
                 env.getProperty("ai.model","Pro/moonshotai/Kimi-K2.6");
     }
     int seconds(AiScene s){
-        return Math.max(1,limit(s.prefix()+"timeout-seconds",(provider(s)==Provider.DIFY||provider(s)==Provider.OPENAI)&&s!=AiScene.CHAT?180:s.timeout,180));
+        // The course gateway can wait 170 s for a complete response, including chat.
+        var provider=provider(s);
+        int fallback=provider==Provider.DEEPSEEK || (provider==Provider.DIFY && s!=AiScene.CHAT) ? 180 : s.timeout;
+        return Math.max(1,limit(s.prefix()+"timeout-seconds",fallback,180));
     }
     private synchronized void charge(long uid,AiScene scene){
         long now=System.currentTimeMillis();
@@ -108,7 +111,7 @@ public class AiRouter {
         if(!model.matches("[a-zA-Z0-9_./:-]{1,120}"))throw AiErrors.unavailable();
         var options=new DirectModelClient.Options(model,Math.max(1,limit(prefix+"max-output-tokens",scene.output,8192)),
             seconds(scene),env.getProperty(prefix+"structured",Boolean.class,true),env.getProperty(prefix+"minimal",Boolean.class,true));
-        Consumer<String> stream=provider!=Provider.OPENAI && env.getProperty(prefix+"stream",Boolean.class,true)?sink:null;
+        Consumer<String> stream=provider!=Provider.DEEPSEEK && env.getProperty(prefix+"stream",Boolean.class,true)?sink:null;
         if(provider==Provider.SILICONFLOW&&file!=null&&file.binary())throw AiErrors.file();
         String id=UUID.randomUUID().toString();
         String operation=uid+"/"+scene+"/"+AiSuggestions.digest(system,input,file)+"/"+AiSuggestions.digest("route",key,null);
@@ -128,9 +131,8 @@ public class AiRouter {
             String answer;
             if(provider==Provider.DIFY){
                 answer=workflow(scene,system+GUARD,input,key,file,options.seconds(),route);
-            }else if(provider==Provider.OPENAI){
-                if(file!=null)throw AiErrors.file();
-                var response=LunaClient.generate(route.url(),key,scene,system+GUARD,input,options.seconds(),options.limit());
+            }else if(provider==Provider.DEEPSEEK){
+                var response=DeepSeekClient.generate(route.url(),key,scene,system+GUARD,input,options.seconds(),options.limit(),file);
                 answer=response.text();usage=response.usage();
             }else{
                 String endpoint=value("ai.base-url");

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TaskDetailHeader from '../../components/shared/TaskDetailHeader.vue'
 import { showStudentFileName } from '../../utils/studentFileLabel'
 import StudyPlayer from '../../components/video/StudyPlayer.vue'
 import { useUserStore } from '../../stores/user'
@@ -8,10 +9,7 @@ import { RouterLink, useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { attachmentWarning, formatHint } from '../../utils/attachmentCheck'
 import {
-  ArrowLeft,
-  Calendar,
   Check,
-  Clock,
   Document,
   UploadFilled,
 } from '@element-plus/icons-vue'
@@ -51,14 +49,6 @@ const uploadingFile = ref(false)
 const checkingFile = ref(false)
 const uploadedFile = ref<{ fileUrl: string; fileName: string; fileSize: number; mimeType: string } | null>(null)
 const linkedResources = ref<CourseResource[]>([])
-
-const taskTypeLabels: Record<string, string> = {
-  HOMEWORK: '作业',
-  EXAM: '测验',
-  READING: '阅读',
-  VIDEO: '视频',
-  CHECKIN: '签到',
-}
 
 const taskMetaPattern = /<!--TASK_META:[\s\S]*?-->/g
 
@@ -477,41 +467,22 @@ onMounted(fetchTask)
 
 <template>
   <section v-if="loading" class="task-detail-page">
-    <div class="detail-header">
-      <RouterLink class="back-link" to="/student/tasks">
-        <el-icon><ArrowLeft /></el-icon>
-        返回任务中心
-      </RouterLink>
+    <TaskDetailHeader back-label="返回任务中心" back-to="/student/tasks">
       <div style="padding: 40px 0; text-align: center; color: var(--text-secondary);">
         <p>加载中...</p>
       </div>
-    </div>
+    </TaskDetailHeader>
   </section>
 
   <section v-else-if="currentTask" class="task-detail-page">
-    <div class="detail-header">
-      <RouterLink class="back-link" to="/student/tasks">
-        <el-icon><ArrowLeft /></el-icon>
-        返回任务中心
-      </RouterLink>
-      <div class="title-row">
-        <h1>{{ currentTask.title }}</h1>
-        <span class="status-chip" :class="statusMeta[currentTask.status].className">
-          {{ statusMeta[currentTask.status].label }}
-        </span>
-      </div>
-      <div class="header-meta">
-        <span v-if="taskTypeLabels[currentTask.taskType]">{{ taskTypeLabels[currentTask.taskType] }}</span>
-        <span><el-icon><Calendar /></el-icon> 截止时间：{{ currentTask.deadline }}</span>
-        <span v-if="task?.videoThreshold && task.scoreComponent===''">只记录完成情况，不计入总评</span>
-        <span v-else-if="currentTask.totalScore"><el-icon><Check /></el-icon> 总分：{{ currentTask.totalScore }}</span>
-        <span v-if="currentTask.allowLateSubmit"><el-icon><Clock /></el-icon> 允许迟交</span>
-      </div>
-    </div>
+    <TaskDetailHeader back-label="返回任务中心" back-to="/student/tasks"
+      :title="currentTask.title" :status="statusMeta[currentTask.status].label" :tone="statusMeta[currentTask.status].className"
+      :kind="currentTask.taskType" :deadline="currentTask.deadline" :score="currentTask.totalScore"
+      :unscored="!!task?.videoThreshold && task.scoreComponent===''" :allow-late="currentTask.allowLateSubmit" />
 
     <div class="detail-grid" :class="{ 'video-grid':taskMode==='video' }">
       <main class="detail-main">
-        <article class="content-card">
+        <article class="detail-card content-card">
           <div class="card-title">
             <el-icon><Document /></el-icon>
             <h2>任务说明</h2>
@@ -536,7 +507,7 @@ onMounted(fetchTask)
       </main>
 
       <aside class="detail-side">
-        <article class="submit-card">
+        <article class="detail-card submit-card">
           <div class="card-title">
             <el-icon><UploadFilled /></el-icon>
             <h2>{{ taskMode==='homework' && currentSubmission&&!editingSubmission?'我的提交':sideTitle }}</h2>
@@ -703,15 +674,11 @@ onMounted(fetchTask)
   </section>
 
   <section v-else class="task-detail-page">
-    <div class="detail-header">
-      <RouterLink class="back-link" to="/student/tasks">
-        <el-icon><ArrowLeft /></el-icon>
-        返回任务中心
-      </RouterLink>
+    <TaskDetailHeader back-label="返回任务中心" back-to="/student/tasks">
       <div style="padding: 40px 0; text-align: center; color: var(--text-secondary);">
         <p>任务不存在</p>
       </div>
-    </div>
+    </TaskDetailHeader>
   </section>
   <el-dialog
     v-model="resourcePreviewVisible"
@@ -766,58 +733,9 @@ onMounted(fetchTask)
   </el-dialog>
 </template>
 
+<style scoped src="../../components/shared/submission.css"></style>
+<style scoped src="../../components/shared/task-detail.css"></style>
 <style scoped>
-.task-detail-page {
-  --primary-color: var(--el-color-primary);
-  --success-color: #078661;
-  --warning-color: #ff7d00;
-  --danger-color: #f53f3f;
-  --text-main: #1d2129;
-  --text-regular: #4e5969;
-  --text-secondary: #637083;
-  --border-light: #edf0f5;
-  --bg-white: #ffffff;
-  --bg-soft: #f7f8fa;
-  --card-shadow: 0 4px 18px rgb(25 40 74 / 4%);
-
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  color: var(--text-main);
-}
-
-.detail-header,
-.content-card,
-.submit-card,
-.feedback-card {
-  background: var(--bg-white);
-  border: 1px solid var(--border-light);
-  border-radius: 18px;
-  box-shadow: var(--card-shadow);
-}
-
-.detail-header {
-  padding: 24px 28px;
-}
-
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 18px;
-  color: var(--text-regular);
-  font-size: 14px;
-  text-decoration: none;
-}
-
-.title-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-}
-
-
 h1,
 h2,
 h3,
@@ -825,57 +743,24 @@ p {
   margin: 0;
 }
 
-h1 {
-  font-size: 26px;
-  line-height: 1.25;
-}
-
-.status-chip {
-  flex-shrink: 0;
-  padding: 7px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.status-chip.warning,
 .primary-action.warning {
   color: #ffffff;
   background: var(--warning-color);
 }
 
-.status-chip.primary,
 .primary-action.primary {
   color: #ffffff;
   background: var(--primary-color);
 }
 
-.status-chip.success,
 .primary-action.success {
   color: #ffffff;
   background: var(--success-color);
 }
 
-.status-chip.danger,
 .primary-action.danger {
   color: #ffffff;
   background: var(--danger-color);
-}
-
-.header-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  margin-top: 18px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.header-meta span,
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .detail-grid {
@@ -965,14 +850,6 @@ h1 {
 
 .card-title {
   margin-bottom: 18px;
-}
-
-.card-title h2 {
-  font-size: 18px;
-}
-
-.card-title .el-icon {
-  color: var(--primary-color);
 }
 
 .summary {
@@ -1373,15 +1250,6 @@ h1 {
 }
 
 /* 已提交内容摘要 */
-.submitted-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--bg-soft);
-  border: 1px solid var(--border-light);
-}
 .submitted-summary-head {
   display: flex;
   align-items: center;
@@ -1409,25 +1277,6 @@ h1 {
   text-decoration: none;
 }
 .submitted-file-row a:hover { text-decoration: underline; }
-.submitted-text {
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-regular);
-  background: #ffffff;
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  padding: 10px 12px;
-}
-.submitted-feedback {
-  font-size: 13px;
-  color: var(--text-regular);
-  background: #fffbe6;
-  border-radius: 8px;
-  padding: 10px 12px;
-  border: 1px solid #ffe58f;
-}
 .primary-action {
   width: 100%;
   height: 42px;
@@ -1480,27 +1329,17 @@ h1 {
   .task-resource-video-preview,
   .task-resource-image-preview,
   .task-resource-placeholder { min-height: 420px; }
-  .detail-header,
   .content-card,
   .submit-card,
   .feedback-card {
     padding: 18px;
   }
 
-  .title-row {
-    flex-direction: column;
-  }
 
-  h1 {
-    font-size: 22px;
-  }
 }
 .task-notice{margin:10px 0;line-height:1.6;color:#496769;font-size:14px}.release{color:var(--el-color-primary);font-variant-numeric:tabular-nums}
-.submitted-summary-head{flex-wrap:wrap}.title-row h1,.submitted-text,.submitted-file-row,.summary,.submitted-feedback,.uploaded-file-card{overflow-wrap:anywhere;min-width:0}
-.task-detail-page .status-chip.primary{color:#145e56;background:#e3f3ef}
-.task-detail-page .status-chip.success{color:#166650;background:#def3ea}
-.task-detail-page .status-chip.warning{color:#915008;background:#fff3df}
-@media(max-width:680px){.detail-header{padding:16px}.title-row{gap:10px}.title-row h1{font-size:21px}.status-chip{padding:5px 9px}.detail-main,.detail-side{min-width:0}}
+.submitted-summary-head{flex-wrap:wrap}.submitted-text,.submitted-file-row,.summary,.submitted-feedback,.uploaded-file-card{overflow-wrap:anywhere;min-width:0}
+@media(max-width:680px){.detail-main,.detail-side{min-width:0}}
 </style>
 
 

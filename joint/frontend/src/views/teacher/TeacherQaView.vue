@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import QaHeading from '../../components/shared/QaHeading.vue'
 import { scopedClasses } from '../../stores/teaching'
 const classLabel = (id: number) => {
   const cls = scopedClasses.value.find(item => item.id === id)
   return cls ? `${cls.className} · ${cls.semester}` : ''
 }
-import { computed, onMounted, reactive, ref } from 'vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  ChatDotRound, Message, Refresh, VideoCamera, ChatLineRound,
+  ChatDotRound, Message, VideoCamera, ChatLineRound,
   Timer, Calendar, User, VideoPlay, Delete,
 } from '@element-plus/icons-vue'
 import {
@@ -30,7 +32,19 @@ const loading = ref(false)
 const replying = ref(false)
 const scheduling = ref(false)
 const statusFilter = ref<QaQuestionStatus | ''>('')
-const questions = ref<QaQuestion[]>([])
+const allQuestions = ref<QaQuestion[]>([])
+const questions = computed(() => allQuestions.value.filter(q => !statusFilter.value || q.status === statusFilter.value))
+const action = ref<'reply' | 'meeting'>('reply')
+const reading = ref(false)
+const list = ref<HTMLElement>()
+const backButton = ref<HTMLButtonElement>()
+const drafts = new Map<number, string>()
+let selection = 0
+
+function backToList() {
+  reading.value = false
+  nextTick(() => list.value?.querySelector<HTMLButtonElement>('.is-active')?.focus())
+}
 const selectedDetail = ref<QaDetail | null>(null)
 const replyContent = ref('')
 
@@ -43,8 +57,8 @@ const meetingForm = reactive({
 })
 
 const stats = computed(() => ({
-  open: questions.value.filter((item) => item.status === 'OPEN').length,
-  answered: questions.value.filter((item) => item.status === 'ANSWERED').length,
+  open: allQuestions.value.filter((item) => item.status === 'OPEN').length,
+  answered: allQuestions.value.filter((item) => item.status === 'ANSWERED').length,
   scheduled: liveMeetings.value.length,
 }))
 
@@ -74,13 +88,18 @@ async function loadData() {
   loading.value = true
   try {
     const [questionRes, meetingRes] = await Promise.all([
-      getTeacherQaQuestions({ status: statusFilter.value }),
+      getTeacherQaQuestions(),
       getTeacherQaMeetings(),
     ])
     const visible = new Set(scopedClasses.value.map(cls => cls.id))
-    questions.value = questionRes.data.filter(item => visible.has(item.classId))
+    allQuestions.value = questionRes.data.filter(item => visible.has(item.classId))
     liveMeetings.value = meetingRes.data.filter(item => visible.has(item.classId))
-    if (!questions.value.some(item => item.id === selectedDetail.value?.question.id)) selectedDetail.value = null
+    selection++
+    if (!questions.value.some(item => item.id === selectedDetail.value?.question.id)) {
+      if (selectedDetail.value) drafts.set(selectedDetail.value.question.id, replyContent.value)
+      selectedDetail.value = null
+      reading.value = false
+    }
     if (!selectedDetail.value && questions.value.length > 0) {
       await selectQuestion(questions.value[0])
     }
@@ -89,8 +108,17 @@ async function loadData() {
   }
 }
 
-async function selectQuestion(question: QaQuestion) {
+async function selectQuestion(question: QaQuestion, fromList = false) {
+  const ticket = ++selection
   const res = await getQaQuestionDetail(question.id)
+  if (ticket !== selection) return
+  if (selectedDetail.value) drafts.set(selectedDetail.value.question.id, replyContent.value)
+  replyContent.value = drafts.get(question.id) ?? ''
+  if (fromList) {
+    reading.value = true
+    action.value = 'reply'
+    nextTick(() => backButton.value?.focus())
+  }
   selectedDetail.value = res.data
   meetingForm.topic = `${question.title}答疑`
   meetingForm.description = ''
@@ -102,16 +130,16 @@ async function submitReply() {
     ElMessage.warning('请先选择问题并填写回复内容')
     return
   }
+  const { question } = selectedDetail.value
+  const sent = replyContent.value
   replying.value = true
   try {
-    await sendQaMessage(selectedDetail.value.question.id, replyContent.value.trim())
-    replyContent.value = ''
+    await sendQaMessage(question.id, sent.trim())
+    if (drafts.get(question.id) === sent) drafts.delete(question.id)
+    if (selectedDetail.value?.question.id === question.id && replyContent.value === sent) replyContent.value = ''
     ElMessage.success('回复已发送')
-    // 状态设为已回复
-    if (selectedDetail.value.question.status === 'OPEN') {
-      await updateQaQuestionStatus(selectedDetail.value.question.id, 'ANSWERED')
-    }
-    await selectQuestion(selectedDetail.value.question)
+    if (question.status === 'OPEN') await updateQaQuestionStatus(question.id, 'ANSWERED')
+    if (selectedDetail.value?.question.id === question.id) await selectQuestion(question)
     await loadData()
   } finally {
     replying.value = false
@@ -123,16 +151,17 @@ async function submitMeeting() {
     ElMessage.warning('请填写会议主题和预约时间')
     return
   }
+  const { question } = selectedDetail.value
   scheduling.value = true
   try {
-    await createQaMeeting(selectedDetail.value.question.id, {
+    await createQaMeeting(question.id, {
       topic: meetingForm.topic.trim(),
       description: meetingForm.description.trim(),
       scheduledAt: meetingForm.scheduledAt,
     })
     ElMessage.success('预约已发送给学生')
+    if (selectedDetail.value?.question.id === question.id) await selectQuestion(question)
     await loadData()
-    await selectQuestion(selectedDetail.value.question)
   } finally {
     scheduling.value = false
   }
@@ -142,6 +171,7 @@ async function completeQuestion(question: QaQuestion) {
   try {
     await updateQaQuestionStatus(question.id, 'COMPLETED')
     ElMessage.success('问题已标记为已完成')
+    await selectQuestion(question)
     await loadData()
   } catch {
     ElMessage.error('操作失败')
@@ -190,40 +220,7 @@ onMounted(loadData)
   <section class="wenshu-qa-container" v-loading="loading">
 
     <!-- ============ 1. 顶部数据看板 ============ -->
-    <header class="qa-dashboard modern-card">
-      <div class="dashboard-intro">
-        <h1 class="page-title">互动答疑</h1>
-      </div>
-
-      <div class="header-actions">
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-icon warning-light"><el-icon><Timer /></el-icon></div>
-            <div class="stat-info">
-              <span class="stat-val">{{ stats.open }}</span>
-              <span class="stat-lbl">待回复</span>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon success-light"><el-icon><ChatLineRound /></el-icon></div>
-            <div class="stat-info">
-              <span class="stat-val">{{ stats.answered }}</span>
-              <span class="stat-lbl">已回复</span>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon primary-light"><el-icon><VideoCamera /></el-icon></div>
-            <div class="stat-info">
-              <span class="stat-val">{{ stats.scheduled }}</span>
-              <span class="stat-lbl">答疑预约</span>
-            </div>
-          </div>
-        </div>
-        <button class="action-btn ghost" @click="loadData">
-          <el-icon><Refresh /></el-icon> 刷新数据
-        </button>
-      </div>
-    </header>
+    <QaHeading :stats="stats" @refresh="loadData" />
 
     <!-- ============ 2. 视频答疑会议区 ============ -->
     <div class="live-meetings-container" v-if="liveMeetings.length > 0">
@@ -287,10 +284,10 @@ onMounted(loadData)
     </div>
 
     <!-- ============ 3. 三栏主区域 ============ -->
-    <div class="qa-main-grid">
+    <div class="qa-main-grid" :class="{ reading: reading && selectedDetail }">
 
       <!-- 左侧：问题列表 -->
-      <article class="modern-card panel-col">
+      <article ref="list" class="modern-card panel-col question-col">
         <div class="card-header">
           <div class="card-title">
             <el-icon class="icon-dark"><ChatDotRound /></el-icon>
@@ -307,12 +304,14 @@ onMounted(loadData)
         </div>
         <div class="panel-body scroll-body">
           <div class="question-list">
-            <div
+            <button type="button"
               v-for="question in questions"
               :key="question.id"
               class="question-item"
               :class="{ 'is-active': selectedDetail?.question.id === question.id }"
-              @click="selectQuestion(question)"
+              :aria-pressed="selectedDetail?.question.id === question.id"
+              :disabled="replying || scheduling"
+              @click="selectQuestion(question, true)"
             >
               <div class="q-item-header">
                 <span class="status-chip small" :class="statusMeta[question.status].class">
@@ -322,7 +321,7 @@ onMounted(loadData)
               </div>
               <strong class="q-title">{{ question.title }}</strong>
               <span class="q-course">{{ question.studentName || `学生 ${question.studentId}` }} · {{ classLabel(question.classId) }}</span>
-            </div>
+            </button>
 
             <div v-if="questions.length === 0" class="empty-hint">
               {{ statusFilter ? '没有符合条件的提问' : '暂无学生提问' }}
@@ -333,7 +332,8 @@ onMounted(loadData)
 
       <!-- 中间：问题详情 & 消息记录 -->
       <article v-if="questions.length || selectedDetail" class="modern-card panel-col detail-col">
-        <div class="panel-body scroll-body no-padding" v-if="selectedDetail">
+        <button ref="backButton" type="button" class="back" @click="backToList">‹ 返回提问列表</button>
+        <div class="panel-body scroll-body no-padding" v-if="selectedDetail" :key="'question-' + selectedDetail.question.id">
 
           <!-- 详情头部 -->
           <div class="detail-header-box">
@@ -386,28 +386,26 @@ onMounted(loadData)
           </div>
         </div>
 
-          <div class="panel-body action-body">
+          <SegmentedControl v-model="action" label="处理方式" :options="[
+            { id: 'reply', label: '文字回复' }, { id: 'meeting', label: '预约视频答疑' }
+          ]" />
+          <div class="panel-body action-body scroll-body" :key="'question-' + selectedDetail.question.id">
 
             <!-- 回复区 -->
-            <div class="reply-section">
-              <label class="section-label">文字回复</label>
+            <div v-show="action === 'reply'" class="reply-section">
               <el-input
                 v-model="replyContent"
                 type="textarea"
                 :rows="4"
                 class="modern-textarea"
-                placeholder="输入回复内容..."
+                aria-label="文字回复" placeholder="输入回复内容..."
               />
               <button class="primary-btn reply-btn" :disabled="replying" @click="submitReply">
                 {{ replying ? '发送中...' : '发送回复' }}
               </button>
             </div>
 
-            <div class="section-divider"></div>
-
-            <!-- 预约答疑会议 -->
-            <div class="meeting-section">
-              <label class="section-label"><el-icon><Calendar /></el-icon> 预约视频答疑</label>
+            <div v-show="action === 'meeting'" class="meeting-section">
               <el-input
                 v-model="meetingForm.topic"
                 class="modern-input"
@@ -435,8 +433,7 @@ onMounted(loadData)
             <div class="section-divider"></div>
 
             <!-- 状态操作 -->
-            <div class="status-section">
-              <label class="section-label">状态操作</label>
+            <div class="status-section" v-if="selectedDetail.question.status !== 'COMPLETED' || selectedDetail.meeting">
               <button
                 v-if="selectedDetail.question.status !== 'COMPLETED'"
                 class="action-btn ghost complete-btn"
@@ -487,9 +484,7 @@ onMounted(loadData)
 
   flex: 1;
   width: 100%; height: 100%; min-height: 0;
-  display: flex; flex-direction: column; gap: 20px; overflow: hidden;
-  padding: 24px;
-  background: #f5f7f8;
+  display: flex; flex-direction: column; gap: 20px; overflow-y: auto;
   box-sizing: border-box;
 }
 
@@ -552,29 +547,6 @@ onMounted(loadData)
 
 .complete-btn { color: var(--success-color); border-color: #B8EDDF; }
 .complete-btn:hover { background: #E6FFF7; border-color: var(--success-color); }
-
-/* =========== 1. 顶部数据看板 =========== */
-.qa-dashboard {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 14px 22px; flex-shrink: 0;
-}
-.dashboard-intro { flex: 1; }
-.page-title { margin: 0; font-size: 22px; font-weight: 600; color: var(--text-main); }
-
-.header-actions { display: flex; align-items: center; gap: 24px; }
-.stats-grid { display: flex; gap: 12px; }
-.stat-card {
-  display: flex; align-items: center; gap: 10px;
-  padding: 0 12px; min-width: 108px;
-}
-.stat-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
-.warning-light { background: #FFF7E8; color: var(--warning-color); }
-.success-light { background: #E6FFF7; color: var(--success-color); }
-.primary-light { background: #edf7f5; color: var(--primary-color); }
-
-.stat-info { display: flex; flex-direction: column; }
-.stat-val { font-size: 20px; font-weight: 800; color: var(--text-main); line-height: 1; margin-bottom: 2px; }
-.stat-lbl { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 
 /* =========== 2. 视频答疑会议区 =========== */
 .live-meetings-container {
@@ -647,9 +619,9 @@ onMounted(loadData)
 /* =========== 3. 三栏主布局 =========== */
 .qa-main-grid {
   display: grid;
-  grid-template-columns: 300px minmax(300px, 1.2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(230px, .95fr) minmax(0, 1.3fr) minmax(300px, 1fr);
   gap: 20px;
-  flex: 1; min-height: 0; overflow: hidden;
+  flex: 1 0 260px; min-width: 0;
 }
 
 .panel-col {
@@ -761,29 +733,32 @@ onMounted(loadData)
 }
 .empty-state p { color: var(--text-secondary); font-size: 14px; }
 
-/* =========== 响应式 =========== */
-@media (max-width: 1200px) {
-  .qa-main-grid { grid-template-columns: 280px 1fr; }
-  .action-col { grid-column: 1 / -1; }
+ .live-meetings-grid { max-height: 27dvh; overflow-y: auto; grid-template-columns: repeat(auto-fit,minmax(min(100%,400px),1fr)) }
+.panel-col { min-width: 0; overflow-wrap: anywhere; border-color: #e1ebe9 }
+.question-item { width: 100%; text-align: left; font: inherit }
+.q-time,.status-chip.small { font-size: 12px }
+.action-col .segmented-control { width: 100%; margin-bottom: 14px }
+.action-col :deep(.segment-btn) { flex: auto; padding-inline: 8px }
+.action-body > * { flex: none }
+.action-body :deep(.modern-datepicker) { width: 100% }
+.primary-outline { min-height: 38px }
+.back { display:none }
+@media (max-width: 1120px) {
+  .qa-main-grid { flex-basis:210px; grid-template-columns: minmax(210px,.65fr) minmax(0,1.35fr); grid-template-rows: minmax(180px,1fr) auto; overflow-y:auto; gap:12px }
+  .question-col { grid-row: span 2; position: sticky; align-self:start; top:0; max-height:calc(100dvh - 200px) }
+  .action-col { grid-column: 2; overflow:visible }
+  .action-body { flex: none; overflow: visible }
+  .panel-col { padding:14px }
 }
-
 @media (max-width: 768px) {
-  .wenshu-qa-container { padding: 16px; }
-  .qa-dashboard { flex-direction: column; align-items: stretch; gap: 16px; }
-  .header-actions { flex-direction: column; align-items: stretch; }
-  .stats-grid { overflow-x: auto; }
-  .live-meetings-grid { grid-template-columns: 1fr; }
-  .live-card-main { flex-direction: column; align-items: flex-start; }
-  .live-card-action { margin-left: 0; margin-top: 12px; width: 100%; }
-  .live-card-action button { width: 100%; justify-content: center; }
-  .qa-main-grid { grid-template-columns: 1fr; overflow-y: auto; }
-  .detail-col:last-child { grid-column: 1 / -1; }
-  .panel-col { overflow: visible; min-height: 400px; }
-}
-
-@media(max-width:760px){
- .wenshu-qa-container .stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}
- .wenshu-qa-container .stat-card{padding:10px 4px;min-width:0;width:auto;justify-content:center}
- .stats-grid .stat-icon{display:none}.stat-info{text-align:center}
+  .wenshu-qa-container { gap:12px }
+  .live-card-main,.live-card-action { flex-wrap:wrap }
+  .live-card { flex-direction: column; align-items: stretch; gap: 12px }
+  .qa-main-grid { display:block }
+  .question-col { height:100%; max-height:none; position:static }
+  .reading .question-col,.qa-main-grid:not(.reading) :is(.detail-col,.action-col) { display:none }
+  .back { display:block; color:var(--primary-color); background:none; border:0; padding:6px 0 14px; text-align:left }
+  .detail-col { margin-bottom:12px }
+  .detail-col .scroll-body { flex:none; overflow:visible }
 }
 </style>

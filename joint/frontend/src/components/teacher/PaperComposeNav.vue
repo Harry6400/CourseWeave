@@ -1,105 +1,27 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { ArrowLeft } from '@element-plus/icons-vue'
+import SegmentedControl from '../shared/SegmentedControl.vue'
 
-defineProps<{
-  active: 'manual' | 'auto'
-}>()
-
+defineProps<{ active: 'manual' | 'auto' }>()
 const router = useRouter()
-
-const goToPaperList = () => router.push({ path: '/teacher/exams', query: { tab: 'papers' } })
-const goToManualCompose = () => router.push('/teacher/exams/compose')
-const goToAutoCompose = () => router.push('/teacher/exams/compose/auto')
+const modes = [{id:'manual', label:'手动组卷'}, {id:'auto', label:'自动组卷'}] as const
 </script>
 
 <template>
   <nav class="paper-compose-nav" aria-label="试卷组卷页面导航">
-    <button type="button" class="paper-list-link" @click="goToPaperList">
-      <span aria-hidden="true">←</span>
-      返回题库组卷
-    </button>
-    <span class="paper-nav-divider" aria-hidden="true"></span>
-    <button
-      type="button"
-      :class="{ active: active === 'manual' }"
-      :aria-current="active === 'manual' ? 'page' : undefined"
-      @click="goToManualCompose"
-    >
-      手动组卷
-    </button>
-    <button
-      type="button"
-      :class="{ active: active === 'auto' }"
-      :aria-current="active === 'auto' ? 'page' : undefined"
-      @click="goToAutoCompose"
-    >
-      自动组卷
-    </button>
+    <el-button link :icon="ArrowLeft" @click="router.push({ path:'/teacher/exams', query:{ tab:'papers' } })">返回题库组卷</el-button>
+    <SegmentedControl label="组卷方式" :model-value="active" :options="modes"
+      @update:model-value="router.push($event === 'manual' ? '/teacher/exams/compose' : '/teacher/exams/compose/auto')" />
   </nav>
 </template>
 
 <style scoped>
-.paper-compose-nav {
-  display: flex;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 48px;
-  align-items: center;
-  gap: 4px;
-  padding: 6px;
-  border: 1px solid #e3eaf3;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 6px 18px rgba(36, 58, 95, 0.05);
-  box-sizing: border-box;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.paper-compose-nav::-webkit-scrollbar { display: none; }
-
-.paper-compose-nav button {
-  display: inline-flex;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #475569;
-  cursor: pointer;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: color 0.18s ease, background 0.18s ease;
-}
-
-.paper-compose-nav button:hover {
-  background: #f4f8fb;
-  color: #147c73;
-}
-
-.paper-compose-nav button.active {
-  background: #eaf7f5;
-  color: #147c73;
-}
-
-.paper-compose-nav .paper-list-link { color: #64748b; }
-
-.paper-nav-divider {
-  width: 1px;
-  height: 22px;
-  flex: 0 0 1px;
-  margin: 0 4px;
-  background: #e2e8f0;
-}
-
-@media(max-width:760px){
- .paper-compose-nav{flex-wrap:wrap;gap:4px;width:100%;justify-content:center}
- .paper-compose-nav button{font-size:13px;padding:8px;flex:auto}
- .paper-list-link{width:100%}.paper-nav-divider{display:none}
+.paper-compose-nav { display:flex; align-items:center; gap:16px; flex-wrap:wrap }
+.paper-compose-nav .el-button { color:#4e5969; font-weight:500 }
+.paper-compose-nav .el-button:hover { color:var(--el-color-primary) }
+@media(max-width:760px) {
+  .paper-compose-nav { gap:8px; width:100% }
+  .paper-compose-nav :deep(.segment-btn) { flex:1 }
 }
 </style>

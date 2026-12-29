@@ -25,11 +25,11 @@ async function generate(){
   try{
     const r=await aiChat('为 Python 本科生出一道五分钟练习，知识点为「'+point.value.nodeName+'」，目标为「'+goal.value+'」。只写给学生看的编程题干，不出选择题。包含具体输入、作答要求和改变边界条件的第二组独立复测输入。限 180 字，不给答案、代码解法、评分或提示语。')
     if(key===request.value)draft.value=r.data.reply.trim()
-  }catch{error.value='未能生成练习。请检查模型连接，也可使用 WorkBuddy。'}
+  }catch{error.value='暂未生成练习。请稍后再试，或手动编辑。'}
   finally{pending.value=false}
 }
 async function copy(){
-  try{await navigator.clipboard.writeText(request.value);ElMessage.success('已复制，粘贴到已连接文枢的 WorkBuddy 即可')}
+  try{await navigator.clipboard.writeText(request.value);ElMessage.success('已复制，粘贴到已连接文枢的 Agent 即可')}
   catch{manual.value=true}
 }
 </script>
@@ -47,7 +47,7 @@ async function copy(){
     <p v-if="weak[point.nodeName]">已确认的报告中有 {{weak[point.nodeName]}} 份需要复习这个知识点。</p>
     <div class="actions">
       <el-button type="primary" :loading="pending" @click="generate">{{pending?'正在出题…':draft?'重新出题':'AI 生成补练'}}</el-button>
-      <el-button @click="copy">复制给 WorkBuddy</el-button>
+      <el-button @click="copy">复制给 Agent</el-button>
     </div>
     <p v-if="manual">{{request}}</p>
     <p v-if="error" role="alert">{{error}}</p>

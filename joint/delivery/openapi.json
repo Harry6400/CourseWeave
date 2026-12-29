@@ -12507,7 +12507,7 @@
                 "course"
               ]
             },
-            "description": "ai=false 仅接受 auto。ai=true 可选本机、Dify 或课程模型。实际来源见 preview.method。"
+            "description": "默认使用 auto，ai=true 使用平台教学 AI，ai=false 仅本地提取。兼容旧参数 course 和 dify，不能更改服务。"
           }
         ],
         "requestBody": {
@@ -14434,128 +14434,8 @@
             "bearerAuth": []
           }
         ],
-        "summary": "读取本次登录的教学 AI 状态"
-      },
-      "post": {
-        "tags": [
-          "portable-ai"
-        ],
-        "operationId": "teachingAi_connect",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "mode",
-                  "confirm"
-                ],
-                "properties": {
-                  "mode": {
-                    "type": "string",
-                    "enum": [
-                      "course",
-                      "personal",
-                      "school"
-                    ]
-                  },
-                  "confirm": {
-                    "type": "boolean",
-                    "description": "必须确认数据发送和额度来源"
-                  },
-                  "key": {
-                    "type": "string",
-                    "writeOnly": true,
-                    "description": "仅个人 GPT 使用 OpenAI API Key"
-                  }
-                }
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "选择教学 AI 服务"
-      },
-      "delete": {
-        "tags": [
-          "portable-ai"
-        ],
-        "operationId": "teachingAi_disconnect",
-        "responses": {
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "关闭本次登录的教学 AI"
+        "summary": "查询统一教学 AI 的可用状态",
+        "description": "仅供教师查询。data.active 表示检查结果，data.scenes 为各项教学功能的状态。平台管理员在服务端统一配置。"
       }
     }
   },

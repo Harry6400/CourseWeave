@@ -43,7 +43,7 @@ class Batch(unittest.TestCase):
         self.assertTrue(all(len(p["proposal"]["questions"])==3 for p in plans))
         self.client.submit.assert_not_called()
 
-    def test_workbuddy_time_limit_is_not_the_estimate(self):
+    def test_agent_time_limit_is_not_the_estimate(self):
         result = self.bridge.invoke("preview_quizzes", dict(self.args, count=2, total=6, minutes=12))
         self.assertEqual([(12, 7, 0), (12, 10, 0)],
                          [(r["timeLimitMinutes"], r["estimatedMinutes"], r["overlap"]) for r in result["classes"]])

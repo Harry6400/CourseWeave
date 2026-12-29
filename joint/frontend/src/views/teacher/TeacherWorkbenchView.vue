@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import ListOverview from '../../components/shared/ListOverview.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { useListTable } from '../../composables/useListTable'
 import { computed, onMounted, ref } from 'vue'
-import { ArrowDown, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, Plus, Tickets, OfficeBuilding, User, EditPen, DataLine } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getDashboardOverview, type DashboardOverview } from '../../api/teacherDashboard'
 import { teaching } from '../../stores/teaching'
@@ -9,6 +11,20 @@ import { teaching } from '../../stores/teaching'
 const router = useRouter()
 const route = useRoute()
 const dashboard = ref<DashboardOverview>()
+const indicators = {
+  '教学班': { icon: OfficeBuilding, tone: 'blue' },
+  '学生总人数': { icon: User, tone: 'primary' },
+  '待批改任务': { icon: EditPen, tone: 'warning' },
+  '本周到期任务提交率': { icon: DataLine, tone: 'success' },
+} as const
+const stats = computed(() => (dashboard.value?.kpiCards ?? []).map(card => ({
+  label: card.label,
+  value: card.value,
+  unit: card.unit,
+  noteTitle: '本周一至周日截止的任务，按已提交人次与应交人次计算',
+  note: card.expected ? card.submitted + ' / ' + card.expected + ' 人次' : undefined,
+  ...(indicators[card.label as keyof typeof indicators] ?? { icon: Tickets, tone: 'primary' as const }),
+})))
 const failed = ref(false)
 const page = ref(Math.max(1, Number.parseInt(String(route.query.page)) || 1))
 const filter = ref(['待批改','待发布'].includes(String(route.query.filter)) ? String(route.query.filter) : '')
@@ -43,9 +59,10 @@ const repeatedNames = computed(() => {
 useListTable(page, filtered)
 </script>
 <template>
-  <section class="sc-page list-page">
-    <header class="sc-head">
-      <h1>教学工作台</h1>
+  <section class="sc-page list-page teaching-surface workbench">
+    <ListOverview compact title="教学工作台" inline :stats="stats" />
+    <div class="sc-head page-band">
+      <h2><el-icon><Tickets/></el-icon>教学任务</h2>
       <div class="sc-tools">
         <el-dropdown trigger="click" @command="router.push($event)">
           <el-button text>更多操作<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
@@ -61,35 +78,30 @@ useListTable(page, filtered)
         <el-button @click="router.push('/teacher/grades')">查看成绩</el-button>
         <el-button type="primary" :icon="Plus" @click="router.push('/teacher/tasks?action=publish')">发布任务</el-button>
       </div>
-    </header>
+    </div>
     <template v-if="dashboard">
-      <div class="overview sc-panel">
-        <div v-for="k in dashboard.kpiCards" :key="k.label">
-          <span>{{k.label}}</span>
-          <strong>{{k.value}}<small>{{k.unit}}</small>
-            <small v-if="k.expected" class="fraction" title="本周一至周日截止的任务，按已提交人次与应交人次计算">{{ k.submitted }} / {{ k.expected }} 人次</small>
-          </strong>
-        </div>
-      </div>
-      <section class="sc-panel list-stack">
-        <div class="sc-head"><h2>教学任务</h2>
-          <el-radio-group aria-label="按任务状态筛选" v-model="filter" @change="page=1">
-            <el-radio-button value="">全部</el-radio-button>
-            <el-radio-button value="待批改">待批改 {{dashboard.todoCount}}</el-radio-button>
-            <el-radio-button value="待发布">待发布 {{dashboard.readyCount}}</el-radio-button>
-          </el-radio-group>
+      <section class="surface-card list-stack">
+        <div class="sc-head">
+          <SegmentedControl class="segments" label="按任务状态筛选" :model-value="filter"
+            :options="[
+              { id:'', label:'全部' },
+              { id:'待批改', label:'待批改', count:dashboard.todoCount },
+              { id:'待发布', label:'待发布', count:dashboard.readyCount },
+            ]" @update:model-value="filter = $event; page = 1" />
         </div>
         <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on :data="filtered.slice((page-1)*8,page*8)" empty-text="当前范围暂无教学任务" row-key="id">
-          <el-table-column prop="title" label="任务名称" min-width="185" show-overflow-tooltip/>
-          <el-table-column v-if="!teaching.classId" label="教学班" min-width="156" show-overflow-tooltip>
+          <el-table-column prop="title" label="任务名称" class-name="task-name" min-width="196" show-overflow-tooltip/>
+          <el-table-column v-if="!teaching.classId" label="教学班" min-width="125" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.className }}<span v-if="!teaching.semester && repeatedNames.has(row.className)"> · {{ row.semester }}</span>
+              <span :title="row.className">{{ row.className.replace(/^Python\s*数据分析\s*·\s*/, '') || row.className }}</span><span v-if="!teaching.semester && repeatedNames.has(row.className)"> · {{ row.semester }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="deadline" label="截止时间" width="156"/>
-          <el-table-column label="提交人数" width="100"><template #default="{row}">{{row.submitted}} / {{row.total}}</template></el-table-column>
+          <el-table-column prop="deadline" label="截止时间" width="124"/>
+          <el-table-column label="提交人数" width="96"><template #default="{row}">{{row.submitted}} / {{row.total}}</template></el-table-column>
           <el-table-column label="提交率" min-width="120"><template #default="{row}"><el-progress v-if="row.rate!==null" :percentage="row.rate" :stroke-width="6" color="#128577"/><span v-else>暂无成员</span></template></el-table-column>
-          <el-table-column prop="status" label="状态" width="88"/>
+          <el-table-column prop="status" label="状态" width="84">
+            <template #default="{row}"><span class="state" :data-status="row.status">{{row.status}}</span></template>
+          </el-table-column>
           <el-table-column width="96" label="操作" fixed="right"><template #default="{row}"><el-button link type="primary" @click="submissions(row.id)">查看提交</el-button></template></el-table-column>
         </el-table>
         <el-pagination v-if="filtered.length>8" v-model:current-page="page" :total="filtered.length" :page-size="8" layout="total, prev, pager, next" />
@@ -99,32 +111,42 @@ useListTable(page, filtered)
     <el-skeleton v-else animated />
   </section>
 </template>
+<style scoped src="./teaching-surface.css"></style>
 <style scoped>
-.overview {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 20px 0;
+.workbench.sc-page {
+  gap:var(--page-gap); color:var(--ink);
 }
-.overview > div {
-  padding: 0 clamp(16px, 2vw, 32px);
-  color: #49616a;
-  font-size: 14px;
+.list-stack { padding:0 var(--gutter) 14px; border-radius:16px }
+.page-band :deep(.el-button) { height:36px }
+.list-stack > .sc-head { padding:14px 0; margin:0 }
+.sc-head h2 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:700; color:#20363e }
+.workbench .el-table {
+  --el-table-header-text-color:#40565f;
+  --el-table-text-color:#34474f;
 }
-.overview > div + div { border-left: 1px solid #e2ebe9 }
-.overview strong {
-  display: block;
-  margin-top: 4px;
-  font-size: 26px;
-  font-weight: 600;
-  color: #183534;
+.workbench :deep(.el-table .cell) { line-height:23px }
+:deep(.task-name .cell) { font-weight:600; color:var(--ink) }
+:deep(.el-progress__text) { font-size:13px !important; color:#4e5969; min-width:36px }
+:deep(.el-button.is-link) { font-weight:600 }
+.state { font-size:13px; font-weight:600 }
+.state[data-status="待批改"] { color:#ae5600 }
+.state[data-status="已完成"] { color:#078661 }
+.state[data-status="进行中"] { color:#315cbf }
+@media (max-width:800px) {
+  .sc-tools { gap:6px }
 }
-.overview .fraction { margin-left: 12px; white-space: nowrap }
-.overview small { margin-left: 5px; color: #526368; font-size: 14px; font-weight: 400 }
-:deep(.el-table__body .el-table__cell) { padding: 12px 0 }
-:deep(.el-progress__text) { font-size: 14px !important; color: #34474f }
-@media (max-width: 740px) {
-  .overview { grid-template-columns: repeat(2, 1fr); row-gap: 16px }
-  .overview > div:nth-child(odd) { border: none }
-  .sc-tools { gap: 6px }
+@media (max-width:600px) {
+  .sc-tools { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .sc-tools :deep(.el-dropdown .el-button) { width:100% }
+  .list-stack > .sc-head { padding:12px 0 }
+  .list-stack { padding-inline:8px }
+  .list-stack :deep(.el-pagination) { justify-content:center }
+}
+
+@media (max-height:600px) and (min-width:761px) {
+  .list-stack > .sc-head { padding:4px 0 }
+  .list-stack { padding-bottom:6px }
+  .list-stack > .el-table.list-table { flex-basis:128px }
+  .page-band :deep(.el-button) { height:30px }
 }
 </style>

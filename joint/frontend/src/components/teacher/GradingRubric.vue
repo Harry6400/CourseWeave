@@ -45,8 +45,13 @@ function remove(id:number,i:number){
   </section>
 </template>
 <style scoped>
-.rubric-form{padding:16px;border:1px solid #dae4e9;border-radius:10px;color:#344759;background:#f8fbfc;font-size:14px;line-height:1.6}
+.rubric-form{padding:16px;border:1px solid #edf0f5;border-radius:12px;color:#20363e;background:#f7f8fa;font-size:14px;line-height:1.6}
 header,.preset,.point{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.preset{margin:12px 0}.preset .el-select{max-width:64%}.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px;margin-bottom:12px}
-.weights .el-input-number{width:100%}.point .el-input-number{width:95px}label,.point{display:block;margin-top:7px}.point{display:flex}.warn{color:#a5380e}article{padding:10px 0}
+header,.preset{flex-wrap:wrap}
+header strong{font-size:16px}
+.preset{margin:14px 0}.preset b{color:var(--el-color-primary)}.preset .el-select{min-width:120px;flex:1;max-width:64%}
+.weights label{display:grid;align-content:space-between;gap:6px;padding:10px;border-radius:10px;background:white;margin:0;font-size:13px}
+.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px;margin-bottom:12px}
+.weights .el-input-number{width:100%}.point .el-input-number{width:85px;flex:none}.point>.el-input{min-width:0}label,.point{display:block;margin-top:7px}.point{display:flex}.preset .warn{color:#a5380e}article{padding:10px 0}
+@media(max-width:520px){.preset .el-select{max-width:100%}.point{flex-wrap:wrap}.weights{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

@@ -95,6 +95,11 @@ public class AiPaperGenerateService {
         }finally{pending.remove(operation);}
     }
 
+    static String rankingPrompt(int count){
+        return "你是智能组卷助手。按试卷主题、题型、难度和知识点覆盖面选出最适合的 "+count+
+            " 道题。仅输出一个 JSON 对象，唯一字段 order 的值为候选 questionId 整数数组，按推荐顺序排列，不重复，不输出理由。";
+    }
+
     // Keep prose and arithmetic out of the model response. An invalid ranking never creates a paper.
     private JsonNode rank(Map<String,Object> request,List<Question> candidates){
         var data=MAPPER.valueToTree(request);
@@ -113,8 +118,7 @@ public class AiPaperGenerateService {
         var weights=new LinkedHashMap<Long,Integer>();
         solve(rules,candidates,weights); // Detect infeasible combinations before spending a model call.
         var response=AiOutput.object(router.generate(AiScene.PAPER,
-            "你是智能组卷助手。按试卷主题、题型、难度和知识点覆盖面选出最适合的 "+count+
-            " 道题。仅输出一个 JSON 对象，唯一字段 order 的值为候选 questionId 整数数组，按推荐顺序排列，不重复，不输出理由。",
+            rankingPrompt(count),
             buildPaperContext(request,candidates)));
         var order=response.path("order");
         if(!order.isArray()||order.isEmpty()||order.size()>candidates.size())throw AiErrors.invalid();

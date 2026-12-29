@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import SegmentedControl from '../shared/SegmentedControl.vue'
 import QuestionEditorFields from './QuestionEditorFields.vue'
 import { authState } from '../../stores/authStorage'
 import { changedKnowledgeIds, useCourseKnowledge } from '../../stores/knowledgeHub'
@@ -11,6 +12,7 @@ const props = defineProps<{ question?: QuestionDto; initial?: QuestionType; comp
 const emit = defineEmits<{ close: []; saved: [value: QuestionDto] }>()
 const notify = inject<(message: string) => void>('showTeacherToast', text => ElMessage.warning(text))
 const { validKnowledge } = useCourseKnowledge()
+const types = (Object.keys(backendTypes) as QuestionType[]).map(id => ({ id, label: typeLabels[backendTypes[id]] }))
 const form = ref(questionForm(props.question, props.initial))
 const busy = ref(false)
 const problem = ref('')
@@ -43,11 +45,8 @@ async function save() {
 
 <template>
   <el-dialog :model-value="true" :title="question ? '编辑题目' : '新增题目'" width="900px" :close-on-click-modal="false"
-    align-center style="margin-block:auto" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
-    <div class="type-buttons sc-tools">
-      <el-button v-for="(code, key) in backendTypes" :key="code" :type="form.type === key ? 'primary' : 'default'"
-        :aria-pressed="form.type === key" @click="changeType(key)">{{ typeLabels[code] }}</el-button>
-    </div>
+    align-center class="editor-dialog" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
+    <SegmentedControl label="题目类型" variant="panel" :options="types" :model-value="form.type" @update:model-value="changeType" />
     <el-form label-position="top" class="edit-form" :disabled="busy" @submit.prevent>
       <QuestionEditorFields :type="form.type" :existing-chapter="!!question?.catalogNodeId" v-model:chapter="form.catalogNodeId" v-model:knowledge-node-ids="form.knowledgeNodeIds"
         v-model:stem="form.stem" v-model:difficulty="form.difficulty" v-model:score="form.score"
@@ -56,7 +55,7 @@ async function save() {
         v-model:coding-language="form.codingLanguage" v-model:test-cases="form.testCases" />
     </el-form>
     <template #footer>
-      <div class="sc-head">
+      <div class="sc-head question-actions">
         <span v-if="problem" role="alert">{{ problem }}</span>
         <span v-else class="sc-secondary">{{ compose ? '保存到个人题库并加入本卷' : '组卷时可另设分值' }}</span>
         <div class="sc-tools">
@@ -69,7 +68,8 @@ async function save() {
 </template>
 
 <style scoped>
-.type-buttons { border-block: 1px solid #e2ebea; padding: 14px 8px; }
-.edit-form { padding: 18px 8px 4px; }
+.edit-form { margin-top: var(--editor-gap) }
+.question-actions { width: 100%; text-align: left; font-size: 13px }
+.question-actions .sc-tools { margin-left: auto }
 [role="alert"] { color: #af382f; }
 </style>

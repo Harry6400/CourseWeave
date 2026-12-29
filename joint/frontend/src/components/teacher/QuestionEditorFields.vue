@@ -77,8 +77,8 @@ const answerSummary = computed(() => {
 </script>
 
 <template>
-  <div class="shared-question-editor">
-    <div class="question-scope">
+  <div class="editor-stack shared-question-editor">
+    <div class="editor-stack">
       <el-form-item label="题目所属章节">
         <el-select v-model="chapter" filterable :clearable="!existingChapter" placeholder="整门课程">
           <el-option v-for="node in teaching.course?.catalogNodes" :key="node.id" :label="node.title" :value="node.id" />
@@ -88,7 +88,7 @@ const answerSummary = computed(() => {
         <KnowledgeTagInput v-model="knowledgeNodeIds" :chapter-id="chapter" />
       </el-form-item>
     </div>
-    <div class="question-meta-grid">
+    <div class="editor-grid">
       <el-form-item label="题目难度">
         <el-select v-model="difficulty">
           <el-option label="简单" value="EASY" />
@@ -159,7 +159,7 @@ const answerSummary = computed(() => {
       <el-input v-model="shortAnswer" type="textarea" :rows="3" placeholder="请输入参考答案或评分要点" />
     </el-form-item>
 
-    <div v-if="type === 'coding'" class="question-meta-grid">
+    <div v-if="type === 'coding'" class="editor-grid">
       <el-form-item label="编程语言"><el-input v-model="codingLanguage" /></el-form-item>
       <el-form-item label="测试用例（可选）"><el-input v-model="testCases" type="textarea" placeholder="JSON 格式，提交后由教师评分" /></el-form-item>
     </div>
@@ -170,34 +170,6 @@ const answerSummary = computed(() => {
 </template>
 
 <style scoped>
-.shared-question-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.shared-question-editor :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-
-.shared-question-editor :deep(.el-form-item__label) {
-  color: #42526e;
-  font-weight: 700;
-}
-
-.question-scope { display: grid; grid-template-columns: 1fr 2fr; gap: 18px; }
-.question-scope > * { min-width: 0; }
-.question-meta-grid {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(160px, 0.7fr);
-  gap: 18px;
-}
-
-.question-meta-grid :deep(.el-select),
-.question-meta-grid :deep(.el-input-number) {
-  width: 100%;
-}
-
 .code-entry :deep(textarea) { font: 14px/1.65 Consolas, monospace; tab-size: 4; }
 .stem-preview { width: 100%; min-width: 0; }
 
@@ -258,7 +230,4 @@ const answerSummary = computed(() => {
 .answer-summary strong { color: var(--el-color-primary-dark-2); font-size: 16px; }
 .answer-summary em { color: #94a3b8; font-size: 12px; font-style: normal; }
 
-@media (max-width: 720px) {
-  .question-scope, .question-meta-grid { grid-template-columns: 1fr; }
-}
 </style>

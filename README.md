@@ -1,12 +1,10 @@
 # 文枢 CourseWeave
 
-当前开发和演示只使用 [joint](joint/README.md)。请先读 [协作规则](AGENTS.md)。下方下载链接指向已发布版本，可能早于本地构建。
+当前开发和演示只使用 [joint](joint/README.md)。请先读 [协作规则](AGENTS.md)。团队作业由队长按爱从游对应任务提交文件。Windows 包供本机演示使用。
 
 ## Windows 教师版 · Python 编程与数据分析基础
 
-**[下载 Windows 64 位教师包](https://github.com/Harry6400/CourseWeave/releases/latest/download/Wenshu-Windows-x64.zip)**　·　[版本与校验值](https://github.com/Harry6400/CourseWeave/releases/latest)
-
-请使用有仓库读取权限的 GitHub 账号登录。无法访问时，可请课程负责人转交原始 `Wenshu-Windows-x64.zip`。请勿下载页面下方的 Source code。
+使用课程负责人提供的 `Wenshu-Windows-x64.zip` 和配套说明。带课程授权的包请勿转发。
 
 1. 右键 ZIP，选择「全部解压」。打开 Wenshu 文件夹，双击 **START.cmd**。保持启动窗口开启，浏览器自动进入「边界测试 · 列表正数求和」。无需安装开发环境。
 2. 先看学生 01 号和 03 号的作业。两人对负数的处理有何不同？可直接人工评分、写评语，或按下方步骤试用 AI。
@@ -15,14 +13,14 @@
 
 ### 教师端 AI 服务
 
-- Mac 和 Windows 均从右上角查看教学 AI。配置课程服务后直接用 GPT-6 Luna，费用计入课程账户。独立包未配置时默认关闭，可主动选择个人 GPT 或已有的学校 Dify 服务。
+- 文枢登录后自动检查教学 AI。右上角显示「AI 已连接」即可使用。若暂时不可用，点「重新检查」或联系课程负责人，仍可继续人工批改。
 - 点击 **一键评估**，核对建议分和理由。可追问「用 [-2, 0, 3] 举例，解释这个答案是否满足题意」。按需采用、修改并暂存。确认评分和发布成绩由教师操作，发布后用学生账号查看反馈。此练习不计入总评。
-- 在 **批量批改与统计 · 补练** 中点击 **AI 生成补练**，检查题目，再决定是否带到任务编辑页。WorkBuddy 组卷是可选功能，批改无需安装它。
-- 使用生成时相关材料会发往当前服务并消耗对应额度。选择「关闭」并确认可停止本次登录的后续请求。个人 GPT 密钥随登录会话清除。
+- 在 **批量批改与统计 · 补练** 中点击 **AI 生成补练**，检查题目，再决定是否带到任务编辑页。Agent 组卷是可选功能，批改无需安装它。
+- 发起生成时，相关材料或作答会发送至教学服务。只使用获准发送的资料。
 
-课程负责人见[服务配置](joint/delivery/windows/README.md)。压缩包不含本机模型或服务密钥。请分发原始 ZIP。
+课程负责人见[服务配置](joint/delivery/windows/README.md)。压缩包不含本机模型或 DeepSeek 密钥。
 
-[联合版开发说明](joint/README.md) · [演示数据与打包](joint/delivery/windows/README.md) · [WorkBuddy 组卷](joint/cli/README.md) · [接口](joint/delivery/openapi.json)
+[联合版开发说明](joint/README.md) · [演示数据与打包](joint/delivery/windows/README.md) · [Agent 组卷](joint/cli/README.md) · [接口](joint/delivery/openapi.json)
 
 联合版位于 `joint/`，以 smart-course 的 ffa6841 为基线，融合本组备课、图谱和分析能力。以下为原教师端分组开发说明。
 

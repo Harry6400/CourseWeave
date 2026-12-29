@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ListEmpty from '../../components/shared/ListEmpty.vue'
+import ListOverview from '../../components/shared/ListOverview.vue'
+import ListToolbar from '../../components/shared/ListToolbar.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import InfoPanel from '../../components/shared/InfoPanel.vue'
 import ClassroomPractice from '../../components/student/ClassroomPractice.vue'
 import { studentScope } from '../../stores/studentClass'
@@ -8,7 +12,6 @@ import {
   DocumentChecked,
   EditPen,
   Files,
-  Search,
   Select,
   Timer,
   Warning,
@@ -43,13 +46,13 @@ const searchText = ref('')
 
 const practice=ref<InstanceType<typeof ClassroomPractice>>()
 const filters = [
-  { label: '全部任务', value: 'all' },
-  { label: '未开始', value: 'upcoming' },
-  { label: '待完成', value: 'pending' },
-  { label: '进行中', value: 'progress' },
-  { label: '已提交', value: 'submitted' },
-  { label: '已完成', value: 'done' },
-  { label: '已逾期', value: 'overdue' },
+  { label: '全部任务', id: 'all' },
+  { label: '未开始', id: 'upcoming' },
+  { label: '待完成', id: 'pending' },
+  { label: '进行中', id: 'progress' },
+  { label: '已提交', id: 'submitted' },
+  { label: '已完成', id: 'done' },
+  { label: '已逾期', id: 'overdue' },
 ] as const
 
 const examActions = {pending:'开始考试', progress:'继续考试', submitted:'已提交', done:'查看成绩', upcoming:'未开始', overdue:'已截止'}
@@ -206,64 +209,17 @@ onMounted(fetchTasks)
 
 <template>
   <section class="wenshu-task-container">
-    <header class="task-dashboard">
-      <div><h1 class="page-title">任务中心</h1>
-        <el-button v-if="studentScope.classId" link type="primary" @click="practice?.refresh()">刷新课堂练习</el-button>
-      </div>
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon warning-light"><el-icon><Timer /></el-icon></div>
-          <div class="stat-info">
-            <span class="stat-val">{{ taskStats.pending }}</span>
-            <span class="stat-lbl">待完成</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon primary-light"><el-icon><Clock /></el-icon></div>
-          <div class="stat-info">
-            <span class="stat-val">{{ taskStats.progress }}</span>
-            <span class="stat-lbl">进行中</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon success-light"><el-icon><Select /></el-icon></div>
-          <div class="stat-info">
-            <span class="stat-val">{{ taskStats.submitted }}</span>
-            <span class="stat-lbl">已提交</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon danger-light"><el-icon><Warning /></el-icon></div>
-          <div class="stat-info">
-            <span class="stat-val">{{ taskStats.overdue }}</span>
-            <span class="stat-lbl">已逾期</span>
-          </div>
-        </div>
-      </div>
-    </header>
-
-    <ClassroomPractice ref="practice" v-if="studentScope.classId" :key="studentScope.classId" :room="studentScope.classId"/>
-    <div class="task-toolbar">
-      <div class="segmented-control" aria-label="任务状态筛选">
-        <button
-          v-for="filter in filters"
-          :key="filter.value"
-          type="button"
-          class="segment-btn"
-          :class="{ 'is-active': activeFilter === filter.value }"
-          :aria-pressed="activeFilter === filter.value"
-          @click="activeFilter = filter.value"
-        >
-          {{ filter.label }}
-        </button>
-      </div>
-
-      <el-input v-model="searchText" class="capsule-search" placeholder="搜索任务或章节" clearable>
-        <template #prefix>
-          <el-icon><Search /></el-icon>
-        </template>
-      </el-input>
-    </div>
+    <ListOverview class="task-dashboard" title="任务中心" inline :stats="[
+      { label: '待完成', value: taskStats.pending, icon: Timer, tone: 'warning' },
+      { label: '进行中', value: taskStats.progress, icon: Clock, tone: 'primary' },
+      { label: '已提交', value: taskStats.submitted, icon: Select, tone: 'success' },
+      { label: '已逾期', value: taskStats.overdue, icon: Warning, tone: 'danger' },
+    ]">
+      <el-button v-if="studentScope.classId" link type="primary" @click="practice?.refresh()">刷新课堂练习</el-button>
+    </ListOverview>
+    <ListToolbar class="task-toolbar" v-model="searchText" placeholder="搜索任务或章节">
+      <SegmentedControl v-model="activeFilter" label="任务状态筛选" variant="task" :options="filters" />
+    </ListToolbar>
 
     <p v-if="filteredTasks.some(t => t.type === 'quiz' && ['upcoming', 'pending', 'progress'].includes(t.status))" class="exam-notice">考试按北京时间，开始后持续计时。</p>
     <div class="task-list-wrapper">
@@ -325,11 +281,7 @@ onMounted(fetchTasks)
         </div>
       </article>
 
-      <div v-if="!loading && filteredTasks.length === 0" class="empty-state">
-        <el-empty :image-size="70" description=" " aria-hidden="true" />
-        <h3 class="empty-title">没有匹配的任务</h3>
-
-      </div>
+      <ListEmpty v-if="!loading && filteredTasks.length === 0" title="没有匹配的任务" rounded />
     </div>
   </section>
 </template>
@@ -356,106 +308,6 @@ onMounted(fetchTasks)
   height: 100%;
 }
 
-/* 任务概览 */
-.task-dashboard {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  flex-shrink: 0;
-  background: var(--bg-white);
-  border: 1px solid var(--border-light);
-  border-radius: 20px;
-  padding: 18px 24px;
-  box-shadow: var(--card-shadow);
-}
-.page-title {
-  margin: 0 auto 0 0;
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--text-main);
-}
-.stats-grid { display: flex; flex-wrap: wrap; gap: 12px; }
-.stat-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 126px;
-  padding: 10px 16px;
-  background: #f7f8fa;
-  border-radius: 14px;
-}
-.stat-icon {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  font-size: 20px;
-}
-.primary-light { background: var(--el-color-primary-light-9); color: var(--primary-color); }
-.warning-light { background: #fff3dc; color: #d36d08; }
-.success-light { background: #dcfaef; color: var(--success-color); }
-.danger-light { background: #ffe7e8; color: var(--danger-color); }
-.stat-info { display: flex; flex-direction: column; gap: 3px; }
-.stat-val { color: var(--text-main); font-size: 22px; font-weight: 700; line-height: 1.1; }
-.stat-lbl { color: var(--text-secondary); font-size: 13px; }
-
-/* =========== 2. 工具栏 =========== */
-.task-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-
-.segmented-control {
-  display: flex;
-  background: #f0f2f6;
-  min-width: 0;
-  overflow-x: auto;
-  padding: 4px;
-  border-radius: 14px;
-}
-
-.segment-btn {
-  white-space: nowrap;
-  border: none;
-  background: transparent;
-  padding: 8px 20px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-regular);
-  cursor: pointer;
-  transition: all 0.25s;
-}
-
-.segment-btn:hover { color: var(--text-main); }
-
-.segment-btn.is-active {
-  background: var(--bg-white);
-  color: var(--primary-color);
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.capsule-search { width: 280px; }
-.capsule-search :deep(.el-input__wrapper) {
-  border-radius: 10px;
-  background-color: var(--bg-white);
-  box-shadow: none;
-  border: 1px solid var(--border-light);
-  height: 40px;
-  padding: 0 16px;
-  transition: 0.3s;
-}
-.capsule-search :deep(.el-input__wrapper.is-focus) {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(59, 108, 255, 0.1);
-}
-
-/* =========== 3. 任务卡片列表 (极简重构) =========== */
 .task-list-wrapper {
   flex: 1;
   min-height:0;
@@ -573,13 +425,6 @@ onMounted(fetchTasks)
 .action-btn.danger { color: #b23434 }
 .action-btn.danger:hover { background: #fff3f3 }
 
-/* =========== 4. 空状态 =========== */
-.empty-state {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: var(--bg-white); border-radius: 16px; min-height: 260px; border: 1px solid var(--border-light);
-}
-.el-empty { padding: 0; --el-empty-description-margin-top: 0; }
-.empty-title { margin: 0 0 8px 0; font-size: 16px; color: var(--text-main); }
 
 /* =========== 加载骨架 =========== */
 .skeleton-list {
@@ -660,20 +505,7 @@ onMounted(fetchTasks)
 }
 
 /* =========== 响应式 =========== */
-@media (max-width: 1120px), (max-height: 720px) {
-  .task-dashboard { padding: 14px 18px; }
-  .stats-grid { gap: 8px; }
-  .stat-card { min-width: 0; padding: 6px 10px; gap: 8px; }
-  .stat-icon { width: 32px; height: 32px; font-size: 18px; }
-  .stat-val { font-size: 18px; }
-}
-
 @media (max-width: 768px) {
-  .stat-info { flex-direction: row-reverse; align-items: center; gap: 6px; }
-  .stat-icon { display: none; }
-  .task-toolbar { flex-direction: column; align-items: stretch; }
-  .capsule-search { width: 100%; }
-  .segmented-control { overflow-x: auto; }
   .clean-task-card { flex-direction: column; align-items: stretch; gap: 16px; }
   .task-action-area { justify-content: flex-end; }
 }

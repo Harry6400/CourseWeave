@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import DirectoryHeading from '../../components/shared/DirectoryHeading.vue'
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { showStudentFileName } from '../../utils/studentFileLabel'
 import StudyPlayer from '../../components/video/StudyPlayer.vue'
 import { studentScope } from '../../stores/studentClass'
@@ -100,9 +103,9 @@ const currentResource = computed(() => {
 })
 
 const contentTabs = computed(() => [
-  { mode: 'video' as ContentMode, label: '课程视频', count: outline.value?.videos.length ?? 0, icon: VideoPlay },
-  { mode: 'ppt' as ContentMode, label: 'PPT课件', count: pptResources.value.length, icon: Reading },
-  { mode: 'resource' as ContentMode, label: '全部资源', count: outline.value?.resources.length ?? 0, icon: Files },
+  { id: 'video' as ContentMode, label: '课程视频', count: outline.value?.videos.length ?? 0, icon: VideoPlay },
+  { id: 'ppt' as ContentMode, label: 'PPT课件', count: pptResources.value.length, icon: Reading },
+  { id: 'resource' as ContentMode, label: '全部资源', count: outline.value?.resources.length ?? 0, icon: Files },
 ])
 
 const catalogNodes = computed<CatalogNode[]>(() => {
@@ -255,31 +258,18 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
   </section>
 
   <section v-else-if="outline" class="wenshu-lesson-container">
-    <header class="lesson-header modern-card">
-      <h1>我的课程</h1>
+    <WorkspaceHeading title="我的课程">
       <div class="lesson-counts">
         <span>视频 <strong>{{ outline.videos.length }}</strong></span>
         <span>资源 <strong>{{ outline.resources.length }}</strong></span>
       </div>
-    </header>
+    </WorkspaceHeading>
 
     <div class="lesson-layout-grid">
       <main ref="mainArea" class="lesson-main-area modern-card">
         <div class="toolbar-area">
-          <div class="segmented-control" role="tablist" aria-label="课程内容切换">
-            <button
-              v-for="tab in contentTabs"
-              :key="tab.mode"
-              class="segment-btn"
-              :class="{ 'is-active': activeMode === tab.mode }"
-              type="button"
-              @click="switchMode(tab.mode)"
-            >
-              <el-icon><component :is="tab.icon" /></el-icon>
-              <span>{{ tab.label }}</span>
-              <em>{{ tab.count }}</em>
-            </button>
-          </div>
+          <SegmentedControl label="课程内容切换" :options="contentTabs" :model-value="activeMode"
+            @update:model-value="switchMode" />
         </div>
 
         <section v-if="activeMode === 'video' && currentVideo" class="content-panel video-panel">
@@ -363,13 +353,7 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
       </main>
 
       <aside class="catalog-sidebar modern-card">
-        <div class="catalog-header">
-          <div>
-            <h2 class="catalog-title">课程目录</h2>
-          </div>
-          <span class="catalog-count">共 {{ chapterCount }} 章</span>
-        </div>
-
+        <DirectoryHeading title="课程目录" :count="'共 ' + chapterCount + ' 章'" />
         <div class="catalog-scroll-area">
           <div v-if="catalogNodes.length === 0" class="catalog-empty">
             暂无课程目录
@@ -504,8 +488,6 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
 }
 
 /* =========== 1. 顶部导航区 =========== */
-.lesson-header { flex: none; padding: 18px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.lesson-header h1 { margin: 0; color: var(--text-main); font-size: 22px; font-weight: 600; }
 .lesson-counts { display: flex; gap: 20px; font-size: 14px; color: var(--text-regular); }
 .lesson-counts strong { margin-left: 4px; font-size: 18px; color: var(--primary-color); }
 
@@ -535,29 +517,6 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
   flex-shrink: 0;
 }
 
-.segmented-control {
-  display: inline-flex; background: #f0f2f6; padding: 4px; border-radius: 12px;
-}
-.segment-btn {
-  border: none; background: transparent; padding: 8px 24px; border-radius: 8px;
-  font-size: 14px; font-weight: 600; color: var(--text-regular); cursor: pointer;
-  display: flex; align-items: center; gap: 6px; transition: 0.3s;
-}
-.segment-btn em {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(134, 144, 156, 0.14);
-  color: var(--text-secondary);
-  font-style: normal;
-  font-size: 12px;
-}
-.segment-btn:hover { color: var(--text-main); }
-.segment-btn.is-active {
-  background: var(--bg-white); color: var(--primary-color);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-.segment-btn.is-active em { background: #E8F0FF; color: var(--primary-color); }
 
 .content-panel {
   flex: 1 0 auto;
@@ -789,14 +748,6 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
   display: flex; flex-direction: column; overflow: hidden;
 }
 
-.catalog-header {
-  padding: 20px 24px; border-bottom: 1px solid var(--border-light);
-  display: flex; justify-content: space-between; align-items: center;
-  flex-shrink: 0;
-}
-.catalog-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main); }
-.catalog-count { font-size: 12px; color: var(--text-secondary); background: #f0f2f6; padding: 2px 8px; border-radius: 10px; }
-
 .section-divider {
   padding: 12px 0 8px;
   margin-top: 8px;
@@ -815,7 +766,6 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
 .chapter-group { margin-bottom: 16px; }
 .chapter-group.section { margin-left: 14px; padding-left: 12px; border-left: 2px solid #dce5ff; }
 .chapter-group.section .chapter-title { color: #2955d9; }
-.catalog-count { white-space: nowrap; }
 .chapter-group:last-child { margin-bottom: 0; }
 .chapter-heading {
   display: flex;
@@ -903,11 +853,9 @@ watch([activeMode, activeVideoId, activeResourceId], () => {
 }
 
 @media (max-width: 768px) {
-  .lesson-header { padding: 14px 18px }
   .intro-cards-grid { grid-template-columns: 1fr; }
   .current-lesson-info { flex-direction: column; }
   .toolbar-area { overflow-x: auto; }
-  .segmented-control { min-width: max-content; }
   .resource-stage { grid-template-columns: 1fr; text-align: center; justify-items: center; }
   .resource-detail-grid { grid-template-columns: 1fr; }
   .task-row { align-items: flex-start; flex-direction: column; gap: 10px; }

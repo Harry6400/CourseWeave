@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { Document, EditPen } from '@element-plus/icons-vue'
+import SegmentedControl from '../shared/SegmentedControl.vue'
+import ReviewScores from './ReviewScores.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
 import { sceneStatus, showConnection } from '../../stores/portable'
 import {computed,nextTick,onMounted,ref,watch} from 'vue'
@@ -31,6 +34,9 @@ const source=computed(()=>{
 })
 const pdf=computed(()=>source.value&&/\.pdf$/i.test(props.filename))
 const image=computed(()=>source.value&&/\.(png|jpg|jpeg|webp)$/i.test(props.filename))
+const sourceTabs = computed(() => (pdf.value || image.value ? ['正文','原件','任务要求'] : ['正文','任务要求'])
+  .map(label => ({ id: label, label })))
+const reviewTabs = ['智能批改','四维评分','知识点','反馈'].map(label => ({ id: label, label }))
 const suggestion=computed(()=>desk.value?.suggestion)
 const amount=computed(()=>desk.value?weighted(dims.value,desk.value.rubric.weights,props.max):undefined)
 const changed=computed(()=>amount.value!=null&&form.value.score!=null&&form.value.score!==amount.value)
@@ -44,8 +50,8 @@ const reason=computed(()=>{
   if(!props.editable)return '当前任务仅供查看。'
   if(confirmed.value)return '教师已确认评分，不能再次发起 AI 批改。发布前仍可手动修改成绩。'
   if(!desk.value?.rubric.enabled)return '智能批改已关闭，可在评分标准中开启。'
-  if(sceneStatus.value && !sceneStatus.value.HOMEWORK)return '可先人工评分，也可以连接 AI 获取建议。'
-  if(!sceneStatus.value && desk.value.aiConfigured===false)return '本环境未配置作业批改模型。可直接给分、写评语，或按四维评分。'
+  if(sceneStatus.value && !sceneStatus.value.HOMEWORK)return '智能批改暂不可用。可直接给分、写评语，或按四维评分。'
+  if(!sceneStatus.value && desk.value.aiConfigured===false)return '智能批改暂不可用。可直接给分、写评语，或按四维评分。'
   if(['GENERATING','PARSING'].includes(desk.value.state))return '正在处理这份作业，稍后请刷新查看结果。'
   return desk.value.warning
 })
@@ -151,51 +157,49 @@ function split(text:string){
 <template>
   <section class="work">
     <div class="source">
-      <header><b>{{filename||'文字作答'}}</b><a v-if="source" :href="source" target="_blank" rel="noopener noreferrer" download>下载原件</a></header>
-      <nav><button v-for="tab in (pdf||image?['正文','原件','任务要求']:['正文','任务要求'])" :key="tab" :aria-pressed="mode===tab" @click="mode=tab">{{tab}}</button><small>{{desk?.scope}}</small></nav>
-      <div v-if="mode==='正文'" ref="doc" class="paper">
+      <header><el-icon><Document /></el-icon><b>{{filename||'文字作答'}}</b><a v-if="source" :href="source" target="_blank" rel="noopener noreferrer" download>下载原件</a></header>
+      <SegmentedControl v-model="mode" label="作答材料" variant="panel" :options="sourceTabs" />
+      <div v-if="mode==='正文'" ref="doc" class="submitted-summary">
+        <small v-if="desk?.scope">{{ desk.scope }}</small>
         <p v-if="desk?.warning" class="notice">{{desk.warning}}</p>
-        <div v-for="(block,i) in desk?.blocks" :key="i" :class="{focus:location===block.location}">
+        <div class="submitted-text" v-for="(block,i) in desk?.blocks" :key="i" :class="{focus:location===block.location}">
           <small>{{block.location}}</small>
           <pre v-if="location===block.location">{{split(block.text)[0]}}<mark v-if="split(block.text)[1]">{{quote}}</mark>{{split(block.text)[2]}}</pre>
           <pre v-else>{{block.text}}</pre>
         </div>
-        <pre v-if="!desk?.blocks.length">{{text||(locked?'正在读取提交…':'无可提取的文字，请核对原件。')}}</pre>
+        <pre class="submitted-text" v-if="!desk?.blocks.length">{{text||(locked?'正在读取提交…':'无可提取的文字，请核对原件。')}}</pre>
       </div>
-      <div v-else-if="mode==='任务要求'" class="paper"><pre>{{requirement||'未填写作业要求'}}</pre></div>
+      <div v-else-if="mode==='任务要求'" class="submitted-summary"><pre class="submitted-text">{{requirement||'未填写作业要求'}}</pre></div>
       <iframe v-else-if="pdf" :src="source+'#page='+page+'&view=FitH&toolbar=1'" :title="filename"/>
       <img v-else-if="image" :src="source" :alt="filename"/>
     </div>
     <div class="review">
-      <header class="review-head"><b>{{desk?(desk.state==='PENDING'?'作业评分':states[desk.state]):'正在读取'}}</b>
+      <header class="review-head"><el-icon><EditPen /></el-icon><b>{{desk?(desk.state==='PENDING'?'作业评分':states[desk.state]):'正在读取'}}</b>
         <ReviewTools v-if="desk" :tid="tid" :id="id" :desk="desk" @refresh="load"/>
       </header>
       <small v-if="locked&&!generating" role="status">正在处理，请稍候…</small>
       <p v-if="error" class="notice" role="alert">{{error}} <el-button link @click="load">重新读取</el-button></p>
       <template v-if="desk">
-        <div class="summary" aria-live="polite">
-          <div><span>AI 建议分</span><strong>{{suggestion?.score??'—'}}<small> / {{max}}</small></strong></div>
-          <div><span>教师最终分 <small v-if="pending?.has(id)">· 未保存</small></span>
-            <div v-if="writable" class="final">
-              <el-input-number :key="String(locked)" v-model="form.score" aria-label="教师最终分" :min="0" :max="max" :precision="2" :controls="false" :disabled="locked" placeholder="未定分"/>
-              <small> / {{max}}</small>
-            </div>
-            <strong v-else>{{form.score??'—'}}<small> / {{max}}</small></strong>
-          </div>
-        </div>
-        <nav aria-label="批改内容"><button v-for="tab in ['智能批改','四维评分','知识点','反馈']" :key="tab" :aria-pressed="pane===tab" @click="selectPane(tab)">{{tab}}</button></nav>
+        <ReviewScores class="summary" :suggested="suggestion?.score" :final="form.score" :max="max"
+          :dirty="pending?.has(id)" label="教师最终分">
+          <template v-if="writable" #default>
+            <el-input-number :key="String(locked)" v-model="form.score" aria-label="教师最终分" :min="0" :max="max" :precision="2" :controls="false" :disabled="locked" placeholder="未定分"/>
+          </template>
+        </ReviewScores>
+        <SegmentedControl :model-value="pane" label="批改内容" variant="panel" :options="reviewTabs" @update:model-value="selectPane"/>
         <div ref="panel" class="review-body">
-        <p v-if="desk.state==='STALE'" class="notice" role="status">当前版本与上次批改不同，旧建议和暂存分未套用。若刚切换了模型或启动模式，请先切回原模式核对批改历史。</p>
+        <p v-if="desk.state==='STALE'" class="notice" role="status">当前版本与上次批改不同，旧建议和暂存分未套用。请先核对批改历史。</p>
         <small v-if="suggestion?.reweighted">已按最新权重换算，沿用原有分析。</small>
         <p v-for="flag in suggestion?.reviewFlags" :key="flag" class="notice">{{flag}}</p>
-        <el-button v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">连接 AI 批改</el-button>
+        <el-button v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">查看 AI 状态</el-button>
         <GradingDialogue v-if="pane==='智能批改'" v-model="teacherNote" :desk="desk" :max="max" :reason="reason"
           :editable="writable" :busy="locked" :generating="generating" @generate="generate" @adopt="adopt" @basis="selectPane('四维评分')"/>
         <div v-else-if="pane==='四维评分'">
           <div class="line legend"><span>维度（百分制）</span><span>权重</span><span>AI 分</span><span>教师分</span></div>
           <div class="section" v-for="k in codes" :key="k">
             <div class="line"><b>{{axes[k]}}</b><span>{{desk.rubric.weights[k]}}%</span><span>{{suggestion?.dimensions?.find(d=>d.dimensionCode===k)?.score??'—'}}</span>
-              <el-input-number v-model="dims[k]" :aria-label="axes[k]+'教师分'" :min="0" :max="100" :precision="2" :controls="false" :disabled="!editable" placeholder="—" @change="recalc"/>
+              <span v-if="!writable" class="dimension-score">{{ dims[k] ?? '—' }}</span>
+              <el-input-number v-else v-model="dims[k]" :aria-label="axes[k]+'教师分'" :min="0" :max="100" :precision="2" :controls="false" :disabled="!editable" placeholder="—" @change="recalc"/>
             </div>
             <InfoPanel v-for="d in suggestion?.dimensions?.filter(x=>x.dimensionCode===k)" :key="k+':'+suggestion?.suggestionId">
               <template #title>评分依据 · 折合 {{d.contribution}} 分</template>
@@ -221,12 +225,12 @@ function split(text:string){
           <article v-if="generated"><b>完成较好</b><p v-for="s in suggestion?.strengths" :key="s">{{s}}</p>
             <b>主要不足</b><p v-for="s in suggestion?.issues" :key="s">{{s}}</p>
             <b>改进建议</b><p v-for="s in suggestion?.improvements" :key="s">{{s}}</p>
-          </article><p v-else>可直接在下方填写教师评语。</p>
+          </article><p v-else>{{ writable ? '可直接在下方填写教师评语。' : '暂无智能批改反馈。' }}</p>
         </div>
         <section class="feedback">
-          <label for="student-comment">给学生的评语</label>
+          <label v-if="writable" for="student-comment">给学生的评语</label>
           <el-input v-if="writable" id="student-comment" v-model="form.comment" type="textarea" :rows="3" maxlength="2000" :disabled="locked" placeholder="成绩发布后，学生可见这段评语"/>
-          <p v-else>{{form.comment||'暂无评语'}}</p>
+          <div v-else class="submitted-feedback"><strong>给学生的评语</strong><p>{{form.comment||'暂无评语'}}</p></div>
           <el-checkbox v-if="writable && amount!=null" v-model="form.share" :disabled="locked">发布时公开四维明细及已核对的反馈</el-checkbox>
         </section>
         </div>
@@ -242,39 +246,45 @@ function split(text:string){
     </div>
   </section>
 </template>
+<style scoped src="../shared/submission.css"></style>
 <style scoped>
-.work{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,1fr);border-top:1px solid #dfe7ed;font-size:14px;line-height:1.65;color:#22394b;font-variant-numeric:tabular-nums;min-width:0;min-height:0}
-.review,.source,.review-body{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#97bab6 transparent}
-.source{background:#f2f6f9;border-radius:6px;padding:14px}
-.review{display:flex;flex-direction:column;padding:12px 0 0 16px}
-.review>*{flex-shrink:0}
-.review .review-body{flex:1 1 auto;min-height:155px;padding-right:8px}
-.review-head{margin-bottom:8px}
-header,nav,.buttons,.summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header b{flex:1;overflow-wrap:anywhere}header{margin-bottom:12px}
-nav button,.evidence,a{cursor:pointer;color:#10686b;font:inherit}nav button,.evidence{background:none;border:0;padding:6px 0}button:focus-visible{outline:2px solid #157873;outline-offset:2px}
-nav{border-bottom:1px solid #d7e3e8;gap:18px;margin-bottom:10px}nav button{color:#4e6276;border-bottom:2px solid transparent}nav button:hover,nav button[aria-pressed=true]{color:#076460;border-color:#14837d;font-weight:600}
-small,.legend{color:#526677;font-size:12px}.paper{padding:20px;background:white;border:1px solid #dce5eb;min-height:300px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 14px;line-height:1.85;font-family:Consolas,"Microsoft YaHei",sans-serif}
+.work {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(314px,1.08fr); gap:18px;
+  font-size:14px; line-height:1.6; color:var(--text-main); font-variant-numeric:tabular-nums; min-width:0; min-height:0;
+}
+.review,.source,.review-body { min-width:0; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#a7c1bf transparent }
+.review { display:flex; flex-direction:column; gap:12px }
+.review > * { flex-shrink:0 }
+.review .review-body { flex:1 1 auto; min-height:140px; padding-right:4px }
+header,.buttons { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+header { min-height:26px; font-size:16px }
+header b { flex:1; overflow-wrap:anywhere }
+header .el-icon,a,.evidence { color:var(--el-color-primary) }
+header :deep(.el-button) { margin:0; font-size:13px }
+.source > header,.source > .segmented-control { margin-bottom:12px }
+.source .submitted-summary { gap:8px; padding:12px }
+.source .submitted-text { white-space:normal; overflow-wrap:anywhere }
+.source .submitted-text small { display:block; margin-bottom:5px }
+pre,.source pre.submitted-text { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; margin:0 }
+a,.evidence { cursor:pointer; font-size:13px; text-decoration:none }
+button:focus-visible { outline:2px solid var(--el-color-primary); outline-offset:2px }
+small,.legend { color:var(--text-secondary); font-size:12px }
 .focus{background:#fff7dc;box-shadow:-4px 0 #cf9420}.focus mark{background:#ffde83;color:#402903}
 iframe{border:0;width:100%;height:clamp(325px,calc(100vh - 514px),835px)}img{max-width:100%}
-.summary{display:grid;grid-template-columns:1fr 1.15fr;background:#edf6f3;border-radius:7px;padding:9px 14px;margin-bottom:5px;color:#375953}
-.summary>div+div{border-left:1px solid #c6ded6;padding-left:14px}
-.summary span{font-size:13px}
-.summary strong,.final{display:flex;align-items:baseline;gap:6px;min-height:32px;font-size:22px;line-height:1.4;color:#105754}
-.final .el-input-number{width:94px}
-.final :deep(input){font-size:16px;font-weight:600;color:#1b4038}
 .weighted{margin-top:10px;text-align:right}
-.feedback{display:grid;gap:7px;margin:14px 0 6px;padding-top:12px;border-top:1px solid #e0e9ed}
+.feedback{display:grid;gap:7px;margin:14px 0 6px;}
 .feedback label{font-weight:600}
-.feedback p{white-space:pre-wrap}
-.line{display:grid;grid-template-columns:1fr 45px 48px 78px;gap:3px;align-items:center}.section,article{padding:10px 0;border-bottom:1px solid #e0e9ed}
-.line .el-input-number{width:78px}p{margin:6px 0;overflow-wrap:anywhere}.evidence{background:#edf6f6;text-align:left;padding:8px;width:100%}
+.feedback p{white-space:pre-wrap;margin:4px 0 0}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 40px 44px 72px;gap:3px;align-items:center}.section,article{padding:10px 0;border-bottom:1px solid #e0e9ed}
+.section:has(.dimension-score) { padding-block:6px }
+.dimension-score { color:var(--el-color-primary); font-weight:600; font-variant-numeric:tabular-nums }
+.line .el-input-number{width:72px}p{margin:6px 0;overflow-wrap:anywhere}.evidence{background:#edf6f6;border:none;border-radius:8px;text-align:left;padding:8px;width:100%}
 .buttons{margin-top:10px;justify-content:flex-end;gap:5px}.buttons :deep(.el-button){margin:0}
-footer{border-top:1px solid #dfe7ed;padding-top:9px;margin-top:8px}footer .buttons:only-child{margin:0}.notice{color:#88470d;background:#fff5e5;padding:9px}.work ::selection{background:#bee9df}
-@media(min-width:1151px) and (max-height:850px){
-  .review{padding-top:6px}.review-head{margin-bottom:4px}
-  .summary{padding:5px 10px;margin:0}nav{margin-bottom:6px}
+footer{border-top:1px solid var(--border-light);padding-top:10px}footer .buttons:only-child{margin:0}.notice{color:#88470d;background:#fff5e5;padding:9px}.work ::selection{background:#bee9df}
+@media(max-height:740px) {
+  .review { gap:8px }
+  .source > header,.source > .segmented-control { margin-bottom:8px }
 }
-@media(max-width:1150px){.work{grid-template-columns:minmax(0,1fr)}.review{padding-left:0;overflow:visible}.review .review-body{overflow:visible;min-height:0}.source{max-height:340px}}
-@media(max-width:540px){.review nav{gap:12px}.summary{padding:6px}.summary>div+div{padding-left:7px}.line{grid-template-columns:1fr 36px 42px 65px}.line .el-input-number{width:65px}}
+@media(max-width:1150px){.work{grid-template-columns:minmax(0,1fr)}.review{overflow:visible}.review .review-body{overflow:visible;min-height:0}.source{max-height:340px}}
+@media(max-width:540px){.line{grid-template-columns:minmax(0,1fr) 36px 42px 65px}.line .el-input-number{width:65px}}
 </style>

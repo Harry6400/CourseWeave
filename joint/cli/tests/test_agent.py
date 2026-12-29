@@ -4,29 +4,29 @@ import subprocess
 import sys
 import unittest
 from unittest.mock import patch
-from workbuddy import dispatch, Desktop, NAMES, Problem, question_file, serve
+from agent import dispatch, Desktop, NAMES, Problem, question_file, serve
 
 BASE = Path(__file__).resolve().parents[1]
 
 
 class DesktopTools(unittest.TestCase):
     def test_config_contains_command_only(self):
-        result = subprocess.check_output([sys.executable, '-B', str(BASE/'workbuddy.py'), 'config'])
+        result = subprocess.check_output([sys.executable, '-B', str(BASE/'agent.py'), 'config'])
         server = json.loads(result)['mcpServers']['wenshu']
         self.assertEqual(set(server), {'type','command','args'})
-        self.assertEqual(server['args'], ['-B', str(BASE/'workbuddy.py'), 'stdio'])
+        self.assertEqual(server['args'], ['-B', str(BASE/'agent.py'), 'stdio'])
         self.assertEqual({t['name'] for t in Desktop().tools}, set(NAMES))
 
     def test_disconnected(self):
-        with patch('workbuddy.address', return_value='/not-a-session/absent.sock'), \
+        with patch('agent.address', return_value='/not-a-session/absent.sock'), \
                 patch.dict('os.environ', {'WENSHU_TOKEN':'','WENSHU_API_KEY':''}), \
                 patch('wenshu_cli.credentials.path',return_value=Path('/not-a-session/no.key')):
             with self.assertRaisesRegex(Problem, '教师终端'):
                 Desktop().invoke('lesson_agenda', {})
 
     def test_read_only_skips_local_file(self):
-        with patch('workbuddy.Client') as api, patch('workbuddy.question_file') as load, \
-                patch('workbuddy.address', side_effect=Problem('stop')):
+        with patch('agent.Client') as api, patch('agent.question_file') as load, \
+                patch('agent.address', side_effect=Problem('stop')):
             api.context.return_value = {'canPreview': False}
             with self.assertRaisesRegex(Problem,'stop'):
                 serve(api, Path('any.csv'))
@@ -41,7 +41,7 @@ class DesktopTools(unittest.TestCase):
         self.assertEqual(group['localReport']['points'],20)
 
     def test_practice_needs_grant_and_known_topic(self):
-        with patch('workbuddy.Bridge') as bridge:
+        with patch('agent.Bridge') as bridge:
             ctx = dict(schema='wenshu.context.v1',courseId=700,graphVersion=1,canPreview=False,
                        nodes=[dict(id=2,name='列表')],classes=[dict(id=700,name='A')])
             bridge.client.context.return_value = ctx

@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import StatsGrid from '../../components/shared/StatsGrid.vue'
+import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
+import ListOverview from '../../components/shared/ListOverview.vue'
+import ListToolbar from '../../components/shared/ListToolbar.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { publishExam } from '../../api/examSessions'
 import { publicationId, examError } from '../../utils/examSession'
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -8,7 +13,7 @@ import type { UploadFile } from 'element-plus'
 import { teaching, scopedClasses } from '../../stores/teaching'
 import { useUserStore } from '../../stores/user'
 import {
-  Delete,
+  Delete, Timer, Clock, Warning, CircleCheck,
   Edit,
   Plus,
   Promotion,
@@ -116,6 +121,12 @@ const typeLabels: Record<TaskType, string> = {
   homework: '作业上传', exam: '测验考试', video: '视频阅读', reading: '文件阅读', checkin: '签到',
 }
 
+const composeTypes = taskTypes.map(id => ({ id, label: typeLabels[id] }))
+const uploadHint = {
+  reading: '支持 PDF、Word、PPT 等文档',
+  video: '支持 MP4、MOV 等视频',
+  homework: '上传作业要求、模板或项目资料',
+}
 const typeLabel = (type: TaskType) => typeLabels[type]
 
 const statusMeta: Record<TaskStatus, { label: string; className: string }> = {
@@ -519,15 +530,11 @@ const setDateTimeParts = (value: string, target: 'start' | 'end') => {
     taskForm.endClock = time
   }
 }
-const checkinStartDateTime = computed({
+const taskStartDateTime = computed({
   get: () => {
     const value = getDateTime(taskForm.startDate, taskForm.startClock)
     return value === '待设置' ? '' : value
   },
-  set: (value: string) => setDateTimeParts(value, 'start'),
-})
-const taskStartDateTime = computed({
-  get: () => checkinStartDateTime.value,
   set: (value: string) => setDateTimeParts(value, 'start'),
 })
 const taskEndDateTime = computed({
@@ -697,7 +704,13 @@ const pagedTasks = computed(() => {
   return filteredTasks.value.slice(start, start + pageSize.value)
 })
 
+const taskFilters = computed(() => [
+  ...taskTypes.map(id => ({ id, label: typeLabels[id], count: groupedTasks.value[id].length })),
+  { id: '全部' as const, label: '全部', count: allTasks.value.length },
+])
 const overview = computed(() => ({
+  ongoing: filteredTasks.value.filter(task => task.status === 'published' || task.status === 'ending').length,
+  reviewed: filteredTasks.value.filter(task => task.status === 'reviewed').length,
   ending: filteredTasks.value.filter((task) => task.status === 'ending').length,
   grading: filteredTasks.value.filter((task) => task.status === 'grading' || task.pendingReview > 0).length,
 }))
@@ -1163,62 +1176,46 @@ const batchDeleteTasks = async () => {
 </script>
 
 <template>
-  <div class="task-page">
-    <h1 class="page-title">任务中心</h1>
-
+  <div class="sc-page list-page task-page">
+    <ListOverview compact title="任务中心" inline :stats="[
+      { label: '即将截止', value: overview.ending, icon: Timer, tone: 'warning' },
+      { label: '进行中', value: overview.ongoing, icon: Clock, tone: 'primary' },
+      { label: '待发布', value: overview.reviewed, icon: CircleCheck, tone: 'success' },
+      { label: '待批改', value: overview.grading, icon: Warning, tone: 'danger' },
+    ]">
+      <el-button link type="primary" :disabled="loading" @click="loadTasks">刷新任务</el-button>
+    </ListOverview>
     <KnowledgeScopeHint v-if="route.query.knowledgeNodeId && selectedKnowledge.length" />
-    <el-card class="filter-card" shadow="never">
-      <div class="task-groups" role="group" aria-label="按任务类型查看">
-        <button v-for="type in taskTypes" :key="type" type="button" :data-task-type="type"
-          :aria-pressed="(selectedType ?? 'homework') === type" @click="selectedType = type">
-          {{ typeLabels[type] }} <span>{{ groupedTasks[type].length }}</span>
-        </button>
-        <button type="button" data-task-type="all" :aria-pressed="selectedType === '全部'" @click="selectedType = '全部'">
-          全部 <span>{{ allTasks.length }}</span>
-        </button>
-      </div>
-      <div class="filter-form" role="search" aria-label="筛选任务">
-        <el-input
-          v-model="searchKeyword"
-          aria-label="任务信息"
-          placeholder="搜索任务名称 / 章节 / 关联内容"
-          :prefix-icon="Search"
-          clearable
-          @keyup.enter="handleSearch"
-        />
-        <KnowledgeTagInput v-model="selectedKnowledge" compact title="匹配任一知识点" />
-        <el-select v-model="selectedStatus" aria-label="任务状态">
-          <el-option v-for="option in statusOptions" :key="option.value" :label="option.label" :value="option.value" />
-        </el-select>
-        <div class="filter-actions">
-          <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
-          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
-        </div>
-      </div>
-    </el-card>
-
-    <el-card class="table-card" shadow="never">
-      <div class="table-toolbar">
-        <div class="toolbar-actions">
-          <el-button type="primary" :icon="Plus" @click="openPublishDialog">发布任务</el-button>
-          <el-button plain :icon="Promotion" :disabled="!selectedTasks.length" @click="gradeTargets=selectedTasks.map(row=>row.id)">批量发布成绩</el-button>
-          <el-button plain type="danger" :icon="Delete" :disabled="!selectedTasks.length" @click="confirmDanger(
-            `确认删除选中的 ${selectedTasks.length} 项任务吗？删除后无法恢复。`,
-            batchDeleteTasks,
-            '批量删除任务',
-          )">
-            批量删除{{ selectedTasks.length ? ` (${selectedTasks.length})` : '' }}
-          </el-button>
-        </div>
-        <div class="toolbar-summary" aria-label="任务提醒">
-          <span class="summary-pill is-warning"><span>即将截止</span><strong>{{ overview.ending }}</strong></span>
-          <span class="summary-pill is-danger"><span>待批改</span><strong>{{ overview.grading }}</strong></span>
-        </div>
-      </div>
+    <ListToolbar v-model="searchKeyword" search-label="任务信息" placeholder="搜索任务名称 / 章节 / 关联内容" @submit="handleSearch">
+      <SegmentedControl class="task-groups" variant="task" label="按任务类型查看" :model-value="selectedType ?? 'homework'"
+        :options="taskFilters" @update:model-value="selectedType = $event" />
+    </ListToolbar>
+    <section class="sc-panel list-stack list-records">
+      <RecordToolbar label="筛选任务" :active="selectedKnowledge.length + (selectedStatus === '全部' ? 0 : 1)">
+        <el-button type="primary" :icon="Plus" @click="openPublishDialog">发布任务</el-button>
+        <el-button v-if="selectedTasks.length" plain :icon="Promotion" @click="gradeTargets=selectedTasks.map(row=>row.id)">批量发布成绩</el-button>
+        <el-button v-if="selectedTasks.length" plain type="danger" :icon="Delete" @click="confirmDanger(
+          `确认删除选中的 ${selectedTasks.length} 项任务吗？删除后无法恢复。`,
+          batchDeleteTasks,
+          '批量删除任务',
+        )">
+          批量删除{{ selectedTasks.length ? ` (${selectedTasks.length})` : '' }}
+        </el-button>
+        <template #filters>
+          <KnowledgeTagInput v-model="selectedKnowledge" compact title="匹配任一知识点" />
+          <el-select v-model="selectedStatus" aria-label="任务状态">
+            <el-option v-for="option in statusOptions" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+          <div class="filter-actions">
+            <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+            <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+          </div>
+        </template>
+      </RecordToolbar>
 
       <el-table
         ref="taskTable"
-        class="task-table"
+        class="list-table task-table"
         height="100%"
         scrollbar-always-on
         :data="pagedTasks"
@@ -1227,10 +1224,11 @@ const batchDeleteTasks = async () => {
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="40" align="center" />
-        <el-table-column label="任务名称" min-width="156">
+        <el-table-column label="任务名称" min-width="146">
           <template #default="{ row }">
             <div class="task-title-cell">
               <strong>{{ row.title }}</strong>
+              <span v-if="selectedType === '全部'">{{ typeLabel(row.type) }}</span>
               <span v-if="row.related && row.related !== row.title" :title="row.related">{{ row.related }}</span>
               <el-popover v-if="associatedKnowledge(row).length" trigger="click" width="245" :content="knowledgeNames(associatedKnowledge(row)).join('、')">
                 <template #reference><el-button link type="primary">{{ associatedKnowledge(row).length }} 个知识点</el-button></template>
@@ -1238,33 +1236,26 @@ const batchDeleteTasks = async () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column v-if="selectedType === '全部'" label="类型" width="82" align="center">
-          <template #default="{ row }">{{ typeLabel(row.type) }}</template>
-        </el-table-column>
-        <el-table-column v-if="!teaching.classId" prop="className" label="教学班 · 学期" min-width="190" show-overflow-tooltip />
+        <el-table-column v-if="!teaching.classId" prop="className" label="教学班 · 学期" min-width="142" show-overflow-tooltip />
         <el-table-column label="起止时间" width="184">
           <template #default="{ row }">
             <div class="task-time">{{ row.startTime || '待设置' }}</div>
             <div class="task-time">至 {{ row.deadline || '待设置' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90" align="center">
+        <el-table-column label="状态" width="96" align="center">
           <template #default="{ row }">
             <span class="status-tag" :class="getStatusMeta(row.status).className">{{ getStatusMeta(row.status).label }}</span>
+            <div class="score-note">{{ row.scoreEnabled ? '计入总评' : '不计入总评' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="完成率" min-width="130">
+        <el-table-column label="完成率" min-width="102">
           <template #default="{ row }">
             <span v-if="row.statsUnavailable">统计暂不可用</span>
             <div v-else class="progress-cell">
               <el-progress :percentage="getCompletionRate(row)" :stroke-width="8" :show-text="false" />
               <span>{{ row.completed }}/{{ row.total }}</span>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="是否计分" width="90" align="center">
-          <template #default="{ row }">
-            <span class="grade-publish-tag" :class="row.scoreEnabled ? 'is-counted' : 'is-not-counted'">{{ row.scoreEnabled ? '计入总评' : '不计入总评' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="244" align="center" :fixed="smallTasks ? false : 'right'">
@@ -1290,31 +1281,31 @@ const batchDeleteTasks = async () => {
         </el-table-column>
       </el-table>
 
-      <div class="task-pagination">
+      <div class="list-footer task-pagination">
         <span class="total-text">共 {{ filteredTasks.length }} 条</span>
         <el-config-provider :locale="zhCn">
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
             background
-            layout="sizes, prev, pager, next, jumper"
+            :layout="smallTasks ? 'sizes, prev, next' : 'sizes, prev, pager, next, jumper'"
             :total="filteredTasks.length"
             :page-sizes="[5, 10, 20, 50]"
           />
         </el-config-provider>
       </div>
-    </el-card>
+    </section>
 
-    <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" :width="isTaskReadOnly?'700px':'960px'" class="task-dialog task-compose-dialog" :close-on-click-modal="isTaskReadOnly" :close-on-press-escape="!savingTask" :show-close="!savingTask">
+    <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" :width="isTaskReadOnly?'700px':'820px'" class="editor-dialog task-compose-dialog" :close-on-click-modal="isTaskReadOnly" :close-on-press-escape="!savingTask" :show-close="!savingTask">
       <article class="task-summary" v-if="isTaskReadOnly && activeTask">
         <div class="summary-top"><span>{{typeLabel(activeTask.type)}} · #{{activeTask.id}}</span><el-tag>{{statusMeta[activeTask.status].label}}</el-tag></div>
         <h2>{{activeTask.title}}</h2>
         <p>{{activeTask.className}} · {{activeTask.chapter || '整门课程'}}</p>
-        <div class="progress-row" v-if="!activeTask.statsUnavailable">
-          <div>已完成 <strong>{{activeTask.completed}} / {{activeTask.total}}</strong></div>
-          <div>待批改 <strong>{{activeTask.pendingReview}}</strong></div>
-          <div>已逾期 <strong>{{activeTask.overdue}}</strong></div>
-        </div>
+        <StatsGrid class="progress-row" v-if="!activeTask.statsUnavailable" :stats="[
+          { label:'已完成', value:activeTask.completed, unit:'/ ' + activeTask.total, icon:CircleCheck, tone:'success' },
+          { label:'待批改', value:activeTask.pendingReview, icon:Clock, tone:'primary' },
+          { label:'已逾期', value:activeTask.overdue, icon:Warning, tone:'danger' },
+        ]" />
         <dl>
           <dt>开放时间</dt><dd>{{activeTask.startTime || '立即开放'}} 至 {{activeTask.deadline || '不限时'}}{{activeTask.allowLateSubmit?' · 允许迟交':''}}</dd>
           <dt>计分方式</dt><dd>{{activeTask.scoreEnabled?(activeTask.scoreComponent||'计入总评'):'不计入总评'}}<template v-if="activeTask.maxScore"> · 满分 {{activeTask.maxScore}}</template></dd>
@@ -1324,209 +1315,160 @@ const batchDeleteTasks = async () => {
           <dt>任务说明</dt><dd>{{cleanTaskDescription(activeTask.description)||'暂无说明'}}</dd>
         </dl>
       </article>
-      <el-button v-if="isTaskReadOnly" class="task-settings" link type="primary" @click="fullSettings=!fullSettings">{{fullSettings?'收起完整设置':'查看完整设置'}}</el-button>
-      <div v-if="!isTaskReadOnly||fullSettings" class="task-compose-body" :class="{ 'is-readonly': isTaskReadOnly }" :inert="isTaskReadOnly || savingTask">
-        <section class="task-scope-panel">
-          <div class="task-scope-field">
-            <span>关联章节</span>
+      <el-button v-if="isTaskReadOnly" class="task-settings" :aria-expanded="fullSettings" link type="primary" @click="fullSettings=!fullSettings">{{fullSettings?'收起完整设置':'查看完整设置'}}</el-button>
+      <el-form v-if="!isTaskReadOnly || fullSettings" label-position="top" class="editor-stack task-compose-body"
+        :inert="isTaskReadOnly || savingTask" @submit.prevent>
+        <SegmentedControl label="任务类型" variant="panel" :options="composeTypes" v-model="taskForm.type" />
+        <div class="editor-grid">
+          <el-form-item label="任务名称" class="editor-wide">
+            <el-input v-model="taskForm.title" placeholder="请输入任务名称" />
+          </el-form-item>
+          <el-form-item label="开始时间">
+            <el-date-picker v-model="taskStartDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
+              value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" />
+          </el-form-item>
+          <el-form-item v-if="taskForm.type !== 'checkin'" label="截止时间">
+            <el-date-picker v-model="taskEndDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
+              value-format="YYYY-MM-DD HH:mm:ss" placeholder="截止时间" />
+          </el-form-item>
+          <el-form-item v-else label="签到限时">
+            <div class="duration-row">
+              <el-input v-model.number="taskForm.checkinDurationMinutes" inputmode="numeric" aria-label="签到时长" placeholder="例如 10" />
+              <el-select v-model="taskForm.checkinDurationUnit" aria-label="签到时长单位">
+                <el-option label="分钟" value="分钟" /><el-option label="秒" value="秒" />
+              </el-select>
+            </div>
+          </el-form-item>
+          <el-form-item label="关联章节">
             <el-select v-model="taskForm.catalogNodeId" clearable filterable placeholder="整门课程">
               <el-option v-for="option in chapterNodes" :key="option.id" :label="option.title" :value="option.id" />
             </el-select>
-          </div>
-          <div class="task-scope-field">
-            <span>目标教学班</span>
-            <el-select v-model="taskForm.classIds" multiple collapse-tags collapse-tags-tooltip filterable :disabled="composeMode !== 'create'" placeholder="请选择一个或多个教学班">
+          </el-form-item>
+          <el-form-item label="目标教学班" required>
+            <el-select v-model="taskForm.classIds" multiple collapse-tags collapse-tags-tooltip filterable
+              :disabled="composeMode !== 'create'" placeholder="请选择一个或多个教学班">
               <el-option v-for="option in classPublishOptions" :key="option.id" :label="classLabel(option)" :value="option.id" />
             </el-select>
-          </div>
-        </section>
-        <section class="task-knowledge-panel">
-          <div>
-            <strong>关联知识点 <span style="color:var(--el-color-danger)">*</span></strong>
-            <span v-if="!isTaskReadOnly && ['exam', 'reading', 'video'].includes(taskForm.type)">
-              {{ manualKnowledge ? '已手动调整' : '来自试卷或资源，可修改' }}
-            </span>
-            <el-button v-if="!isTaskReadOnly && manualKnowledge && suggestedKnowledge.length" link type="primary"
-              @click="appendSuggestions">追加来源知识点</el-button>
-          </div>
-          <KnowledgeTagInput :model-value="taskForm.knowledgeNodeIds" :chapter-id="taskForm.catalogNodeId"
-            :disabled="isTaskReadOnly" @update:model-value="setKnowledge" />
-        </section>
-        <el-select v-if="smallTasks" v-model="taskForm.type" aria-label="任务类型" class="mobile-type">
-          <el-option v-for="t in taskTypes" :key="t" :label="typeLabel(t)" :value="t"/>
-        </el-select>
-        <el-tabs v-model="taskForm.type" class="task-type-tabs" :class="{'compact-type':smallTasks}">
-          <el-tab-pane label="签到" name="checkin">
-            <section class="task-tab-panel">
-              <div class="task-form-grid compact-grid">
-                <label>任务名称</label>
-                <el-input v-model="taskForm.title" placeholder="请输入签到任务名称" />
-                <label>开始时间</label>
-                <el-date-picker v-model="checkinStartDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择签到开始时间" class="task-time-picker" />
-                <label>限时多久</label>
-                <div class="suffix-input-row">
-                  <el-input v-model.number="taskForm.checkinDurationMinutes" inputmode="numeric" class="plain-number-input" placeholder="例如 10" />
-                  <el-select v-model="taskForm.checkinDurationUnit" class="duration-unit-select"><el-option label="分钟" value="分钟" /><el-option label="秒" value="秒" /></el-select>
-                </div>
-                <label>限制地点</label>
-                <div class="switch-field-row">
-                  <el-switch v-model="taskForm.restrictLocation" active-text="限制" inactive-text="不限制" />
-                  <el-input v-if="taskForm.restrictLocation" v-model="taskForm.checkinLocation" placeholder="填写签到地点或范围" />
-                </div>
-              </div>
-              <div class="inline-score-panel">
-                <strong>计分设置</strong>
-                <div class="score-inline-grid">
-                  <span>计入成绩</span>
-                  <el-switch v-model="taskForm.scoreEnabled" active-text="计入" inactive-text="不计入" />
-                  <span v-if="taskForm.scoreEnabled">成绩构成</span>
-                  <el-select v-if="taskForm.scoreEnabled" v-model="taskForm.scoreComponent" placeholder="选择成绩构成">
-                    <el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" />
-                  </el-select>
-                  <span>满分</span>
-                  <el-input v-model.number="taskForm.maxScore" inputmode="numeric" class="plain-number-input" placeholder="请输入满分" />
-                </div>
-              </div>
-            </section>
-          </el-tab-pane>
+          </el-form-item>
+          <el-form-item label="关联知识点" required class="editor-wide">
+            <KnowledgeTagInput :model-value="taskForm.knowledgeNodeIds" :chapter-id="taskForm.catalogNodeId"
+              :disabled="isTaskReadOnly" @update:model-value="setKnowledge">
+              <template #hint>
+                <span v-if="['exam', 'reading', 'video'].includes(taskForm.type)">
+                  {{ manualKnowledge ? '已手动调整' : '来自试卷或资源，可修改' }}
+                </span>
+                <el-button v-if="manualKnowledge && suggestedKnowledge.length" link type="primary"
+                  @click="appendSuggestions">追加来源知识点</el-button>
+              </template>
+            </KnowledgeTagInput>
+          </el-form-item>
+        </div>
 
-          <el-tab-pane label="文件阅读" name="reading">
-            <section class="task-tab-panel">
-              <div class="task-form-grid">
-                <label>任务名称</label>
-                <el-input v-model="taskForm.title" placeholder="请输入文件阅读任务名称" />
-                <label>起止时间</label>
-                <div class="time-range-line">
-                  <el-date-picker v-model="taskStartDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" class="task-time-picker" />
-                  <span>至</span>
-                  <el-date-picker v-model="taskEndDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="截止时间" class="task-time-picker" />
-                </div>
-              </div>
-              <div class="inline-score-panel">
-                <strong>计分设置</strong>
-                <div class="score-inline-grid">
-                  <span>计入成绩</span><el-switch v-model="taskForm.scoreEnabled" active-text="计入" inactive-text="不计入" />
-                  <span v-if="taskForm.scoreEnabled">成绩构成</span><el-select v-if="taskForm.scoreEnabled" v-model="taskForm.scoreComponent" placeholder="选择成绩构成"><el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" /></el-select>
-                  <span>满分</span><el-input v-model.number="taskForm.maxScore" inputmode="numeric" class="plain-number-input" placeholder="请输入满分" />
-                </div>
-              </div>
-              <div class="task-upload-section">
-                <div class="upload-section-head">
-                  <strong>资源上传</strong>
-                  <div class="resource-mode-switch"><button type="button" :class="{ active: taskForm.resourceMode === 'center' }" @click="taskForm.resourceMode = 'center'">教学资源</button><button type="button" :class="{ active: taskForm.resourceMode === 'upload' }" @click="taskForm.resourceMode = 'upload'">手动上传</button></div>
-                </div>
-                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel">
-                  <el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 教学班 / 知识点" :prefix-icon="Search" clearable />
-                  <el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list">
-                    <el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :label="resource.id" class="resource-mini-item" :value="resource.id">
-                      <strong>{{ resource.title }}</strong><span>{{ [resource.sourceClass, getResourceKnowledgeText(resource.knowledgeNodeIds)].filter(Boolean).join(' · ') }}</span>
-                    </el-checkbox>
-                  </el-checkbox-group>
-                  <div v-if="!filteredResourceList.length" class="resource-empty-state">本章暂无匹配资源</div>
-                </div>
-                <el-upload v-else class="task-upload-uploader" drag :auto-upload="false" :limit="1" :show-file-list="false" :on-change="handleTaskResourceUploadChange"><div class="task-upload-drop"><el-icon><Upload /></el-icon><strong>{{ taskForm.uploadName || '拖拽文件到此处，或点击上传' }}</strong><span>支持 PDF / Word / PPT 等文档</span></div></el-upload>
-                <div class="task-form-grid single-row"><label>完成时长</label><div class="suffix-input-row"><el-input v-model.number="taskForm.completionDuration" inputmode="numeric" class="plain-number-input" placeholder="例如 60" /><el-select v-model="taskForm.completionDurationUnit" class="duration-unit-select"><el-option label="秒" value="秒" /><el-option label="分钟" value="分钟" /></el-select></div></div>
-              </div>
-            </section>
-          </el-tab-pane>
-
-          <el-tab-pane label="视频阅读" name="video">
-            <el-form-item v-if="composeMode==='create'" label="完成要求">
-              <el-input-number v-model="videoThreshold" :min="1" :max="100" :precision="0" />
-              <span>　%　所有视频达标后自动提交</span>
+        <section class="editor-section editor-grid" aria-label="计分设置">
+          <el-form-item label="计分设置">
+            <el-switch v-model="taskForm.scoreEnabled" active-text="计入课程成绩" />
+          </el-form-item>
+          <div class="score-fields">
+            <el-form-item v-if="taskForm.scoreEnabled" label="成绩构成">
+              <el-select v-model="taskForm.scoreComponent" placeholder="选择成绩构成">
+                <el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" />
+              </el-select>
             </el-form-item>
-            <section class="task-tab-panel">
-              <div class="task-form-grid">
-                <label>任务名称</label>
-                <el-input v-model="taskForm.title" placeholder="请输入视频阅读任务名称" />
-                <label>起止时间</label>
-                <div class="time-range-line">
-                  <el-date-picker v-model="taskStartDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" class="task-time-picker" />
-                  <span>至</span>
-                  <el-date-picker v-model="taskEndDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="截止时间" class="task-time-picker" />
-                </div>
-              </div>
-              <div class="inline-score-panel"><strong>计分设置</strong><div class="score-inline-grid"><span>计入成绩</span><el-switch v-model="taskForm.scoreEnabled" active-text="计入" inactive-text="不计入" /><span v-if="taskForm.scoreEnabled">成绩构成</span><el-select v-if="taskForm.scoreEnabled" v-model="taskForm.scoreComponent" placeholder="选择成绩构成"><el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" /></el-select><span>满分</span><el-input v-model.number="taskForm.maxScore" inputmode="numeric" class="plain-number-input" placeholder="请输入满分" /></div></div>
-              <div class="task-upload-section">
-                <div class="upload-section-head"><strong>资源上传</strong><div class="resource-mode-switch"><button type="button" :class="{ active: taskForm.resourceMode === 'center' }" @click="taskForm.resourceMode = 'center'">教学资源</button><button type="button" :class="{ active: taskForm.resourceMode === 'upload' }" @click="taskForm.resourceMode = 'upload'">手动上传</button></div></div>
-                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel"><el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 教学班 / 知识点" :prefix-icon="Search" clearable /><el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list"><el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :label="resource.id" class="resource-mini-item" :value="resource.id"><strong>{{ resource.title }}</strong><span>{{ [resource.sourceClass, getResourceKnowledgeText(resource.knowledgeNodeIds)].filter(Boolean).join(' · ') }}</span></el-checkbox></el-checkbox-group><div v-if="!filteredResourceList.length" class="resource-empty-state">本章暂无匹配资源</div></div>
-                <el-upload v-else class="task-upload-uploader" drag :auto-upload="false" :limit="1" :show-file-list="false" :on-change="handleTaskResourceUploadChange"><div class="task-upload-drop"><el-icon><Upload /></el-icon><strong>{{ taskForm.uploadName || '拖拽视频到此处，或点击上传' }}</strong><span>支持 MP4 / MOV 等视频文件</span></div></el-upload>
-                <div class="task-form-grid single-row"><label>观看要求</label><div class="switch-field-row"><el-switch v-model="taskForm.requireFullWatch" /><span>{{ taskForm.requireFullWatch ? '要求完整观看' : '按累计时长完成' }}</span><template v-if="!taskForm.requireFullWatch"><el-input v-model.number="taskForm.completionDuration" inputmode="numeric" class="plain-number-input mini-input" placeholder="例如 5" /><el-select v-model="taskForm.completionDurationUnit" class="duration-unit-select"><el-option label="分钟" value="分钟" /><el-option label="秒" value="秒" /></el-select></template></div></div>
-              </div>
-            </section>
-          </el-tab-pane>
+            <el-form-item v-if="taskForm.type !== 'exam'" label="满分">
+              <el-input v-model.number="taskForm.maxScore" inputmode="numeric" placeholder="请输入满分" />
+            </el-form-item>
+          </div>
+        </section>
 
-          <el-tab-pane label="测验考试" name="exam">
-            <section class="task-tab-panel">
-              <div class="task-form-grid">
-                <label>任务名称</label>
-                <el-input v-model="taskForm.title" placeholder="请输入测验考试任务名称" />
-                <label>起止时间</label>
-                <div class="time-range-line">
-                  <el-date-picker v-model="taskStartDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" class="task-time-picker" />
-                  <span>至</span>
-                  <el-date-picker v-model="taskEndDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="截止时间" class="task-time-picker" />
-                </div>
+        <div v-if="taskForm.type === 'checkin'" class="editor-grid">
+          <el-form-item label="签到地点">
+            <el-switch v-model="taskForm.restrictLocation" active-text="限制签到地点" />
+          </el-form-item>
+          <el-form-item v-if="taskForm.restrictLocation" label="地点或范围">
+            <el-input v-model="taskForm.checkinLocation" placeholder="填写签到地点或范围" />
+          </el-form-item>
+        </div>
+        <section v-else-if="taskForm.type === 'exam'" class="editor-section editor-stack">
+          <div class="editor-heading">
+            <strong>试卷</strong>
+            <SegmentedControl label="试卷来源" v-model="taskForm.paperMode"
+              :options="[{id:'existing', label:'已有试卷'}, {id:'new', label:'手动创建'}]" />
+          </div>
+          <div class="editor-grid">
+            <el-form-item v-if="taskForm.paperMode === 'existing'" label="已有试卷">
+              <el-select v-model="taskForm.paperId" placeholder="从试卷管理中选择已创建试卷">
+                <el-option v-for="paper in paperOptionsForCourse" :key="paper.id" :label="`${paper.title} · ${paper.questionCount}题 · ${paper.totalScore}分`" :value="paper.id" />
+              </el-select>
+              <p v-if="selectedPaper" class="editor-hint">试卷满分 {{ selectedPaper.totalScore }} 分</p>
+              <p v-if="!paperOptionsForCourse.length" class="editor-hint">暂无可用试卷</p>
+            </el-form-item>
+            <el-form-item v-else label="手动创建试卷">
+              <el-button type="primary" :icon="Plus" @click="openComposePaper">去手动组卷</el-button>
+            </el-form-item>
+            <el-form-item label="考试限时（分钟）">
+              <el-input-number v-model="taskForm.examLimitMinutes" :min="1" :max="1440" :precision="0" />
+            </el-form-item>
+          </div>
+        </section>
+        <template v-else>
+          <section v-if="taskForm.type === 'homework'" class="editor-section editor-grid">
+            <el-form-item label="作业要求" class="editor-wide">
+              <el-input v-model="taskForm.description" type="textarea" :rows="2" resize="vertical" placeholder="填写作业要求，或在下方上传附件" />
+            </el-form-item>
+            <el-form-item label="接受的作答方式">
+              <el-checkbox-group v-model="taskForm.submissionModes" :min="1" aria-label="作答方式">
+                <el-checkbox value="file">上传文件</el-checkbox><el-checkbox value="text">填写文字</el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
+            <el-form-item label="截止后提交">
+              <el-switch v-model="allowLateHomework" active-text="允许迟交" inactive-text="按时提交" aria-label="允许迟交" />
+            </el-form-item>
+            <GradingRubric v-if="gradingRubric" class="editor-wide" v-model="gradingRubric" />
+          </section>
+          <section class="editor-section editor-stack">
+            <div class="editor-heading">
+              <strong>{{ taskForm.type === 'homework' ? '任务附件' : '任务资源' }}</strong>
+              <SegmentedControl label="资源来源" v-model="taskForm.resourceMode"
+                :options="[{id:'center', label:'教学资源'}, {id:'upload', label:'手动上传'}]" />
+            </div>
+            <template v-if="taskForm.resourceMode === 'center'">
+              <el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 教学班 / 知识点" :prefix-icon="Search" clearable />
+              <el-checkbox-group v-if="filteredResourceList.length" v-model="taskForm.resourceIds" class="resource-mini-list">
+                <el-checkbox v-for="resource in filteredResourceList" :key="resource.id" class="resource-mini-item" :value="resource.id">
+                  <strong>{{ resource.title }}</strong>
+                  <span>{{ [resource.sourceClass, getResourceKnowledgeText(resource.knowledgeNodeIds)].filter(Boolean).join(' · ') }}</span>
+                </el-checkbox>
+              </el-checkbox-group>
+              <div v-else class="resource-empty-state">本章暂无匹配资源</div>
+            </template>
+            <el-upload v-else :key="taskForm.type" drag :auto-upload="false" :limit="1" :show-file-list="false"
+              :on-change="taskForm.type === 'homework' ? handleTaskHomeworkUploadChange : handleTaskResourceUploadChange">
+              <div class="task-upload-drop">
+                <el-icon><Upload /></el-icon>
+                <strong>{{ (taskForm.type === 'homework' ? taskForm.homeworkAttachment : taskForm.uploadName) || '拖放或点击选择文件' }}</strong>
+                <span class="editor-hint">{{ uploadHint[taskForm.type] }}</span>
               </div>
-              <div class="inline-score-panel">
-                <strong>计分设置</strong>
-                <div class="score-inline-grid">
-                  <span>计入成绩</span><el-switch v-model="taskForm.scoreEnabled" active-text="计入" inactive-text="不计入" />
-                  <span v-if="taskForm.scoreEnabled">成绩构成</span><el-select v-if="taskForm.scoreEnabled" v-model="taskForm.scoreComponent" placeholder="选择成绩构成"><el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" /></el-select>
-                </div>
-              </div>
-              <div class="submission-entry-panel flat-entry-panel"><span>考试限时</span><div class="switch-field-row"><el-input-number v-model="taskForm.examLimitMinutes" :min="1" :max="1440" :precision="0" /><span>分钟</span></div></div>
-              <div class="task-paper-section">
-                <div class="upload-section-head"><strong>试卷</strong><div class="resource-mode-switch"><button type="button" :class="{ active: taskForm.paperMode === 'existing' }" @click="taskForm.paperMode = 'existing'">已有试卷</button><button type="button" :class="{ active: taskForm.paperMode === 'new' }" @click="taskForm.paperMode = 'new'">手动创建</button></div></div>
-                <div v-if="taskForm.paperMode === 'existing'" class="paper-select-panel">
-                  <el-select v-model="taskForm.paperId" placeholder="从试卷管理中选择已创建试卷">
-                    <el-option v-for="paper in paperOptionsForCourse" :key="paper.id" :label="`${paper.title} · ${paper.questionCount}题 · ${paper.totalScore}分`" :value="paper.id" />
+            </el-upload>
+            <div v-if="taskForm.type !== 'homework'" class="editor-grid">
+              <el-form-item v-if="taskForm.type === 'video'" label="观看要求">
+                <el-switch v-model="taskForm.requireFullWatch" :active-text="taskForm.requireFullWatch ? '要求完整观看' : '按累计时长完成'" aria-label="要求完整观看" />
+              </el-form-item>
+              <el-form-item v-if="taskForm.type === 'reading' || !taskForm.requireFullWatch" label="完成时长">
+                <div class="duration-row">
+                  <el-input v-model.number="taskForm.completionDuration" inputmode="numeric" aria-label="完成时长" placeholder="请输入时长" />
+                  <el-select v-model="taskForm.completionDurationUnit" aria-label="完成时长单位">
+                    <el-option label="分钟" value="分钟" /><el-option label="秒" value="秒" />
                   </el-select>
-                  <div v-if="selectedPaper" class="paper-score-note"><span>试卷满分</span><strong>{{ selectedPaper.totalScore }} 分</strong></div>
-                  <div v-if="!paperOptionsForCourse.length" class="resource-empty-state">暂无可用试卷</div>
                 </div>
-                <div v-else class="compose-paper-entry">
-                  <div><strong>手动创建试卷</strong></div>
-                  <el-button type="primary" :icon="Plus" @click="openComposePaper">去手动组卷</el-button>
-                </div>
-              </div>
-            </section>
-          </el-tab-pane>
-
-          <el-tab-pane label="作业上传" name="homework">
-            <section class="task-tab-panel">
-              <div class="task-form-grid">
-                <label>任务名称</label><el-input v-model="taskForm.title" placeholder="请输入作业任务名称" />
-                <label>起止时间</label><div class="time-range-line"><el-date-picker v-model="taskStartDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="开始时间" class="task-time-picker" /><span>至</span><el-date-picker v-model="taskEndDateTime" type="datetime" format="YYYY年M月D日 HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="截止时间" class="task-time-picker" /></div>
-                <label>作业要求</label>
-                <el-input v-model="taskForm.description" type="textarea" :rows="2" resize="vertical" placeholder="填写作业要求，或在下方上传附件" />
-              </div>
-              <div class="inline-score-panel">
-                <strong>计分设置</strong>
-                <div class="score-inline-grid">
-                  <span>计入成绩</span><el-switch v-model="taskForm.scoreEnabled" active-text="计入" inactive-text="不计入" />
-                  <span v-if="taskForm.scoreEnabled">成绩构成</span><el-select v-if="taskForm.scoreEnabled" v-model="taskForm.scoreComponent" placeholder="选择成绩构成"><el-option v-for="option in gradeComponentOptions" :key="option" :label="option" :value="option" /></el-select>
-                  <span>满分</span><el-input v-model.number="taskForm.maxScore" inputmode="numeric" class="plain-number-input" placeholder="请输入满分" />
-                </div>
-              </div>
-              <section class="submission-rules">
-                <strong>接受的作答方式</strong>
-                <el-checkbox-group v-model="taskForm.submissionModes" :min="1" aria-label="作答方式">
-                  <el-checkbox value="file">上传文件</el-checkbox><el-checkbox value="text">填写文字</el-checkbox>
-                </el-checkbox-group>
-                <el-switch v-model="allowLateHomework" active-text="允许迟交" inactive-text="按时提交" aria-label="允许迟交"/>
-              </section>
-              <GradingRubric v-if="gradingRubric" v-model="gradingRubric" />
-              <div class="task-upload-section">
-                <div class="upload-section-head"><strong>任务附件</strong><div class="resource-mode-switch"><button type="button" :class="{ active: taskForm.resourceMode === 'center' }" @click="taskForm.resourceMode = 'center'">教学资源</button><button type="button" :class="{ active: taskForm.resourceMode === 'upload' }" @click="taskForm.resourceMode = 'upload'">手动上传</button></div></div>
-                <div v-if="taskForm.resourceMode === 'center'" class="resource-select-panel"><el-input v-model="taskForm.resourceKeyword" placeholder="检索文件名 / 教学班 / 知识点" :prefix-icon="Search" clearable /><el-checkbox-group v-model="taskForm.resourceIds" class="resource-mini-list"><el-checkbox v-for="resource in filteredResourceList" :key="resource.id" :label="resource.id" class="resource-mini-item" :value="resource.id"><strong>{{ resource.title }}</strong><span>{{ [resource.sourceClass, getResourceKnowledgeText(resource.knowledgeNodeIds)].filter(Boolean).join(' · ') }}</span></el-checkbox></el-checkbox-group><div v-if="!filteredResourceList.length" class="resource-empty-state">本章暂无匹配资源</div></div>
-                <el-upload v-else class="task-upload-uploader" drag :auto-upload="false" :limit="1" :show-file-list="false" :on-change="handleTaskHomeworkUploadChange"><div class="task-upload-drop"><el-icon><Upload /></el-icon><strong>{{ taskForm.homeworkAttachment || '拖拽文件到此处，或点击上传' }}</strong><span>上传作业要求、模板或项目资料</span></div></el-upload>
-              </div>
-
-            </section>
-          </el-tab-pane>
-        </el-tabs>
-      </div>
+              </el-form-item>
+              <el-form-item v-if="taskForm.type === 'video' && composeMode === 'create'" label="自动提交阈值（%）">
+                <el-input-number v-model="videoThreshold" :min="1" :max="100" :precision="0" />
+                <p class="editor-hint">所有视频达标后自动提交</p>
+              </el-form-item>
+            </div>
+          </section>
+        </template>
+      </el-form>
       <template #footer>
         <div v-if="composeMode === 'create'" class="dialog-actions"><el-button :disabled="savingTask" @click="publishDialogVisible = false">取消</el-button><el-button type="primary" :loading="savingTask" @click="publishTask">发布</el-button></div>
         <div v-else-if="composeMode === 'detail'" class="dialog-actions"><el-button @click="publishDialogVisible = false">关闭</el-button><el-button v-if="activeTask && activeTask.statusCode!=='DRAFT'" type="primary" plain @click="viewTask(activeTask)">查看提交</el-button><el-button v-if="activeTask?.type !== 'exam'" type="primary" :icon="Edit" @click="startTaskEdit">修改</el-button></div>
@@ -1538,84 +1480,6 @@ const batchDeleteTasks = async () => {
 </template>
 
 <style scoped>
-.task-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 18px 28px;
-  background: #f5f7f8;
-  box-sizing: border-box;
-  color: #20363e;
-}
-
-.page-title {
-  margin: 0 0 12px;
-  color: #20363e;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0;
-}
-
-.filter-card,
-.table-card {
-  border: 1px solid #e0e8e9;
-  border-radius: 10px;
-  box-shadow: none;
-}
-
-.filter-card {
-  flex: none;
-  margin-bottom: 12px;
-}
-
-.filter-card :deep(.el-card__body) {
-  padding: 0 18px 14px;
-}
-
-.task-groups {
-  display: flex;
-  gap: clamp(18px, 2vw, 32px);
-  overflow-x: auto;
-  border-bottom: 1px solid #dfe9e8;
-  margin-bottom: 12px;
-}
-.task-groups button {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  flex-shrink: 0;
-  padding: 15px 0 13px;
-  color: #455a60;
-  font-size: 15px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  cursor: pointer;
-}
-.task-groups button span { font-size: 13px; font-variant-numeric: tabular-nums }
-.task-groups button:hover { color: var(--el-color-primary) }
-.task-groups button[aria-pressed="true"] { color: #066f63; border-color: #078271; font-weight: 600 }
-.task-groups button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px }
-.task-time { white-space: nowrap; font-variant-numeric: tabular-nums }
-
-.filter-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(115px, .55fr) auto;
-  gap: 12px;
-  align-items: center;
-}
-
-.filter-form > * { min-width: 0; }
-.filter-actions { display: flex; gap: 10px; }
-.filter-actions :deep(.el-button),
-.table-toolbar :deep(.el-button) { margin: 0; }
-
-.filter-actions :deep(.el-button--primary),
-.table-toolbar :deep(.el-button--primary),
-.task-dialog :deep(.el-button--primary),
-.task-detail-dialog :deep(.el-button--primary),
-.task-submission-dialog :deep(.el-button--primary),
 .task-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
   --el-button-bg-color: var(--el-color-primary);
   --el-button-border-color: var(--el-color-primary);
@@ -1625,90 +1489,13 @@ const batchDeleteTasks = async () => {
   border-color: var(--el-color-primary);
 }
 
-.table-card {
-  flex: 1 0 260px;
-  min-height: 0;
-}
-
-.table-card :deep(.el-card__body) {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-  height: 100%;
-  padding: 0;
-}
-
-.task-table :deep(.el-scrollbar__wrap) { overscroll-behavior: contain; }
-
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 18px;
-  border-bottom: 1px solid #edf1f7;
-}
-
-.toolbar-actions,
-.toolbar-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.toolbar-summary {
-  flex: 1;
-  justify-content: flex-end;
-  gap: 18px;
-}
-
-.summary-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.summary-pill strong {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.summary-pill.is-warning strong {
-  color: #d97706;
-}
-
-.summary-pill.is-danger strong {
-  color: #20363e;
-}
-
-.task-table :deep(.cell) { padding-inline: 8px }
-.task-table :deep(.el-table__header th) {
-  height: 42px;
-  background: #f3f7f7;
-  color: #20363e;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.task-table :deep(.el-table__row) {
-  height: 64px;
-}
-
-.task-table :deep(.el-table__cell) {
-  color: #20363e;
-}
-
 .task-title-cell {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 
+.task-title-cell .el-button { align-self: flex-start }
 .task-title-cell strong {
   color: #20363e;
   font-size: 15px;
@@ -1722,16 +1509,17 @@ const batchDeleteTasks = async () => {
 .task-title-cell summary { cursor: pointer; width: fit-content; color: var(--el-color-primary) }
 .task-title-cell summary:hover { text-decoration: underline }
 
+.task-time { font-size: 13px; white-space: nowrap }
 .status-tag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 72px;
-  height: 26px;
-  padding: 0 10px;
+  min-width: 60px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .status-draft { background: #f1f5f9; color: #64748b; }
@@ -1741,21 +1529,7 @@ const batchDeleteTasks = async () => {
 .status-reviewed { background: #fff5e7; color: #b76a08; }
 .status-ended { background: #f1f5f9; color: #475569; }
 
-.grade-publish-tag {
-  display: inline-flex;
-  white-space: nowrap;
-  min-width: 58px;
-  height: 26px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 5px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.grade-publish-tag.is-counted { background: #e8f8f5; color: #16867c; }
-.grade-publish-tag.is-not-counted { background: #f1f5f9; color: #64748b; }
+.score-note { font-size: 12px; color: #637083 }
 
 .progress-cell {
   display: grid;
@@ -1785,21 +1559,6 @@ const batchDeleteTasks = async () => {
   border-radius: 6px;
 }
 
-.task-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 10px 18px;
-  border-top: 1px solid #edf1f7;
-}
-
-.total-text {
-  flex-shrink: 0;
-  color: #20363e;
-  font-size: 15px;
-}
-
 .task-pagination :deep(.el-pagination) {
   --el-pagination-font-size: 14px;
   --el-pagination-button-width: 32px;
@@ -1811,371 +1570,18 @@ const batchDeleteTasks = async () => {
 }
 
 
-
-
-.task-knowledge-panel {
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px }
+.duration-row, .score-fields {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin: 16px 0 18px;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #fbfdff;
-}
-
-.task-knowledge-panel strong {
-  display: block;
-  color: #20363e;
-  font-size: 15px;
-}
-
-.task-knowledge-panel span {
-  display: block;
-  margin-top: 6px;
-  color: #64748b;
-  font-size: 12px;
-  line-height: 1.6;
-}
-.task-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 16px;
-}
-
-.task-form :deep(.el-form-item) {
-  margin-bottom: 18px;
-}
-
-.task-form :deep(.el-form-item:first-child),
-.task-form :deep(.el-form-item:nth-last-child(-n + 2)) {
-  grid-column: 1 / -1;
-}
-
-.task-form :deep(.el-input__wrapper),
-.task-form :deep(.el-select__wrapper),
-.task-form :deep(.el-textarea__inner) {
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #dce4f0 inset;
-}
-
-.type-radio-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.type-radio-group :deep(.el-radio-button__inner) {
-  border: 1px solid #dbe4f0;
-  border-radius: 6px;
-  box-shadow: none;
-}
-
-
-.task-form .is-full-row,
-.task-form .score-setting-row,
-.task-form .description-row {
-  grid-column: 1 / -1;
-}
-
-.task-form :deep(.el-date-editor.el-input),
-.task-form :deep(.el-date-editor.el-input__wrapper) {
-  width: 100%;
-}
-
-.type-picker,
-.score-setting {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr) 96px;
   gap: 10px;
-}
-
-.type-picker p,
-.score-setting span {
-  margin: 0;
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.score-setting {
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.score-setting :deep(.el-select) {
-  width: 220px;
-}
-.detail-dialog-content {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.detail-section {
-  padding: 18px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #f5f9f8;
-}
-
-.detail-section-main {
-  grid-column: 1 / -1;
-}
-
-.detail-section h3 {
-  margin: 0 0 14px;
-  color: #20363e;
-  font-size: 16px;
-}
-
-.detail-section p {
-  margin: 8px 0;
-  color: #20363e;
-  line-height: 1.7;
-}
-
-.detail-section span {
-  display: inline-block;
-  min-width: 76px;
-  color: #64748b;
-}
-
-.detail-info-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 18px;
-}
-
-.knowledge-detail em {
-  display: inline-flex;
-  margin: 0 6px 4px 0;
-  padding: 2px 8px;
-  color: #168f86;
-  font-style: normal;
-  background: #eaf9f7;
-  border-radius: 4px;
-}
-
-.knowledge-detail i {
-  color: #9aa8b8;
-  font-style: normal;
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-
-:global(.task-dialog.task-compose-dialog .el-dialog) {
-  max-width: calc(100vw - 48px);
-  border-radius: 8px;
-}
-
-:global(.task-dialog.task-compose-dialog .el-dialog__header) {
-  padding: 22px 26px 18px;
-  border-bottom: 1px solid #eef2f7;
-}
-
-:global(.task-dialog.task-compose-dialog .el-dialog__body) {
-  padding: 22px 26px;
-}
-
-:global(.task-dialog.task-compose-dialog .el-dialog__footer) {
-  padding: 0 26px 24px;
-}
-
-.task-compose-body {
-  min-height: 560px;
-}
-
-.task-scope-panel {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.4fr);
-  gap: 14px;
-  margin-bottom: 18px;
-  padding: 14px 16px;
-  border: 1px solid #d5e7e4;
-  border-radius: 6px;
-  background: #f5f9f8;
-}
-
-.task-scope-field {
-  display: grid;
-  gap: 8px;
-}
-
-.task-scope-field > span,
-.task-form-grid > label,
-.score-inline-grid > span,
-.flat-entry-panel > span {
-  color: #52637a;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.task-type-tabs :deep(.el-tabs__header) {
-  margin-bottom: 18px;
-}
-
-.task-type-tabs :deep(.el-tabs__item) {
-  height: 46px;
-  padding: 0 34px;
-  color: #64748b;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.task-type-tabs :deep(.el-tabs__item.is-active) {
-  color: var(--el-color-primary);
-}
-
-.task-tab-panel {
-  display: grid;
-  gap: 18px;
-  min-height: 360px;
-}
-
-.task-form-grid {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 16px 18px;
-  align-items: center;
-}
-
-.task-form-grid.compact-grid {
-  max-width: 760px;
-}
-
-.task-form-grid.single-row {
-  margin-top: 14px;
-}
-
-.time-inline-group,
-.suffix-input-row,
-.switch-field-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.time-inline-group :deep(.el-input) {
-  max-width: 190px;
-}
-
-.time-range-line {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
-  align-items: center;
-  gap: 10px;
-  max-width: 640px;
-  min-width: 0;
-}
-
-.time-range-line > span {
-  color: #64748b;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.task-time-picker {
   width: 100%;
-  max-width: 300px;
 }
-
-.duration-unit-select {
-  width: 104px;
-  flex: 0 0 104px;
-}
-
-.pretty-time-single,
-.pretty-time-range {
-  display: grid;
-  align-items: stretch;
-  gap: 12px;
-  min-width: 0;
-}
-
-.pretty-time-single {
-  grid-template-columns: minmax(180px, 240px) minmax(120px, 160px);
-}
-
-.pretty-time-single > div,
-.time-node {
-  display: grid;
-  gap: 7px;
-  padding: 10px 12px;
-  border: 1px solid #dbe4f0;
-  border-radius: 7px;
-  background: #fbfdff;
-}
-
-.pretty-time-single span,
-.time-node strong {
-  color: #52637a;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.pretty-time-single :deep(.el-input__wrapper),
-.time-node :deep(.el-input__wrapper) {
-  min-height: 34px;
-  background: #ffffff;
-}
-
-.pretty-time-range {
-  grid-template-columns: minmax(240px, 1fr) 42px minmax(240px, 1fr);
-}
-
-.time-node {
-  grid-template-columns: 52px minmax(150px, 1fr) minmax(96px, 0.55fr);
-  align-items: center;
-}
-
-.time-divider {
-  display: grid;
-  place-items: center;
-  color: var(--el-color-primary);
-  font-size: 14px;
-  font-weight: 800;
-}
-
-.resource-mode-switch {
-  display: inline-flex;
-  flex-shrink: 0;
-  padding: 3px;
-  border: 1px solid #dbe4f0;
-  border-radius: 7px;
-  background: #f5f9f8;
-}
-
-.resource-mode-switch button {
-  min-width: 86px;
-  height: 32px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-  font-weight: 800;
-}
-
-.resource-mode-switch button.active {
-  background: #ffffff;
-  color: var(--el-color-primary);
-  box-shadow: 0 0 0 1px #4f95ff inset, 0 4px 12px rgba(79, 149, 255, 0.12);
-}
-
-.resource-select-panel {
-  display: grid;
-  gap: 12px;
-}
+.score-fields > :only-child { grid-column: 1 / -1 }
+.score-fields:empty { display: none }
+.task-upload-drop { display: grid; justify-items: center; gap: 6px }
+.task-upload-drop .el-icon { font-size: 30px; color: var(--el-color-primary) }
+.task-upload-drop strong { font-size: 14px; font-weight: 500; min-width: 0 }
 
 .resource-mini-list {
   display: grid;
@@ -2195,6 +1601,8 @@ const batchDeleteTasks = async () => {
 }
 
 .resource-mini-item {
+  height: auto;
+  white-space: normal;
   min-height: 58px;
   margin-right: 0;
   padding: 10px 12px;
@@ -2204,7 +1612,7 @@ const batchDeleteTasks = async () => {
 }
 
 .resource-mini-item:hover {
-  border-color: #4f95ff;
+  border-color: var(--el-color-primary);
   background: #f5f9f8;
 }
 
@@ -2233,197 +1641,6 @@ const batchDeleteTasks = async () => {
   border-radius: 7px;
   background: #f5f9f8;
   text-align: center;
-}
-
-.range-time-group {
-  display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(110px, 0.7fr) minmax(160px, 1fr) minmax(110px, 0.7fr);
-  gap: 12px;
-}
-
-.suffix-input-row :deep(.el-input) {
-  max-width: 240px;
-}
-
-.suffix-input-row > span,
-.switch-field-row > span,
-.upload-section-head > span,
-.task-upload-drop > span,
-.empty-task-panel > span {
-  color: #64748b;
-  font-size: 14px;
-}
-
-.switch-field-row :deep(.el-input) {
-  max-width: 360px;
-}
-
-.mini-input {
-  max-width: 120px;
-}
-
-.inline-score-panel,
-.task-upload-section,
-.task-paper-section,
-.flat-entry-panel {
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
-}
-
-.inline-score-panel {
-  display: grid;
-  gap: 14px;
-}
-
-.inline-score-panel > strong,
-.upload-section-head > strong,
-.empty-task-panel > strong {
-  color: #20363e;
-  font-size: 16px;
-}
-
-.score-inline-grid {
-  display: grid;
-  grid-template-columns: 76px minmax(120px, 180px) 76px minmax(180px, 1fr) 48px minmax(120px, 180px);
-  gap: 12px;
-  align-items: center;
-}
-
-.task-upload-section {
-  display: grid;
-  gap: 14px;
-}
-
-.task-paper-section,
-.paper-select-panel {
-  display: grid;
-  gap: 14px;
-}
-
-.paper-score-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: #f8fafc;
-  color: #52637a;
-  font-weight: 700;
-}
-
-.paper-score-note strong {
-  color: #20363e;
-  font-size: 16px;
-}
-
-.compose-paper-entry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 72px;
-  padding: 14px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 7px;
-  background: #f5f9f8;
-}
-
-.compose-paper-entry div {
-  display: grid;
-  gap: 5px;
-}
-
-.compose-paper-entry strong {
-  color: #20363e;
-  font-size: 15px;
-}
-
-.compose-paper-entry span {
-  color: #64748b;
-  font-size: 13px;
-}
-
-.upload-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.task-upload-drop {
-  display: grid;
-  min-height: 150px;
-  place-items: center;
-  align-content: center;
-  gap: 10px;
-  border: 1px dashed #4f95ff;
-  border-radius: 8px;
-  background: #fbfdff;
-  cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
-}
-
-.task-upload-drop:hover {
-  border-color: var(--el-color-primary);
-  background: #f5f9ff;
-}
-
-.task-upload-drop :deep(.el-icon) {
-  color: var(--el-color-primary);
-  font-size: 36px;
-}
-
-.task-upload-drop > strong {
-  color: #4b5563;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.flat-entry-panel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.flat-entry-panel :deep(.el-checkbox-group) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.empty-task-panel {
-  min-height: 280px;
-  place-items: center;
-  align-content: center;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
-  background: #f5f9f8;
-  text-align: center;
-}
-
-.task-compose-body :deep(.el-input__wrapper),
-.task-compose-body :deep(.el-select__wrapper),
-.task-compose-body :deep(.el-textarea__inner) {
-  min-height: 38px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #d8e2ee inset;
-}
-
-.task-compose-body.is-readonly {
-  cursor: default;
-}
-
-.task-compose-body.is-readonly :deep(.el-input__wrapper),
-.task-compose-body.is-readonly :deep(.el-select__wrapper),
-.task-compose-body.is-readonly :deep(.el-textarea__inner),
-.task-compose-body.is-readonly .inline-score-panel,
-.task-compose-body.is-readonly .task-upload-section,
-.task-compose-body.is-readonly .task-paper-section,
-.task-compose-body.is-readonly .flat-entry-panel {
-  background: #f8fafc;
 }
 
 .submission-master-detail {
@@ -2705,163 +1922,12 @@ const batchDeleteTasks = async () => {
   font-size: 14px;
 }
 
-.plain-number-input :deep(input[type='number'])::-webkit-outer-spin-button,
-.plain-number-input :deep(input[type='number'])::-webkit-inner-spin-button {
-  margin: 0;
-  appearance: none;
-}
-
-.plain-number-input :deep(input[type='number']) {
-  appearance: textfield;
-}
-:global(.task-dialog .el-dialog),
-:global(.task-detail-dialog .el-dialog),
-:global(.task-submission-dialog .el-dialog) {
-  border-radius: 8px;
-}
-
-:global(.task-submission-dialog .el-dialog) {
-  max-width: calc(100vw - 32px);
-}
-
-:global(.task-dialog .el-dialog__header),
-:global(.task-detail-dialog .el-dialog__header),
-:global(.task-submission-dialog .el-dialog__header) {
-  padding: 20px 24px 14px;
-  border-bottom: 1px solid #edf1f7;
-  color: #20363e;
-  font-weight: 700;
-}
-
-:global(.task-dialog .el-dialog__body),
-:global(.task-detail-dialog .el-dialog__body),
-:global(.task-submission-dialog .el-dialog__body) {
-  padding: 22px 24px;
-}
-
-:global(.task-dialog .el-dialog__footer),
-:global(.task-detail-dialog .el-dialog__footer),
-:global(.task-submission-dialog .el-dialog__footer) {
-  padding: 12px 24px 20px;
-}
-
-@media (max-width: 1180px), (max-height: 780px) {
-  .task-page { padding: 10px 16px; }
-  .page-title { margin-bottom: 8px; font-size: 20px; }
-  .task-groups { margin-bottom: 10px; }
-  .task-groups button { padding-block: 10px; }
-  .filter-card { margin-bottom: 10px; }
-  .filter-card :deep(.el-card__body) { padding: 0 14px 10px; }
-  .table-toolbar, .task-pagination { padding: 8px 14px; }
-}
-
-@media (max-width: 1000px) {
-  .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .filter-actions { justify-content: flex-end; }
-  .table-toolbar, .task-pagination { flex-wrap: wrap; gap: 8px; }
-  .toolbar-summary { flex: none; }
-  .table-card { flex-basis: 340px; }
-}
-
-@media (max-width: 900px) {
-  .task-form,
-  .task-scope-panel,
-  .task-form-grid,
-  .score-inline-grid,
-  .detail-dialog-content,
-  .detail-info-grid,
-  .submission-master-detail,
-  .submission-summary-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .submission-master-detail {
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-  }
-
-  .submission-student-list {
-    max-height: 250px;
-  }
-
-  .submission-content-panel {
-    overflow: visible;
-  }
-
-  .submission-score-section,
-  .submission-score-control,
-  .submission-progress-detail {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .time-range-line {
-    grid-template-columns: 1fr;
-    max-width: none;
-  }
-
-  .task-time-picker {
-    max-width: none;
-  }
-
-  .switch-field-row {
-    flex-wrap: wrap;
-  }
-
-  .compose-paper-entry {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .dialog-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .dialog-actions :deep(.el-button) {
-    width: 100%;
-  }
-}
-@media(max-width:760px){
- .filter-form .filter-actions{grid-column:1/-1;justify-content:flex-start}
- .task-page .table-toolbar{flex-wrap:wrap}
- .task-page .toolbar-actions{flex-wrap:wrap}
- .task-page .toolbar-actions .el-button{margin-left:0}
-}
-
-@media(max-width:760px){
- .task-groups{flex-wrap:wrap;gap:5px 14px}
- .task-groups button{padding:6px 0;font-size:13px}
-}
-
 .task-summary{line-height:1.65;overflow-wrap:anywhere;color:#3e585c}.summary-top{display:flex;align-items:center;justify-content:space-between}
-.task-summary h2{font-size:21px;color:#163639;margin:5px 0}.task-summary p{margin:0}
+.task-summary h2{font-size:22px;color:#1d2129;margin:5px 0}.task-summary p{margin:0}
 .task-summary dl{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px 10px;margin:16px 0}
-.task-summary dt{color:#597177}.task-summary dd{margin:0;white-space:pre-wrap}
-.progress-row{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px;background:#f0f7f5;border-radius:9px;margin:16px 0;padding:13px 16px}
-.progress-row strong{display:block;color:#154b45;font-size:20px;font-variant-numeric:tabular-nums}
+.task-summary dt{color:#637083}.task-summary dd{margin:0;white-space:pre-wrap}
+.progress-row { margin:16px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); line-height:normal }
 .task-settings{margin-bottom:8px}
 :global(.task-publish-check .el-message-box__message p){white-space:pre-line;line-height:1.9;overflow-wrap:anywhere}
-.task-tab-panel,.task-form-grid,.task-scope-field,.task-knowledge-panel>*{min-width:0}
-.task-compose-body,.task-tab-panel{min-height:0}
-@media(max-width:900px){
- .task-knowledge-panel,.task-scope-panel,.task-form-grid,.score-inline-grid,.task-form-grid.single-row,.time-range-line{grid-template-columns:minmax(0,1fr);gap:9px}
- .task-scope-panel,.task-knowledge-panel{padding:12px;margin:0 0 12px}
- .dialog-actions{flex-direction:row;flex-wrap:wrap;gap:8px}.dialog-actions :deep(.el-button){width:auto;margin:0}
- .task-type-tabs :deep(.el-tabs__item){font-size:14px;padding-inline:12px}
- .task-tab-panel{grid-template-columns:minmax(0,1fr)}
- .task-tab-panel>*,.task-form-grid>*,.score-inline-grid>*{min-width:0;max-width:100%}
- .task-tab-panel :deep(.el-date-editor){width:100%;min-width:0}
- .progress-row{font-size:13px;padding:12px}.progress-row strong{font-size:17px}
-}
-
-.submission-rules{display:flex;gap:8px 24px;align-items:center;flex-wrap:wrap;background:#f3f8f7;padding:10px 16px;border-radius:8px;color:#244446}
-.submission-rules .el-switch{margin-left:auto}.mobile-type{margin-bottom:16px}
-.task-type-tabs.compact-type :deep(.el-tabs__header){display:none}
-.task-knowledge-panel strong span{display:inline;margin:0}
-:global(.el-overlay-dialog .el-dialog.task-compose-dialog .el-dialog__header){padding:0 32px 12px 0}
-:global(.el-overlay-dialog .el-dialog.task-compose-dialog .el-dialog__body){padding:14px 3px 8px}
-:global(.el-overlay-dialog .el-dialog.task-compose-dialog .el-dialog__footer){padding:12px 0 0;border-top:1px solid #e2ebe9}
-@media(max-width:600px){.submission-rules .el-switch{margin-left:0}.task-summary h2{font-size:18px}}
+@media(max-width:600px){.task-summary h2{font-size:18px}}
 </style>

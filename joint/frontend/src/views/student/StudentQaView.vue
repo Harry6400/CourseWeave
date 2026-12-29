@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import QaHeading from '../../components/shared/QaHeading.vue'
 import { studentScope } from '../../stores/studentClass'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
-  ChatDotRound, Message, Refresh, VideoCamera,
+  ChatDotRound, Message, VideoCamera,
   InfoFilled, Timer, Calendar, User, VideoPlay, Delete
 } from '@element-plus/icons-vue'
 import { getStudentClasses, type TeachingClass } from '../../api/classes'
@@ -150,17 +151,7 @@ onMounted(loadData)
   <section class="wenshu-qa-container" v-loading="loading">
     
     <!-- 1. 顶部数据看板区 -->
-    <header class="qa-dashboard modern-card">
-      <h1 class="page-title">互动答疑</h1>
-      <div class="summary-counts">
-        <span>待回复 <strong>{{ stats.open }}</strong></span>
-        <span>已回复 <strong>{{ stats.answered }}</strong></span>
-        <span>预约会议 <strong>{{ stats.scheduled }}</strong></span>
-      </div>
-      <button class="action-btn ghost" type="button" @click="loadData">
-        <el-icon><Refresh /></el-icon> 刷新
-      </button>
-    </header>
+    <QaHeading :stats="stats" @refresh="loadData" />
 
     <!-- 🌟 2. 视频实时答疑专区 (全新加入) 🌟 -->
     <div class="live-meetings-container" v-if="liveMeetings.length > 0">
@@ -425,31 +416,6 @@ onMounted(loadData)
   background: #fff2f0;
   border-color: var(--danger-color);
 }
-
-.qa-dashboard {
-  padding: 16px 24px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  flex-shrink: 0;
-  min-height: 34px;
-}
-.page-title {
-  margin: 0 auto 0 0;
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--text-main);
-}
-.summary-counts {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  font-size: 14px;
-  color: #4e5969;
-}
-.summary-counts strong { margin-left: 4px; font-size: 16px; color: var(--text-main); }
 
 /* =========== 🌟 2. 视频实时答疑专栏 🌟 =========== */
 .live-meetings-container {

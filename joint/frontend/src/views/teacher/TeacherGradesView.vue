@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+import ListOverview from '../../components/shared/ListOverview.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
+import { User, DataLine, CircleCheck, Medal, EditPen } from '@element-plus/icons-vue'
+
 import { useListTable } from '../../composables/useListTable'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
@@ -19,6 +24,9 @@ import MasteryPanel from '../../components/grades/MasteryPanel.vue'
 
 const tabs={student:'学生成绩',tasks:'任务成绩',analysis:'班级学情',mastery:'知识点分析',weights:'成绩组成'}
 type Tab = keyof typeof tabs
+const tabOptions = (Object.keys(tabs) as Tab[]).map((id, i) => ({
+  id, label: tabs[id], short: ['学生','任务','学情','知识点','组成'][i],
+}))
 type Target = ReviewRef & {name:string}
 const route=useRoute(),router=useRouter(),user=useUserStore()
 const classId=computed(()=>teaching.classId || (scopedClasses.value.length===1 ? scopedClasses.value[0]?.id : null))
@@ -178,6 +186,9 @@ async function download() {
 }
 const panel = ref<HTMLElement>()
 const panelWidth = ref(1200)
+const panelHeight = ref(720)
+const fitMastery = computed(() => tab.value === 'mastery' && panelHeight.value >= 390 && !narrow.value)
+const foldFilters = computed(() => narrow.value || panelHeight.value < 320)
 const narrow = computed(() => panelWidth.value < 660)
 const concise = computed(() => panelWidth.value < 1175)
 const foldWeights = computed(() => concise.value && panelWidth.value < 460 + 112*(book.value?.weights.length || 0))
@@ -186,7 +197,10 @@ const pinColumns = computed(() => panelWidth.value >= 810)
 watch(panel, (element, _, cleanup) => {
   if (!element || typeof ResizeObserver === 'undefined') return
   const observer = new ResizeObserver(([box]) => {
-    if (box) panelWidth.value = box.contentRect.width
+    if (box) {
+      panelWidth.value = box.contentRect.width
+      panelHeight.value = box.contentRect.height
+    }
   })
   observer.observe(element)
   cleanup(() => observer.disconnect())
@@ -196,24 +210,14 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 
 <template>
   <div class="sc-page grades list-page">
-    <header class="sc-head">
-      <div class="heading"><h1>成绩管理</h1>
-      </div>
-      <div v-if="classId" class="sc-tools">
-        <el-popover v-if="book" placement="bottom-end" :width="315" trigger="click" title="成绩统计口径">
-          <template #reference><el-button class="method-button" link>统计说明</el-button></template>
-          <div class="grade-method">
-            <p v-if="task">概览统计当前任务「{{task.taskTitle}}」。</p>
-            <p>阶段成绩按已发布分数和有效权重计算。完成全部考核后才显示最终成绩。</p>
-            <p>任务成绩按已批改的记录折算成百分制。均分、及格率和优秀率只统计有效成绩，60 分及格，90 分优秀。</p>
-            <p>待批改和待发布按提交份数统计。</p>
-          </div>
-        </el-popover>
-        <el-button v-if="book && canExport" :icon="Download" :loading="downloading" :disabled="!!error || pending" @click="download">{{ task?'导出任务成绩':'导出成绩' }}</el-button>
-        <el-button v-if="book && tab==='tasks' && task && !task.published" type="primary" :icon="Promotion" @click="targets=[task.taskId]">发布成绩</el-button>
-        <el-button v-else-if="book && tab==='student'" type="primary" @click="switchTab('tasks')">管理任务成绩</el-button>
-      </div>
-    </header>
+    <ListOverview v-if="classId && !error && book && stats" title="成绩分析" analytics class="sc-head totals" :stats="[
+      { label:'有效成绩 / 班级人数', value:stats.count, unit:'/ ' + stats.size + ' 人', icon:User, tone:'blue' },
+      { label:task ? '任务平均分' : '阶段平均分', value:fmt(stats.average), icon:DataLine, tone:'primary' },
+      { label:'及格率', value:pct(stats.passRate), icon:CircleCheck, tone:'success' },
+      { label:'优秀率', value:pct(stats.excellentRate), icon:Medal, tone:'warning' },
+      { label:'待批改 / 待发布', value:stats.pending, unit:'/ ' + stats.ready + ' 份', icon:EditPen, tone:'warning' },
+    ]" />
+    <WorkspaceHeading v-else title="成绩分析" />
     <section v-if="!classId" class="sc-panel list-stack">
       <div class="sc-head"><h2>选择教学班</h2></div>
       <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on :data="scopedClasses" row-key="id" empty-text="当前学期暂无可管理的教学班">
@@ -231,20 +235,29 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
     </el-result>
     <el-skeleton v-else-if="!book || !stats" :rows="9" animated class="sc-panel"/>
     <template v-else>
-      <section class="sc-panel totals" aria-label="成绩概览">
-        <div><span>有效<span class="long-label">成绩</span> / <span class="long-label">班级</span>人数</span><strong>{{stats.count}} <small>/ {{stats.size}} 人</small></strong></div>
-        <div><span>{{ task ? '任务平均分':'阶段平均分' }}</span><strong>{{fmt(stats.average)}}</strong></div>
-        <div><span>及格率</span><strong>{{pct(stats.passRate)}}</strong></div>
-        <div><span>优秀率</span><strong>{{pct(stats.excellentRate)}}</strong></div>
-        <div><span>待批改 / 待发布</span><strong>{{stats.pending}} <small>/ {{stats.ready}} 份</small></strong></div>
-      </section>
-      <section ref="panel" class="sc-panel grid-panel list-stack">
+      <div class="grade-tools">
         <nav aria-label="成绩管理功能">
-          <button v-for="(label,key) in tabs" :key="key" type="button" :aria-pressed="tab===key" @click="switchTab(key)">{{label}}</button>
+          <SegmentedControl label="成绩视图" :options="tabOptions" :model-value="tab" @update:model-value="switchTab" />
         </nav>
-        <div :key="tab" class="grade-content" :class="{ 'table-pane': tab==='student'||tab==='tasks'||tab==='mastery' }">
+      <div class="sc-tools">
+        <el-popover v-if="book" placement="bottom-end" :width="315" trigger="click" title="成绩统计口径">
+          <template #reference><el-button class="method-button" link>统计说明</el-button></template>
+          <div class="grade-method">
+            <p v-if="task">概览统计当前任务「{{task.taskTitle}}」。</p>
+            <p>阶段成绩按已发布分数和有效权重计算。完成全部考核后才显示最终成绩。</p>
+            <p>任务成绩按已批改的记录折算成百分制。均分、及格率和优秀率只统计有效成绩，60 分及格，90 分优秀。</p>
+            <p>待批改和待发布按提交份数统计。</p>
+          </div>
+        </el-popover>
+        <el-button v-if="book && canExport" :icon="Download" :loading="downloading" :disabled="!!error || pending" @click="download">{{ task?'导出任务成绩':'导出成绩' }}</el-button>
+        <el-button v-if="book && tab==='tasks' && task && !task.published" type="primary" :icon="Promotion" @click="targets=[task.taskId]">发布成绩</el-button>
+        <el-button v-else-if="book && tab==='student'" type="primary" @click="switchTab('tasks')">管理任务成绩</el-button>
+      </div>
+      </div>
+      <section ref="panel" class="sc-panel grid-panel list-stack">
+        <div :key="tab" class="grade-content" :class="{ 'table-pane': tab==='student'||tab==='tasks'||fitMastery }">
         <template v-if="tab==='mastery'">
-          <MasteryPanel fit-list :key="revision" :class-id="classId" :task-id="current.taskId"/>
+          <MasteryPanel :fit-list="fitMastery" :key="revision" :class-id="classId" :task-id="current.taskId"/>
         </template>
         <WeightForm v-else-if="tab==='weights'" :book="book" @saved="saved" />
         <div v-else v-loading="pending" class="results" :class="{ 'list-stack': tab!=='analysis' }">
@@ -256,10 +269,10 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-button @click="reset">返回任务列表</el-button>
             </div>
           </div>
-          <button v-if="narrow" type="button" class="filter-toggle" :aria-expanded="expanded" @click="expanded=!expanded">
+          <button v-if="foldFilters" type="button" class="filter-toggle" :aria-expanded="expanded" @click="expanded=!expanded">
             {{expanded?'收起筛选':'展开筛选'}}{{current.taskType||current.status||current.keyword||current.minScore!=null||current.maxScore!=null||task?' · 已筛选':''}}
           </button>
-          <form v-show="!narrow || expanded" class="filters" :class="{ 'task-filters': tab==='tasks'&&!task }" @submit.prevent="search">
+          <form v-show="!foldFilters || expanded" class="filters" :class="{ 'task-filters': tab==='tasks'&&!task }" @submit.prevent="search">
             <el-input v-if="tab!=='tasks' || task" v-model="draft.keyword" clearable placeholder="姓名或学号" :prefix-icon="Search" @clear="search"/>
             <el-select v-model="draft.taskType" placeholder="考核类型" clearable aria-label="考核类型" @change="draft.taskId=undefined">
               <el-option v-for="kind in possibleTypes" :key="kind" :label="taskTypes[kind]||kind" :value="kind"/>
@@ -423,27 +436,24 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 .mobile-counts{display:flex;gap:0 12px;flex-wrap:wrap;font-size:12px}
 .grid-panel :deep(.task-results th .cell){padding-inline:6px;white-space:nowrap}
 .grades{font-variant-numeric:tabular-nums;gap:15px}
-.heading{display:flex;align-items:baseline;gap:18px}
-.heading span{font-size:14px;color:#4e666e}
-.totals{display:grid;grid-template-columns:1.26fr 1fr .9fr .9fr 1.12fr;padding:15px 0}
-.totals>div{display:grid;gap:4px;align-content:start;font-size:14px;color:#445d63;padding:0 clamp(10px,1.25vw,24px)}
-.totals>div+div{border-left:1px solid #e2ebe9}
-.totals strong{color:#183c39;font-size:25px;font-weight:600;line-height:1.35}
-.totals small{color:#506769;font-size:16px;font-weight:400}
-.grade-method p{line-height:1.65;margin:0 0 10px}.grade-method p:last-child{margin:0}
-.grid-panel{padding-top:0}
-.grades.list-page .grid-panel { padding-top:0; }
-.list-page nav { margin-bottom:12px; }
-.list-page .scope { margin:0 0 10px; }
-@media (max-height: 800px) {
-  .grades .totals { padding-block:10px; }
-  .grades nav button { padding-block:12px; }
-  .grades .filters { margin-bottom:10px; }
+.grade-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between }
+.grade-tools :deep(.segment-btn) { padding-inline:clamp(9px,1.6cqw,24px) }
+.grade-tools .sc-tools { gap:8px }
+.grade-tools .el-button { margin:0 }
+.grade-tools nav { min-width:0 }
+@container (max-width:850px) {
+  .grade-tools .el-button { padding-inline:6px; font-size:13px }
 }
-nav{display:flex;gap:30px;border-bottom:1px solid #dfe9e8;margin-bottom:20px}
-nav button{font-size:15px;color:#455a60;padding:17px 0 15px;border:0;border-bottom:3px solid transparent;background:transparent}
-nav button[aria-pressed=true]{font-weight:600;color:#066f63;border-color:#078271}
-nav button:hover,.text-button:hover{color:#159b86}
+@container (max-width:665px) {
+  .grade-tools nav { width:100% }
+  .grade-tools :deep(.segment-btn) { padding-inline:2px; white-space:nowrap }
+}
+@media (max-height:600px) {
+  .grade-tools :deep(.segment-btn) { padding-block:5px }
+}
+.grade-method p{line-height:1.65;margin:0 0 10px}.grade-method p:last-child{margin:0}
+.list-page .scope { margin:0 0 10px }
+.text-button:hover { color:var(--el-color-primary) }
 .filters,.scope{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
 .filters{margin-bottom:14px}
 .filters>.el-input{width:166px}
@@ -465,17 +475,22 @@ nav button:hover,.text-button:hover{color:#159b86}
 }
 .grades{container-type:inline-size}
 .method-button{order:2}
-.grades>.sc-head .el-button{margin-left:0}
-.grades nav button:focus-visible{outline:2px solid #17877b;outline-offset:-3px}
-.grade-content :deep(.sc-secondary){display:block}
-@container (min-width:666px) and (max-width:739px){.totals .long-label{display:none}}
-.grades>.sc-head{min-height:32px}
-.grades>.sc-head .el-button+.el-button,.filters .el-button+.el-button{margin-left:0}
-.grades.list-page .grid-panel{flex:1 1 0;min-height:270px;overflow:hidden}
-nav{flex:none;overflow-x:auto;scrollbar-width:thin;gap:clamp(18px,3cqw,32px)}
-nav button{white-space:nowrap;flex-shrink:0}
+.filters .el-button+.el-button { margin-left:0 }
+.grades.list-page .grid-panel { flex:1 0 240px; overflow:hidden }
 .grade-content{min-height:0;min-width:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain}
-.table-pane{display:flex;flex-direction:column}
+.table-pane { display:flex; flex-direction:column }
+.table-pane > .list-stack { flex:1 0 auto }
+@media (max-height:600px) {
+  .grades.list-page .grid-panel { flex-basis:190px; padding-block:8px }
+  .filter-toggle { padding:0 0 5px }
+  .results :deep(.el-table.list-table) { flex-basis:105px }
+  .grid-panel :deep(.el-table td.el-table__cell) { padding-block:4px }
+  .grid-panel :deep(.el-table th.el-table__cell) { padding-block:3px }
+  .grades .grid-panel .scope { margin-bottom:4px }
+  .grade-tools :deep(.segment-btn) { padding-inline:8px }
+  .grades.list-page .grid-panel { min-height:0 }
+  .results :deep(.el-pagination) { margin-top:4px }
+}
 .grade-content>.results{min-width:0}
 .extremes{font-size:12px}
 @container (min-width:830px) and (max-width:1080px){
@@ -486,38 +501,15 @@ nav button{white-space:nowrap;flex-shrink:0}
  .filters .el-button{padding-inline:10px}
 }
 @container (max-width:829px){
- .totals>div{font-size:13px;padding-inline:9px}
- .totals strong{font-size:21px}.totals small{font-size:14px}
  .filters:not(.task-filters){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
  .filters:not(.task-filters)>:is(.el-input,.el-select){width:100%;min-width:0}
  .filters :is(.range,.sc-tools){grid-column:span 2}
 }
 @container (max-width:665px){
- .grades .totals{grid-template-columns:1.25fr 1fr 1fr;row-gap:12px}
- .totals>div:nth-child(4){border-left:none}
- .totals>div:last-child{grid-column:span 2}
- .grades .totals>div{font-size:12px}
- .grades .totals strong{font-size:18px}.grades .totals small{font-size:13px}
  .filters,.filters:not(.task-filters){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .filters>:is(.el-input,.el-select){width:100%;min-width:0}
  .filters :is(.range,.sc-tools){grid-column:span 2}
- .grades.list-page .grid-panel{padding-inline:10px;min-height:410px}
+ .grades.list-page .grid-panel{padding-inline:10px;min-height:280px}
  .grades .scope{gap:5px}
- .grades .totals strong{white-space:nowrap}
- .grades .totals small{font-size:12px}
- .grades>.sc-head{display:grid;grid-template-columns:auto 1fr;gap:6px}
- .grades>.sc-head .sc-tools{min-height:32px;gap:6px;justify-content:end}
- .grades>.sc-head h1{font-size:16px}
- .grades>.sc-head .el-button{font-size:12px;padding-inline:2px}
- .grades>.sc-head .el-button :deep(.el-icon){display:none}
- @container (max-width:370px){.grades>.sc-head{grid-template-columns:1fr}.grades>.sc-head .sc-tools{justify-content:start}.method-button{order:0}}
- .grades .long-label{display:none}
- nav button{font-size:14px}
-}
-@container (max-width:430px){
- .grades nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:4px;border:0;border-radius:8px;background:#f1f6f5}
- .grades nav button{grid-column:span 2;min-height:36px;padding:6px 0;font-size:13px;border:0;border-radius:5px;white-space:normal}
- .grades nav button:nth-last-child(-n+2){grid-column:span 3}
- .grades nav button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #173f3924}
 }
 </style>

@@ -74,7 +74,7 @@ public class DirectModelClient {
                     .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body))).build();
             var response=client.send(request,HttpResponse.BodyHandlers.ofInputStream());
             try(InputStream in=response.body()){
-                var task=DEADLINE.schedule(()->{expired.set(true);close(in);},Math.max(1,end-System.nanoTime()),TimeUnit.NANOSECONDS);
+                var task=closeAtDeadline(in,end,expired);
                 Thread owner=Thread.currentThread();
                 var stop=DEADLINE.scheduleWithFixedDelay(()->{if(owner.isInterrupted())close(in);},120,120,TimeUnit.MILLISECONDS);
                 try{
@@ -108,6 +108,10 @@ public class DirectModelClient {
             if(Thread.currentThread().isInterrupted())throw AiErrors.stopped();
             throw expired.get()?AiErrors.timeout():AiErrors.network();
         }catch(IllegalArgumentException e){throw AiErrors.unavailable();}
+    }
+    // HttpClient completes ofInputStream() as soon as headers arrive. Bound the body read too.
+    static ScheduledFuture<?> closeAtDeadline(InputStream in,long end,AtomicBoolean expired){
+        return DEADLINE.schedule(()->{expired.set(true);close(in);},Math.max(0,end-System.nanoTime()),TimeUnit.NANOSECONDS);
     }
     private static void close(InputStream in){try{in.close();}catch(IOException ignored){}}
     private static final class Response {

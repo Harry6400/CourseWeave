@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ListOverview from '../../components/shared/ListOverview.vue'
+import ListToolbar from '../../components/shared/ListToolbar.vue'
 import { useListTable } from '../../composables/useListTable'
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -24,7 +26,7 @@ import {
   Plus,
   Refresh,
   Search,
-  Upload,
+  Upload, User, Notebook,
 } from '@element-plus/icons-vue'
 
 type StudentItem = TeacherStudent
@@ -120,6 +122,7 @@ const filteredStudents = computed(() => {
   })
 })
 
+const studentCount = computed(() => new Set(filteredStudents.value.map(row => row.id)).size)
 const pagedStudents = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredStudents.value.slice(start, start + pageSize.value)
@@ -337,27 +340,19 @@ onMounted(fetchStudents)
 
 <template>
   <div class="sc-page list-page student-page">
-    <header class="sc-head"><h1>学生管理</h1></header>
-
-    <section class="sc-panel list-tools">
-      <div class="filter-form" role="search" aria-label="筛选学生">
-        <el-input aria-label="学生信息"
-          v-model="searchKeyword"
-          class="student-search"
-          placeholder="搜索姓名 / 学号 / 邮箱"
-          :prefix-icon="Search"
-          clearable
-          @keyup.enter="handleSearch"
-        />
+    <ListOverview compact title="学生管理" :stats="[
+      { label: '学生人数', value: studentCount, icon: User, tone: 'primary' },
+      { label: '选课记录', value: filteredStudents.length, icon: Notebook, tone: 'blue' },
+    ]" />
+    <ListToolbar v-model="searchKeyword" search-label="学生信息" placeholder="搜索姓名 / 学号 / 邮箱" @submit="handleSearch">
+      <div class="roster-filters" role="search" aria-label="筛选学生">
         <el-select aria-label="专业" v-model="selectedMajor" class="student-filter">
           <el-option v-for="option in majorOptions" :key="option" :label="option === '全部' ? '全部专业' : option" :value="option" />
         </el-select>
-        <div class="filter-actions">
-          <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
-          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
-        </div>
+        <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+        <el-button :icon="Refresh" @click="handleReset">重置</el-button>
       </div>
-    </section>
+    </ListToolbar>
 
     <section class="sc-panel list-stack list-records">
       <div class="table-toolbar">
@@ -368,7 +363,7 @@ onMounted(fetchStudents)
           plain
           type="danger"
           :icon="Delete"
-          :disabled="!selectedStudents.length"
+          v-if="selectedStudents.length"
           @click="confirmDanger(
             `确认从对应教学班移除选中的 ${selectedStudents.length} 条选课记录吗？`,
             handleBatchDelete,
@@ -385,18 +380,18 @@ onMounted(fetchStudents)
         :data="pagedStudents"
         v-loading="isLoading"
         :row-key="enrollmentKey"
-        empty-text="暂无学生数据"
+        :empty-text="studentList.length ? '没有符合筛选条件的学生' : '暂无学生数据'"
         @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" width="54" align="center" />
-        <el-table-column prop="name" label="姓名" min-width="120" />
-        <el-table-column prop="studentNo" label="学号" min-width="140" />
-        <el-table-column label="教学班 · 学期" min-width="200" show-overflow-tooltip>
+        <el-table-column type="selection" width="44" align="center" />
+        <el-table-column prop="name" label="姓名" min-width="104" />
+        <el-table-column prop="studentNo" label="学号" min-width="120" />
+        <el-table-column label="教学班 · 学期" min-width="172" show-overflow-tooltip>
           <template #default="{ row }">{{ classLabel(row.classId) }}</template>
         </el-table-column>
         <el-table-column prop="major" label="专业" min-width="125" show-overflow-tooltip />
         <el-table-column prop="email" label="邮箱" min-width="155" show-overflow-tooltip />
-        <el-table-column label="操作" width="224" align="center" fixed="right">
+        <el-table-column label="操作" width="204" align="center" fixed="right">
           <template #default="{ row }">
             <div class="table-actions">
               <el-button plain type="primary" size="small" @click="openDetail(row)">详情</el-button>
@@ -412,7 +407,7 @@ onMounted(fetchStudents)
       </el-table>
 
       <div class="list-footer student-pagination">
-        <span class="total-text">{{ new Set(filteredStudents.map(row => row.id)).size }} 名学生 · {{ filteredStudents.length }} 条选课记录</span>
+        <span class="total-text">共 {{ filteredStudents.length }} 条</span>
         <el-config-provider :locale="zhCn">
           <el-pagination
             v-model:current-page="currentPage"
@@ -494,15 +489,15 @@ onMounted(fetchStudents)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="editDialogVisible" title="编辑学生" width="520px">
-      <el-form class="edit-form" :model="editForm" label-width="82px">
+    <el-dialog v-model="editDialogVisible" title="编辑学生" class="editor-dialog" width="620px">
+      <el-form class="editor-grid" :model="editForm" label-position="top">
         <el-form-item label="姓名">
           <el-input v-model="editForm.name" />
         </el-form-item>
         <el-form-item label="学号">
           <el-input v-model="editForm.studentNo" readonly />
         </el-form-item>
-        <el-form-item label="邮箱">
+        <el-form-item class="editor-wide" label="邮箱">
           <el-input v-model="editForm.email" />
         </el-form-item>
         <el-form-item label="学校">
@@ -546,7 +541,7 @@ onMounted(fetchStudents)
           v-loading="addStudentLoading"
           row-key="id"
           max-height="400"
-          empty-text="暂无学生数据"
+          :empty-text="studentList.length ? '没有符合筛选条件的学生' : '暂无学生数据'"
           @selection-change="addSelectedStudents = $event"
         >
           <el-table-column type="selection" width="50" align="center" />
@@ -572,11 +567,10 @@ onMounted(fetchStudents)
 </template>
 
 <style scoped>
-.filter-form { grid-template-columns: minmax(0, 1fr) minmax(150px, .65fr) auto; }
-@media (max-width: 830px) {
-  .filter-form { grid-template-columns: minmax(0, 1fr) auto; }
-  .student-search { grid-column: 1 / -1; }
-}
+.roster-filters { display:flex; align-items:center; gap:10px; min-width:0; flex:1; flex-wrap:wrap }
+.roster-filters .el-button { margin:0 }
+.student-filter { flex: 0 1 230px; min-width: 0 }
+@media (max-width: 760px) { .student-filter { flex:1 1 120px } }
 
 .dialog-actions :deep(.el-button--primary),
 .student-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
@@ -617,15 +611,6 @@ onMounted(fetchStudents)
   color: var(--el-color-primary);
   font-size: 32px;
 }
-.student-table :deep(.el-table__row) {
-  height: 64px;
-}
-
-.student-table :deep(.el-table__cell) {
-  color: #20363e;
-  border-color: #edf1f7;
-}
-
 .table-actions {
   display: flex;
   justify-content: center;
@@ -634,10 +619,9 @@ onMounted(fetchStudents)
 
 .table-actions :deep(.el-button) {
   min-width: 52px;
-  height: 32px;
   margin-left: 0;
-  border-radius: 5px;
-  font-weight: 700;
+  border-radius: 6px;
+  font-weight: 500;
 }
 
 .detail-dialog-content {
@@ -648,23 +632,24 @@ onMounted(fetchStudents)
 
 .detail-section {
   padding: 16px 18px;
-  border: 1px solid #e6edf3;
-  border-radius: 8px;
+  border: 1px solid #edf0f5;
+  border-radius: 12px;
   background: #ffffff;
 }
 
 .detail-section-main {
   grid-column: 1 / -1;
-  background: #fbfcff;
+  background: #f7f8fa;
 }
 
 .detail-section h3 {
   margin: 0 0 12px;
-  color: #1e293b;
-  font-size: 15px;
+  color: #20363e;
+  font-size: 16px;
   font-weight: 700;
 }
 
+.detail-section h3 small { font-weight:400; color:#637083 }
 .detail-section p {
   margin: 0 0 8px;
   color: #475569;
@@ -707,9 +692,6 @@ onMounted(fetchStudents)
   gap: 10px;
 }
 
-.edit-form {
-  padding: 4px 8px 0 0;
-}
 
 /* ── 从学生库添加对话框 ── */
 .add-student-picker {
@@ -748,7 +730,6 @@ onMounted(fetchStudents)
 }
 
 @media (max-width: 760px) {
-  .filter-form { grid-template-columns: 1fr; }
   .detail-dialog-content,
   .detail-info-grid {
     grid-template-columns: 1fr;

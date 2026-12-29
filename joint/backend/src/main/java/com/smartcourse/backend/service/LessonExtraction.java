@@ -25,17 +25,17 @@ class LessonExtraction {
     String engine(boolean useAi,String requested){
         check(Set.of("auto","dify","course").contains(requested),"请选择有效的构图方式");
         if(!useAi){
-            check("auto".equals(requested),"模型提取需要启用 AI");
+            check("auto".equals(requested),"请先选择 AI 提取");
             return "本地提取";
         }
         if("dify".equals(requested)){
-            if(!difyConfigured())throw new BusinessException(503,"Dify 构图工作流未配置，请改用本地提取");
-            return "Dify 工作流";
+            if(!difyConfigured())throw new BusinessException(503,"教学 AI 暂不可用，请改用本地提取");
+            return "AI 提取";
         }
         if("course".equals(requested) && difyConfigured())
-            throw new BusinessException(409,"模型配置有变，请重新选择文件");
-        if(!courseConfigured()&&!difyConfigured())throw new BusinessException(503,"请先连接教学 AI，或选择本地提取。");
-        return difyConfigured()?"Dify 工作流":"课程模型";
+            throw new BusinessException(409,"提取方式有变，请重新选择文件");
+        if(!courseConfigured()&&!difyConfigured())throw new BusinessException(503,"教学 AI 暂不可用，可先使用本地提取。");
+        return "AI 提取";
     }
     record Source(String location,String text) {}
     record Candidate(String code,String name,String description,Long reuse,Source evidence) {}

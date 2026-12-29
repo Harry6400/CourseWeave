@@ -136,6 +136,10 @@ it.each([
   expect(page.find('footer').exists()).toBe(false)
   expect(page.findComponent(ElInputNumber).exists()).toBe(false)
   expect(page.text()).not.toContain('采用建议分')
+  await button(page, '智能批改').trigger('keydown', { key: 'ArrowRight' })
+  expect(button(page, '四维评分').attributes('aria-pressed')).toBe('true')
+  expect(page.findAll('.dimension-score')).toHaveLength(codes.length)
+  expect(page.findComponent(ElInputNumber).exists()).toBe(false)
   expect(request.post).not.toHaveBeenCalled()
 })
 

@@ -10,6 +10,7 @@ import sys
 import time
 import urllib.request as net
 from contextlib import ExitStack
+from windows.course_access import configure
 
 HOME = Path(__file__).resolve().parents[1]
 JAR = HOME/'backend/target/backend-0.0.1-SNAPSHOT.jar'
@@ -64,6 +65,11 @@ def main(args):
     password = os.environ.pop('SMART_COURSE_DB_PASSWORD', '') or getpass.getpass('课程数据库密码：')
     server = dict(os.environ, SERVER_PORT='18138', SERVER_ADDRESS='127.0.0.1',
                   SMART_COURSE_DB_PASSWORD=password)
+    if os.environ.get('WENSHU_COURSE_ACCESS'):
+        access = Path(os.environ['WENSHU_COURSE_ACCESS'])
+        if not access.is_file():
+            raise RuntimeError('找不到指定的课程授权文件')
+        configure(server, access)
     with ExitStack() as cleanup:
         def launch(cmd, directory, env):
             child = subprocess.Popen(cmd, cwd=directory, env=env)
@@ -73,7 +79,7 @@ def main(args):
         api = launch(['java','-jar',str(JAR)], HOME/'backend', server)
         ready(api,'http://127.0.0.1:18138/v3/api-docs',b'/api/teacher/teaching/lessons')
         web = launch(['node',str(VITE),'preview','--host','127.0.0.1','--port','15438','--strictPort'],
-                     WEB,dict({k:v for k,v in os.environ.items() if not k.startswith(('WENSHU_','OPENAI_'))},COURSE_PROXY='http://127.0.0.1:18138'))
+                     WEB,dict({k:v for k,v in os.environ.items() if not k.startswith(('WENSHU_','OPENAI_','DEEPSEEK_'))},COURSE_PROXY='http://127.0.0.1:18138'))
         ready(web,'http://127.0.0.1:15438/',b'<html')
         print('请打开 http://127.0.0.1:15438/teacher/assistant?tab=notes',flush=True)
         print('按 Ctrl+C 结束本窗口启动的课程服务。',flush=True)

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight,Calendar,ChatDotRound,Document,Plus,Reading,EditPen,Delete,Link } from '@element-plus/icons-vue'
@@ -140,23 +142,27 @@ async function remove(r:Row){
 }
 </script>
 <template>
-  <section class="prep">
-    <header class="line"><h1>备课中心</h1>
+  <section class="prep teaching-surface">
+    <WorkspaceHeading class="page-band" title="备课中心">
       <el-button text type="primary" @click="chooseNote(1)">从课件构图<el-icon class="el-icon--right"><ArrowRight/></el-icon></el-button>
-    </header>
-    <nav aria-label="备课工具"><button v-for="item in tools" :key="item.label" :aria-label="item.label" :class="{active:item.id===tab}" type="button" :aria-current="item.id===tab?'page':undefined" @click="go(item.id)"><el-icon><component :is="item.icon"/></el-icon><span class="long-label">{{item.label}}</span><span class="short-label">{{item.short}}</span></button></nav>
+    </WorkspaceHeading>
+    <SegmentedControl class="segments" label="备课工具" :options="tools" :model-value="tab" @update:model-value="go" />
     <el-alert v-if="problem" type="warning" title="部分班级数据未能读取，请刷新重试"/>
+    <div class="prep-body" :key="tab" :class="{ schedule: tab==='today' && room }">
     <el-empty v-if="!room" description="当前学期没有开放的教学班"/>
     <ActivityNotes v-else-if="tab==='notes'" title="课堂活动便签" :hints="hints" @choose="chooseNote"/>
     <ClassroomChecks v-else-if="tab==='checks'" :key="room" :room="room" :rows="byTime" :initial-lesson="typeof route.query.lesson==='string'?route.query.lesson:undefined"/>
     <ReviewDesk v-else-if="tab==='review'" :key="room" :room="room"/>
     <div class="grid" v-else-if="tab==='today'">
-      <section class="card">
-        <div class="line"><div class="tabs"><button :class="{active:!pivot}" @click="pivot=false">即将上课 · {{upcoming.length}}</button><button :class="{active:pivot}" @click="pivot=true">已结束</button></div>
-          <div class="tabs">
+      <section class="card surface-card">
+        <div class="line"><SegmentedControl label="课次时间" :model-value="pivot ? 'past' : 'upcoming'"
+            :options="[{ id:'upcoming', label:'即将上课', count:upcoming.length }, { id:'past', label:'已结束' }]"
+            @update:model-value="pivot = $event === 'past'" />
+          <div class="row-tools">
             <LessonPlanner :key="room" :room="room" :rows="upcoming" :resources="resources" @saved="lessons=$event"/>
             <el-button type="primary" :icon="Plus" @click="edit()">安排课次</el-button>
           </div></div>
+        <div class="pane-items" :key="String(pivot)" tabindex="0" aria-label="课次列表">
         <el-empty v-if="!(pivot?history:upcoming).length" :image-size="86" :description="pivot?'还没有已结束的课次':'暂无课次，可从建议补讲中选择知识点'"/>
         <article v-for="r in (pivot?history:upcoming)" :key="r.key" class="lesson">
           <time><b>{{when(r.lesson.start)}}</b><span>{{r.lesson.start.slice(11,16)}} – {{r.lesson.end.slice(11,16)}}</span></time>
@@ -172,9 +178,11 @@ async function remove(r:Row){
             <el-button v-if="r.lesson.nodeId && !pivot" link type="primary" @click="go('checks',r.key)">课堂练习</el-button>
             <el-button text :icon="EditPen" aria-label="调整课次" title="调整课次" @click="edit(r)"/><el-button text :icon="Delete" aria-label="取消课次" title="取消课次" @click="remove(r)"/></div>
         </article>
+        </div>
       </section>
-      <aside class="card"><div class="line"><h2>建议补讲</h2><el-button link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
+      <aside class="card surface-card"><div class="line"><h2>建议补讲</h2><el-button link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
         <small>已公布的计分考试 · 按知识点得分率</small>
+        <div class="pane-items" tabindex="0" aria-label="建议补讲知识点">
         <el-skeleton v-if="!reports&&!problem" :rows="4" animated />
         <el-empty v-else-if="!weak.length" :image-size="68" :description="metrics.length?'暂无足量证据的薄弱点':'还没有逐题成绩'"/>
         <button v-for="n in weak.slice(0,6)" :key="n.id" class="metric" @click="inspect(n)">
@@ -182,12 +190,13 @@ async function remove(r:Row){
           <el-progress :percentage="n.stats.rate||0" :show-text="false" color="#16887a" :stroke-width="6"/>
           <small>{{n.stats.valid}} 人有成绩 · {{n.stats.noData}} 人无数据</small>
         </button>
+        </div>
       </aside>
     </div>
-    <section v-else class="card">
+    <section v-else class="card surface-card evidence">
       <div class="line"><h2>知识点得分率</h2><el-select v-model="task" clearable placeholder="全部计分考试" style="width:260px" aria-label="考试范围"><el-option v-for="c in choices" :key="c.id" :label="c.title" :value="c.id"/></el-select></div>
       <el-alert v-if="reports&&(reports.omitted||reports.unlinked)" :title="'有 '+reports.omitted+' 条证据未计入，'+reports.unlinked+' 条未关联'" type="warning"/>
-      <el-table :data="metrics" empty-text="尚无已公布的逐题成绩" @row-click="inspect" style="cursor:pointer">
+      <el-table :key="task" height="100%" :data="metrics" empty-text="尚无已公布的逐题成绩" @row-click="inspect" style="cursor:pointer">
         <el-table-column prop="name" label="知识点" min-width="170"/><el-table-column prop="chapter" label="章节" min-width="180"/>
         <el-table-column label="得分率" min-width="95"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
         <el-table-column prop="stats.valid" label="有效人数" width="98"/><el-table-column prop="stats.noData" label="无数据" width="85"/>
@@ -195,6 +204,7 @@ async function remove(r:Row){
         <el-table-column width="96"><template #default="{row}"><el-button link type="primary" @click.stop="inspect(row)">查看依据</el-button></template></el-table-column>
       </el-table>
     </section>
+    </div>
     <el-drawer v-model="popup" :title="detail?.node.name" size="min(500px,95vw)" append-to-body>
       <div v-if="detail" class="proof">
         <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
@@ -211,12 +221,12 @@ async function remove(r:Row){
         <el-button @click="router.push('/teacher/resources?knowledgeNodeId='+detail.node.id)">查看资源</el-button>
       </div>
     </el-drawer>
-    <el-dialog v-model="dialog" :title="editKey?'调整课次':'安排课次'" width="min(560px,94vw)" append-to-body :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
+    <el-dialog v-model="dialog" class="editor-dialog" :title="editKey?'调整课次':'安排课次'" width="min(560px,94vw)" append-to-body :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
       <div class="lesson-scope"><b>{{rooms.find(r=>r.id===draft.classId)?.className}}</b><span v-if="draft.start && draft.end && draft.end>draft.start">{{Math.round((Date.parse(draft.end)-Date.parse(draft.start))/60000)}} 分钟</span></div>
-      <el-form label-position="top" class="lesson-fields">
+      <el-form label-position="top" class="editor-stack">
         <el-form-item label="课次名称" required><el-input v-model="draft.title" maxlength="100"/></el-form-item>
-        <div class="line"><el-form-item label="开始" required><el-date-picker v-model="draft.start" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item>
-        <el-form-item label="结束" required><el-date-picker v-model="draft.end" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item></div>
+        <div class="editor-grid"><el-form-item label="开始时间" required><el-date-picker v-model="draft.start" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item>
+        <el-form-item label="结束时间" required><el-date-picker v-model="draft.end" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item></div>
         <el-form-item label="知识点"><el-select clearable filterable v-model="draft.nodeId" placeholder="选择后可发起课堂练习"><el-option v-for="n in confirmed" :key="n.id" :value="n.id" :label="n.nodeName"/></el-select></el-form-item>
         <el-form-item label="本班资料"><el-select clearable filterable v-model="draft.resourceId" placeholder="可选，关联本班讲义或视频" no-data-text="本班还没有资料"><el-option v-for="m in resources" :key="m.id" :value="m.id" :label="m.resourceTitle"/></el-select></el-form-item>
         <el-form-item label="教学安排"><el-input type="textarea" v-model="draft.note" :rows="3" maxlength="2000"/></el-form-item>
@@ -225,47 +235,91 @@ async function remove(r:Row){
     </el-dialog>
   </section>
 </template>
+<style scoped src="./teaching-surface.css"></style>
 <style scoped>
-.prep{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:18px;overflow:auto;min-height:0;padding:22px 24px 32px;color:#17363e}
-.line,.tabs,nav,nav button,.tags{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.line{justify-content:space-between}
-h1,h2,h3,p{margin:0}h1{font-size:23px}h2,h3{font-size:16px}nav,.tabs{gap:4px}nav{padding:5px;background:#e7efef;border-radius:9px;width:fit-content;max-width:100%}
-:where(nav button,.tabs button,.metric){font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
-nav button,.tabs button{font-size:14px;padding:10px clamp(8px,1vw,14px);border-radius:6px;color:#4a666b;font-weight:600}
-nav .active,.tabs .active{color:#007969;background:white;box-shadow:0 1px 4px #22464717}.tabs .active{background:#e5f5ef}.tabs :deep(.el-button--primary){color:white}.tabs :deep(.el-button){margin:0}
-nav button:hover,.tabs button:hover,.metric:hover{background:#f2f9f8}
-.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(295px,1fr);gap:18px;align-items:start}
-.card{background:white;border:1px solid #dbe7e8;border-radius:10px;padding:21px;min-width:0}.card>.line{margin-bottom:16px}
-.lesson{padding:23px 0;border-top:1px solid #e5ecec;display:flex;align-items:flex-start;gap:20px}
-time{display:grid;gap:6px;min-width:104px;color:#07766a;font-size:18px}time span,small,.tags{font-size:13px;color:#62797f}
-.main{flex:1;overflow-wrap:anywhere;display:grid;gap:10px}.lesson p,.proof p{font-size:14px;line-height:1.75;color:#52686d;white-space:pre-wrap}
-.lesson .el-button+.el-button{margin:0}.metric{display:grid;gap:9px;width:100%;padding:16px 4px;text-align:left;border-bottom:1px solid #edf1f1;font-size:14px}.metric b{font-variant-numeric:tabular-nums;color:#08786a}
-.proof{display:grid;gap:16px}.proof article{padding:14px;background:#f5f9f8;border-radius:8px}.proof .el-button{margin:0}
-@media(max-width:1080px){.grid{grid-template-columns:1fr}.lesson{flex-wrap:wrap}.main{flex-basis:60%}nav button{padding:9px}.card{padding:13px}}
-@media(max-width:600px){nav{display:grid;grid-template-columns:1fr 1fr;width:auto}nav button{padding:8px 4px;gap:5px;font-size:13px}.main{flex-basis:100%}.prep{gap:12px;padding:14px 10px}.lesson{gap:12px}.tabs button{padding:8px}}
-.lesson-scope{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f1f7f5;border-radius:8px;color:#295951;padding:12px 14px;margin-bottom:14px}.lesson-scope span{white-space:nowrap}.lesson-fields :deep(.el-date-editor.el-input){width:100%}
-.lesson-fields .line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.lesson-fields .el-form-item{margin-bottom:14px}
-@media(max-width:560px){.lesson-fields .line{grid-template-columns:minmax(0,1fr);gap:0}}
+.prep {
+  display:flex; flex-direction:column; min-height:0; flex:1;
+}
+.prep > :not(.prep-body) { flex:none }
+.prep-body { flex:1 0 210px; min-width:0; overflow:auto }
+.prep-body > .evidence {
+  height:100%; min-height:280px; display:flex; flex-direction:column;
+}
+.evidence > :not(.el-table) { flex:none }
+.evidence > .el-table { min-height:0; flex:1 }
+@media (min-width:1081px) {
+  .schedule .grid { height:100%; align-items:stretch }
+  .schedule .card { display:flex; flex-direction:column; min-height:0 }
+  .schedule .card > :not(.pane-items) { flex:none }
+  .pane-items { overflow:auto; min-height:0; padding:2px 6px 2px 2px }
+}
+@media (max-height:560px) {
+  .prep { --page-gap:10px }
+  .prep-body > .evidence { min-height:200px; padding-block:10px }
+}
+.line,.row-tools,.tags { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.line { justify-content:space-between }
+h2,h3,p { margin:0 }
+h2 { font-size:16px }
+h3 { font-size:15px }
+.grid {
+  display:grid; grid-template-columns:minmax(0,2fr) minmax(295px,1fr);
+  gap:var(--page-gap); align-items:start;
+}
+.card { padding:20px var(--gutter) }
+.card > .line { margin-bottom:16px }
+.grid section.card { padding-top:16px }
+.grid section.card > .line { padding-bottom:16px; border-bottom:1px solid var(--rule) }
+.row-tools { gap:8px }
+.lesson {
+  display:grid; grid-template-columns:100px minmax(0,1fr) auto; align-items:start;
+  gap:10px 16px; padding:16px; border-radius:10px; background:#f7f8fa;
+}
+.lesson + .lesson { margin-top:8px }
+time { display:grid; gap:5px; color:var(--action); font-size:16px }
+time span,small,.tags { font-size:12px; color:var(--muted) }
+.main { display:grid; gap:7px; min-width:0; overflow-wrap:anywhere }
+.lesson p,.proof p { font-size:14px; line-height:1.65; color:#4e5969; white-space:pre-wrap }
+.lesson .el-button+.el-button { margin:0 }
+.lesson-actions,.node-link { display:flex; align-items:center }
+.lesson-actions { gap:2px; flex-wrap:wrap; justify-content:flex-end }
+.lesson-actions :deep(.el-button) { padding:6px; min-height:32px; min-width:32px; border-radius:8px }
+.lesson-actions :deep(.el-button.is-link) { font-weight:600; padding-inline:0; margin-right:6px }
+.lesson-actions :deep(.el-button.is-text) { color:#637083; font-size:16px }
+.lesson-actions :deep(.el-button.is-text:hover) { color:var(--action); background:white }
+.node-link {
+  gap:4px; color:#096459; background:#e1f3ee; border:0; border-radius:6px;
+  font:inherit; padding:4px 7px; max-width:100%; text-align:left; overflow-wrap:anywhere;
+}
+.node-link:hover { background:#cfebe4 }
+aside.card > .line { margin-bottom:6px }
+.metric {
+  display:grid; gap:9px; width:100%; padding:16px 0; text-align:left;
+  border:0; background:none; border-bottom:1px solid var(--rule); font-size:14px; color:var(--ink);
+}
+.metric:hover strong { color:var(--action) }
+.metric:last-child { border-bottom:0; padding-bottom:0 }
+.metric strong { overflow-wrap:anywhere }
+.metric b { font-variant-numeric:tabular-nums; color:var(--action) }
+.proof { display:grid; gap:16px }
+.proof article { padding:14px; background:#f7f8fa; border-radius:10px }
+.proof .el-button { margin:0 }
+.prep :focus-visible { outline:2px solid var(--action); outline-offset:2px }
+@media(max-width:1260px) {
+  .lesson { grid-template-columns:96px minmax(0,1fr) }
+  .lesson-actions { grid-column:2; justify-content:flex-start }
+}
+@media(max-width:1080px) {
+  .grid { grid-template-columns:1fr }
+}
+@media(max-width:720px) {
+  .lesson { grid-template-columns:minmax(0,1fr); padding:14px }
+  .lesson-actions { grid-column:1 }
+  time { display:flex; align-items:baseline; gap:10px }
+  .card { padding:14px var(--gutter) }
+  .row-tools { flex-wrap:wrap }
+  .tags :deep(.el-button) { max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere }
+}
+.lesson-scope{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f1f7f5;border-radius:8px;color:#295951;padding:12px 14px;margin-bottom:14px}.lesson-scope span{white-space:nowrap}
 
-.prep :focus-visible{outline:2px solid #087769;outline-offset:2px}
-.lesson-actions,.node-link{display:flex;align-items:center}
-.lesson-actions{gap:2px;flex-wrap:wrap;justify-content:flex-end}
-.lesson-actions :deep(.el-button){padding:6px;min-height:32px}
-.node-link{gap:4px;color:#096459;background:#e5f5ef;border:0;border-radius:5px;font:inherit;padding:4px 7px;cursor:pointer;max-width:100%;text-align:left}
-.node-link:hover{background:#cfebe4}
-.lesson .main{min-width:0}
-@media(max-width:1260px){
-  .lesson{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
-  .lesson-actions{grid-column:2;justify-content:flex-start}
-}
-.short-label{display:none}
-@media(max-width:720px){
-  .lesson{grid-template-columns:minmax(0,1fr)}
-  .lesson-actions{grid-column:1}
-  time{display:flex;align-items:baseline;gap:10px}
-  nav{display:flex;flex-wrap:wrap;width:auto}
-  nav button{justify-content:center;flex:1 0 auto;min-height:36px}
-  nav .el-icon,.long-label{display:none}
-  .short-label{display:inline}
-  nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:3px}
-}
 </style>

@@ -7,7 +7,7 @@ import { teaching } from '../../stores/teaching'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { inspect,post,studio,type Candidate,type Inspection,type Link,type Preview } from '../../api/teaching'
 const {confirmed,refreshKnowledge}=useCourseKnowledge()
-const file=ref<File>(), report=ref<Inspection>(), batch=ref(0),focus=ref(''),engine=ref<'course'|'rules'|'dify'>('rules'),open=ref(useRoute().query.action==='import'),busy=ref(false)
+const file=ref<File>(), report=ref<Inspection>(), batch=ref(0),focus=ref(''),engine=ref<'course'|'rules'>('rules'),open=ref(useRoute().query.action==='import'),busy=ref(false)
 const ai=computed(()=>engine.value!=='rules')
 const ticket=ref(''),method=ref(''),omitted=ref(0),chapter=ref<number>()
 const picks=ref<(Candidate & {use:boolean;existingId?:number;chapterId?:number})[]>([])
@@ -23,7 +23,7 @@ async function choose(f:{raw?:File}){
   try{
     const info=await inspect(f.raw)
     report.value=info
-    engine.value='rules'
+    engine.value=info.courseConfigured || info.difyConfigured?'course':'rules'
     focus.value=''
     chapter.value=confirmed.value.find(n=>n.id===info.matches[0]?.id)?.catalogNodeId??undefined
   }finally{busy.value=false}
@@ -31,11 +31,11 @@ async function choose(f:{raw?:File}){
 async function extract(){
   if(!file.value||busy.value)return
   const data=new FormData()
-  data.append('file',file.value);data.append('batch',String(batch.value));data.append('ai',String(ai.value));data.append('engine',ai.value?engine.value:'auto');data.append('focus',focus.value)
+  data.append('file',file.value);data.append('batch',String(batch.value));data.append('ai',String(ai.value));data.append('engine','auto');data.append('focus',focus.value)
   busy.value=true
   try{
     const result=await post<Preview>(studio+'/preview',data)
-    ticket.value=result.ticket;method.value=result.preview.method;omitted.value=result.preview.omitted
+    ticket.value=result.ticket;method.value=ai.value?'AI 提取':'本地提取';omitted.value=result.preview.omitted
     picks.value=result.preview.nodes.map(n=>({...n,use:true,existingId:n.reuse,chapterId:chapter.value}))
     links.value=result.preview.edges
     document.querySelector('.cw-import .import-body')?.scrollTo(0,0)
@@ -83,13 +83,11 @@ async function save(){
           <section class="methods">
             <b>提取方式</b>
             <el-radio-group v-model="engine" aria-label="提取方式">
-              <el-radio v-if="report.difyConfigured" value="dify">Dify 工作流</el-radio>
-              <el-radio v-if="!report.difyConfigured && report.courseConfigured!==false" value="course">GPT-6 Luna</el-radio>
+              <el-radio v-if="report.courseConfigured || report.difyConfigured" value="course">AI 提取</el-radio>
               <el-radio value="rules">本地提取</el-radio>
             </el-radio-group>
-            <small v-if="engine==='dify'">仅将本批正文和教学侧重交给已配置的 Dify 工作流。请确认材料可用于该服务。提取后仍需核对原文和先修关系。</small>
-            <small v-else-if="engine==='course'">本批正文将发送到课程配置的模型服务。</small>
-            <small v-else>按小标题和已有知识点匹配，不调用模型。</small>
+            <small v-if="ai">本批正文和教学侧重将发送至教学服务。请核对知识点和先修关系后再保存。</small>
+            <small v-else>仅在本机按小标题和已有知识点匹配。</small>
           </section>
           <el-input v-if="ai" v-model="focus" maxlength="500" placeholder="教学侧重（选填），例如分开提取左连接与一对多匹配"/>
 

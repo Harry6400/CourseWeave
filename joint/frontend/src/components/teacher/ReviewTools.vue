@@ -2,16 +2,19 @@
 import {ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import {path,read,saveRubric,problem,states,axes,codes,type Desk,type Rubric,type Review,type Advice} from '../../api/grading'
+import ListEmpty from '../shared/ListEmpty.vue'
 import GradingRubric from './GradingRubric.vue'
 const props=defineProps<{desk:Desk;tid:number;id:number;questions?:{id:number;stem:string;maxScore:number}[]}>()
 const emit=defineEmits<{refresh:[]}>()
 const config=ref<Rubric>()
 const history=ref(false)
 const saving=ref(false)
+const selectedEvent=ref<number>()
 const record=ref<{review?:Review;value?:Advice;meter?:{provider:string;model:string;millis:number};rubric?:Rubric;errorCode?:number}>()
 let ticket=0
 async function inspect(event:number){
   const n=++ticket
+  selectedEvent.value=event
   record.value=undefined
   try{
     const data=await read<NonNullable<typeof record.value>>(path(props.tid,props.id)+'/history/'+event)
@@ -34,10 +37,10 @@ async function save(){
     <p>适用于本任务所有提交。仅调整权重会重新换算建议分，已确认的分数保持不变。</p>
     <template #footer><el-button @click="config=undefined">关闭</el-button><el-button v-if="desk.state!=='PUBLISHED'" type="primary" :loading="saving" @click="save">保存标准</el-button></template>
   </el-dialog>
-  <el-drawer v-model="history" title="批改历史" size="min(520px,96vw)" append-to-body>
-    <p v-if="!desk.history.length">尚无复核记录</p>
+  <el-drawer class="review-drawer" v-model="history" @closed="ticket++;selectedEvent=undefined" title="批改历史" size="min(520px,96vw)" append-to-body>
+    <ListEmpty v-if="!desk.history.length" title="尚无复核记录" />
     <article v-if="record">
-      <strong v-if="record.meter">{{record.meter.provider}} · {{record.meter.model}} · {{record.meter.millis}} ms</strong>
+      <strong v-if="record.meter">处理用时 {{(record.meter.millis/1000).toFixed(1)}} 秒</strong>
       <p v-if="record.rubric">{{record.rubric.template}} · 版本 {{record.rubric.version}}</p>
       <p v-if="record.errorCode">未生成有效建议（{{record.errorCode}}）</p>
       <p v-if="record.value">{{record.value.score??''}} {{record.value.overallComment}}</p>
@@ -46,11 +49,20 @@ async function save(){
       <p v-if="record.review?.dimensions"><span v-for="k in codes" :key="k">{{axes[k]}} {{record.review.dimensions[k]}}　</span></p>
       <p v-for="q in record.value?.questions" :key="q.questionId">题目 {{q.questionId}} · {{q.score}} 分　{{q.comment}}</p>
     </article>
-    <button class="event" v-for="h in desk.history" :key="h.id" @click="inspect(h.id)">
-      <b>{{states[h.state]}} {{h.current?'':'· 历史版本'}}</b>　{{h.time.replace('T',' ').slice(0,19)}}　教师 {{h.teacherId}}
+    <button class="event" type="button" :aria-pressed="h.id===selectedEvent" v-for="h in desk.history" :key="h.id" @click="inspect(h.id)">
+      <b>{{states[h.state]}} {{h.current?'':'· 历史版本'}}</b>
+      <span>{{h.time.replace('T',' ').slice(0,19)}} · 教师 {{h.teacherId}}</span>
     </button>
   </el-drawer>
 </template>
 <style scoped>
-.event{display:block;background:white;color:#2c4257;text-align:left;cursor:pointer;width:100%;border:none;border-bottom:1px solid #e0e8ed;padding:16px 5px}.event:hover,article{background:#eef8f6}article{padding:12px;line-height:1.7;overflow-wrap:anywhere}
+p { margin:10px 0 0; font-size:13px; color:#637083; line-height:1.7 }
+.event {
+  display:grid; gap:6px; width:100%; padding:14px 16px; margin-bottom:8px;
+  border:none; border-radius:10px; background:#f7f8fa; color:#20363e;
+  cursor:pointer; font:inherit; text-align:left;
+}
+.event span { color:#637083; font-size:13px }
+.event:hover,.event[aria-pressed=true] { background:#def2ed; color:#005f55 }
+article { margin-bottom:16px; padding:16px; border:1px solid #e1ebe9; border-radius:10px; overflow-wrap:anywhere }
 </style>

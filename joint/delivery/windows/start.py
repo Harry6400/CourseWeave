@@ -13,6 +13,7 @@ import sys
 import time
 import urllib.request
 import webbrowser
+from course_access import configure
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18438
@@ -72,6 +73,19 @@ def runtime(stack, env):
     return temp_java
 
 
+def system_network():
+    # The embedded JVM does not read HTTPS_PROXY by default. Never forward proxy credentials.
+    try:
+        proxy = urlsplit(urllib.request.getproxies().get('https', ''))
+        if (proxy.scheme == 'http' and proxy.hostname and proxy.port
+                and not proxy.username and not proxy.password and not proxy.query and not proxy.fragment
+                and proxy.path in ('', '/') and all(c.isalnum() or c in '.-:' for c in proxy.hostname)):
+            return ['-Dhttps.proxyHost='+proxy.hostname, '-Dhttps.proxyPort='+str(proxy.port)]
+    except (OSError, ValueError):
+        pass
+    return ['-Djava.net.useSystemProxies=true']
+
+
 def launch():
     os.chdir(ROOT)
     if busy(PORT):
@@ -92,8 +106,11 @@ def launch():
     password = account.read_text(encoding='ascii').strip()
     # Never inherit cloud model settings, old class databases, or real mail credentials.
     base = {k:v for k,v in os.environ.items() if not k.upper().startswith(
-        ('AI_', 'OPENAI_', 'DIFY_', 'SILICONFLOW_', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'SPRING_', 'SMART_COURSE_', 'WENSHU_', 'TEACHING_', 'SERVER_', 'GEMINI_', 'FILE_UPLOAD_', 'LOADER_'))}
-    url=os.environ.get('WENSHU_DIFY_URL','https://api.dify.ai/v1').rstrip('/')
+        ('AI_', 'OPENAI_', 'DEEPSEEK_', 'DIFY_', 'SILICONFLOW_', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'SPRING_', 'SMART_COURSE_', 'WENSHU_', 'TEACHING_', 'SERVER_', 'GEMINI_', 'FILE_UPLOAD_', 'LOADER_'))}
+    invitation = ROOT/'course-access.json'
+    invited = invitation.exists() or invitation.is_symlink()
+    school = not invited and os.environ.get('WENSHU_AI_PROVIDER')=='school'
+    url=(os.environ.get('WENSHU_DIFY_URL','https://api.dify.ai/v1') if school else 'https://api.dify.ai/v1').rstrip('/')
     target=urlsplit(url)
     if (not target.hostname or target.username or target.query or target.fragment or not target.path.endswith('/v1')
         or (target.scheme!='https' and not (target.scheme=='http' and target.hostname in ('127.0.0.1','localhost')))):
@@ -106,10 +123,15 @@ def launch():
                SMART_COURSE_CATALOG_EDITORS='41001',SMART_COURSE_MAIL_ENABLED='false',
                SERVER_ADDRESS='127.0.0.1',SERVER_PORT=str(PORT),FILE_UPLOAD_DIR='data/uploads',
                WENSHU_DEMO_PASSWORD=password,WENSHU_MONITOR='1')
-    env['WENSHU_SCHOOL_DIFY_KEY']=os.environ.get('WENSHU_SCHOOL_DIFY_KEY','')
-    for name in ('WENSHU_OPENAI_API_KEY','WENSHU_OPENAI_BASE_URL'):
-        if os.environ.get(name):
-            env[name]=os.environ[name]
+    # A packaged invitation never inherits another provider, endpoint or upstream key.
+    if invited:
+        configure(env, invitation)
+    else:
+        env['WENSHU_AI_PROVIDER']=os.environ.get('WENSHU_AI_PROVIDER','course')
+        if env['WENSHU_AI_PROVIDER']=='school':
+            env['WENSHU_SCHOOL_DIFY_KEY']=os.environ.get('WENSHU_SCHOOL_DIFY_KEY','')
+        elif env['WENSHU_AI_PROVIDER']=='course':
+            configure(env, None)
     with ExitStack() as stack:
         def start(cmd,params,log):
             output=stack.enter_context((state/log).open('wb'))
@@ -117,7 +139,7 @@ def launch():
             stack.callback(close,process)
             return process
         print('正在打开文枢，首次启动需准备课程数据。',flush=True)
-        server=start([str(runtime(stack,base)),'-Xmx1024m','-Dfile.encoding=UTF-8','-Duser.timezone=Asia/Shanghai',
+        server=start([str(runtime(stack,base)),*system_network(),'-Xmx1024m','-Dfile.encoding=UTF-8','-Duser.timezone=Asia/Shanghai',
                       '-cp','course.jar'+os.pathsep+'h2.jar','org.springframework.boot.loader.launch.JarLauncher'],
                      env,'course.log')
         if not wait_for(server,URL+'/portable-ready',b'course-ready'):

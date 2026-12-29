@@ -1,5 +1,7 @@
 """Build reproducible-input Windows demo archives without a local config or account."""
+import argparse
 import hashlib
+from course_access import read_access
 import subprocess
 import json
 from pathlib import Path
@@ -28,7 +30,7 @@ def command(dest, text):
     dest.write_bytes('\r\n'.join(script).encode('ascii'))
 
 
-def assemble(root, files):
+def assemble(root, files, access=None):
     root.mkdir()
     jar = PROJECT/'backend/target/backend-0.0.1-SNAPSHOT.jar'
     with ZipFile(jar) as app:
@@ -43,11 +45,13 @@ def assemble(root, files):
     copyfile(PROJECT/'cli/wenshu.py',root/'cli/wenshu.py')
     (root/'web/wenshu-cli.zip').write_bytes(subprocess.check_output(
         [sys.executable,'-B',str(PROJECT/'cli/package_cli.py'),'--portable']))
-    copyfile(PROJECT/'cli/workbuddy.py',root/'cli/workbuddy.py')
+    copyfile(PROJECT/'cli/agent.py',root/'cli/agent.py')
     copyfile(PROJECT/'cli/示例/课前两问.csv',root/'cli/practice.csv')
     (root/'course-data.json').write_text(json.dumps(fixtures(),ensure_ascii=False),encoding='utf8')
-    for file in ('start.py','README.html','dependencies.json'):
+    for file in ('start.py','course_access.py','README.html','dependencies.json'):
         copyfile(HERE/file,root/file)
+    if access is not None:
+        (root/'course-access.json').write_text(json.dumps(read_access(access)),encoding='ascii')
     index=root/'web/index.html'
     index.write_text(index.read_text(encoding='utf8').replace('<head>','<head><meta name="wenshu-portable" content="1">'),encoding='utf8')
     copyfile(HERE/'entry.html',root/'web/entry.html')
@@ -56,7 +60,7 @@ def assemble(root, files):
     if [v['value'] for v in flow['environment_variables']]!=['']:
         raise ValueError('工作流密钥必须留空')
     http,=[n['data'] for n in flow['graph']['nodes'] if n['data']['type']=='http-request']
-    if http['authorization']['config']['api_key']!='{{#env.OPENAI_API_KEY#}}':
+    if http['authorization']['config']['api_key']!='{{#env.DEEPSEEK_API_KEY#}}':
         raise ValueError('工作流必须使用 Dify 环境变量')
     copyfile(HERE/'teaching.yml',root/'Dify/teaching.yml')
     with ZipFile(files['jdk.zip']) as jre:
@@ -67,8 +71,8 @@ def assemble(root, files):
     (root/'python/python311._pth').write_text('python311.zip\n.\n..\n..\\cli\nimport site\n',encoding='ascii')
     py = r'"python\python.exe" -X utf8 -B '
     command(root/'START.cmd',[py+'start.py'])
-    command(root/'WORKBUDDY.cmd',[py+r'cli\wenshu.py login','if errorlevel 1 (pause & exit /b 1)',
-            py+r'cli\workbuddy.py config','pause'])
+    command(root/'AGENT.cmd',[py+r'cli\wenshu.py login','if errorlevel 1 (pause & exit /b 1)',
+            py+r'cli\agent.py config','pause'])
     for exe in ('java/bin/java.exe','python/python.exe','web/index.html'):
         if not (root/exe).is_file():
             raise ValueError(exe)
@@ -86,7 +90,7 @@ def archive(root, target):
     return digest(target)+'  '+target.name
 
 
-def build(vendor,h2,output):
+def build(vendor,h2,output,access=None):
     files={name:vendor/name for name in PINS}
     files['h2.jar']=h2
     for name,path in files.items():
@@ -95,7 +99,7 @@ def build(vendor,h2,output):
     output.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory() as stage:
         root=Path(stage)/'Wenshu'
-        assemble(root,files)
+        assemble(root,files,access)
         sums=[archive(root,output/'Wenshu-Windows-x64.zip')]
     (output/'SHA256SUMS.txt').write_text('\n'.join(sums)+'\n',encoding='utf8')
     copyfile(HERE/'README.html',output/'先读我.html')
@@ -103,4 +107,9 @@ def build(vendor,h2,output):
 
 
 if __name__=='__main__':
-    build(*(Path(arg).resolve() for arg in sys.argv[1:]))
+    parser=argparse.ArgumentParser()
+    for name in ('vendor','h2','output'):
+        parser.add_argument(name,type=Path)
+    parser.add_argument('--course-access',type=Path)
+    args=parser.parse_args()
+    build(args.vendor,args.h2,args.output,args.course_access)

@@ -22,6 +22,12 @@ const props = defineProps<{
 const emit = defineEmits<{ generate: []; back: []; retry: []; reset: [] }>()
 const stats = computed(() => ruleStats(rule.value))
 const advanced = ref(false)
+const summary = ref<HTMLElement>()
+const editor = ref<HTMLElement>()
+function focusSection(el?: HTMLElement) {
+  el?.focus({ preventScroll:true })
+  el?.scrollIntoView({ block:'start' })
+}
 const messages = computed(() => [...new Set([...stats.value.errors, ...(props.result?.messages ?? []), ...(props.problem ? [props.problem] : [])])])
 const labels = computed(() => props.questions.filter(q => q.status === 'PUBLISHED' && q.validKnowledgeNodeIds?.length)
   .map(q => ({ value:q.id, label:'#' + q.id + ' · ' + typeName(q.questionType) + ' · ' + stemText(q.stem).replace(/\s+/g,' ').slice(0,65) })))
@@ -34,7 +40,11 @@ function subtotal(type: RuleType) {
 
 <template>
   <div class="rule-layout">
-    <section class="sc-panel rule-form" :inert="busy">
+    <button class="summary-jump" type="button" @click="focusSection(summary)">
+      <span>{{ stats.count }} 题 · {{ stats.total }} / {{ rule.totalScore || 0 }} 分</span>
+      <span>{{ messages.length ? '查看规则提示' : '查看配置摘要' }} ↓</span>
+    </button>
+    <section ref="editor" tabindex="-1" class="sc-panel rule-form" :inert="busy">
       <header class="sc-head">
         <h2>组卷规则</h2>
         <el-button type="primary" link @click="emit('reset')">恢复标准配置</el-button>
@@ -99,7 +109,8 @@ function subtotal(type: RuleType) {
         <el-checkbox v-model="rule.preferLessUsed">优先选低频题</el-checkbox>
       </div>
     </section>
-    <aside class="sc-panel rule-check" aria-live="polite">
+    <aside ref="summary" tabindex="-1" class="sc-panel rule-check" aria-live="polite">
+      <button class="summary-jump" type="button" @click="focusSection(editor)">↑ 返回组卷规则</button>
       <h2>配置摘要</h2>
       <div class="totals">
         <div>总题量<strong>{{ stats.count }} <small>题</small></strong></div>
@@ -185,5 +196,11 @@ label > * { min-width:0; }
  .type-settings td:last-child::before{content:"小计 "}
  .type-settings .el-input-number{width:100%;display:flex;margin-top:4px}
  .ratios,.required{gap:9px}.required .knowledge-picker{flex-basis:100%}
+}
+.summary-jump { display:none }
+@media (max-width:1150px) {
+  .rule-check { position:static }
+  .summary-jump { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; background:white; color:var(--el-color-primary); padding:10px 12px; border:1px solid #e1ebe9; border-radius:10px }
+  .rule-check .summary-jump { margin-bottom:12px }
 }
 </style>

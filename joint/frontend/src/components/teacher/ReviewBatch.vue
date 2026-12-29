@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import StatsGrid from '../shared/StatsGrid.vue'
+import { DataAnalysis, Document, MagicStick, Select, Clock, Download } from '@element-plus/icons-vue'
 import PracticeNext from './PracticeNext.vue'
 import {ref,onUnmounted} from 'vue'
 import {ElMessage} from 'element-plus'
@@ -47,28 +49,33 @@ async function download(){
 }
 </script>
 <template>
-  <el-button @click="open=true;stats=undefined;plan=undefined;ids=[];refresh()">批量批改与统计 · 补练</el-button>
-  <el-drawer v-model="open" title="批改进度与班级统计" size="min(670px,96vw)" append-to-body>
+  <el-button link type="primary" :icon="DataAnalysis" @click="open=true;stats=undefined;plan=undefined;ids=[];refresh()">批量批改与统计 · 补练</el-button>
+  <el-drawer class="review-drawer" v-model="open" title="批改进度与班级统计" size="min(670px,96vw)" append-to-body>
     <section v-if="stats">
-      <div class="counts"><span>已提交 <b>{{stats.submitted}}</b></span><span>已生成 <b>{{stats.suggested}}</b></span><span>已确认 <b>{{stats.confirmed}}</b></span><span>待复核 <b>{{stats.pending}}</b></span></div>
+      <StatsGrid class="counts" :stats="[
+        {label:'已提交', value:stats.submitted, icon:Document, tone:'blue'},
+        {label:'已生成', value:stats.suggested, icon:MagicStick, tone:'primary'},
+        {label:'已确认', value:stats.confirmed, icon:Select, tone:'success'},
+        {label:'待复核', value:stats.pending, icon:Clock, tone:'warning'},
+      ]" />
       <article v-if="Object.keys(stats.averages).length"><strong>已确认报告 · 维度均分</strong>
         <div v-for="k in codes" :key="k" class="avg"><span>{{axes[k]}}</span><el-progress :percentage="stats.averages[k]||0" color="#168079" :show-text="false"/>{{stats.averages[k]}}</div>
         <p v-for="(n,k) in stats.weak" :key="k">{{k}}　{{n}} 份报告覆盖不全或理解有误</p>
       </article>
-      <el-button link type="primary" :disabled="!stats.confirmed" @click="download">导出已确认结果</el-button>
+      <header><h3>学生提交</h3><el-button link type="primary" :icon="Download" :disabled="!stats.confirmed" @click="download">导出已确认结果</el-button></header>
       <el-table :data="stats.items" max-height="360" @selection-change="(rows:Row[])=>{ids=rows.map(r=>r.id);plan=undefined}">
         <el-table-column v-if="editable" type="selection" :selectable="(r:Row)=>!r.confirmed&&batch.state!=='RUNNING'"/>
-        <el-table-column label="学生" min-width="122"><template #default="{row}">{{row.name}}<br>{{row.number}}</template></el-table-column>
-        <el-table-column label="状态"><template #default="{row}">{{states[row.status]}}</template></el-table-column>
-        <el-table-column label="本批次"><template #default="{row}">{{states[(plan?.items??batch.items)?.find(l=>l.id===row.id)?.state||'']||'—'}}</template></el-table-column>
-        <el-table-column label="得分" prop="score" width="60"/>
+        <el-table-column label="学生" min-width="122"><template #default="{row}"><strong>{{row.name}}</strong><br><small>{{row.number}}</small></template></el-table-column>
+        <el-table-column label="状态" min-width="95"><template #default="{row}">{{states[row.status]}}</template></el-table-column>
+        <el-table-column label="本批次" min-width="95"><template #default="{row}">{{states[(plan?.items??batch.items)?.find(l=>l.id===row.id)?.state||'']||'—'}}</template></el-table-column>
+        <el-table-column label="得分" width="74"><template #default="{row}"><strong>{{row.score ?? '—'}}</strong></template></el-table-column>
         <el-table-column width="70"><template #default="{row}"><el-button link type="primary" @click="open=false;emit('pick',row.id)">查看</el-button></template></el-table-column>
       </el-table>
       <p v-if="batch.state">最近批次　{{states[batch.state]}}　{{batch.items?.filter(l=>!['QUEUED','GENERATING','LOCAL'].includes(l.state)).length}} / {{batch.items?.length}}</p>
       <p v-if="batch.items?.length">已生成 {{count('SUGGESTED')}} 份　复用 {{count('REUSED')}} 份　失败 {{count('FAILED')+count('STALE')}} 份　解析异常 {{count('INVALID')}} 份　已取消 {{count('CANCELLED')}} 份</p>
       <el-button v-if="batch.state==='RUNNING'" :loading="busy" @click="action('cancel')">取消未开始的任务</el-button>
       <template v-else-if="editable">
-        <p v-if="plan">选中 {{plan.selected}} 份，可复用 {{plan.reused}} 份，解析异常 {{plan.errors}} 份。预计发起 {{plan.calls}} 次模型请求，结果需逐份确认。</p>
+        <p v-if="plan">选中 {{plan.selected}} 份，可复用 {{plan.reused}} 份，解析异常 {{plan.errors}} 份。预计需要 AI 初评 {{plan.calls}} 次，结果需逐份确认。</p>
         <el-button v-if="plan" type="primary" :loading="busy" @click="action('start')">确认生成建议</el-button>
         <el-button v-else type="primary" :loading="busy" :disabled="!ids.length" @click="action('preview')">预估请求次数（{{ids.length}}）</el-button>
       </template>
@@ -77,5 +84,12 @@ async function download(){
   </el-drawer>
 </template>
 <style scoped>
-.counts{display:flex;gap:16px;flex-wrap:wrap;color:#3c5566}.counts b{font-size:23px;color:#0c6362}article{padding:18px 0}.avg{display:grid;grid-template-columns:112px 1fr 54px;gap:8px;margin:10px 0}.el-table{margin:15px 0}
+.counts { display:grid; grid-template-columns:repeat(auto-fit,minmax(126px,1fr)) }
+header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:20px 0 10px }
+h3 { font-size:16px; margin:0 }
+article { padding:18px 0 }
+.avg { display:grid; grid-template-columns:112px 1fr 54px; gap:8px; margin:10px 0 }
+small { font-size:12px; color:#637083 }
+.el-table { margin-bottom:16px; --el-table-header-bg-color:#f7f8fa }
+@media(max-width:560px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

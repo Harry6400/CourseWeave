@@ -76,9 +76,9 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog :model-value="true" :title="original ? '编辑知识点' : '新增知识点'" width="680px" style="margin-block: auto"
+  <el-dialog :model-value="true" :title="original ? '编辑知识点' : '新增知识点'" width="680px" class="editor-dialog"
     :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')" align-center>
-    <el-form class="node-form" label-position="top" :disabled="busy" @submit.prevent="save">
+    <el-form class="editor-grid" label-position="top" :disabled="busy" @submit.prevent="save">
       <el-form-item label="知识点名称" required>
         <el-input v-model="form.nodeName" maxlength="128" placeholder="请输入知识点名称" />
       </el-form-item>
@@ -90,7 +90,7 @@ async function save() {
           <el-option v-for="c in teaching.course?.catalogNodes" :key="c.id" :value="c.id" :label="c.title" />
         </el-select>
       </el-form-item>
-      <div class="row">
+      <div class="editor-grid">
         <el-form-item label="难度">
           <el-select v-model="form.difficulty">
             <el-option v-for="name in difficulties" :key="name" :value="name" />
@@ -103,10 +103,10 @@ async function save() {
           </el-select>
         </el-form-item>
       </div>
-      <el-form-item label="知识点描述" class="full">
+      <el-form-item label="知识点描述" class="editor-wide">
         <el-input v-model="form.description" type="textarea" :rows="3" maxlength="4000" placeholder="说明学习内容或目标" />
       </el-form-item>
-      <el-form-item label="父知识点" class="full">
+      <el-form-item label="父知识点" class="editor-wide">
         <el-select-v2 v-model="form.parentId" :options="options" clearable filterable :disabled="form.status === 'DISABLED'" placeholder="留空设为独立知识点" />
       </el-form-item>
       <el-form-item label="前置知识点">
@@ -117,7 +117,7 @@ async function save() {
         <el-select-v2 v-model="form.relatedIds" :options="options" multiple filterable clearable
           :disabled="form.status === 'DISABLED'" placeholder="选择相关内容" />
       </el-form-item>
-      <span v-if="validation" role="alert" class="full">{{ validation }}</span>
+      <span v-if="validation" role="alert" class="editor-wide">{{ validation }}</span>
     </el-form>
     <template #footer>
       <el-button :disabled="busy" @click="emit('close')">取消</el-button>
@@ -127,10 +127,5 @@ async function save() {
 </template>
 
 <style scoped>
-.node-form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; padding: 0 4px }
-.full { grid-column: 1 / -1 }
-.row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px }
-.node-form > *, .row > * { min-width: 0 }
 [role="alert"] { color: #b63e38; font-size: 13px }
-@media(max-width: 620px) { .node-form { grid-template-columns: 1fr } }
 </style>

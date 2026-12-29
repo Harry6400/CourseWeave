@@ -11,7 +11,7 @@ const notes=[
   { title:'探索知识球',stage:'课堂展示',ink:'M4 38 H30 V24 H58 V9 H91',dot:'M13 30h11v3H13z M41 16h11v3H41z M72 18l4 4 7-8 2 2-9 10-6-6z' },
   { title:'发起课堂练习',stage:'当堂反馈',ink:'M8 12 C40 12 50 36 86 36 M8 34 C40 34 50 10 86 10',dot:'M83 10a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M83 32h8v8H83z' },
   { title:'AI 组卷',stage:'课后练习',ink:'M14 30 A17 17 0 1 1 17 34 L12 40 M14 30 L23 32 M42 22 H90 M25 13 V22 L31 25',dot:'M55 19h4v6h-4z M69 19h4v6h-4z M83 19h4v6h-4z' },
-  { title:'接入 WorkBuddy',stage:'外部助手',ink:'M3 30 C34 -29 59 77 92 15 M3 15 C34 73 59 -30 92 30 M82 16 L92 15 L91 25 M4 20 L3 30 L13 29',dot:'' },
+  { title:'接入 Agent',stage:'外部助手',ink:'M3 30 C34 -29 59 77 92 15 M3 15 C34 73 59 -30 92 30 M82 16 L92 15 L91 25 M4 20 L3 30 L13 29',dot:'' },
   { title:'分析学生学情',stage:'AI 学习建议',ink:'M4 32 L28 18 L52 28 L72 4 L92 17',dot:'M25 26h6v14h-6z M49 35h6v5h-6z M69 15h6v25h-6z M89 25h6v15h-6z' },
 ]
 

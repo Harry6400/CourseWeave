@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/messages")
 public class MessageController {
     @org.springframework.beans.factory.annotation.Autowired private com.smartcourse.backend.service.ClassAccess access;
+
+    private static final Comparator<Message> CHRONOLOGICAL = Comparator
+            .comparing(Message::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(Message::getId);
 
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
@@ -69,19 +75,19 @@ public class MessageController {
         List<Message> sent = messageRepository.findBySenderIdAndDeletedFalseOrderByCreatedAtDesc(userId);
         List<Message> received = messageRepository.findByReceiverIdAndDeletedFalseOrderByCreatedAtDesc(userId);
 
+        Map<Long, Long> unreadByUser = new HashMap<>();
+        for (Message message : received) {
+            if (!Boolean.TRUE.equals(message.getIsRead())) {
+                unreadByUser.merge(message.getSenderId(), 1L, Long::sum);
+            }
+        }
         Map<Long, Message> latestByUser = new LinkedHashMap<>();
-        for (Message m : sent) {
-            Long otherId = m.getReceiverId();
-            if (!latestByUser.containsKey(otherId)) {
-                latestByUser.put(otherId, m);
-            }
-        }
-        for (Message m : received) {
-            Long otherId = m.getSenderId();
-            if (!latestByUser.containsKey(otherId)) {
-                latestByUser.put(otherId, m);
-            }
-        }
+        java.util.stream.Stream.concat(sent.stream(), received.stream())
+                .sorted(CHRONOLOGICAL.reversed())
+                .forEachOrdered(message -> {
+                    Long peer = userId.equals(message.getSenderId()) ? message.getReceiverId() : message.getSenderId();
+                    latestByUser.putIfAbsent(peer, message);
+                });
 
         List<Map<String, Object>> conversations = new ArrayList<>();
         for (Map.Entry<Long, Message> entry : latestByUser.entrySet()) {
@@ -90,17 +96,13 @@ public class MessageController {
             User otherUser = userRepository.findByIdAndDeletedFalse(otherUserId).orElse(null);
             if (otherUser == null) continue;
 
-            long unread = messageRepository.findByReceiverIdAndDeletedFalseOrderByCreatedAtDesc(userId).stream()
-                    .filter(m -> m.getSenderId().equals(otherUserId) && !Boolean.TRUE.equals(m.getIsRead()))
-                    .count();
-
             Map<String, Object> conv = new LinkedHashMap<>();
             conv.put("userId", otherUserId);
             conv.put("userName", otherUser.getRealName());
             conv.put("userType", otherUser.getUserType());
             conv.put("lastMessage", latest.getContent());
             conv.put("lastTime", latest.getCreatedAt());
-            conv.put("unreadCount", unread);
+            conv.put("unreadCount", unreadByUser.getOrDefault(otherUserId, 0L));
             conversations.add(conv);
         }
 
@@ -120,7 +122,7 @@ public class MessageController {
         List<Message> allMessages = new ArrayList<>();
         allMessages.addAll(messages1);
         allMessages.addAll(messages2);
-        allMessages.sort((a, b) -> a.getCreatedAt().compareTo(b.getCreatedAt()));
+        allMessages.sort(CHRONOLOGICAL);
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (Message m : allMessages) {

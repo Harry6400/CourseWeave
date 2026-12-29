@@ -371,7 +371,7 @@ onMounted(() => {
         </div>
 
         <div class="input-area">
-          <p class="verify-hint">AI 可能出错。示例代码未经运行，请在本机验证结果。</p>
+          <p class="verify-hint">问题和相关学习摘要将发送至教学服务。AI 可能出错，请自行验证示例代码。</p>
           <div class="input-wrapper">
             <el-input
               v-model="chatInput"

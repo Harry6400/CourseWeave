@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -34,10 +36,12 @@ async function save() {
 </script>
 <template>
   <section class="sc-page" v-if="teaching.course">
-    <div class="sc-head"><h1>课程建设</h1><div class="sc-tools">
-      <el-button @click="router.push('/teacher/knowledge-graph')">知识图谱</el-button>
-      <el-button type="primary" @click="router.push('/teacher/courses/'+course().id+'/catalog')">章节目录</el-button>
-    </div></div>
+    <WorkspaceHeading title="课程建设">
+      <div class="sc-tools">
+        <el-button @click="router.push('/teacher/knowledge-graph')">知识图谱</el-button>
+        <el-button type="primary" @click="router.push('/teacher/courses/'+course().id+'/catalog')">章节目录</el-button>
+      </div>
+    </WorkspaceHeading>
     <section class="sc-panel">
       <div class="sc-head"><h2>{{course().courseName}}</h2>
         <el-button v-if="course().canEdit" @click="edit">编辑课程信息</el-button><span v-else>仅课程维护教师可编辑</span></div>
@@ -54,16 +58,17 @@ async function save() {
       <h3>课程简介</h3><p>{{course().courseDescription || '尚未填写课程简介'}}</p>
       <h3>教学目标</h3><p>{{course().objectives || '尚未填写教学目标'}}</p>
     </section>
-    <el-dialog v-model="editing" title="编辑课程信息" width="720px" destroy-on-close :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
-      <el-form label-width="90px">
-        <el-form-item label="开课单位"><el-input v-model="form.department" maxlength="120"/></el-form-item>
-        <div class="credits"><el-form-item label="学时"><el-input-number v-model="form.hours" :min="0" :precision="0"/></el-form-item><el-form-item label="学分"><el-input-number v-model="form.credit" :min="0" :precision="1"/></el-form-item></div>
+    <el-dialog v-model="editing" title="编辑课程信息" class="editor-dialog" width="720px" destroy-on-close :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
+      <el-form class="editor-grid" label-position="top" @submit.prevent>
+        <el-form-item class="editor-wide" label="开课单位"><el-input v-model="form.department" maxlength="120"/></el-form-item>
+        <el-form-item label="学时"><el-input-number v-model="form.hours" :min="0" :precision="0"/></el-form-item>
+        <el-form-item label="学分"><el-input-number v-model="form.credit" :min="0" :precision="1"/></el-form-item>
         <el-form-item label="考核方式"><el-input v-model="form.examType"/></el-form-item>
         <el-form-item label="先修课程"><el-input v-model="form.prerequisite"/></el-form-item>
-        <el-form-item label="教材"><el-input v-model="form.textbook"/></el-form-item>
-        <el-form-item label="课程简介"><el-input type="textarea" v-model="form.courseDescription" :rows="3" maxlength="2000"/></el-form-item>
-        <el-form-item label="教学目标"><el-input type="textarea" v-model="form.objectives" :rows="3" maxlength="2000"/></el-form-item>
-        <el-form-item label="课程封面"><input style="max-width:100%" type="file" accept="image/png,image/jpeg,image/webp" @change="cover"/><el-button v-if="form.coverUrl" link @click="form.coverUrl=''">移除封面</el-button></el-form-item>
+        <el-form-item class="editor-wide" label="教材"><el-input v-model="form.textbook"/></el-form-item>
+        <el-form-item class="editor-wide" label="课程简介"><el-input type="textarea" v-model="form.courseDescription" :rows="3" maxlength="2000"/></el-form-item>
+        <el-form-item class="editor-wide" label="教学目标"><el-input type="textarea" v-model="form.objectives" :rows="3" maxlength="2000"/></el-form-item>
+        <el-form-item class="editor-wide" label="课程封面"><input style="max-width:100%" type="file" accept="image/png,image/jpeg,image/webp" @change="cover"/><el-button v-if="form.coverUrl" link @click="form.coverUrl=''">移除封面</el-button></el-form-item>
       </el-form>
       <template #footer><el-button @click="editing=false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
     </el-dialog>
@@ -81,6 +86,4 @@ p{white-space:pre-line;line-height:1.9;font-size:14px;color:#435659;overflow-wra
  dl{grid-template-columns:84px minmax(0,1fr);gap:13px 9px;line-height:1.55}
  .sc-head h2{line-height:1.5}
 }
-.credits{display:grid;grid-template-columns:1fr 1fr}.credits :deep(.el-input-number){max-width:100%}
-@media(max-width:660px){.credits{grid-template-columns:minmax(0,1fr)}}
 </style>

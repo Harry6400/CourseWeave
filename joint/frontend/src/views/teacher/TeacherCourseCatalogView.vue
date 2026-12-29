@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, reactive, ref } from 'vue'
+import DirectoryHeading from '../../components/shared/DirectoryHeading.vue'
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+import { computed, inject, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { UploadFile, UploadUserFile } from 'element-plus'
 import {
@@ -204,7 +206,16 @@ const chineseNumber = (value: number) => {
   return String(value)
 }
 
+const viewingNode = ref(false)
+const nodeList = ref<HTMLElement>()
+const returnToNodes = ref<HTMLButtonElement>()
+function backToNodes() {
+  viewingNode.value = false
+  nextTick(() => nodeList.value?.querySelector<HTMLButtonElement>('.active')?.focus())
+}
 const selectNode = (node: CatalogNode) => {
+  viewingNode.value = true
+  nextTick(() => returnToNodes.value?.focus())
   selectedNodeId.value = node.id
   isEditingDetail.value = false
   newKnowledgePoint.value = []
@@ -569,13 +580,13 @@ const goCourseHome = () => {
 
 <template>
   <div class="course-catalog-page">
-    <div class="page-heading">
+    <WorkspaceHeading title="课程目录">
+      <div class="page-heading">
       <button type="button" class="breadcrumb-link" @click="goBackCourses">课程建设</button>
       <span>/</span>
       <button type="button" class="breadcrumb-title" @click="goCourseHome">{{ courseName }}</button>
-      <span>/</span>
-      <h1 class="page-title">课程目录</h1>
-    </div>
+      </div>
+    </WorkspaceHeading>
 
     <el-card v-if="canEdit" class="catalog-toolbar-card" shadow="never">
       <div class="catalog-toolbar">
@@ -601,14 +612,10 @@ const goCourseHome = () => {
       </div>
     </el-card>
 
-    <div class="catalog-workspace">
+    <div class="catalog-workspace" :class="{ reading:viewingNode && selectedDetail }">
       <el-card class="catalog-tree-card" shadow="never">
-        <div class="panel-title-row">
-          <h2>章节</h2>
-          <span>共 {{ currentNodes.length }} 个节点</span>
-        </div>
-
-        <div class="catalog-tree">
+        <DirectoryHeading title="章节" :count="'共 ' + currentNodes.length + ' 个节点'" />
+        <div ref="nodeList" class="catalog-tree">
           <section v-for="chapter in rootNodes" :key="chapter.id" class="chapter-group">
             <button
               type="button"
@@ -651,6 +658,7 @@ const goCourseHome = () => {
 
       <el-card class="catalog-detail-card" shadow="never">
         <template v-if="selectedDetail">
+          <button ref="returnToNodes" type="button" class="back-to-nodes" @click="backToNodes">‹ 返回章节列表</button>
           <div class="detail-header">
             <div class="detail-title-area">
               <el-input v-if="isEditingDetail" v-model="editableTitle" class="detail-title-input" />
@@ -727,7 +735,7 @@ const goCourseHome = () => {
       </el-card>
     </div>
 
-    <el-dialog v-model="outlineImportDialogVisible" title="从大纲导入" width="560px" align-center :close-on-click-modal="false" :show-close="!outlineImporting" :close-on-press-escape="!outlineImporting" @closed="cancelOutline" class="catalog-form-dialog">
+    <el-dialog v-model="outlineImportDialogVisible" title="从大纲导入" width="560px" align-center :close-on-click-modal="false" :show-close="!outlineImporting" :close-on-press-escape="!outlineImporting" @closed="cancelOutline" class="editor-dialog">
       <div class="catalog-import-panel">
         <template v-if="outlinePreview.length">
           <strong>目录预览 · {{ outlinePreview.length }} 个节点</strong>
@@ -766,13 +774,13 @@ const goCourseHome = () => {
       v-model="nodeDialogVisible"
       title="新增章节"
       width="620px"
-      class="catalog-form-dialog"
+      class="editor-dialog"
     >
-      <el-form class="catalog-form" label-width="86px">
+      <el-form class="editor-stack" label-position="top">
         <el-form-item label="节点名称" required>
           <el-input v-model="nodeForm.title" placeholder="请输入节点名称" />
         </el-form-item>
-        <div class="form-grid">
+        <div class="editor-grid">
           <el-form-item label="节点类型" required>
             <el-select v-model="nodeForm.nodeType" placeholder="请选择节点类型">
               <el-option label="章" value="章" />
@@ -803,7 +811,6 @@ const goCourseHome = () => {
 <style scoped>
 .course-catalog-page {
   min-height: 100%;
-  padding: 24px 28px 28px;
   background: #f5f7f8;
   box-sizing: border-box;
   color: #20363e;
@@ -813,27 +820,15 @@ const goCourseHome = () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 20px;
+  flex-wrap: wrap;
   color: #64748b;
 }
 
-.page-title,
-.breadcrumb-title,
-.breadcrumb-link {
-  margin: 0;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0;
+.back-to-nodes { display:none }
+.course-catalog-page > .lesson-header { margin-bottom:20px }
+.breadcrumb-title,.breadcrumb-link,.back-to-nodes {
+  margin:0; border:0; padding:0; background:transparent; overflow-wrap:anywhere; color:var(--el-color-primary);
 }
-
-.page-title {
-  color: #20363e;
-}
-
 .breadcrumb-title,
 .breadcrumb-link {
   font-size: 15px;
@@ -850,13 +845,13 @@ const goCourseHome = () => {
 .catalog-toolbar-card,
 .catalog-tree-card,
 .catalog-detail-card {
-  border: 1px solid #e0e8e9;
+  border: 1px solid #e1ebe9;
   border-radius: 10px;
   box-shadow: none;
 }
 
 .catalog-toolbar-card {
-  margin-bottom: 14px;
+  margin-bottom: 20px;
 }
 
 .catalog-toolbar-card :deep(.el-card__body) {
@@ -872,23 +867,16 @@ const goCourseHome = () => {
 
 .catalog-toolbar :deep(.el-button),
 .detail-header :deep(.el-button) {
-  height: 40px;
-  border-radius: 5px;
-  font-weight: 700;
-}
-
-.catalog-toolbar :deep(.el-button--primary),
-.detail-header :deep(.el-button--primary) {
-  --el-button-bg-color: var(--el-color-primary);
-  --el-button-border-color: var(--el-color-primary);
-  --el-button-hover-bg-color: var(--el-color-primary-dark-2);
-  --el-button-hover-border-color: var(--el-color-primary-dark-2);
+  height: 36px;
+  margin:0;
+  border-radius:8px;
+  font-weight:500;
 }
 
 .catalog-workspace {
   display: grid;
   grid-template-columns: clamp(320px, 38%, 420px) minmax(0, 1fr);
-  gap: 22px;
+  gap: 20px;
   align-items: stretch;
 }
 
@@ -903,32 +891,12 @@ const goCourseHome = () => {
   padding: 0;
 }
 
-.panel-title-row {
-  height: 64px;
-  padding: 0 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #edf1f7;
-}
-
-.panel-title-row h2 {
-  margin: 0;
-  color: #20363e;
-  font-size: 18px;
-}
-
-.panel-title-row span {
-  color: #64748b;
-  font-size: 14px;
-}
-
 .catalog-tree {
-  padding: 18px 18px 22px;
+  padding: 16px;
 }
 
 .chapter-group + .chapter-group {
-  margin-top: 14px;
+  margin-top: 4px;
 }
 
 .tree-node {
@@ -936,22 +904,24 @@ const goCourseHome = () => {
   min-height: 44px;
   border: 1px solid transparent;
   border-radius: 6px;
-  padding: 0 12px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   background: transparent;
-  color: #334155;
+  color: #1d2129;
   font: inherit;
+  font-size:14px;
   text-align: left;
   cursor: pointer;
 }
 
-.tree-node:hover,
+.lesson-list .tree-node { color:#2955d9 }
+.tree-node:hover { background:#f7f8fa }
 .tree-node.active {
-  border-color: #c7ece8;
-  background: #f0fdfa;
+  color:#005f55;
+  background:#def2ed;
 }
 
 .chapter-node {
@@ -961,7 +931,8 @@ const goCourseHome = () => {
 .lesson-list {
   margin: 8px 0 0 22px;
   padding-left: 14px;
-  border-left: 1px solid #e2e8f0;
+  border-left: 2px solid #dce5ff;
+  color:#2955d9;
 }
 
 .node-main {
@@ -1013,7 +984,8 @@ const goCourseHome = () => {
 }
 
 .detail-header {
-  min-height: 86px;
+  min-height: 64px;
+  flex-wrap: wrap;
   padding: 20px 24px;
   display: flex;
   align-items: center;
@@ -1024,11 +996,12 @@ const goCourseHome = () => {
 
 .detail-title-area {
   min-width: 0;
-  flex: 1;
+  overflow-wrap:anywhere;
+  flex: 1 1 260px;
 }
 
 .detail-actions {
-  flex: 0 0 auto;
+  flex-wrap:wrap;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -1048,8 +1021,8 @@ const goCourseHome = () => {
 .detail-header h2 {
   margin: 0;
   color: #20363e;
-  font-size: 19px;
-  line-height: 1.25;
+  font-size: 18px;
+  line-height: 1.4;
 }
 
 .detail-section {
@@ -1186,45 +1159,8 @@ const goCourseHome = () => {
   font-size: 32px;
 }
 
-.catalog-form :deep(.el-input__wrapper),
-.catalog-form :deep(.el-textarea__inner),
-.catalog-form :deep(.el-select__wrapper) {
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #dbe3ee inset;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 18px;
-}
-
-:global(.catalog-form-dialog .el-dialog) {
-  border-radius: 8px;
-}
-
-:global(.catalog-form-dialog .el-dialog__header) {
-  padding: 20px 24px 14px;
-  margin-right: 0;
-  border-bottom: 1px solid #edf1f7;
-}
-
-:global(.catalog-form-dialog .el-dialog__body) {
-  padding: 20px 24px;
-}
-
-:global(.catalog-form-dialog .el-dialog__footer) {
-  padding: 0 24px 20px;
-}
-
-:global(.catalog-form-dialog .el-button--primary) {
-  --el-button-bg-color: var(--el-color-primary);
-  --el-button-border-color: var(--el-color-primary);
-  --el-button-hover-bg-color: var(--el-color-primary-dark-2);
-  --el-button-hover-border-color: var(--el-color-primary-dark-2);
-}
 @media (min-width: 1061px) {
-  .course-catalog-page { display:flex; flex-direction:column; height:100%; padding-block:16px; }
+  .course-catalog-page { display:flex; flex-direction:column; height:100%; }
   .catalog-toolbar-card { flex:none; }
   .catalog-workspace { flex:1 0 300px; min-height:0; grid-template-rows:minmax(0, 1fr); }
   .catalog-tree-card :deep(.el-card__body) { height:100%; display:grid; grid-template-rows:auto minmax(0, 1fr); }
@@ -1234,13 +1170,18 @@ const goCourseHome = () => {
 }
 @media (max-width: 1060px) {
   .catalog-workspace { grid-template-columns: minmax(0,1fr); }
-  .catalog-tree { max-height: 44vh; overflow:auto; }
+  .course-catalog-page { display:flex; flex-direction:column; min-height:0; flex:1 0 460px }
+  .catalog-workspace { flex:1; min-height:0; grid-template-rows:minmax(0,1fr) }
+  .catalog-workspace.reading .catalog-tree-card,
+  .catalog-workspace:not(.reading) .catalog-detail-card { display:none }
+  .catalog-tree-card :deep(.el-card__body) { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) }
+  .catalog-tree,.catalog-detail-card :deep(.el-card__body) { overflow:auto }
+  .catalog-detail-card :deep(.el-card__body) { height:100% }
+  .back-to-nodes { display:block; padding:14px 18px }
+  .catalog-toolbar-card { flex:none }
 }
 
 @media (max-width: 760px) {
-  .course-catalog-page {
-    padding: 18px;
-  }
 
   .page-heading { flex-wrap: wrap; }
 
@@ -1258,9 +1199,16 @@ const goCourseHome = () => {
 }
 
 @media(max-width:760px){
- .course-catalog-page{padding:12px}
+
  .catalog-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  .catalog-toolbar :deep(.el-button),.detail-header :deep(.el-button){margin:0;padding:8px 4px}
 }
-@media(max-width:620px){.catalog-form .form-grid{grid-template-columns:minmax(0,1fr);gap:0}.catalog-form :deep(.el-input-number){max-width:100%}}
+@media (max-height:600px) and (min-width:761px) {
+  .course-catalog-page { flex:1 0 305px }
+  .course-catalog-page > .lesson-header { padding-block:8px; margin-bottom:8px }
+  .catalog-toolbar-card { margin-bottom:8px }
+  .catalog-toolbar-card :deep(.el-card__body) { padding-block:6px }
+  .catalog-toolbar :deep(.el-button) { height:32px }
+  .catalog-header { padding-block:9px }
+}
 </style>

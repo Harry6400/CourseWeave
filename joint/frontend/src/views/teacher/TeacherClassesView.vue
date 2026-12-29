@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import ListOverview from '../../components/shared/ListOverview.vue'
+import ListToolbar from '../../components/shared/ListToolbar.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { useListTable } from '../../composables/useListTable'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CopyDocument, Download, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { CopyDocument, Download, Plus, Search, Upload, OfficeBuilding, CircleCheck } from '@element-plus/icons-vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { UploadUserFile } from 'element-plus'
 import {
@@ -25,6 +28,11 @@ const page = ref(1)
 const pageSize = ref(10)
 const selected = ref<TeachingClass[]>([])
 const statuses: Record<string, string> = { OPEN: '开放', ARCHIVED: '已归档', CLOSED: '已关闭' }
+const classFilters = [
+  { id: '', label: '全部状态' },
+  ...Object.entries(statuses).map(([id, label]) => ({ id, label })),
+]
+const openCount = computed(() => scopedClasses.value.filter(item => item.status === 'OPEN').length)
 const filtered = computed(() => scopedClasses.value.filter(item =>
   (!status.value || item.status === status.value)
   && item.className.toLowerCase().includes(keyword.value.trim().toLowerCase())
@@ -272,26 +280,22 @@ useListTable(rows)
 
 <template>
   <div class="sc-page list-page classes-page">
-    <div class="sc-head">
-      <h1>班级管理</h1>
-      <div class="sc-tools">
+    <ListOverview compact title="班级管理" :stats="[
+      { label: '全部教学班', value: scopedClasses.length, icon: OfficeBuilding, tone: 'blue' },
+      { label: '开放中', value: openCount, icon: CircleCheck, tone: 'success' },
+    ]" />
+    <ListToolbar v-model="keyword" placeholder="搜索教学班名称">
+      <SegmentedControl v-model="status" label="教学班状态" variant="resource" :options="classFilters" />
+    </ListToolbar>
+    <section class="sc-panel list-stack list-records">
+      <div class="table-toolbar">
         <el-button :icon="Upload" @click="files = []; importing = true">批量导入</el-button>
         <el-button :icon="Download" :disabled="!filtered.length" @click="exportClasses">导出班级</el-button>
         <el-button type="primary" :icon="Plus" @click="openForm()">新建教学班</el-button>
-      </div>
-    </div>
-    <section class="sc-panel list-stack">
-      <div class="sc-head class-filters">
-        <div class="sc-tools">
-          <el-input v-model="keyword" clearable :prefix-icon="Search" placeholder="搜索教学班名称" style="width:230px" />
-          <el-select v-model="status" clearable placeholder="全部状态" style="width:140px">
-            <el-option v-for="(name,key) in statuses" :key="key" :label="name" :value="key"/>
-          </el-select>
-          <el-button @click="resetFilters">重置</el-button>
-          <el-button @click="refresh">刷新</el-button>
-        </div>
+        <el-button @click="resetFilters">重置</el-button>
+        <el-button @click="refresh">刷新</el-button>
         <el-button v-if="selected.length" type="danger" plain :disabled="busy" @click="remove([...selected])">删除所选（{{ selected.length }}）</el-button>
-        <span v-else>共 {{ filtered.length }} 个教学班</span>
+        <span v-else class="class-count">共 {{ filtered.length }} 个教学班</span>
       </div>
       <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on v-loading="busy" :data="rows" row-key="id" empty-text="当前范围暂无教学班" @selection-change="selected = $event">
         <el-table-column type="selection" width="42" />
@@ -323,8 +327,8 @@ useListTable(rows)
       </el-config-provider>
     </section>
 
-    <el-dialog v-model="editing" :title="editId ? '编辑教学班' : '新建教学班'" width="480px" :close-on-click-modal="false">
-      <el-form label-position="top" @submit.prevent="saveClass">
+    <el-dialog v-model="editing" class="editor-dialog" :title="editId ? '编辑教学班' : '新建教学班'" width="560px" :close-on-click-modal="false">
+      <el-form class="editor-stack" label-position="top" @submit.prevent="saveClass">
         <el-form-item label="教学班名称" required>
           <el-input v-model="form.className" placeholder="请输入教学班名称" maxlength="100" />
         </el-form-item>
@@ -333,7 +337,7 @@ useListTable(rows)
             <el-option v-for="term in semesters" :key="term" :label="term" :value="term" />
           </el-select>
         </el-form-item>
-        <div class="date-fields">
+        <div class="editor-grid">
           <el-form-item label="开始日期"><el-date-picker v-model="form.startDate" value-format="YYYY-MM-DD" :clearable="!editId" placeholder="可选" /></el-form-item>
           <el-form-item label="结束日期"><el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" :clearable="!editId" placeholder="可选" /></el-form-item>
         </div>
@@ -344,7 +348,7 @@ useListTable(rows)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importing" title="批量导入教学班" width="510px" :close-on-click-modal="false">
+    <el-dialog v-model="importing" class="editor-dialog" title="批量导入教学班" width="510px" :close-on-click-modal="false">
       <p>每行填班名和学期，使用 Excel XML 模板或 UTF-8 CSV。</p>
       <el-button :icon="Download" link type="primary" @click="downloadTextFile(buildExcelXml(columns, []), '教学班模板.xls', excelType)">下载导入模板</el-button>
       <el-upload v-model:file-list="files" drag :limit="1" accept=".csv,.xls,.xml" :auto-upload="false" :disabled="busy">
@@ -390,13 +394,11 @@ useListTable(rows)
 
 <style scoped>
 .classes-page { min-width: 0; }
-.class-filters { margin-bottom: 18px; color: #64748b; font-size: 14px; }
+.class-count { margin-left: auto; color: #64748b; font-size: 14px; }
 .member-head { margin: 22px 0 12px; }
-.date-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.date-fields :deep(.el-date-editor) { width: 100%; }
 .el-pagination { margin-top: 18px; justify-content: flex-end; }
 .el-upload { margin-top: 16px; }
-.class-overview{background:#f1f7f6;border-radius:9px;padding:14px 18px;line-height:1.6;color:#355457;overflow-wrap:anywhere}
-.class-overview>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.class-overview strong{font-size:17px;color:#1a3a40}.class-overview p{margin:7px 0}.class-overview b{letter-spacing:1px}
+.class-overview{background:#f7f8fa;border:1px solid #edf0f5;border-radius:12px;padding:14px 18px;line-height:1.6;color:#355457;overflow-wrap:anywhere}
+.class-overview>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.class-overview strong{font-size:18px;color:#20363e}.class-overview p{margin:7px 0}.class-overview b{letter-spacing:1px}
 @media(max-width:600px){.member-head .sc-tools{width:100%}.member-head .sc-tools .el-input{flex:1;min-width:0}}
 </style>

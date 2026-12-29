@@ -3,6 +3,7 @@ import { computed, inject, onMounted, onUnmounted, reactive, ref, type Ref } fro
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import PaperComposeNav from '../../components/teacher/PaperComposeNav.vue'
 import PaperBasket from '../../components/teacher/PaperBasket.vue'
 import PaperRulesForm from '../../components/teacher/PaperRulesForm.vue'
@@ -31,6 +32,7 @@ const byId = computed(() => new Map(bank.value.map(q => [q.id, q])))
 const papers = ref<PaperItem[]>([])
 const selected = ref<QuestionDto[]>([])
 const rows = ref<PaperRow[]>([])
+const manualPanel = ref<'basics' | 'bank' | 'basket'>('bank')
 const loaded = ref(false)
 const failure = ref('')
 const loading = ref(false)
@@ -177,7 +179,7 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 </script>
 
 <template>
-  <div v-loading="loading" class="sc-page compose" :class="{ 'list-page': !auto && !completed }">
+  <div v-loading="loading" class="sc-page compose" :data-panel="auto ? undefined : manualPanel" :class="{ 'list-page': !auto && !completed }">
     <header class="sc-head">
       <PaperComposeNav :active="auto ? 'auto' : 'manual'" />
       <div v-if="completed" class="sc-tools">
@@ -205,6 +207,9 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
       <el-button @click="router.push('/teacher/exams?tab=papers')">查看试卷管理</el-button>
     </section>
     <template v-else-if="loaded">
+      <SegmentedControl v-if="!auto" v-model="manualPanel" class="manual-panels" label="组卷工作区"
+        :options="[{ id:'basics', label:'试卷信息', short:'信息' }, { id:'bank', label:'从题库选题', short:'选题' },
+        { id:'basket', label:'试题篮', short:'题篮', count:rows.length }]" />
       <div class="sc-panel basics" :class="{auto}" :inert="disabled">
         <label>试卷名称<el-input v-model="form.title" maxlength="160" aria-label="试卷名称" /></label>
         <label>考试时长<el-input-number v-model="form.minutes" :precision="0" :min="1" :max="1440" :controls="false" aria-label="考试时长" /> 分钟</label>
@@ -225,20 +230,22 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
         </div>
         <div v-else class="manual" :inert="disabled">
           <section class="sc-panel list-stack">
-            <div class="sc-head">
-              <h2>从题库选题</h2>
-              <el-dropdown trigger="click">
-                <el-button>新增题目<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item v-for="(type,key) in backendTypes" :key="key" @click="selectedType = key">
-                      {{ typeLabels[type] }}
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
             <QuestionList ref="list" :questions="bank" compose :picked="picked" @selected="selected = $event" @picked="q => add([q])">
+              <template #heading>
+                <div class="sc-head">
+                  <h2>从题库选题</h2>
+                  <el-dropdown trigger="click">
+                    <el-button>新增题目<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-for="(type,key) in backendTypes" :key="key" @click="selectedType = key">
+                          {{ typeLabels[type] }}
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+              </template>
               <el-button size="small" type="primary" @click="add(selected)">加入试题篮</el-button>
             </QuestionList>
           </section>
@@ -273,8 +280,27 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
   .manual > :deep(.basket) { position:static; min-height:0; max-height:none; }
   .manual > :deep(.basket .basket-rows) { flex:1; contain:size; }
 }
-@media (max-width: 1140px) {
-  .manual > .list-stack { min-height: min(75vh, 680px); }
+.manual-panels { display:none }
+@media (max-width:1140px), (max-height:600px) {
+  .compose .manual-panels { display:flex }
+  .compose[data-panel="basics"] .manual,
+  .compose[data-panel="basket"] .manual > .list-stack,
+  .compose[data-panel="bank"] .manual > :deep(.basket),
+  .compose[data-panel]:not([data-panel="basics"]) .basics { display:none }
+  .compose .manual { grid-template-columns:minmax(0,1fr); min-height:0 }
+  .manual > .list-stack { min-height: 0 }
+  .manual > :deep(.basket) { position:static; min-height: 280px; max-height:none }
+  .manual > :deep(.basket .basket-rows) { contain:none }
+}
+@media (max-height:600px) {
+  .compose.list-page > header { position:static }
+  .compose .manual-panels { position:sticky; top:0; z-index:5 }
+  .compose .manual-panels :deep(.segment-btn) { padding-block:5px }
+  .compose .manual .sc-head { margin:0 }
+  .compose .manual .sc-head h2 { display:none }
+  .compose .manual .sc-head .el-button { height:28px }
+  .compose.list-page { gap:6px }
+
 }
 .manual > section { padding-inline:17px; }
 .auto-result > :deep(.basket),.manual > :deep(.basket),.compose :deep(.summary),.compose :deep(.rule-check) { top:68px; }
@@ -284,7 +310,10 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
   .compose.list-page > header { padding:0; }
   .compose.list-page .basics { padding-block:8px; }
   .manual > .list-stack { padding-block:10px; }
-  .manual > .list-stack > .sc-head { margin-bottom:5px; }
+  .manual .sc-head { margin-bottom:5px; }
+}
+@media (min-width:761px) and (max-height:600px) {
+  .manual > .list-stack { padding-block:6px }
 }
 @media (max-width:1440px) {
   .actions { gap:7px; }

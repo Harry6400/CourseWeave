@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AuthFrame from './AuthFrame.vue'
+import KnowledgeSky from './KnowledgeSky.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../../stores/user'
@@ -70,6 +71,7 @@ const handleSubmit = async () => {
 
 <template>
   <AuthFrame title="登录文枢">
+    <template #illustration><KnowledgeSky /></template>
     <p class="course-name">Python 编程与数据分析基础</p>
     <form class="login-form" @submit.prevent="handleSubmit">
       <div class="input-wrapper">
@@ -120,5 +122,10 @@ const handleSubmit = async () => {
 .action-links{display:flex;gap:16px}
 .error-msg{color:#ad3d2e;font-size:14px}
 .form-actions{flex-wrap:wrap;gap:10px}
+.login-form .input-wrapper { transition: border-color .18s, box-shadow .18s; }
+.login-form .input-wrapper:focus-within { outline: none; box-shadow: 0 0 0 3px rgb(8 120 107 / 15%); }
+@media (prefers-reduced-motion: reduce) {
+  .login-form .input-wrapper { transition: none; }
+}
 @media(max-width:380px){.action-links{gap:9px}}
 </style>

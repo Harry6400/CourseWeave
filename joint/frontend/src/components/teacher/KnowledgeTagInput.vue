@@ -92,10 +92,11 @@ async function create() {
     </div>
     <div v-if="!compact && !disabled" class="picker-meta">
       <span>已选 {{ selected.length }} 个{{ chapter ? ' · 清除章节可跨章选择' : '' }}</span>
-      <el-button v-if="teaching.course?.canEdit" link type="primary" :disabled="loading || !!error" @click="openCreate">＋新增知识点</el-button>
+      <slot name="hint" />
+      <el-button class="create-node" v-if="teaching.course?.canEdit" link type="primary" :disabled="loading || !!error" @click="openCreate">＋新增知识点</el-button>
     </div>
-    <el-dialog v-if="dialog" v-model="dialog" title="新增知识点" append-to-body width="min(480px, 94vw)" :close-on-click-modal="false">
-      <el-form label-position="top" @submit.prevent>
+    <el-dialog v-if="dialog" v-model="dialog" class="editor-dialog" title="新增知识点" append-to-body width="min(480px, 94vw)" :close-on-click-modal="false">
+      <el-form class="editor-stack" label-position="top" @submit.prevent>
         <el-form-item label="知识点名称" required><el-input v-model="form.nodeName" maxlength="100" /></el-form-item>
         <el-form-item label="所属章节" required>
           <el-select v-model="form.catalogNodeId" :disabled="!!moveTo" filterable>
@@ -109,7 +110,7 @@ async function create() {
         </el-form-item>
         <el-form-item label="说明"><el-input v-model="form.description" type="textarea" maxlength="500" /></el-form-item>
       </el-form>
-      <small>提交后立即加入课程公共图谱，编码由系统分配。</small>
+      <p class="editor-hint">提交后立即加入课程公共图谱，编码由系统分配。</p>
       <div v-if="failure" role="alert" class="retry">{{ failure }}</div>
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
@@ -125,7 +126,18 @@ async function create() {
 .picker-row { flex-wrap: wrap; }
 .picker-row > .el-select { flex: 2 1 180px; min-width: 0; width: auto; }
 .picker-row > .picker-chapter { flex: 1 1 140px; }
-.picker-meta { justify-content: space-between; font-size: 12px; color: #607385; margin-top: 5px; }
+.picker-meta, .retry { flex-wrap: wrap }
+.create-node { margin-left: auto }
+.editor-dialog .picker-row:has(.picker-chapter) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--editor-gap);
+}
+@container editor (max-width: 480px) {
+  .editor-dialog .picker-row:has(.picker-chapter) { grid-template-columns: minmax(0, 1fr); gap: 8px }
+}
+.picker-meta { font-size: 12px; color: #607385; margin-top: 5px; }
 .retry { font-size: 13px; color: #984229; margin-bottom: 4px; }
 .option-info { margin-left: 12px; color: #607385; font-weight: 400; }
 .picker-empty { text-align: center; padding: 12px; color: #607385; font-size: 13px; }

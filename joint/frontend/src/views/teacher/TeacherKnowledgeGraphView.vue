@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
+import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -126,6 +129,11 @@ function changeFilter() {
   page.value = 1
 }
 const sphereEdges = computed(()=>edges.value.filter(e=>relations.value.includes(e.relationType as Relation)))
+function chooseView(view: Mode | 'mastery') {
+  masteryMode.value = view === 'mastery'
+  if (view === 'mastery') expanded.value = false
+  else switchMode(view)
+}
 function switchMode(value: Mode) {
   if (mode.value === value) return
   mode.value = value
@@ -258,17 +266,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="knowledge-page sc-page" :class="{ expanded }">
-    <header class="sc-head">
+    <WorkspaceHeading title="知识图谱">
       <div class="sc-tools">
         <el-button v-if="route.query.from==='lesson'" link type="primary"
           @click="router.push({path:'/teacher/assistant',query:{tab:'today',classId:route.query.classId}})">← 返回教学日程</el-button>
-        <h1>知识图谱</h1>
-        <div class="view-switch">
-          <button :aria-pressed="!masteryMode&&mode === 'graph'" @click="masteryMode=false; switchMode('graph')"><el-icon><Share /></el-icon>图谱</button>
-          <button :aria-pressed="!masteryMode&&mode === 'globe'" @click="masteryMode=false; switchMode('globe')">3D 知识球</button>
-          <button :aria-pressed="!masteryMode&&mode === 'list'" @click="masteryMode=false; switchMode('list')"><el-icon><List /></el-icon>列表</button>
-          <button :aria-pressed="masteryMode" @click="masteryMode=true; expanded=false">掌握情况</button>
-        </div>
+        <SegmentedControl class="view-switch" label="知识图谱视图" variant="resource" :model-value="masteryMode ? 'mastery' : mode"
+          :options="[
+            { id:'graph', label:'图谱', icon:Share }, { id:'globe', label:'3D 知识球' },
+            { id:'list', label:'列表', icon:List }, { id:'mastery', label:'掌握情况' },
+          ]" @update:model-value="chooseView" />
       </div>
       <div v-if="masteryMode" class="report-scope">
         <label>学期
@@ -290,7 +296,7 @@ onBeforeUnmount(() => {
         <el-button type="primary" :icon="Plus" :disabled="!!error || loading || busy" @click="editor = {}">新增知识点</el-button>
       </div>
       <GraphImport v-else-if="course" />
-    </header>
+    </WorkspaceHeading>
     <section v-if="masteryMode" class="report">
       <MasteryPanel v-if="reportClass" :class-id="reportClass" initial="graph" graph-only />
       <el-empty v-else description="选择教学班，查看班级或学生掌握情况。" />
@@ -387,11 +393,6 @@ onBeforeUnmount(() => {
 .report-scope label { display:flex; align-items:center; gap:10px; font-size:14px; color:#455a60; }
 .report-scope .el-select { width:160px; }
 .report-scope label:last-child .el-select { width:222px; }
-.view-switch { display: flex; flex-wrap:wrap; background: #e6eded; padding: 3px; border-radius: 7px; margin-left: 12px }
-.view-switch button { display: flex; align-items: center; gap: 6px; padding: 7px 11px; color: #425d62; font-size: 14px;
-  line-height: 16px; border: 0; background: transparent; border-radius: 5px }
-.view-switch button:hover { color: #087267 }
-.view-switch button[aria-pressed=true] { background: white; color: #087267; font-weight: 600; box-shadow: 0 1px 3px #1937341a }
 .workspace { background: white; border: 1px solid var(--kg-line); border-radius: 10px; overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr); container-type: inline-size }
 .filters { border-bottom: 1px solid var(--kg-line); padding: 12px 14px; gap: 10px }
@@ -432,14 +433,11 @@ onBeforeUnmount(() => {
   .node-detail { position: absolute; inset: 0 0 0 auto; width: min(330px, 100%); z-index: 8; box-shadow: -5px 0 15px #19373410 }
 }
 @media(max-width: 1400px) {
-  .knowledge-page { gap: 12px; padding: 16px 18px 18px !important }
+  .knowledge-page { gap: 12px }
   .chapter-nav button { min-height: 37px }
 }
 @media(max-width:640px){
-  .view-switch{margin:0;gap:1px;justify-content:space-between}
-  .view-switch button{font-size:13px;padding:8px 7px;gap:4px}
-  .view-switch .el-icon{display:none}
-  .knowledge-page{padding:12px 10px!important;min-height:740px}
+  .knowledge-page{min-height:740px}
   .filters .graph-search{flex:1;min-width:140px}
   .filters .el-select{width:calc(50% - 4px)}
 }

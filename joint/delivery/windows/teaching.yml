@@ -16,7 +16,7 @@
     "environment_variables": [
       {
         "id": "cad726b5-9a0a-55b0-98a0-7f5938bbcc27",
-        "name": "OPENAI_API_KEY",
+        "name": "DEEPSEEK_API_KEY",
         "value_type": "secret",
         "value": "",
         "description": "由课程负责人在 Dify 工作区设置"
@@ -90,7 +90,7 @@
             "desc": "",
             "selected": false,
             "code_language": "python3",
-            "code": "import json\ndef main(system_prompt: str, chat_context: str) -> dict:\n    body={\"model\":\"gpt-6-luna\",\"store\":False,\"instructions\":system_prompt,\"input\":chat_context,\n          \"reasoning\":{\"effort\":\"low\"},\"max_output_tokens\":8192}\n    if \"JSON\" in system_prompt:\n        body[\"input\"]=\"只返回一个 JSON 对象。以下是待处理材料：\"+chat_context\n        body[\"text\"]={\"format\":{\"type\":\"json_object\"}}\n    return {\"request\":json.dumps(body,ensure_ascii=False)}",
+            "code": "import json\ndef main(system_prompt: str, chat_context: str) -> dict:\n    body={\"model\":\"deepseek-flash\",\"store\":False,\"instructions\":system_prompt,\"input\":chat_context,\n          \"reasoning\":{\"effort\":\"none\"},\"max_output_tokens\":4096}\n    if \"JSON\" in system_prompt:\n        body[\"input\"]=\"只返回一个 JSON 对象。以下是待处理材料：\"+chat_context\n        body[\"text\"]={\"format\":{\"type\":\"json_object\"}}\n    return {\"request\":json.dumps(body,ensure_ascii=False)}",
             "variables": [
               {
                 "variable": "system_prompt",
@@ -131,18 +131,18 @@
           "id": "103",
           "type": "custom",
           "data": {
-            "title": "GPT-6 Luna",
+            "title": "DeepSeek Flash",
             "type": "http-request",
             "desc": "",
             "selected": false,
             "method": "post",
-            "url": "https://api.openai.com/v1/responses",
+            "url": "https://api.deepseek.com/v1/responses",
             "authorization": {
               "type": "api-key",
               "config": {
                 "type": "bearer",
                 "header": "Authorization",
-                "api_key": "{{#env.OPENAI_API_KEY#}}"
+                "api_key": "{{#env.DEEPSEEK_API_KEY#}}"
               }
             },
             "headers": "Content-Type:application/json",

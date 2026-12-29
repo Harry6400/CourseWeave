@@ -10,6 +10,7 @@ import KnowledgeTagInput from './KnowledgeTagInput.vue'
 import { backendTypes, diffLabels, difficultyName, readQuestionFields, typeKeys, typeLabels, typeName } from './questionData'
 import { stemText } from '../shared/statement'
 import QuestionRead from './QuestionRead.vue'
+import SegmentedControl from '../shared/SegmentedControl.vue'
 
 const props = defineProps<{ questions: QuestionDto[]; compose?: boolean; picked?: number[] }>()
 const emit = defineEmits<{
@@ -45,6 +46,7 @@ function contains(q: QuestionDto, text: string) {
   if (/^#\d+$/.test(term)) return q.id === Number(term.slice(1))
   return !term || text.includes(term) || !!q.bankCode?.toLowerCase().includes(term)
 }
+const scopeCount = computed(() => [chapter.value, nodes.value.length, difficulty.value].filter(Boolean).length)
 const extraCount = computed(() => [match.value !== 'any', source.value, status.value].filter(Boolean).length)
 const groups = computed(() => {
   const result = new Map(typeKeys.map(key => [key, [] as QuestionDto[]]))
@@ -62,6 +64,10 @@ const groups = computed(() => {
   return result
 })
 const all = computed(() => [...groups.value.values()].flat())
+const typeOptions = computed(() => [
+  ...Array.from(groups.value, ([id, rows]) => ({ id, label: typeLabels[id], count: rows.length })),
+  { id: 'all' as const, label: '全部', count: all.value.length },
+])
 const current = computed(() => type.value ?? (query.value.trim() || nodes.value.length
   ? 'all' : typeKeys.find(key => groups.value.get(key)?.length) ?? 'all'))
 const filtered = computed(() => {
@@ -102,27 +108,24 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 
 <template>
   <section class="question-list list-stack" :class="{ compact: compose }">
-    <div class="question-groups" role="group" aria-label="按题型查看">
-      <button v-for="[key, rows] in groups" :key="key" type="button" :data-question-type="key"
-        :aria-pressed="!reviewing && current === key" @click="choose(key)">
-        {{ typeLabels[key] }} <span>{{ rows.length }}</span>
-      </button>
-      <button type="button" data-question-type="all" :aria-pressed="!reviewing && current === 'all'" @click="choose('all')">
-        全部 <span>{{ all.length }}</span>
-      </button>
+    <div class="type-row">
+      <slot name="heading" />
+      <SegmentedControl class="question-groups" label="按题型查看" variant="bank"
+        :model-value="reviewing ? undefined : current" :options="typeOptions" @update:model-value="choose" />
     </div>
-    <div class="filters">
+    <div class="filters" :class="{ expanded:more }">
       <el-input v-model="query" :prefix-icon="Search" aria-label="搜索题目" clearable placeholder="题干、解析或 #编号" />
-      <el-select v-model="chapter" aria-label="章节" filterable clearable placeholder="全部章节">
+      <el-select class="scope-choice" v-model="chapter" aria-label="章节" filterable clearable placeholder="全部章节">
         <el-option v-for="ch in teaching.course?.catalogNodes" :key="ch.id" :label="ch.title" :value="ch.id" />
       </el-select>
-      <KnowledgeTagInput v-model="nodes" compact :disabled="match === 'unlinked'" :placeholder="match === 'unlinked' ? '待补充知识点' : undefined" />
-      <el-select v-model="difficulty" aria-label="难度" clearable placeholder="全部难度">
+      <KnowledgeTagInput class="scope-choice" v-model="nodes" compact :disabled="match === 'unlinked'" :placeholder="match === 'unlinked' ? '待补充知识点' : undefined" />
+      <el-select class="scope-choice" v-model="difficulty" aria-label="难度" clearable placeholder="全部难度">
         <el-option v-for="(label, key) in diffLabels" :key="key" :value="key" :label="label" />
       </el-select>
       <div class="sc-tools">
         <el-button :aria-expanded="more" :type="extraCount ? 'primary' : 'default'" plain @click="more = !more">
-          {{ more ? '收起筛选' : '更多筛选' }}{{ extraCount ? ' (' + extraCount + ')' : '' }}
+          {{ more ? '收起筛选' : '更多筛选' }}<span class="advanced-count">{{ extraCount ? ' (' + extraCount + ')' : '' }}</span>
+          <span class="all-count">{{ extraCount + scopeCount ? ' (' + (extraCount + scopeCount) + ')' : '' }}</span>
           <el-icon class="el-icon--right" :class="{ rotated: more }"><ArrowDown /></el-icon>
         </el-button>
         <el-button link @click="reset">重置</el-button>
@@ -218,15 +221,6 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 
 <style scoped>
 .question-list { container-type:inline-size; }
-.question-groups { display:flex; gap:clamp(14px, 2cqw, 32px); flex-wrap:wrap; border-bottom:1px solid #dfe9e8; }
-.question-groups button {
-  display:inline-flex; align-items:baseline; gap:7px; padding:10px 0 13px;
-  color:#455a60; font-size:15px; border:0; border-bottom:3px solid transparent; background:none; cursor:pointer;
-}
-.question-groups button span { font-size:13px; font-variant-numeric:tabular-nums; }
-.question-groups button:hover { color:var(--el-color-primary); }
-.question-groups button[aria-pressed=true] { color:#066f63; border-color:#078271; font-weight:600; }
-.question-groups button:focus-visible { outline:2px solid var(--el-color-primary); outline-offset:-2px; }
 .filters { display:grid; grid-template-columns:1.5fr 1.15fr 1.2fr minmax(108px,.75fr) auto; gap:12px; margin:16px 0; }
 .filters > * { min-width:0; }
 .rotated { transform:rotate(180deg); }
@@ -243,7 +237,6 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 .bank-table :deep(.el-dropdown) { vertical-align:middle; margin-left:10px; }
 @media (max-height:800px) {
   .compact .filters { margin:9px 0; }
-  .compact .question-groups button { padding-block:7px; }
   .compact .selection-tools, .compact .extra-filters { margin-bottom:8px; }
   .compact .list-table { flex-basis:132px; }
 }
@@ -251,10 +244,27 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
   .filters { grid-template-columns: 1fr 1fr auto; gap:10px; }
   .filters > :first-child { grid-column:span 2; }
   .filters .sc-tools { grid-area:1 / 3; }
-  .question-groups button { font-size:14px; gap:4px; }
 }
 @container (max-width:600px) {
   .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .filters .sc-tools { grid-area:auto; }
+}
+.all-count { display:none }
+@media (max-height:600px), (max-width:760px) {
+  .filters:not(.expanded) .scope-choice, .advanced-count { display:none }
+  .all-count { display:inline }
+  .filters:not(.expanded) { grid-template-columns:minmax(0,1fr) auto; gap:6px; margin:8px 0 }
+  .filters:not(.expanded) > :first-child, .filters:not(.expanded) .sc-tools { grid-area:auto }
+  .filters .sc-tools { gap:5px }
+  .filters .el-button { margin:0; padding-inline:5px }
+  .question-list .bank-table { flex-basis:185px }
+}
+@media (max-height:600px) and (min-width:761px) {
+  .compact .type-row { display:flex; flex-direction:row-reverse; align-items:center; gap:12px }
+  .compact .question-groups { flex:1; min-width:0 }
+  .question-list .bank-table { flex-basis:108px }
+  .question-list .filters:not(.expanded) { margin:5px 0 }
+  .question-list :deep(.el-table th.el-table__cell) { padding-block:4px }
+  .question-list :deep(.el-table td.el-table__cell) { padding-block:5px }
 }
 </style>

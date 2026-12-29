@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import ListEmpty from '../../components/shared/ListEmpty.vue'
+import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
+import ListOverview from '../../components/shared/ListOverview.vue'
+import ListToolbar from '../../components/shared/ListToolbar.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { useListTable } from '../../composables/useListTable'
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
@@ -16,7 +21,7 @@ import {
   Edit,
   Plus,
   Refresh,
-  Search,
+  FolderOpened, Reading,
   Upload,
   VideoPlay,
 } from '@element-plus/icons-vue'
@@ -84,7 +89,8 @@ const router = useRouter()
 const route = useRoute()
 
 // ── 对接后端 API：状态 ──
-const loading = ref(false)
+const loading = ref(true)
+const loadFailed = ref(false)
 const resources = ref<TeachingResource[]>([])
 const saving = ref(false)
 const batchClassId = ref<number>()
@@ -158,6 +164,7 @@ function formatDuration(seconds: number): string {
 // ── 加载资源列表 ──
 async function loadResources() {
   loading.value = true
+  loadFailed.value = false
   try {
     const classId = teaching.classId ?? undefined
     const [res, videos] = await Promise.all([
@@ -172,6 +179,7 @@ async function loadResources() {
     resources.value = [...res.data.records, ...videos.data].filter(item => allowed.has(item.classId)).map(mapCourseResource)
   } catch {
     resources.value = []
+    loadFailed.value = true
     showTeacherToast?.('资源加载失败，请刷新重试')
   } finally {
     loading.value = false
@@ -199,7 +207,13 @@ const typeOptions: Array<{ label: string; value: ResourceType | '全部类型' }
   { label: '代码附件', value: 'CODE' },
 ]
 
-// resources 数据由 API 加载，见 loadResources()
+const resourceFilters = [
+  { id: '全部类型', label: '全部资料' }, { id: 'PPT', label: 'PPT' },
+  { id: 'PDF', label: 'PDF' }, { id: 'WORD', label: 'Word' },
+  { id: 'VIDEO', label: '视频' }, { id: 'IMAGE', label: '图片' },
+  { id: 'LINK', label: '链接' }, { id: 'CODE', label: '代码' },
+] as const
+const slides = computed(() => resources.value.filter(item => item.type === 'PPT').length)
 
 const keyword = ref('')
 const selectedCatalogId = ref<number | '全部目录'>('全部目录')
@@ -340,6 +354,7 @@ const pagedResources = computed(() => {
   return filteredResources.value.slice(start, start + pageSize.value)
 })
 useListTable(pagedResources)
+watch(pagedResources, () => { selectedRows.value = [] })
 watch([keyword, selectedCatalogId, selectedKnowledge, selectedType, pageSize], () => { currentPage.value = 1 })
 watch(totalCount, total => { currentPage.value = Math.min(currentPage.value, Math.max(1, Math.ceil(total / pageSize.value))) })
 
@@ -999,32 +1014,17 @@ const resetFilters = () => {
 </script>
 <template>
   <div class="sc-page list-page resource-page">
-    <header class="sc-head"><h1>教学资源</h1></header>
-
-
+    <ListOverview compact title="教学资源" :stats="[
+      { label: '全部资料', value: resources.length, icon: FolderOpened, tone: 'folder' },
+      { label: '课件总量', value: slides, icon: Reading, tone: 'blue' },
+    ]" />
     <KnowledgeScopeHint v-if="route.query.knowledgeNodeId && selectedKnowledge.length" />
-    <section class="sc-panel list-tools">
-      <div class="filter-form" role="search" aria-label="筛选资源">
-        <el-input aria-label="资源信息" v-model="keyword" class="resource-search" placeholder="搜索资源名称 / 文件名 / 上传者" clearable>
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <el-select aria-label="课程目录" v-model="selectedCatalogId" class="resource-filter">
-          <el-option label="全部目录" value="全部目录" />
-          <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
-        </el-select>
-        <KnowledgeTagInput title="匹配任一知识点" v-model="selectedKnowledge" compact :chapter-id="typeof selectedCatalogId === 'number' ? selectedCatalogId : null" />
-        <el-select aria-label="资源类型" v-model="selectedType" class="resource-filter">
-          <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-        <div class="filter-actions">
-          <el-button type="primary" :loading="loading" @click="loadResources">刷新</el-button>
-          <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
-        </div>
-      </div>
-    </section>
+    <ListToolbar v-model="keyword" placeholder="搜索资源名称 / 文件名 / 上传者" search-label="资源信息">
+      <SegmentedControl v-model="selectedType" label="资源类型" variant="resource" :options="resourceFilters" />
+    </ListToolbar>
 
     <section class="sc-panel list-stack list-records">
-      <div class="table-toolbar">
+      <RecordToolbar label="筛选资源" :active="selectedKnowledge.length + (selectedCatalogId === '全部目录' ? 0 : 1)">
         <el-button type="primary" :icon="Plus" @click="openUploadDialog" :disabled="loading">上传资源</el-button>
         <el-button :icon="Upload" @click="openBatchDialog" :disabled="loading">批量上传</el-button>
         <el-button :icon="Download" @click="exportResources">导出</el-button>
@@ -1032,7 +1032,8 @@ const resetFilters = () => {
           plain
           type="danger"
           :icon="Delete"
-          :disabled="!selectedRows.length || loading"
+          v-if="selectedRows.length"
+          :disabled="loading"
           @click="confirmDanger(
             `确认删除选中的 ${selectedRows.length} 个资源吗？删除后无法恢复。`,
             batchDelete,
@@ -1041,16 +1042,30 @@ const resetFilters = () => {
         >
           批量删除{{ selectedRows.length ? ` (${selectedRows.length})` : '' }}
         </el-button>
-      </div>
+        <template #filters>
+          <el-select aria-label="课程目录" v-model="selectedCatalogId" class="resource-filter">
+            <el-option label="全部目录" value="全部目录" />
+            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
+          </el-select>
+          <KnowledgeTagInput title="匹配任一知识点" v-model="selectedKnowledge" compact :chapter-id="typeof selectedCatalogId === 'number' ? selectedCatalogId : null" />
+          <div class="filter-actions">
+            <el-button type="primary" :loading="loading" @click="loadResources">刷新</el-button>
+            <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
+          </div>
+        </template>
+      </RecordToolbar>
 
-      <el-table
+      <el-result v-if="loadFailed" icon="warning" title="资源加载失败">
+        <template #extra><el-button @click="loadResources">重新加载</el-button></template>
+      </el-result>
+      <ListEmpty v-else-if="!loading && !totalCount" title="没有找到相关资料" />
+      <el-table v-else
         ref="listTable" height="100%" scrollbar-always-on
         class="list-table resource-table"
         :data="pagedResources"
         row-key="key"
         v-loading="loading"
         element-loading-text="正在加载资源..."
-        empty-text="暂无资源数据"
         @selection-change="selectedRows = $event"
       >
         <el-table-column type="selection" :selectable="isResource" width="44" align="center" />
@@ -1100,7 +1115,7 @@ const resetFilters = () => {
         </el-table-column>
       </el-table>
 
-      <div class="list-footer resource-pagination">
+      <div v-if="totalCount" class="list-footer resource-pagination">
         <span class="total-text">共 {{ totalCount }} 条</span>
         <el-config-provider :locale="zhCn">
           <el-pagination
@@ -1116,16 +1131,18 @@ const resetFilters = () => {
       </div>
     </section>
 
-    <el-dialog v-model="videoDialogVisible" title="管理视频知识点" width="min(600px, 94vw)">
-      <p>{{ videoTarget?.title }} · {{ videoTarget?.className }}</p>
-      <KnowledgeTagInput v-model="videoTags" />
+    <el-dialog v-model="videoDialogVisible" class="editor-dialog" title="管理视频知识点" width="min(600px, 94vw)">
+      <div class="editor-stack">
+        <strong>{{ videoTarget?.title }} · {{ videoTarget?.className }}</strong>
+        <KnowledgeTagInput v-model="videoTags" />
+      </div>
       <template #footer>
         <el-button @click="videoDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="saveVideoTags">保存</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="uploadDialogVisible" title="上传资源" width="720px" class="resource-dialog">
-      <el-form class="resource-form" label-width="92px">
+    <el-dialog v-model="uploadDialogVisible" title="上传资源" width="720px" class="editor-dialog resource-dialog">
+      <el-form class="editor-grid" label-position="top">
         <el-form-item label="课程目录">
           <el-select v-model="resourceForm.catalogId" placeholder="可选关联章节" clearable>
             <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
@@ -1142,15 +1159,14 @@ const resetFilters = () => {
             <el-option v-for="cls in uploadClasses" :key="cls.id" :label="classLabel(cls.id)" :value="cls.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="知识点" class="form-full-row"><KnowledgeTagInput v-model="resourceForm.knowledgeNodeIds" :chapter-id="resourceForm.catalogId" /></el-form-item>
+        <el-form-item label="关联知识点" class="editor-wide"><KnowledgeTagInput v-model="resourceForm.knowledgeNodeIds" :chapter-id="resourceForm.catalogId" /></el-form-item>
         <el-form-item label="允许下载"><el-switch v-model="resourceForm.downloadEnabled" active-text="允许" inactive-text="仅预览" /></el-form-item>
       </el-form>
-      <div class="resource-import-panel upload-file-section">
-        <strong>上传课程资源文件</strong>
-        <p>所选教学班将各收到一份文件。</p>
+      <div class="editor-section editor-stack file-section">
+        <div class="editor-heading"><strong>资源文件</strong><span class="editor-hint">所选教学班将各收到一份文件。</span></div>
         <el-upload
           v-model:file-list="uploadFileList"
-          class="resource-uploader"
+          class="resource-uploader compact"
           drag
           :auto-upload="false"
           :limit="1"
@@ -1168,18 +1184,21 @@ const resetFilters = () => {
         <el-button type="primary" :loading="saving" @click="saveResource">上传并发布</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="batchDialogVisible" title="批量上传资源" width="620px" class="resource-dialog">
-      <div class="resource-import-panel">
-        <strong>批量上传课程资源</strong>
-        <el-select v-model="batchClassId" filterable placeholder="请选择目标教学班">
-          <el-option v-for="cls in uploadClasses" :key="cls.id" :label="classLabel(cls.id)" :value="cls.id" />
-        </el-select>
-        <KnowledgeTagInput v-model="batchKnowledge" placeholder="为本批资源选择知识点（可选）" />
+    <el-dialog v-model="batchDialogVisible" title="批量上传资源" width="620px" class="editor-dialog resource-dialog">
+      <el-form class="editor-stack" label-position="top" @submit.prevent>
+        <el-form-item label="目标教学班" required>
+          <el-select v-model="batchClassId" filterable placeholder="请选择目标教学班">
+            <el-option v-for="cls in uploadClasses" :key="cls.id" :label="classLabel(cls.id)" :value="cls.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联知识点">
+          <KnowledgeTagInput v-model="batchKnowledge" placeholder="为本批资源选择知识点（可选）" />
+        </el-form-item>
         <el-upload v-model:file-list="batchFileList" drag multiple :auto-upload="false">
           <el-icon class="upload-icon"><Upload /></el-icon>
           <div>拖拽多个文件到此处，或点击选择文件</div>
         </el-upload>
-      </div>
+      </el-form>
       <template #footer>
         <el-button @click="batchDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="saveBatchResources">导入</el-button>
@@ -1190,10 +1209,10 @@ const resetFilters = () => {
       v-model="editDialogVisible"
       :title="detailEditing ? '编辑资源' : '资源详情'"
       width="720px"
-      class="resource-dialog"
+      class="editor-dialog resource-dialog"
       @closed="detailEditing = false"
     >
-      <el-form class="resource-form" label-width="92px">
+      <el-form class="editor-grid" label-position="top">
         <el-form-item label="课程目录">
           <el-select v-model="editForm.catalogId" placeholder="可选关联章节" clearable :disabled="!detailEditing">
             <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
@@ -1207,12 +1226,18 @@ const resetFilters = () => {
         </el-form-item>
         <el-form-item label="教学班">{{ activeResource?.className }}</el-form-item>
         <el-form-item label="学期">{{ activeResource?.semester }}</el-form-item>
-        <el-form-item label="知识点" class="form-full-row"><div class="knowledge-input-row"><KnowledgeTagInput v-model="editForm.knowledgeNodeIds" :chapter-id="editForm.catalogId" :disabled="!detailEditing" /><el-button :loading="aiRecognizing" :disabled="!detailEditing" @click="recognizeKnowledgeForForm(editForm, activeResource)">按标题匹配</el-button></div></el-form-item>
         <el-form-item label="允许下载"><el-switch v-model="editForm.downloadEnabled" active-text="允许" inactive-text="仅预览" :disabled="!detailEditing" /></el-form-item>
+        <el-form-item label="关联知识点" class="editor-wide">
+          <KnowledgeTagInput v-model="editForm.knowledgeNodeIds" :chapter-id="editForm.catalogId" :disabled="!detailEditing">
+            <template #hint>
+              <el-button link type="primary" :loading="aiRecognizing" @click="recognizeKnowledgeForForm(editForm, activeResource)">按标题匹配</el-button>
+            </template>
+          </KnowledgeTagInput>
+        </el-form-item>
       </el-form>
 
-      <div v-if="activeResource" class="resource-file-summary detail-file-section">
-        <div class="detail-file-header">
+      <div v-if="activeResource" class="editor-section editor-stack file-section">
+        <div class="editor-heading">
           <strong>资源文件</strong>
         </div>
         <div class="current-file-line">
@@ -1378,21 +1403,6 @@ const resetFilters = () => {
   </div>
 </template>
 <style scoped>
-.filter-form { grid-template-columns: 1.25fr 1fr 1fr minmax(115px, .65fr) auto; }
-@media (max-width: 1120px) {
-  .filter-form { grid-template-columns: 1fr 1fr auto; }
-  .resource-search { grid-column: span 2; }
-}
-
-.resource-form :deep(.el-input__wrapper),
-.resource-form :deep(.el-select__wrapper),
-.resource-form :deep(.el-textarea__inner) {
-  min-height: 44px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px #dce4f0 inset;
-}
-
-.resource-dialog :deep(.el-button--primary),
 .preview-actions :deep(.el-button--primary) {
   --el-button-bg-color: var(--el-color-primary);
   --el-button-border-color: var(--el-color-primary);
@@ -1469,51 +1479,11 @@ const resetFilters = () => {
 }
 .table-actions :deep(.el-button) { padding-inline: 6px; }
 .table-actions :deep(.el-button + .el-button) { margin-left: 0; }
-.resource-import-panel {
-  padding: 2px 0 18px;
-}
-
-.resource-import-panel strong {
-  display: block;
-  margin-bottom: 8px;
-  color: #20363e;
-  font-size: 16px;
-}
-
-.resource-import-panel p,
-.upload-tip {
-  margin: 0 0 14px;
-  color: #64748b;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-
-.upload-file-section {
-  margin-top: 4px;
-  padding-top: 18px;
-  border-top: 1px solid #edf1f7;
-}
-
-.resource-file-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 2px 0 0;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #f8fbff;
-}
-
-.detail-file-header strong,
-.resource-file-summary strong {
-  display: block;
-  color: #20363e;
-  font-size: 16px;
-}
+.file-section { margin-top: var(--editor-gap) }
+.upload-tip { margin: 8px 0 0; color: #637083; font-size: 13px; line-height: 1.6 }
 
 .current-file-line {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1539,46 +1509,12 @@ const resetFilters = () => {
   width: 100%;
 }
 
-.resource-uploader.compact :deep(.el-upload-dragger) {
-  padding: 22px 16px;
-}
-.resource-import-panel :deep(.el-upload-dragger) {
-  border-radius: 8px;
-  background: #f8fbff;
-}
-
 .upload-icon {
   margin-bottom: 8px;
   color: var(--el-color-primary);
   font-size: 32px;
 }
 
-.resource-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 16px;
-}
-
-.resource-form :deep(.el-form-item) {
-  margin-bottom: 18px;
-}
-
-.resource-form :deep(.el-form-item:nth-last-child(-n + 3)),
-.resource-form :deep(.form-full-row) {
-  grid-column: 1 / -1;
-}
-
-.knowledge-input-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-  width: 100%;
-}
-
-.knowledge-input-row :deep(.el-button) {
-  height: 44px;
-}
 .preview-layout {
   display: flex;
   flex-direction: column;
@@ -1844,20 +1780,10 @@ const resetFilters = () => {
   gap: 12px;
 }
 
-:global(.resource-dialog .el-dialog) { border-radius: 8px; }
-:global(.resource-dialog .el-dialog__header) { padding: 20px 24px 14px; border-bottom: 1px solid #edf1f7; }
-:global(.resource-dialog .el-dialog__body) { padding: 22px 24px; }
-:global(.resource-dialog .el-dialog__footer) { padding: 12px 24px 20px; }
-:global(.resource-preview-dialog .el-dialog) { max-width: calc(100vw - 48px); border-radius: 8px; }
-:global(.resource-preview-dialog .el-dialog__header) { padding: 20px 24px 14px; border-bottom: 1px solid #edf1f7; color: #20363e; font-weight: 700; }
-:global(.resource-preview-dialog .el-dialog__body) { padding: 22px 24px; background: #f8fbff; }
-:global(.resource-preview-dialog .el-dialog__footer) { padding: 12px 24px 20px; }
+
 
 @media (max-width: 900px) {
-  .resource-search { grid-column: auto; }
   .preview-layout.with-tracking,
-  .filter-form,
-  .resource-form,
   .info-grid,
   .learning-stats,
   .tracking-metrics,

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ListEmpty from '../../components/shared/ListEmpty.vue'
+import ListOverview from '../../components/shared/ListOverview.vue'
+import ListToolbar from '../../components/shared/ListToolbar.vue'
+import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { showStudentFileName } from '../../utils/studentFileLabel'
 import StudyPlayer from '../../components/video/StudyPlayer.vue'
 import {useRoute} from 'vue-router'
@@ -11,7 +15,6 @@ import {
   Files,
   Loading as LoadingIcon,
   Reading,
-  Search,
   Document,
   VideoPlay
 } from '@element-plus/icons-vue'
@@ -44,11 +47,11 @@ const loading = ref(true)
 const resources = ref<DisplayResource[]>([])
 
 const typeFilters = [
-  { label: '全部资料', value: 'all' },
-  { label: 'PPT 课件', value: 'ppt' },
-  { label: '文档资料', value: 'doc' },
-  { label: '代码附件', value: 'code' },
-  { label: '视频资源', value: 'video' },
+  { label: '全部资料', id: 'all' },
+  { label: 'PPT 课件', id: 'ppt' },
+  { label: '文档资料', id: 'doc' },
+  { label: '代码附件', id: 'code' },
+  { label: '视频资源', id: 'video' },
 ] as const
 
 
@@ -255,46 +258,13 @@ onMounted(async()=>{
 <template>
   <section class="wenshu-resource-container">
     
-    <header class="resource-dashboard">
-      <h1 class="page-title">资源学习</h1>
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon primary-light"><el-icon><FolderOpened /></el-icon></div>
-          <div class="stat-info">
-            <span class="stat-val">{{ resourceStats.total }}</span>
-            <span class="stat-lbl">全部资料</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon blue-light"><el-icon><Reading /></el-icon></div>
-          <div class="stat-info">
-            <span class="stat-val">{{ resourceStats.ppt }}</span>
-            <span class="stat-lbl">课件总量</span>
-          </div>
-        </div>
-      </div>
-    </header>
-
-    <div class="resource-toolbar">
-      <div class="segmented-control" aria-label="资源类型筛选">
-        <button
-          v-for="type in typeFilters"
-          :key="type.value"
-          type="button"
-          class="segment-btn"
-          :class="{ 'is-active': activeType === type.value }"
-          @click="activeType = type.value"
-        >
-          {{ type.label }}
-        </button>
-      </div>
-
-      <el-input v-model="searchText" class="capsule-search" placeholder="搜索资料名称或章节" clearable>
-        <template #prefix>
-          <el-icon><Search /></el-icon>
-        </template>
-      </el-input>
-    </div>
+    <ListOverview class="resource-dashboard" title="资源学习" :stats="[
+      { label: '全部资料', value: resourceStats.total, icon: FolderOpened, tone: 'folder' },
+      { label: '课件总量', value: resourceStats.ppt, icon: Reading, tone: 'blue' },
+    ]" />
+    <ListToolbar class="resource-toolbar" v-model="searchText" placeholder="搜索资料名称或章节">
+      <SegmentedControl v-model="activeType" label="资源类型筛选" variant="resource" :options="typeFilters" />
+    </ListToolbar>
 
     <div class="resource-content-layout">
       
@@ -339,11 +309,7 @@ onMounted(async()=>{
           </div>
         </article>
 
-          <div v-if="filteredResources.length === 0" class="empty-state">
-            <el-empty :image-size="70" description=" " aria-hidden="true" />
-            <h3 class="empty-title">没有找到相关资料</h3>
-
-          </div>
+          <ListEmpty v-if="filteredResources.length === 0" title="没有找到相关资料" />
         </template>
       </main>
 
@@ -458,80 +424,6 @@ onMounted(async()=>{
   height: 100%;
 }
 
-.resource-dashboard {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  flex-shrink: 0;
-  background: var(--bg-white);
-  border: 1px solid var(--border-light);
-  border-radius: 20px;
-  padding: 18px 24px;
-  box-shadow: var(--card-shadow);
-}
-.page-title {
-  margin: 0 auto 0 0;
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--text-main);
-}
-.stats-grid { display: flex; flex-wrap: wrap; gap: 12px; }
-.stat-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 126px;
-  padding: 10px 16px;
-  background: #f7f8fa;
-  border-radius: 14px;
-}
-.stat-icon {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  font-size: 20px;
-}
-.primary-light { background: #edf2ff; color: var(--primary-color); }
-.blue-light { background: #e5f3ff; color: #166ee9; }
-.stat-info { display: flex; flex-direction: column; gap: 3px; }
-.stat-val { color: var(--text-main); font-size: 22px; font-weight: 700; line-height: 1.1; }
-.stat-lbl { color: var(--text-secondary); font-size: 13px; }
-
-/* =========== 2. 工具栏 =========== */
-.resource-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-
-.segmented-control {
-  display: flex; background: #f0f2f6; padding: 4px; border-radius: 14px; overflow-x: auto;
-}
-.segment-btn {
-  border: none; background: transparent; padding: 8px 20px; border-radius: 10px;
-  font-size: 14px; font-weight: 500; color: var(--text-regular); cursor: pointer; transition: 0.3s;
-  white-space: nowrap;
-}
-.segment-btn:hover { color: var(--text-main); }
-.segment-btn.is-active {
-  background: var(--bg-white); color: var(--primary-color); font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.capsule-search { width: 280px; }
-.capsule-search :deep(.el-input__wrapper) {
-  border-radius: 10px; background-color: var(--bg-white); box-shadow: none;
-  border: 1px solid var(--border-light); height: 40px; padding: 0 16px; transition: 0.3s;
-}
-.capsule-search :deep(.el-input__wrapper.is-focus) {
-  border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(59, 108, 255, 0.1);
-}
-
-/* =========== 3. 主体内容布局 =========== */
 .resource-content-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -613,13 +505,6 @@ onMounted(async()=>{
   letter-spacing: 0.5px;
 }
 
-/* 空状态 */
-.empty-state {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: var(--bg-white); border-radius: 10px; min-height: 260px; border: 1px solid var(--border-light);
-}
-.el-empty { padding: 0; --el-empty-description-margin-top: 0; }
-.empty-title { margin: 0 0 8px 0; font-size: 16px; color: var(--text-main); }
 
 /* =========== 4. 右侧边栏 =========== */
 .resource-sidebar {
@@ -658,13 +543,6 @@ onMounted(async()=>{
 .latest-info p { margin: 0; font-size: 13px; color: var(--text-secondary); }
 
 /* =========== 响应式 =========== */
-@media (max-width: 1120px), (max-height: 720px) {
-  .resource-dashboard { padding: 14px 18px; }
-  .stats-grid { gap: 8px; }
-  .stat-card { min-width: 0; padding: 6px 10px; gap: 8px; }
-  .stat-icon { width: 32px; height: 32px; font-size: 18px; }
-  .stat-val { font-size: 18px; }
-}
 @media (max-width: 1024px) {
   .resource-content-layout { grid-template-columns: 1fr; }
   .resource-sidebar { flex-direction: row; flex-wrap: wrap; }
@@ -672,11 +550,6 @@ onMounted(async()=>{
 }
 
 @media (max-width: 768px) {
-  .stat-info { flex-direction: row-reverse; align-items: center; gap: 6px; }
-  .stat-icon { display: none; }
-  .resource-toolbar { flex-direction: column; align-items: stretch; }
-  .capsule-search { width: 100%; }
-  .segmented-control { overflow-x: auto; }
   .modern-resource-card { flex-direction: column; align-items: stretch; gap: 16px; }
   .resource-action-area { flex-direction: row; justify-content: space-between; }
   .resource-icon-box { display: none; /* 移动端隐藏大图标以节省空间 */ }

@@ -44,7 +44,7 @@ def build(out, drafts=False, plans=(), question_file=None, api_port=18138, web_p
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="生成仅供本机使用的 WorkBuddy 连接目录。无需填入凭证，不自动安装。")
+    parser = argparse.ArgumentParser(description="从桌面连接器模板生成本机 Agent 连接目录。无需填入凭证，不自动安装。")
     parser.add_argument("--api-port", type=int, default=18138)
     parser.add_argument("--web-port", type=int, default=15438)
     parser.add_argument("--out", type=Path, help="一个尚不存在的本机目录")

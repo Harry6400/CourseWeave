@@ -11,9 +11,10 @@ import MasteryDrill from './MasteryDrill.vue'
 import { levels, percentage } from './mastery'
 
 type Tab='overview'|'heatmap'|'graph'|'weak'|'chapters'
+// 成绩页负责滚动区域。true 由表体滚动，false 随父面板滚动，未传时保留独立组件的高度上限。
 const props=withDefaults(defineProps<{
   classId:number; personal?:boolean; studentId?:number; taskId?:number; initial?:Tab; graphOnly?:boolean; embedded?:boolean; fitList?:boolean
-}>(),{initial:'overview'})
+}>(),{initial:'overview', fitList:undefined})
 const board=shallowRef<MasteryDashboard>()
 const selected=ref<number>()
 const audience=ref<'class'|'student'>('class')
@@ -250,7 +251,7 @@ useListTable(page, sorted)
           </div>
 
           <el-table ref="listTable" :class="{ 'list-table':fitList }" scrollbar-always-on
-            :height="fitList ? '100%' : undefined" :max-height="fitList ? undefined : '58vh'"
+            :height="fitList ? '100%' : undefined" :max-height="fitList === undefined ? '58vh' : undefined"
             :data="sorted.slice((page-1)*10,page*10)" row-key="id"
             :empty-text="tab==='weak'?'暂无满足样本要求的薄弱知识点':'暂无符合条件的知识点'">
             <el-table-column label="知识点 / 章节" min-width="195">

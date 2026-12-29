@@ -18,7 +18,7 @@ class LessonEngineTest {
         when(router.value("dify.knowledge-graph-workflow-key")).thenReturn("", "configured");
         assertThat(extraction.difyConfigured()).isFalse();
         String method=extraction.engine(true,"dify");
-        assertThat(method).isEqualTo("Dify 工作流");
+        assertThat(method).isEqualTo("AI 提取");
         when(router.generate(eq(AiScene.GRAPH),anyString(),eq("正文"))).thenReturn("结果");
         assertThat(extraction.model("正文",method)).isEqualTo("结果");
         assertThatThrownBy(()->extraction.engine(true,"local")).isInstanceOf(BusinessException.class);
