@@ -6,6 +6,7 @@ import {computed,onMounted,ref,watch} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
 import {Refresh,Plus} from '@element-plus/icons-vue'
 import {get,post,studio,type Row} from '../../api/teaching'
+import {invalidateClassEvidence} from './classEvidence'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
 import {timing,paths,describe,focus,confidenceGroups,contrast,followUp,inputKey,seenInputs,type CheckSummary,type Learner} from './checkEvidence'
@@ -100,6 +101,7 @@ watch(type,resetNumbers)
 watch([key,type,first,retest,taskId],()=>{preview.value=undefined},{flush:'sync'})
 async function load(){
   busy.value=true
+  invalidateClassEvidence(props.room)
   try{
     reports.value=(await get<Report[]>(api+'?classId='+props.room)).sort((a,b)=>b.opened.localeCompare(a.opened))
     failed.value=false;ready.value=true

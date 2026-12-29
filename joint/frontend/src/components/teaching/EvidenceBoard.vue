@@ -1,25 +1,26 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import {getMastery,type MasteryMetric} from '../../api/mastery'
-import {classChecks,classEvidence,coverage,targetFor,type ClassEvidence} from './classEvidence'
+import type {MasteryMetric} from '../../api/mastery'
+import {classChecks,classEvidence,classMasteryNodes,coverage,invalidateClassEvidence,targetFor,type ClassEvidence} from './classEvidence'
 import {timing,confidenceGroups,followUp,recentEvidence,type CheckSummary} from './checkEvidence'
 import InfoPanel from '../shared/InfoPanel.vue'
 const props=defineProps<{room:number;node:number;exam?:MasteryMetric;filtered?:boolean;history?:ClassEvidence;checks?:CheckSummary[]}>()
 const data=ref<ClassEvidence>(),rows=ref<CheckSummary[]>([]),exam=ref<MasteryMetric>()
 const loading=ref(false),failed=ref(false)
 let revision=0
-async function load(){
+async function load(fresh=false){
   const ticket=++revision
+  if(fresh)invalidateClassEvidence(props.room)
   failed.value=false;loading.value=true;data.value=undefined;rows.value=[];exam.value=undefined
   try{
     const [history,checks,metric]=await Promise.all([
-      props.history??classEvidence(props.room),props.checks??classChecks(props.room),
-      props.exam??getMastery({classId:props.room}).then(r=>r.data.nodes.find(n=>n.id===props.node))
+      props.history??classEvidence(props.room,fresh),props.checks??classChecks(props.room,fresh),
+      props.exam??classMasteryNodes(props.room,fresh).then(nodes=>nodes.find(n=>n.id===props.node))
     ])
     if(ticket===revision){data.value=history;rows.value=checks;exam.value=metric}
   }catch{if(ticket===revision)failed.value=true}finally{if(ticket===revision)loading.value=false}
 }
-watch(()=>[props.room,props.node,props.exam,props.checks,props.history],load,{immediate:true})
+watch(()=>[props.room,props.node,props.exam,props.checks,props.history],()=>void load(false),{immediate:true})
 const hw=computed(()=>coverage(data.value,props.node))
 const check=computed(()=>recentEvidence(rows.value).get(props.node))
 const latest=computed(()=>rows.value.filter(r=>r.preview.nodeId===props.node).sort((a,b)=>b.opened.localeCompare(a.opened))[0])
@@ -30,7 +31,7 @@ const advice=computed(()=>targetFor(props.node,data.value,rows.value))
   <section class="sources" aria-label="教学证据">
     <h3>教学证据</h3>
     <el-skeleton v-if="loading" :rows="2" animated/>
-    <p v-else-if="failed" role="alert">证据读取失败 <el-button link type="primary" @click="load">重试</el-button></p>
+    <p v-else-if="failed" role="alert">证据读取失败 <el-button link type="primary" @click="load(true)">重试</el-button></p>
     <template v-else>
       <div class="signals">
         <div><b>{{filtered?'所选考试':'计分考试'}}</b>

@@ -334,6 +334,7 @@ onBeforeUnmount(() => {
             <template v-for="group in groups" :key="group.chapter.id">
               <div class="chapter-row">
                 <button v-if="group.sections.length" class="disclosure" :aria-expanded="opened.has(group.chapter.id)"
+                  :aria-label="(opened.has(group.chapter.id) ? '收起' : '展开') + group.chapter.title + '小节'"
                   :title="opened.has(group.chapter.id) ? '收起小节' : '展开小节'"
                   @click="opened.has(group.chapter.id) ? opened.delete(group.chapter.id) : opened.add(group.chapter.id)">
                   <el-icon><ArrowDown v-if="opened.has(group.chapter.id)" /><ArrowRight v-else /></el-icon>

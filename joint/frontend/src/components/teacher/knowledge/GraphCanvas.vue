@@ -253,6 +253,7 @@ watch([layoutKey, map, chapterPoints, mapMode, drawnEdges], () => { hovered.valu
             </button>
             <button v-if="p.hasChildren" class="fold-branch" :class="{ left: p.left }"
               :aria-expanded="!folded.has(p.node.id)"
+              :aria-label="(folded.has(p.node.id) ? '展开' : '收起') + p.node.nodeName"
               :title="(folded.has(p.node.id) ? '展开' : '收起') + p.node.nodeName"
               @click="toggleBranch(p.node.id)">
               <el-icon><Plus v-if="folded.has(p.node.id)" /><Minus v-else /></el-icon>

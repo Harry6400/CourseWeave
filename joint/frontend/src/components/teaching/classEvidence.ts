@@ -1,4 +1,6 @@
 import {get,studio} from '../../api/teaching'
+import {getMastery,type MasteryMetric} from '../../api/mastery'
+import {authState} from '../../stores/authStorage'
 import {recentEvidence,type CheckSummary} from './checkEvidence'
 
 export type Counts=Record<string,number>
@@ -6,8 +8,51 @@ export interface ClassEvidence {
   homework:{taskId:number;title:string;nodes:Record<number,Counts>}[]
   usedIds:number[];usedStems:string[];unavailable:number
 }
-export function classEvidence(room:number){return get<ClassEvidence>(studio+'/evidence?classId='+room)}
-export function classChecks(room:number){return get<CheckSummary[]>(studio+'/checks?classId='+room)}
+
+const CACHE_TTL=15_000
+type Entry<T>={expires:number;value?:T;pending?:Promise<T>}
+const evidenceCache=new Map<string,Entry<ClassEvidence>>()
+const checksCache=new Map<string,Entry<CheckSummary[]>>()
+const masteryCache=new Map<string,Entry<MasteryMetric[]>>()
+
+function cacheKey(room:number){return `${authState.user?.id??'anon'}:${room}`}
+function cached<T>(store:Map<string,Entry<T>>,room:number,loader:()=>Promise<T>,fresh=false):Promise<T>{
+  const key=cacheKey(room),now=Date.now()
+  if(!fresh){
+    const hit=store.get(key)
+    if(hit){
+      if(hit.value!==undefined&&hit.expires>now)return Promise.resolve(hit.value)
+      if(hit.pending)return hit.pending
+    }
+  }
+  const pending=loader().then(value=>{
+    if(store.get(key)?.pending===pending)store.set(key,{value,expires:Date.now()+CACHE_TTL})
+    return value
+  },err=>{
+    if(store.get(key)?.pending===pending)store.delete(key)
+    throw err
+  })
+  store.set(key,{pending,expires:0})
+  return pending
+}
+
+export function invalidateClassEvidence(room?:number){
+  for(const store of [evidenceCache,checksCache,masteryCache]){
+    if(room===undefined){store.clear();continue}
+    const suffix=':'+room
+    for(const key of [...store.keys()])if(key.endsWith(suffix))store.delete(key)
+  }
+}
+
+export function classEvidence(room:number,fresh=false){
+  return cached(evidenceCache,room,()=>get<ClassEvidence>(studio+'/evidence?classId='+room),fresh)
+}
+export function classChecks(room:number,fresh=false){
+  return cached(checksCache,room,()=>get<CheckSummary[]>(studio+'/checks?classId='+room),fresh)
+}
+export function classMasteryNodes(room:number,fresh=false){
+  return cached(masteryCache,room,()=>getMastery({classId:room}).then(r=>r.data.nodes),fresh)
+}
 export function coverage(data:ClassEvidence|undefined,node:number){
   const totals:Counts={}
   for(const item of data?.homework??[]){

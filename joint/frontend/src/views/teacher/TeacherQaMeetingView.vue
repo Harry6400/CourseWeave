@@ -271,6 +271,8 @@ onBeforeUnmount(() => {
             class="control-btn"
             :class="{ active: audioEnabled, inactive: !audioEnabled }"
             @click="toggleAudio"
+            :aria-label="audioEnabled ? '静音' : '取消静音'"
+            :aria-pressed="!audioEnabled"
             :title="audioEnabled ? '静音' : '取消静音'"
           >
             <Microphone />
@@ -280,6 +282,8 @@ onBeforeUnmount(() => {
             class="control-btn"
             :class="{ active: videoEnabled, inactive: !videoEnabled }"
             @click="toggleVideo"
+            :aria-label="videoEnabled ? '关闭摄像头' : '开启摄像头'"
+            :aria-pressed="!videoEnabled"
             :title="videoEnabled ? '关闭摄像头' : '开启摄像头'"
           >
             <VideoCamera />
