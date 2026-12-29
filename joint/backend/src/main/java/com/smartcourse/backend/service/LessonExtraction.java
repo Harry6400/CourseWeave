@@ -162,12 +162,15 @@ class LessonExtraction {
     private static final Pattern LEFT=Pattern.compile("\\bhow *= *['\"]left['\"]");
     record Passage(Source source,String searchable) {}
     static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes,String filename) {
+        return matches(parts,nodes,filename,new CourseMarkdown(filename,parts));
+    }
+    private static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes,String filename,CourseMarkdown md){
         var result=new ArrayList<Suggestion>();
         boolean python=filename.toLowerCase(Locale.ROOT).endsWith(".py");
         var sentences=new ArrayList<Passage>();
-        for(var part:parts)for(String sentence:part.text().split(python?"\\n":"[。！？；\\n]|，(?=但|本节|本讲|今天|下周|下节|暂不)")){
+        for(var part:parts)if(!md.hidden(part))for(String sentence:part.text().split(python||md.python(part)?"\\n":"[。！？；\\n]|，(?=但|本节|本讲|今天|下周|下节|暂不)")){
             var source=new Source(part.location(),sentence.strip());
-            boolean code=python&&!source.text().startsWith("#");
+            boolean code=md.python(part)||python&&!source.text().startsWith("#");
             String text=code?codeOnly(source.text()):source.text();
             if(!text.isBlank()&&!SKIP.matcher(text).find())sentences.add(new Passage(source,text));
         }
@@ -213,6 +216,9 @@ class LessonExtraction {
         return router.generate(AiScene.GRAPH,PROMPT,text);
     }
     Preview propose(Snapshot snap,String filename,List<Source> parts,boolean useAi,String focus,String requested){
+        return propose(snap,filename,parts,useAi,focus,requested,new CourseMarkdown(filename,parts));
+    }
+    Preview propose(Snapshot snap,String filename,List<Source> parts,boolean useAi,String focus,String requested,CourseMarkdown md){
         String method=engine(useAi,requested);
         var names=new LinkedHashMap<String,Candidate>();var links=new LinkedHashSet<Link>();
         int omitted=0;
@@ -230,10 +236,11 @@ class LessonExtraction {
             for(var e:draft.edges())links.add(new Link(e.sourceCode(),e.targetCode(),e.relationType()));
             for(var n:draft.nodes())if(n.parentCode()!=null)links.add(new Link(n.parentCode(),n.code(),"CONTAINS"));
         }else{
-            for(var m:matches(parts,snap.nodes(),filename)){
+            for(var m:matches(parts,snap.nodes(),filename,md)){
                 String key="N"+m.id();names.put(key,new Candidate(key,m.name(),"",m.id(),m.evidence()));
             }
             for(var part:parts){
+                if(!md.title(part))continue;
                 String title=part.text().split("\n",2)[0].trim();
                 if(SKIP.matcher(title).find())continue;
                 if(filename.toLowerCase(Locale.ROOT).endsWith(".py")&&!title.startsWith("#"))continue;
@@ -243,6 +250,7 @@ class LessonExtraction {
                     String key="K"+names.size();names.put(key,candidate(snap,key,title,"",excerpt(part,title)));
                 }
             }
+            md.connect(parts,names.values(),links);
         }
         links.removeIf(e->!names.containsKey(e.from())||!names.containsKey(e.to()));
         check(!names.isEmpty(),"没有可核对的原文概念，请换用带小标题的章节或调整提取方式");

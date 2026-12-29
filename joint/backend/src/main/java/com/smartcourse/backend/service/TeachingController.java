@@ -36,9 +36,10 @@ public class TeachingController {
             @RequestParam(defaultValue="auto") String engine) throws Exception {
         var teacher=ws.access.teacherId();
         var snap=ws.snapshot();
-        var batches=split(read(file));
+        var parts=read(file);
+        var batches=split(parts);
         check(batch>=0 && batch<batches.size() && focus.length()<=500,"请检查批次或教学侧重");
-        var preview=extraction.propose(snap,String.valueOf(file.getOriginalFilename()),batches.get(batch),ai,focus,engine);
+        var preview=extraction.propose(snap,String.valueOf(file.getOriginalFilename()),batches.get(batch),ai,focus,engine,new CourseMarkdown(String.valueOf(file.getOriginalFilename()),parts));
         var row=ws.save(teacher,"PREVIEW",UUID.randomUUID().toString(),preview,LocalDateTime.now().plusHours(2));
         return ApiResponse.success(Map.of("ticket",row.recordKey,"preview",preview));
     }
