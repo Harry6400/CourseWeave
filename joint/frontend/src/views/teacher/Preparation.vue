@@ -12,6 +12,7 @@ import { getMastery,getMasteryDetail,type MasteryDashboard,type MasteryDetail,ty
 import { getResources,type CourseResource } from '../../api/resources'
 import request from '../../api/request'
 import ActivityNotes from '../../components/teaching/ActivityNotes.vue'
+import {focus,type CheckSummary} from '../../components/teaching/checkEvidence'
 import ClassroomChecks from '../../components/teaching/ClassroomChecks.vue'
 import LessonPlanner from '../../components/teaching/LessonPlanner.vue'
 import { get,post,studio,type Evidence,type Lesson,type Row } from '../../api/teaching'
@@ -67,6 +68,8 @@ function edit(row?:Row,n?:MasteryMetric){
   const material=evidence?.resources.find(r=>positions.value[r.id]&&resources.value.some(m=>m.id===r.id))
   const plan=evidence?[
     '2 分钟 · 请学生先独立预测，说明判断依据。',
+    latest.value.get(evidence.node.id)?focus(latest.value.get(evidence.node.id)!):undefined,
+    evidence.node.sharedQuestions?'同题涉及多个知识点，先分开提问。':undefined,
     evidence.questions[0]?.stem?.slice(0,220),
     '4 分钟 · '+(material?material.title+' '+positions.value[material.id]?.location+'，':'')+'逐步展示解法，对照最初的预测。',
     '3 分钟 · 改变一个条件，让学生独立重做。',
@@ -77,8 +80,29 @@ function edit(row?:Row,n?:MasteryMetric){
   dialog.value=true
 }
 function when(s:string){return s.slice(5,10).replace('-',' / ')}
-const metrics=computed(()=>reports.value?.nodes.filter(n=>n.stats.valid).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
-const weak=computed(()=>metrics.value.filter(n=>n.stats.weak&&!n.stats.small))
+const classroom=ref<CheckSummary[]>([])
+const latest=computed(()=>{
+  const found=new Map<number,CheckSummary>()
+  for(const r of classroom.value)if(!found.has(r.preview.nodeId))found.set(r.preview.nodeId,r)
+  return found
+})
+let checkRequest=0
+watch([room,tab],async([id,page])=>{
+  const current=++checkRequest
+  classroom.value=[]
+  if(!id||!['today','evidence'].includes(page))return
+  try{
+    const rows=await get<CheckSummary[]>(studio+'/checks?classId='+id)
+    if(current===checkRequest)classroom.value=rows.sort((a,b)=>b.opened.localeCompare(a.opened))
+  }catch{if(current===checkRequest)problem.value=true}
+},{immediate:true})
+function judgment(n:MasteryMetric){
+  if(n.singleTaskAlert)return '单次失分'
+  if((n.distinctQuestions??2)<n.stats.questionCount)return '重复题号'
+  return n.stats.small?'样本较少':n.stats.weak?'建议补讲':'—'
+}
+const metrics=computed(()=>reports.value?.nodes.filter(n=>n.stats.valid||latest.value.has(n.id)).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
+const weak=computed(()=>metrics.value.filter(n=>n.stats.weak||n.singleTaskAlert))
 const byTime=computed(()=>[...lessons.value].sort((a,b)=>a.lesson.start.localeCompare(b.lesson.start)))
 const upcoming=computed(()=>byTime.value.filter(x=>x.lesson.end>=stamp(new Date())))
 const history=computed(()=>byTime.value.filter(x=>!upcoming.value.includes(x)).reverse())
@@ -182,14 +206,18 @@ async function remove(r:Row){
         </div>
       </section>
       <aside class="card surface-card"><div class="line"><h2>建议补讲</h2><el-button link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
-        <small>已公布的计分考试 · 按知识点得分率</small>
+        <small>课堂练习单列 · 考试按已公布计分题统计</small>
         <div class="pane-items" tabindex="0" aria-label="建议补讲知识点">
+        <button v-for="r in [...latest.values()].slice(0,3)" :key="r.preview.stamp" class="metric" @click="go('checks')">
+          <strong>{{r.preview.node}} · 最近课堂练习</strong>
+          <small>复测答对 {{r.retest.correct}} / {{r.retest.submitted}} 人 · 在班 {{r.enrolled}} 人 · 不计分</small>
+        </button>
         <el-skeleton v-if="!reports&&!problem" :rows="4" animated />
-        <el-empty v-else-if="!weak.length" :image-size="68" :description="metrics.length?'暂无足量证据的薄弱点':'还没有逐题成绩'"/>
+        <el-empty v-else-if="!weak.length" :image-size="68" :description="metrics.some(n=>n.stats.valid)?'考试暂无补讲提醒':'还没有逐题成绩'"/>
         <button v-for="n in weak.slice(0,6)" :key="n.id" class="metric" @click="inspect(n)">
           <span class="line"><strong>{{n.name}}</strong><b>{{fmt(n.stats.rate)}}</b></span>
           <el-progress :percentage="n.stats.rate||0" :show-text="false" color="#16887a" :stroke-width="6"/>
-          <small>{{n.stats.valid}} 人有成绩 · {{n.stats.noData}} 人无数据</small>
+          <small>{{judgment(n)}}{{n.sharedQuestions?' · 多标签题':''}} · {{n.stats.valid}} 人有成绩 · {{n.stats.noData}} 人无数据</small>
         </button>
         </div>
       </aside>
@@ -201,7 +229,8 @@ async function remove(r:Row){
         <el-table-column prop="name" label="知识点" min-width="136"/><el-table-column prop="chapter" label="章节" min-width="150"/>
         <el-table-column label="得分率" min-width="80"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
         <el-table-column prop="stats.valid" label="有效人数" width="88"/><el-table-column prop="stats.noData" label="无数据" width="76"/>
-        <el-table-column label="判断" width="94"><template #default="{row}">{{row.stats.small?'样本较少':row.stats.weak?'建议补讲':'—'}}</template></el-table-column>
+        <el-table-column label="考试依据" min-width="130"><template #default="{row}">{{judgment(row)}}{{row.sharedQuestions?' · 多标签题':''}}</template></el-table-column>
+        <el-table-column label="最近课堂复测（对/答）" min-width="166"><template #default="{row}">{{latest.has(row.id)?latest.get(row.id)?.retest.correct+' / '+latest.get(row.id)?.retest.submitted:'—'}}</template></el-table-column>
         <el-table-column width="96"><template #default="{row}"><el-button link type="primary" @click.stop="inspect(row)">查看依据</el-button></template></el-table-column>
       </el-table>
     </section>
@@ -209,7 +238,14 @@ async function remove(r:Row){
     <el-drawer v-model="popup" :title="detail?.node.name" size="min(500px,95vw)" append-to-body>
       <div v-if="detail" class="proof">
         <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
-        <el-alert v-if="detail.node.stats.small" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
+        <el-alert v-if="detail.node.stats.valid" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
+        <article v-for="r in classroom.filter(c=>c.preview.nodeId===detail?.node.id).slice(0,1)" :key="r.preview.stamp">
+          <h3>最近课堂练习 · 不计分，不随考试筛选</h3>
+          <p>{{r.preview.title}} · {{r.opened.slice(0,10)}} · 在班 {{r.enrolled}} 人</p>
+          <p>首答正确 {{r.first.correct}} / {{r.first.submitted}} 人 · 复测正确 {{r.retest.correct}} / {{r.retest.submitted}} 人</p>
+          <p>{{focus(r)}}</p>
+          <el-button link type="primary" @click="popup=false;go('checks')">查看分组与讲评</el-button>
+        </article>
         <p>{{detail.description}}</p><h3>考核依据</h3>
         <article v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId"><small>{{q.task}} · {{fmt(q.stats.rate)}}</small><QuestionPreview :stem="q.stem" /></article>
         <p v-if="!detail.questions.length">暂无可展示的题目证据</p>

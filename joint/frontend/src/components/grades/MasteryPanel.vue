@@ -255,7 +255,7 @@ useListTable(page, sorted)
             <el-table-column label="知识点 / 章节" min-width="160">
               <template #default="{row}">
                 <button class="topic-name" @click="show(row.id)">{{ row.name }}</button>
-                <span class="sub">{{ row.chapter }}</span>
+                <span class="sub">{{ row.chapter }}{{row.sharedQuestions?' · 多标签题':''}}{{row.distinctQuestions<row.stats.questionCount?' · 重复题号':''}}</span>
               </template>
             </el-table-column>
             <el-table-column label="题数 / 考核" width="94" align="right">
@@ -265,7 +265,7 @@ useListTable(page, sorted)
               <template #default="{row}">{{ row.stats.valid }} / {{ row.stats.total }} <span class="sub">{{ percentage(row.stats.coverage) }}</span></template>
             </el-table-column>
             <el-table-column :label="individual?'个人掌握度':'平均掌握度'" width="98" align="right">
-              <template #default="{row}"><b>{{ percentage(row.stats.average) }}</b><span class="sub" v-if="row.stats.small">样本较少</span></template>
+              <template #default="{row}"><b>{{ percentage(row.stats.average) }}</b><span class="sub" v-if="row.stats.small">{{row.singleTaskAlert?'单次失分':'样本较少'}}</span></template>
             </el-table-column>
             <el-table-column :label="individual?'得分 / 满分':'整体得分率'" width="98" align="right">
               <template #default="{row}">{{ individual?(row.stats.valid?row.stats.score+' / '+row.stats.full:'—'):percentage(row.stats.rate) }}</template>

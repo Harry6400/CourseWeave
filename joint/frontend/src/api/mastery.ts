@@ -10,6 +10,7 @@ export interface MasteryStats {
   fluent:number; good:number; basic:number; weakCount:number; small:boolean; weak:boolean; level:MasteryLevel
 }
 export interface MasteryMetric {
+  singleTaskAlert?:boolean; distinctQuestions?:number; sharedQuestions?:number; sameEvidence?:string[]
   id:number; name:string; chapterId:number; chapter:string; code?:string; linked:number; stats:MasteryStats; advice:string
 }
 export interface MasteryDashboard {

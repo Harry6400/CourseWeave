@@ -48,7 +48,12 @@ public class KnowledgeMasteryService {
     public record Student(Long id, String name, String number) {}
     public record Assessment(Long id, String title) {}
     public record Metric(long id, String name, long chapterId, String chapter, String code, int linked,
-                         Statistics stats, String advice) {}
+                         Statistics stats, String advice, boolean singleTaskAlert, int distinctQuestions,
+                         int sharedQuestions, List<String> sameEvidence) {
+        public Metric(long id,String name,long chapterId,String chapter,String code,int linked,Statistics stats,String advice){
+            this(id,name,chapterId,chapter,code,linked,stats,advice,false,stats.questionCount(),0,List.of());
+        }
+    }
     public record Edge(Long id, Long sourceNodeId, Long targetNodeId, String relationType) {}
     public record Dashboard(Long classId, String className, Long courseId, boolean individual, List<Student> students,
                             List<Assessment> tasks, List<Metric> chapters, List<Metric> nodes, List<Edge> edges,
@@ -79,6 +84,8 @@ public class KnowledgeMasteryService {
         final Map<Long,LearningTask> exams = new LinkedHashMap<>();
         final Map<Long,Bucket> perNode = new LinkedHashMap<>(), perChapter = new LinkedHashMap<>();
         final Map<Key,Bucket> perQuestion = new LinkedHashMap<>();
+        final Map<Long,Set<Key>> tested=new HashMap<>();
+        final Set<Key> shared=new HashSet<>();
         final Map<Key,String> stems = new LinkedHashMap<>();
         final Map<Long,Integer> links = new HashMap<>();
         final List<Answer> answers = new ArrayList<>();
@@ -98,8 +105,17 @@ public class KnowledgeMasteryService {
             var bucket = (chapter ? perChapter : perNode).get(id);
             var s = bucket.summary(roster.size(), individual);
             String name = chapter ? heading.getTitle() : topic.getNodeName();
+            var keys=tested.getOrDefault(id,Set.of());
+            int distinct=chapter?s.questionCount():(int)keys.stream().map(Key::questionId).distinct().count();
+            int sharedCount=chapter?0:(int)keys.stream().filter(shared::contains).count();
+            var peers=sharedCount==0?List.<String>of():tested.entrySet().stream()
+                .filter(e->e.getKey()!=id && keys.equals(e.getValue()))
+                .map(e->topics.get(e.getKey()).getNodeName()).sorted().toList();
+            boolean alert=!individual && !chapter && s.taskCount()==1 && s.valid()>=3 && s.valid()*2>=s.total()
+                && s.rate()!=null && s.rate().compareTo(BigDecimal.valueOf(60))<0;
             String advice;
             if (s.valid() == 0) advice = "暂无有效作答记录";
+            else if (alert) advice="单次失分提醒，覆盖 "+s.valid()+"/"+s.total()+" 人。请用新题核对，不能据此判断长期掌握。";
             else if (s.small()) advice = "仅有 " + s.taskCount() + " 次考核、" + s.valid() + " 人的记录，样本较少。";
             else if (individual && s.weak()) advice = name + " 共 " + s.questionCount() + " 题，得分 "
                     + s.score().stripTrailingZeros().toPlainString() + "/" + s.full().stripTrailingZeros().toPlainString()
@@ -107,8 +123,10 @@ public class KnowledgeMasteryService {
             else if (individual) advice = "已考查 " + s.questionCount() + " 道题。";
             else advice = "有 " + s.weakCount() + " 人掌握度低于 60%，有效样本 " + s.valid() + " 人。"
                         + (s.weak() ? "建议结合失分题目安排针对性练习。" : "");
+            if(distinct<s.questionCount())advice+=" 共 "+s.questionCount()+" 题次，按题号去重为 "+distinct+" 题，重复作答不等于独立新题。";
+            if(sharedCount>0)advice+=" "+sharedCount+" 题次关联多个知识点。"+(peers.isEmpty()?"":"与「"+String.join("、",peers)+"」考题完全相同。")+"请用单点题区分错因。";
             return new Metric(id, name, heading.getId(), heading.getTitle(),
-                    chapter ? heading.getCode() : topic.getNodeCode(), chapter ? 0 : links.getOrDefault(id,0),s,advice);
+                    chapter ? heading.getCode() : topic.getNodeCode(), chapter ? 0 : links.getOrDefault(id,0),s,advice,alert,distinct,sharedCount,peers);
         }
 
         List<Metric> metrics(boolean chapter) {
@@ -140,6 +158,8 @@ public class KnowledgeMasteryService {
             }
             // Each node receives the full evidence. Chapter buckets independently deduplicate by (task, question).
             for (var id : new LinkedHashSet<>(ids)) if (topics.containsKey(id)) {
+                tested.computeIfAbsent(id,k->new LinkedHashSet<>()).add(key);
+                if(ids.stream().distinct().count()>1)shared.add(key);
                 perNode.get(id).add(value);
                 perChapter.get(chapterOf.get(id)).add(value);
             }
