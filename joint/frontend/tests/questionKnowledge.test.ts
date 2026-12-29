@@ -12,7 +12,7 @@ import { clearKnowledge } from '../src/stores/knowledgeHub'
 const request = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 const route = vi.hoisted(() => ({ query: { knowledgeNodeId: '14' } }))
 vi.mock('../src/api/request', () => ({ default: request }))
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({ onBeforeRouteLeave: vi.fn(), useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@wangeditor/editor-for-vue', () => ({ Editor: { template: '<div />' }, Toolbar: { template: '<div />' } }))
 enableAutoUnmount(afterEach)
 
@@ -154,8 +154,11 @@ it('requires a real knowledge selection for a new question inside a manually com
   await flushPromises()
   expect(request.get).toHaveBeenCalledWith('/api/questions/132')
   expect(page.find('[data-question-id="132"].basket-row').exists()).toBe(true)
+  const unload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  expect(unload()).toBe(true)
   await button('保存草稿').trigger('click')
   await flushPromises()
+  expect(unload()).toBe(false)
   expect(request.post).toHaveBeenCalledWith('/api/questions', expect.objectContaining({ knowledgeNodeIds: [14, 28] }))
   expect(request.post).toHaveBeenCalledWith('/api/papers', expect.objectContaining({
     questions: [expect.objectContaining({ id: 132, updatedAt: '2026-01-01T08:00:00' })],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import TeachingAi from '../../components/teacher/TeachingAi.vue'
 import { portable } from '../../stores/portable'
-import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { teaching, semesters, semesterClasses, refreshTeaching, selectScope } from '../../stores/teaching'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../../stores/user'
@@ -10,17 +10,16 @@ import { getConversations } from '../../api/messages'
 const menuItems = [
   { label: '工作台', icon: 'desktop', path: '/teacher/workbench' },
   { label: '备课中心', icon: 'book', path: '/teacher/assistant' },
-  { label: '课程建设', icon: 'book', path: '/teacher/courses' },
-  { label: '班级管理', icon: 'building', path: '/teacher/classes' },
-  { label: '学生管理', icon: 'users', path: '/teacher/students' },
+  { label: '知识图谱', icon: 'nodes', path: '/teacher/knowledge-graph' },
   { label: '教学资源', icon: 'folder', path: '/teacher/resources' },
   { label: '任务中心', icon: 'clipboard', path: '/teacher/tasks' },
   { label: '题库组卷', icon: 'exam', path: '/teacher/exams' },
-  { label: '知识图谱', icon: 'nodes', path: '/teacher/knowledge-graph' },
-  { label: '视频学习', icon: 'chart', path: '/teacher/video-study' },
   { label: '成绩分析', icon: 'chart', path: '/teacher/grades' },
   { label: '互动答疑', icon: 'qa', path: '/teacher/qa' },
-  { label: '个人中心', icon: 'profile', path: '/teacher/profile' },
+  { label: '视频学习', icon: 'chart', path: '/teacher/video-study' },
+  { label: '课程建设', icon: 'book', path: '/teacher/courses' },
+  { label: '班级管理', icon: 'building', path: '/teacher/classes' },
+  { label: '学生管理', icon: 'users', path: '/teacher/students' },
 ]
 
 const router = useRouter()
@@ -46,6 +45,8 @@ const loadMessageBadge = async () => {
   }
 }
 
+const scopeGuard = ref<(() => Promise<boolean>) | null>(null)
+provide('teacherScopeGuard', scopeGuard)
 const ready = ref(false)
 const failed = ref(false)
 function scopeName(c: {className:string;semester:string}){
@@ -72,16 +73,19 @@ async function setupScope() {
 }
 function applyLinkedScope() {
   const id = Number(route.query.classId)
-  if (!['/teacher/grades','/teacher/video-study','/teacher/assistant','/teacher/tasks','/teacher/students','/teacher/resources'].includes(route.path) || !id || !userStore.state.user) return
+  if (!['/teacher/workbench','/teacher/grades','/teacher/video-study','/teacher/assistant','/teacher/tasks','/teacher/students','/teacher/resources'].includes(route.path) || !id || !userStore.state.user) return
   const target = teaching.classes.find(c=>c.id===id)
   if (target && (!preparing.value || target.status==='OPEN')) selectScope(userStore.state.user.id, target.semester, target.id)
 }
 async function switchScope(semester: string, id: number | null) {
   const user = userStore.state.user
   if (!user) return
+  if (scopeGuard.value && !await scopeGuard.value()) return
   if (route.path.endsWith('/submissions')) {
     if (await router.replace('/teacher/tasks')) return
-  } else if (route.query.classId && route.path!=='/teacher/grades') await router.replace({path:route.path,query:{...route.query,classId:undefined}})
+  } else if (route.query.classId && route.path!=='/teacher/grades') {
+    if (await router.replace({path:route.path,query:{...route.query,classId:undefined,lesson:undefined}})) return
+  }
   if (route.path === '/teacher/grades') await router.replace({path:route.path,query:{tab:route.query.tab}})
   selectScope(user.id, semester || '', id || null)
 }
@@ -101,7 +105,7 @@ const activeMenu = computed(() => {
 const isUserMenuOpen = ref(false)
 const compactScreen = window.matchMedia?.('(max-width: 960px)')
 const isSidebarCollapsed = ref(compactScreen?.matches ?? false)
-function resizeSidebar(event: MediaQueryListEvent) { isSidebarCollapsed.value = event.matches }
+function resizeSidebar(event: MediaQueryListEvent) { compact.value = isSidebarCollapsed.value = event.matches }
 onMounted(() => compactScreen?.addEventListener?.('change',resizeSidebar))
 onUnmounted(() => compactScreen?.removeEventListener?.('change',resizeSidebar))
 const toastMessage = ref('')
@@ -117,7 +121,32 @@ const showToast = (message: string) => {
 
 provide('showTeacherToast', showToast)
 
+const navToggle = ref<HTMLButtonElement>()
+const compact = ref(compactScreen?.matches ?? false)
+function dismissNavigation(restore = false) {
+  if (!compact.value || isSidebarCollapsed.value) return
+  isSidebarCollapsed.value = true
+  if (restore) void nextTick(() => navToggle.value?.focus())
+}
+function escapeMenu(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    dismissNavigation(true)
+    isUserMenuOpen.value = false
+  }
+}
+function outsideMenu(event: MouseEvent) {
+  if (!(event.target as Element)?.closest?.('.user-menu-wrapper')) isUserMenuOpen.value = false
+}
+onMounted(() => {
+  document.addEventListener('keydown',escapeMenu)
+  document.addEventListener('click',outsideMenu)
+})
+onUnmounted(() => {
+  document.removeEventListener('keydown',escapeMenu)
+  document.removeEventListener('click',outsideMenu)
+})
 const selectMenu = (item: (typeof menuItems)[number]) => {
+  dismissNavigation(true)
   if (route.path !== item.path) {
     router.push(item.path)
   }
@@ -150,12 +179,12 @@ const toggleSidebar = () => {
   <main class="teacher-admin-layout">
     <aside class="teacher-sidebar" :class="{ collapsed: isSidebarCollapsed }">
       <div class="sidebar-header">
-        <a class="brand" href="/teacher" aria-label="文枢">
+        <router-link class="brand" to="/teacher" @click="dismissNavigation()" aria-label="文枢">
           <img :src="'/favicon.svg'" width="28" height="28" alt="" />
           <span class="brand-text">文枢</span>
-        </a>
+        </router-link>
         
-        <button class="collapse-toggle" type="button" :aria-label="isSidebarCollapsed ? '展开导航' : '收起导航'"
+        <button ref="navToggle" class="collapse-toggle" type="button" :aria-label="isSidebarCollapsed ? '展开导航' : '收起导航'"
           :aria-expanded="!isSidebarCollapsed" @click="toggleSidebar">
           <svg viewBox="0 0 24 24" :class="{ 'is-flipped': isSidebarCollapsed }">
             <path d="M4 6h16M4 12h10M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -180,6 +209,9 @@ const toggleSidebar = () => {
               <svg v-if="item.icon === 'desktop'" viewBox="0 0 24 24">
                 <rect x="4" y="5" width="16" height="11" rx="2" />
                 <path d="M9 20h6M12 16v4" />
+              </svg>
+              <svg v-else-if="item.path === '/teacher/assistant'" viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15l2 2 5-4"/>
               </svg>
               <svg v-else-if="item.icon === 'book'" viewBox="0 0 24 24">
                 <path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v16H7.5A2.5 2.5 0 0 0 5 21.5Z" />
@@ -238,7 +270,8 @@ const toggleSidebar = () => {
       </nav>
     </aside>
 
-    <section class="workspace-shell">
+    <button v-if="compact && !isSidebarCollapsed" class="nav-shade" aria-label="关闭侧栏" @click="dismissNavigation(true)"/>
+    <section class="workspace-shell" :inert="compact && !isSidebarCollapsed">
       <header class="teacher-topbar">
         <div v-if="ready" class="scope-bar" :class="{ 'course-only': coursePage }">
           <strong>{{ teaching.course?.courseName }}</strong>
@@ -298,17 +331,7 @@ const toggleSidebar = () => {
   </main>
 </template>
 
-<style scoped src="../navigation.css">@media (max-width: 960px) {
-  .teacher-topbar { padding: 0 14px; gap: 10px }
-  .scope-bar, .topbar-actions { gap: 8px }
-  .workspace-body > :deep(.sc-page) { padding: 16px }
-}
-@media (max-width: 720px) {
-  .teacher-topbar { flex-wrap: wrap-reverse; flex-basis: auto; height: auto; padding: 10px }
-  .scope-bar { flex: 1 1 100% }
-  .scope-bar .el-select { flex: 1; min-width: 0; max-width: none }
-}
-</style>
+<style scoped src="../navigation.css"></style>
 <style scoped>
 .scope-bar { min-width:0;display:flex;align-items:center;gap:12px;margin-right:auto;color:#54666b;font-size:14px; }
 .scope-bar strong { color:#1f3339; font-size:16px;margin-right:12px }
@@ -561,5 +584,19 @@ const toggleSidebar = () => {
   .scope-bar { flex: 1 1 100% }
   .scope-bar .el-select { flex: 1; min-width: 0; max-width: none }
 }
-</style>
 
+.nav-item:nth-child(5),.nav-item:nth-child(10){margin-top:13px}
+.nav-item:nth-child(5)::before,.nav-item:nth-child(10)::before{content:'';position:absolute;top:-7px;left:10px;right:10px;border-top:1px solid #e5ecec}
+.nav-item:focus-visible,.collapse-toggle:focus-visible,.user-entry:focus-visible{outline:2px solid #087769;outline-offset:-2px}
+@media (max-width:960px) {
+  .teacher-sidebar{position:absolute;inset:0 auto 0 0;height:100%;z-index:20}
+  .workspace-shell{margin-left:56px}
+  .teacher-sidebar.collapsed{width:56px}
+  .nav-shade{position:absolute;inset:0;background:rgb(14 39 42 / 24%);border:none;z-index:19}
+}
+@media (max-width:600px) {
+  .teacher-admin-layout,.workspace-shell{height:100dvh}
+  .workspace-body > :deep(.sc-page){padding:12px 10px}
+  .scope-bar strong{font-size:14px}
+}
+</style>

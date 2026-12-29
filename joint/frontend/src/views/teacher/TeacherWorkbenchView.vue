@@ -2,20 +2,27 @@
 import { useListTable } from '../../composables/useListTable'
 import { computed, onMounted, ref } from 'vue'
 import { ArrowDown, Plus } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getDashboardOverview, type DashboardOverview } from '../../api/teacherDashboard'
 import { teaching } from '../../stores/teaching'
 
 const router = useRouter()
+const route = useRoute()
 const dashboard = ref<DashboardOverview>()
 const failed = ref(false)
-const page = ref(1)
-const filter = ref('')
+const page = ref(Math.max(1, Number.parseInt(String(route.query.page)) || 1))
+const filter = ref(['待批改','待发布'].includes(String(route.query.filter)) ? String(route.query.filter) : '')
+function submissions(id:number) {
+  void router.push({path:'/teacher/tasks/'+id+'/submissions',query:{
+    fromWorkbench:'1',filter:filter.value || undefined,page:page.value,classId:teaching.classId || undefined,
+  }})
+}
 const filtered = computed(() => (dashboard.value?.recentTasks || []).filter(t => !filter.value || t.status === filter.value))
 async function load() {
   failed.value = false
   try {
     dashboard.value = (await getDashboardOverview({classId:teaching.classId || undefined, semester:teaching.semester || undefined})).data
+    page.value = Math.min(page.value, Math.max(1,Math.ceil(filtered.value.length/8)))
   } catch { failed.value = true }
 }
 onMounted(load)
@@ -83,7 +90,7 @@ useListTable(page, filtered)
           <el-table-column label="提交人数" width="100"><template #default="{row}">{{row.submitted}} / {{row.total}}</template></el-table-column>
           <el-table-column label="提交率" min-width="120"><template #default="{row}"><el-progress v-if="row.rate!==null" :percentage="row.rate" :stroke-width="6" color="#128577"/><span v-else>暂无成员</span></template></el-table-column>
           <el-table-column prop="status" label="状态" width="88"/>
-          <el-table-column width="96" label="操作" fixed="right"><template #default="{row}"><el-button link type="primary" @click="router.push('/teacher/tasks/'+row.id+'/submissions')">查看提交</el-button></template></el-table-column>
+          <el-table-column width="96" label="操作" fixed="right"><template #default="{row}"><el-button link type="primary" @click="submissions(row.id)">查看提交</el-button></template></el-table-column>
         </el-table>
         <el-pagination v-if="filtered.length>8" v-model:current-page="page" :total="filtered.length" :page-size="8" layout="total, prev, pager, next" />
       </section>

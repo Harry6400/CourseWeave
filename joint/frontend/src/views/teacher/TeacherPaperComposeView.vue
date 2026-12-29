@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, inject, onMounted, onUnmounted, reactive, ref, type Ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ArrowDown } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PaperComposeNav from '../../components/teacher/PaperComposeNav.vue'
 import PaperBasket from '../../components/teacher/PaperBasket.vue'
 import PaperRulesForm from '../../components/teacher/PaperRulesForm.vue'
@@ -49,6 +49,29 @@ const canFinish = computed(() => !disabled.value && (!auto || (!checking.value &
 const display = computed(() => completed.value?.questions.map(q => paperRow(q, q.questionScore)) ?? rows.value)
 const picked = computed(() => rows.value.map(q => q.id))
 const source = Number(route.query.paperId)
+const savedState = ref('')
+const currentState = computed(() => JSON.stringify([form, entries(rows.value), auto ? rule.value : null]))
+const dirty = computed(() => loaded.value && !completed.value && currentState.value !== savedState.value)
+const scopeGuard = inject<Ref<(() => Promise<boolean>) | null> | null>('teacherScopeGuard',null)
+async function confirmLeave() {
+  if (saving.value) { notify('正在保存试卷，请稍候。'); return false }
+  if (!dirty.value) return true
+  return ElMessageBox.confirm('离开后将丢失本次调整的试题、顺序和分值。可以先保存草稿。','试卷尚未保存',{
+    confirmButtonText:'放弃修改',cancelButtonText:'继续组卷',closeOnClickModal:false,
+  }).then(()=>true,()=>false)
+}
+function beforeUnload(e:BeforeUnloadEvent) {
+  if (dirty.value) { e.preventDefault();e.returnValue='' }
+}
+onBeforeRouteLeave(confirmLeave)
+onMounted(() => {
+  if (scopeGuard) scopeGuard.value=confirmLeave
+  window.addEventListener('beforeunload',beforeUnload)
+})
+onUnmounted(() => {
+  if (scopeGuard?.value===confirmLeave) scopeGuard.value=null
+  window.removeEventListener('beforeunload',beforeUnload)
+})
 function add(questions: QuestionDto[]) {
   const duplicate = questions.filter(q => picked.value.includes(q.id))
   if (duplicate.length) notify('已在试题篮中的题目不会重复加入。')
@@ -90,7 +113,8 @@ async function load() {
     bank.value = questions
     papers.value = library.data
     if (source) restore(papers.value.find(row => row.id === source))
-    else if (route.query.ids && !auto) {
+    savedState.value = currentState.value
+    if (!source && route.query.ids && !auto) {
       const ids = String(route.query.ids).split(',').map(Number)
       const resolved = ids.flatMap(id => byId.value.get(id) ?? [])
       if (resolved.length !== ids.length) throw new Error('所选题目已变化，请返回题库重新选择。')
@@ -125,12 +149,14 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
     questions: entries(rows.value), revision:revision.value,
     rule: auto ? { ...rule.value, action:'VALIDATE', questions:undefined, replaceId:undefined } : undefined,
   }
+  const submitting = currentState.value
   saving.value = true
   try {
     const { data } = draftId.value ? await updatePaper(draftId.value, payload) : await createPaper(payload)
     if (!data?.id) { notify('无法确认保存结果，请到试卷管理核对。'); return }
     draftId.value = data.id
     revision.value = data.revision
+    savedState.value = submitting
     if (status === 'DRAFT') {
       ElMessage.success('草稿已保存')
       await router.replace?.({ query:{ paperId:data.id } })

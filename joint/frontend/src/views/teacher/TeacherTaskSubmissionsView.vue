@@ -704,7 +704,15 @@ watch(filteredSubmissions, (students) => {
 
 onMounted(loadTaskPage)
 
-const goBack = () => route.query.fromGrades ? router.back() : router.push('/teacher/tasks')
+const returnLabel = computed(() => route.query.fromGrades ? '返回成绩管理' : route.query.fromWorkbench ? '返回工作台' : '返回任务中心')
+function goBack() {
+  if (route.query.fromGrades) return router.back()
+  if (route.query.fromWorkbench) {
+    const { filter, page, classId } = route.query
+    return router.push({ path:'/teacher/workbench', query:{filter,page,classId} })
+  }
+  return router.push('/teacher/tasks')
+}
 const handleSearch = () => showTeacherToast?.('学生提交筛选已更新')
 const handleReset = () => {
   searchKeyword.value = ''
@@ -774,7 +782,7 @@ const saveSubmissionScore = async () => {
 <template>
   <div v-if="taskContext" class="submission-page">
     <div class="submission-topbar">
-      <el-button text :icon="ArrowLeft" @click="goBack">{{ route.query.fromGrades ? '返回成绩管理' : '返回任务中心' }}</el-button>
+      <el-button text :icon="ArrowLeft" @click="goBack">{{ returnLabel }}</el-button>
       <span></span>
       <div><strong>{{ task.title }}</strong><em>{{ typeLabels[task.type] }} · {{ task.taskStatus }}</em></div>
       <ReviewBatch v-if="['homework','exam'].includes(task.type)" :key="task.id" :tid="task.id" :room="task.classId" :topics="task.knowledgeIds" :editable="canGrade" @pick="pickWork"/>
@@ -956,7 +964,7 @@ const saveSubmissionScore = async () => {
   </div>
   <section v-else v-loading="loading" class="submission-empty">
     <el-empty v-if="!loading" description="任务不可用或不在当前教学班范围内">
-      <el-button @click="goBack">{{ route.query.fromGrades ? '返回成绩管理' : '返回任务中心' }}</el-button>
+      <el-button @click="goBack">{{ returnLabel }}</el-button>
       <el-button type="primary" @click="loadTaskPage">重新加载</el-button>
     </el-empty>
   </section>

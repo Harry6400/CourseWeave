@@ -260,6 +260,8 @@ onBeforeUnmount(() => {
   <div class="knowledge-page sc-page" :class="{ expanded }">
     <header class="sc-head">
       <div class="sc-tools">
+        <el-button v-if="route.query.from==='lesson'" link type="primary"
+          @click="router.push({path:'/teacher/assistant',query:{tab:'today',classId:route.query.classId}})">← 返回教学日程</el-button>
         <h1>知识图谱</h1>
         <div class="view-switch">
           <button :aria-pressed="!masteryMode&&mode === 'graph'" @click="masteryMode=false; switchMode('graph')"><el-icon><Share /></el-icon>图谱</button>

@@ -11,7 +11,7 @@ interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;
 interface Preview {stamp:string;draft:Draft;node:string;title:string;sourceTask:string;first:Exercise;retest:Exercise;distinguishable:boolean}
 interface Count {submitted:number;correct:number;unsure:number}
 interface Report {preview:Preview;opened:string;closed?:string;enrolled:number;first:Count;support:Count;retest:Count;recovered:number;missedAgain:number;alternativeAnswers:number;examples:number;unanswered:number;feedback?:string}
-const props=defineProps<{room:number;rows:Row[]}>()
+const props=defineProps<{room:number;rows:Row[];initialLesson?:string}>()
 const api=studio+'/checks'
 const templates={
  JOIN:{title:'左连接行数',first:'1, 0, 2',retest:'0, 3, 0, 1',label:'右表匹配次数'},
@@ -19,7 +19,7 @@ const templates={
  UNIQUE:{title:'集合去重',first:'1, 2, 1',retest:'4, 4, 1, 3',label:'列表元素'}
 }
 const reports=ref<Report[]>([]),tasks=ref<LearningTask[]>([]),busy=ref(false),failed=ref(false)
-const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>('JOIN')
+const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>()
 const first=ref(''),retest=ref(''),preview=ref<Preview>()
 const lessons=computed(()=>props.rows.filter(r=>r.lesson.nodeId))
 const lesson=computed(()=>lessons.value.find(r=>r.key===key.value)?.lesson)
@@ -28,13 +28,30 @@ const sources=computed(()=>tasks.value.filter(t=>{
   catch{return false}
 }))
 const stages={first:'首次作答',support:'提示后作答',retest:'独立复测'} as const
-function resetNumbers(){first.value=templates[type.value].first;retest.value=templates[type.value].retest}
-function start(){
-  key.value=lessons.value[0]?.key||''
-  taskId.value=undefined;preview.value=undefined;editing.value=true
+function resetNumbers(){
+  const preset=type.value && templates[type.value]
+  first.value=preset?.first??''
+  retest.value=preset?.retest??''
+}
+function resetExercise(){
+  taskId.value=undefined
+  preview.value=undefined
+  const title=lesson.value?.title??''
+  type.value=/左连接|表合并|连接键|left join/i.test(title)?'JOIN'
+    :/求和|累加/.test(title)?'SUM':/去重/.test(title)?'UNIQUE':undefined
   resetNumbers()
 }
-watch(key,()=>{taskId.value=undefined})
+function start(){
+  const selected=lessons.value.find(r=>r.key===props.initialLesson)
+  key.value=selected?.key||lessons.value[0]?.key||''
+  resetExercise()
+  editing.value=true
+}
+// Only open an editor for a lesson actually loaded in this class. No exercise is published here.
+watch([()=>props.initialLesson,lessons],([id,list])=>{
+  if(id && list.some(r=>r.key===id)) start()
+},{immediate:true})
+watch(key,resetExercise)
 watch(type,resetNumbers)
 watch([key,type,first,retest,taskId],()=>{preview.value=undefined},{flush:'sync'})
 async function load(){
@@ -54,7 +71,8 @@ function numbers(text:string){
 }
 async function verify(){
   const a=numbers(first.value),b=numbers(retest.value)
-  if(!lesson.value || !a.length || !b.length)return ElMessage.warning('请选择课次，每组填入 2 至 8 个用逗号分隔的整数')
+  if(!type.value)return ElMessage.warning('请选择适合本课的验题类型')
+  if(!lesson.value || [a,b].some(v=>v.length<2||v.length>8))return ElMessage.warning('请选择课次，每组填入 2 至 8 个用逗号分隔的整数')
   busy.value=true
   try{
     preview.value=await post<Preview>(api+'/preview',{classId:props.room,lessonKey:key.value,revision:lesson.value.revision,
@@ -139,10 +157,13 @@ async function close(r:Report){
             <el-option v-for="t in sources" :key="t.id" :value="t.id" :label="t.taskTitle+' · #'+t.id"/>
           </el-select></el-form-item>
           <el-form-item class="full" label="反例验题类型"><el-radio-group v-model="type"><el-radio-button v-for="(tpl,k) in templates" :key="k" :value="k">{{tpl.title}}</el-radio-button></el-radio-group></el-form-item>
+          <template v-if="type">
           <el-form-item :label="'首题 · '+templates[type].label"><el-input v-model="first" maxlength="60" aria-label="首题数据"/></el-form-item>
           <el-form-item :label="'独立复测 · '+templates[type].label"><el-input v-model="retest" maxlength="60" aria-label="复测数据"/></el-form-item>
+          </template>
         </el-form>
-        <p v-if="!preview">每组填入 2 至 8 个整数，以逗号分隔。检查两组数据能否区分正确方法和常见误解。</p>
+        <p v-if="!type">请选择适合本课的验题类型。验题后仍需手动开放练习。</p>
+        <p v-else-if="!preview">每组填入 2 至 8 个整数，以逗号分隔。检查两组数据能否区分正确方法和常见误解。</p>
         <template v-else>
           <el-alert :closable="false" show-icon :type="preview.distinguishable?'success':'warning'"
             :title="preview.distinguishable?'两题均能区分常见误解，且复测答案已变化。':'正确方法和误解得出相同结果，或两题答案相同。请更换数据。'"/>
@@ -160,7 +181,7 @@ async function close(r:Report){
       </div>
       <template #footer>
         <el-button :disabled="busy" @click="editing=false">取消</el-button>
-        <el-button v-if="!preview" type="primary" :loading="busy" @click="verify">反例验题</el-button>
+        <el-button v-if="!preview" type="primary" :disabled="!type" :loading="busy" @click="verify">反例验题</el-button>
         <el-button v-else type="primary" :loading="busy" :disabled="!preview.distinguishable || reports.some(r=>r.preview.stamp===preview?.stamp)" @click="publish">
           {{reports.some(r=>r.preview.stamp===preview?.stamp)?'该练习已发起':'向本班开放练习'}}
         </el-button>
