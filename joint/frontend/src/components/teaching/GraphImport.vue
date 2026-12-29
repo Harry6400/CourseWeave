@@ -26,7 +26,7 @@ async function choose(f:{raw?:File}){
     report.value=info
     engine.value=info.courseConfigured || info.difyConfigured?'course':'rules'
     focus.value=''
-    chapter.value=confirmed.value.find(n=>n.id===info.matches[0]?.id)?.catalogNodeId??undefined
+    chapter.value=undefined
   }finally{busy.value=false}
 }
 async function extract(){
@@ -37,6 +37,10 @@ async function extract(){
   try{
     const result=await post<Preview>(studio+'/preview',data)
     ticket.value=result.ticket;method.value=ai.value?'AI 提取':'本地提取';omitted.value=result.preview.omitted
+    // 首个命中可能只是示例末尾的 print，不能用它替整批新点选章。
+    const reused=new Set(result.preview.nodes.map(n=>n.reuse).filter(Boolean))
+    const chapters=new Set(confirmed.value.filter(n=>reused.has(n.id)).map(n=>n.catalogNodeId))
+    chapter.value=chapters.size===1?[...chapters][0]??undefined:undefined
     picks.value=result.preview.nodes.map(n=>({...n,use:true,existingId:n.reuse,chapterId:chapter.value}))
     links.value=result.preview.edges
     document.querySelector('.cw-import .el-dialog__body')?.scrollTo(0,0)
@@ -98,6 +102,7 @@ async function save(){
         <div class="spread"><div><b>{{file?.name}}</b><div class="source-label">{{method}} · 第 {{batch+1}} 批 · 选中 {{chosen.length}} / {{picks.length}} 个知识点</div></div><el-select v-model="chapter" placeholder="统一设置新增点的章节" filterable style="width:265px">
           <el-option v-for="c in catalog" :key="c.id" :label="c.title" :value="c.id"/>
         </el-select></div>
+        <small v-if="chosen.some(n=>!n.existingId&&!n.chapterId)">请为新增知识点选择章节。命中多个章节或没有章节依据时不自动分配。</small>
         <el-alert v-if="omitted" type="warning" :closable="false" :title="omitted+' 项未在原文中找到，已排除'"/>
         <article v-for="n in picks" :key="n.code">
           <div class="line">
