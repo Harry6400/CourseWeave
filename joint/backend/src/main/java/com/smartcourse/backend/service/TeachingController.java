@@ -28,7 +28,7 @@ public class TeachingController {
         var snap=ws.snapshot();
         return ApiResponse.success(Map.of("localModel",false,"courseConfigured",extraction.courseConfigured(),"difyConfigured",extraction.difyConfigured(),"version",snap.version(),
             "batches",split(parts).stream().map(b->Map.of("first",b.get(0).location(),"last",b.get(b.size()-1).location(),
-                "excerpt",excerpt(b.get(0),"").text())).toList(),"matches",matches(parts,snap.nodes())));
+                "excerpt",excerpt(b.get(0),"").text())).toList(),"matches",matches(parts,snap.nodes(),String.valueOf(file.getOriginalFilename()))));
     }
     @PostMapping(value="/preview", consumes="multipart/form-data")
     public ApiResponse<?> preview(@RequestParam MultipartFile file,@RequestParam(defaultValue="0") int batch,

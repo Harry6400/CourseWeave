@@ -107,7 +107,20 @@ class LessonExtraction {
         Map.entry("break与continue","(?:break|continue)(?![a-z0-9_])"),
         Map.entry("循环中的累加器","[a-z_]\\w{0,60} *[+] *="),
         Map.entry("文件打开与关闭","open *[(]"),
-        Map.entry("集合去重","set *[(]"),
+        Map.entry("列表推导式","\\[[^]\\n]{1,96} +for +[^]\\n]{1,64} +in +"),
+        Map.entry("字典遍历","(?:items|keys|values) *[(] *[)]"),
+        Map.entry("变量作用域","(?:global|nonlocal) +[a-z_]"),
+        Map.entry("Lambda表达式","lambda +[^:]{1,60}:"),
+        Map.entry("finally语句","finally *:"),
+        Map.entry("主动抛出异常","raise +[a-z_]"),
+        Map.entry("类的定义","class +[a-z_]\\w* *[(:]"),
+        Map.entry("构造方法","__init__ *[(]"),
+        Map.entry("with上下文管理","with +[^:]{1,100} +as +"),
+        Map.entry("JSON数据处理","json[.](?:loads?|dumps?) *[(]"),
+        Map.entry("日期时间处理","(?:to_datetime|strptime|strftime) *[(]"),
+        Map.entry("直方图","(?:plt|ax)[.]hist *[(]"),
+        Map.entry("散点图","(?:plt|ax)[.]scatter *[(]"),
+        Map.entry("图表保存","(?:plt|fig)[.]savefig *[(]"),
         Map.entry("集合","set *[(]"),
         Map.entry("字典","dict *[(]"),
         Map.entry("列表","list *[(]"),
@@ -115,10 +128,48 @@ class LessonExtraction {
     );
     private static final Pattern SKIP=Pattern.compile("目录|预告|下周|下节课|以后再|暂不|不(?:涉及|讲|讨论|介绍|使用|包含|学习|会讲)|无需掌握|略过|跳过");
     static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes) {
+        return matches(parts,nodes,"");
+    }
+    // Mask literals in Python without changing offsets in the original evidence.
+    private static String codeOnly(String line){
+        var code=new StringBuilder(line);
+        char quote=0;
+        for(int i=0;i<line.length();i++){
+            char c=line.charAt(i);
+            if(quote!=0){
+                code.setCharAt(i,' ');
+                if(c=='\\' && i+1<line.length())code.setCharAt(++i,' ');
+                else if(c==quote)quote=0;
+            }else if(c=='#'){
+                code.setLength(i);
+                break;
+            }else if(c=='\''||c=='"'){
+                quote=c;
+                code.setCharAt(i,' ');
+            }
+        }
+        // Restore only a real merge keyword argument, never examples inside strings or trailing comments.
+        if(MERGE.matcher(code).find()){
+            var left=LEFT.matcher(line);
+            while(left.find()){
+                if(left.end()<=code.length() && code.substring(left.start(),left.start()+3).equals("how"))
+                    code.replace(left.start(),left.end(),left.group());
+            }
+        }
+        return code.toString();
+    }
+    private static final Pattern MERGE=Pattern.compile("\\bmerge *[(]");
+    private static final Pattern LEFT=Pattern.compile("\\bhow *= *['\"]left['\"]");
+    record Passage(Source source,String searchable) {}
+    static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes,String filename) {
         var result=new ArrayList<Suggestion>();
-        var sentences=new ArrayList<Source>();
-        for(var part:parts)for(String sentence:part.text().split("[。！？；\\n]")){
-            if(!sentence.isBlank()&&!SKIP.matcher(sentence).find())sentences.add(new Source(part.location(),sentence.strip()));
+        boolean python=filename.toLowerCase(Locale.ROOT).endsWith(".py");
+        var sentences=new ArrayList<Passage>();
+        for(var part:parts)for(String sentence:part.text().split(python?"\\n":"[。！？；\\n]|，(?=但|本节|本讲|今天|下周|下节|暂不)")){
+            var source=new Source(part.location(),sentence.strip());
+            boolean code=python&&!source.text().startsWith("#");
+            String text=code?codeOnly(source.text()):source.text();
+            if(!text.isBlank()&&!SKIP.matcher(text).find())sentences.add(new Passage(source,text));
         }
         for(var n:nodes){
             String name=n.getNodeName();
@@ -127,9 +178,11 @@ class LessonExtraction {
                 Pattern.CASE_INSENSITIVE);
             var hits=new ArrayList<Source>();
             for(var sentence:sentences){
-                var m=pattern.matcher(sentence.text());
+                var m=pattern.matcher(sentence.searchable());
                 if(m.find()){
-                    var hit=excerpt(sentence,m.group());
+                    var original=sentence.source();
+                    var hit=new Source(original.location(),original.text().substring(Math.max(0,m.start()-35),
+                        Math.min(original.text().length(),m.start()+Math.min(220,Math.max(92,m.group().length())))));
                     if(!hits.contains(hit))hits.add(hit);
                     if(hits.size()==3)break;
                 }
@@ -177,7 +230,7 @@ class LessonExtraction {
             for(var e:draft.edges())links.add(new Link(e.sourceCode(),e.targetCode(),e.relationType()));
             for(var n:draft.nodes())if(n.parentCode()!=null)links.add(new Link(n.parentCode(),n.code(),"CONTAINS"));
         }else{
-            for(var m:matches(parts,snap.nodes())){
+            for(var m:matches(parts,snap.nodes(),filename)){
                 String key="N"+m.id();names.put(key,new Candidate(key,m.name(),"",m.id(),m.evidence()));
             }
             for(var part:parts){
