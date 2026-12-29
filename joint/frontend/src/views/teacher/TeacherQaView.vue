@@ -30,6 +30,7 @@ import {
 
 const router = useRouter()
 const loading = ref(false)
+const loadFailed = ref(false)
 const replying = ref(false)
 const scheduling = ref(false)
 const statusFilter = ref<QaQuestionStatus | ''>(router.currentRoute.value.query.status === 'OPEN' ? 'OPEN' : '')
@@ -87,6 +88,7 @@ function formatDate(value?: string) {
 }
 
 async function loadData() {
+  loadFailed.value=false
   loading.value = true
   try {
     const [questionRes, meetingRes] = await Promise.all([
@@ -105,6 +107,8 @@ async function loadData() {
     if (!selectedDetail.value && questions.value.length > 0) {
       await selectQuestion(questions.value[0])
     }
+  } catch {
+    loadFailed.value=true
   } finally {
     loading.value = false
   }
@@ -222,6 +226,10 @@ onMounted(loadData)
   <section class="wenshu-qa-container" v-loading="loading">
 
     <!-- ============ 1. 顶部数据看板 ============ -->
+    <el-result v-if="loadFailed" icon="warning" title="答疑数据读取失败" sub-title="请检查当前账号的教学班权限或稍后重试">
+      <template #extra><el-button @click="loadData">重新加载</el-button></template>
+    </el-result>
+    <template v-else>
     <QaHeading :stats="stats" @refresh="loadData" />
 
     <!-- ============ 2. 视频答疑会议区 ============ -->
@@ -463,6 +471,7 @@ onMounted(loadData)
       </article>
 
     </div>
+    </template>
   </section>
 </template>
 

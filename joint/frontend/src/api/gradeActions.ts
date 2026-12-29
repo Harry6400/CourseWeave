@@ -47,4 +47,5 @@ export const getReview = async (params:ReviewRef) =>
   (await request.get<unknown,Result<ReviewData>>(review,{...config,params})).data
 export const correctGrade = async (change:Change) =>
   (await request.post<unknown,Result<ReviewData>>(review,change,config)).data
-export const errorText = (error:unknown) => error instanceof Error ? error.message : '请求失败，请稍后重试'
+export const errorText = (error:unknown) => error instanceof Error && !/^Request failed with status code|^Network Error|^timeout of/i.test(error.message)
+  ? error.message : '成绩服务暂时不可用，请稍后重试'

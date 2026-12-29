@@ -233,14 +233,19 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
       { label:'待批改', value:stats.pending, second:{label:'待发布',value:stats.ready}, icon:EditPen, tone:'warning' },
     ]" />
     <WorkspaceHeading v-else title="成绩分析" />
-    <section v-if="!classId" class="sc-panel list-stack">
+    <section v-if="!classId" ref="panel" class="sc-panel list-stack">
       <div class="sc-head"><h2>选择教学班</h2></div>
       <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on :data="scopedClasses" row-key="id" empty-text="当前学期暂无可管理的教学班">
+        <el-table-column v-if="panelWidth<710" label="教学班" min-width="110">
+          <template #default="{row}"><b>{{row.className}}</b><div>{{row.semester}} · {{fmt(row.studentCount)}} 人 · {{row.status==='OPEN'?'开放中':'已结课'}}</div></template>
+        </el-table-column>
+        <template v-else>
         <el-table-column label="教学班" prop="className" min-width="195"/>
         <el-table-column label="学期" prop="semester" min-width="120" />
         <el-table-column label="班级人数" width="120" align="right"><template #default="{row}">{{fmt(row.studentCount)}}</template></el-table-column>
         <el-table-column label="状态" width="110"><template #default="{row}">{{row.status==='OPEN'?'开放中':'已结课'}}</template></el-table-column>
-        <el-table-column width="156" align="right" label="操作"><template #default="{row}">
+        </template>
+        <el-table-column width="100" align="right" label="操作"><template #default="{row}">
           <el-button link type="primary" @click="changeClass(row.id)">查看成绩</el-button>
         </template></el-table-column>
       </el-table>

@@ -684,8 +684,12 @@ const groupedTasks = computed(() => {
   return groups
 })
 const allTasks = computed(() => taskTypes.flatMap(type => groupedTasks.value[type]))
-const filteredTasks = computed(() => selectedType.value === '全部'
-  ? allTasks.value : groupedTasks.value[selectedType.value ?? 'homework'])
+const priority:Record<TaskStatus,number>={grading:0,reviewed:1,ending:2,published:3,draft:4,ended:5}
+const filteredTasks = computed(() => {
+  const rows=selectedType.value==='全部'?allTasks.value:groupedTasks.value[selectedType.value??'homework']
+  return [...rows].sort((a,b)=>priority[a.status]-priority[b.status] ||
+    (a.status==='ended'?b.deadline.localeCompare(a.deadline):(a.deadline||'~').localeCompare(b.deadline||'~')))
+})
 
 const pagedTasks = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
@@ -1225,12 +1229,15 @@ const batchDeleteTasks = async () => {
               <strong>{{ row.title }}</strong>
               <span v-if="!teaching.classId && tableWidth < 960" :title="row.className">{{row.className.replace(/^Python\s*数据分析\s*·\s*/, '')}}</span>
               <span v-if="tableWidth < 720">{{ getStatusMeta(row.status).label }} · {{ row.statsUnavailable ? '统计暂不可用' : '已交 ' + row.completed + '/' + row.total }}</span>
-              <span v-else-if="selectedType === '全部'">{{ typeLabel(row.type) }}</span>
+
               <span v-if="tableWidth < 720" :title="row.deadline">{{typeLabel(row.type)}} · {{row.deadline ? row.deadline.slice(5,16)+' 截止' : '无截止时间'}}</span>
               <span v-if="row.related && row.related !== row.title" :title="row.related">{{ row.related }}</span>
+              <div class="task-links">
+              <span v-if="tableWidth>=720 && selectedType==='全部'">{{ typeLabel(row.type) }}</span>
               <el-popover v-if="associatedKnowledge(row).length" trigger="click" width="245" :content="knowledgeNames(associatedKnowledge(row)).join('、')">
                 <template #reference><el-button link type="primary">{{ associatedKnowledge(row).length }} 个知识点</el-button></template>
               </el-popover>
+              </div>
             </div>
           </template>
         </el-table-column>
@@ -1490,10 +1497,12 @@ const batchDeleteTasks = async () => {
 <style scoped>
 .mobile-actions { display:grid; justify-items:center; gap:4px }
 .mobile-actions .el-button { margin:0; font-size:13px; padding:4px 0 }
+.task-links{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.task-links:empty{display:none}
 .task-title-cell {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
 }
 
 .task-title-cell.condensed{gap:2px;line-height:1.5}
