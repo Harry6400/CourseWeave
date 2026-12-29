@@ -15,10 +15,25 @@ class MasteryMathTest {
     @Test void weightedEvidenceUsesTheActualPointValues() {
         var node = new Bucket();
         node.add(given(1,10,4,5));
-        node.add(given(1,11,6,15));
+        node.add(new Observation(1,new Key(11,102),BigDecimal.valueOf(6),BigDecimal.valueOf(15),null));
         assertThat(node.cell(1).mastery()).isEqualByComparingTo("50");
         assertThat(node.cell(1).small()).isFalse();
         assertThat(node.summary(1,true).weak()).isTrue();
+    }
+
+    @Test void repeatedItemPreservesPointsButCannotEstablishWeakness(){
+        var node=new Bucket();
+        for(int i=1;i<=5;i++){
+            node.add(given(i,10,0,5));
+            node.add(given(i,11,2,5));
+        }
+        var s=node.summary(5,false);
+        assertThat(s.rate()).isEqualByComparingTo("20");
+        assertThat(s.questionCount()).isEqualTo(2);
+        assertThat(s.taskCount()).isEqualTo(2);
+        assertThat(s.small()).isTrue();
+        assertThat(s.weak()).isFalse();
+        assertThat(node.cell(1).small()).isTrue();
     }
 
     @Test void realZeroIsValidEvidence() {

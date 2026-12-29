@@ -237,7 +237,7 @@ useListTable(page, sorted)
               <template #reference><el-button link>统计说明</el-button></template>
               <div>{{ individual?'个人掌握度为实际得分占满分的百分比。':'平均掌握度取有效学生的个人掌握度均值。整体得分率为合计得分占总满分的百分比。' }}</div>
               <p v-if="tab==='weak'">
-                {{ individual?'至少两次考核、两道题，且个人掌握度低于 60%。':'至少两次考核、两道题，有效人数至少 3 人且覆盖半数学生。班级平均低于 60% 或半数以上有效学生未达 60%。' }}
+                {{ individual?'至少两次考核、两个不同题号，且个人掌握度低于 60%。':'至少两次考核、两个不同题号，有效人数至少 3 人且覆盖半数学生。班级平均低于 60% 或半数以上有效学生未达 60%。' }}
               </p>
             </el-popover>
             <el-input v-model="name" clearable placeholder="搜索知识点或编码" />

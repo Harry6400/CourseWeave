@@ -28,6 +28,10 @@ public final class MasteryMath {
     }
 
     record Key(long taskId, long questionId) {}
+    // Both administrations contribute points. A repeated item is still one question for inference.
+    private static boolean singleItem(Set<Key> keys){
+        return keys.stream().map(Key::questionId).distinct().limit(2).count()<2;
+    }
     record Observation(long studentId, Key key, BigDecimal score, BigDecimal full, LocalDateTime assessedAt) {}
     public record Cell(BigDecimal score, BigDecimal full, BigDecimal mastery, String level, int questionCount,
                 int taskCount, LocalDateTime latest, boolean small) {}
@@ -51,7 +55,7 @@ public final class MasteryMath {
         Cell cell() {
             BigDecimal value = value();
             return new Cell(score, full, output(value), level(value), keys.size(), tasks.size(), latest,
-                    keys.size() < 2 || tasks.size() < 2);
+                    singleItem(keys) || tasks.size() < 2);
         }
     }
 
@@ -95,7 +99,7 @@ public final class MasteryMath {
                 }
             }
             BigDecimal average = valid == 0 ? null : sum.divide(BigDecimal.valueOf(valid), MC);
-            boolean small = valid > 0 && (keys.size() < 2 || tasks.size() < 2 || (!individual && (valid < 3 || valid * 2 < total)));
+            boolean small = valid > 0 && (singleItem(keys) || tasks.size() < 2 || (!individual && (valid < 3 || valid * 2 < total)));
             String level = level(average);
             boolean weak = !small && valid > 0 && (level.equals("WEAK") || weakCount * 2 >= valid);
             return new Statistics(valid, total, total - valid, keys.size(), tasks.size(),
