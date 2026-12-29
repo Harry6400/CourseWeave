@@ -1,10 +1,10 @@
 # 智慧课程平台 API 接口文档
-Python 编程与数据分析基础  |  教学评价与学情分析  |  V1.8 本地联合版
+Python 编程与数据分析基础  |  课程大脑、教学评价与学情分析  |  V1.8 本地联合版
 
 ## 修订记录
 | 版本 | 日期 | 范围 | 核对依据 |
 |---|---|---|---|
-| 1.8 本地 | 2026-12-29 | 联合版教师 AI 状态与会话设置、外部助手密钥管理 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
+| 1.8 本地 | 2026-12-29 | 校对联合版 197 条路径、238 个操作，补齐构图、资源、课次、课堂反馈、助手与教学 AI 状态 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.4 本地 | 2026-12-28 | 课件引擎、作业提交方式、批改能力与助手送审 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.3 本地 | 2026-12-28 | 课堂反馈、反例验题、学生复测与教师讲评 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.2 本地 | 2026-12-28 | 课次变更预览、确认与回读 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
@@ -13,6 +13,8 @@ Python 编程与数据分析基础  |  教学评价与学情分析  |  V1.8 本�
 
 ## 第一章  项目与接口概述
 本系统对一门 Python 课程提供多教学班的考核和学习分析。教学班承载成员、任务、考试、成绩与视频记录，知识点按课程维护。子项目二可读取教师负责班级的聚合结果和单人在班成绩。跨系统开发先读第二至四章和第十七章。
+
+与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 30 条路径、33 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
 
 主应用运行时共有 197 条路径、238 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
 
@@ -23,9 +25,9 @@ Python 编程与数据分析基础  |  教学评价与学情分析  |  V1.8 本�
 |---|---|
 | 地址 | 本地 http://127.0.0.1:8080，路径均包含 /api。部署后替换为实际域名 |
 | 内容类型 | 默认 application/json 与 UTF-8。文件上传 multipart/form-data，字段 file。导出为文件流 |
-| 鉴权 | 除公开操作外携带 Authorization 请求头，值为 Bearer <ACCESS_TOKEN> |
+| 鉴权 | 除公开操作外携带 Authorization 请求头，值为 `Bearer <ACCESS_TOKEN>`。仅 /api/knowledge/v1/assistant/agent/ 下的三个操作使用教师签发的文枢 API 密钥 |
 | 参数 | {id} 是路径变量，不发送花括号。查询条件直接放 Query。同名数组可用重复键。中文搜索词需 URL 编码 |
-| 主键 | ID 使用正整数 int64。不得假定课程、章节、节点、班级或试卷 ID 可以互换 |
+| 主键 | 课程、班级、任务和节点 ID 使用正整数 int64。课次 key、练习 id 和预览 ticket 按不透明字符串处理。不得假定课程、章节、节点、班级或试卷 ID 可以互换 |
 | 时间 | 业务日期时间以 Asia/Shanghai 的本地 ISO 格式传输。视频事件时钟为 Unix 毫秒，统计区间为秒 |
 | 分页 | page 从 1 开始，pageSize 为正整数。成绩簿缺省每页 20 条。按 total 遍历，不能只读取首屏 |
 | 并发 | 保存试卷、答卷、权重或复核结果应回传对应 revision 或 version。冲突后刷新，不覆盖他人版本 |
@@ -36,6 +38,11 @@ POST /api/auth/login 接收 username、password 两个必填字符串，返回 d
 
 ```json
 {"username":"demoTeacher","password":"<LOCAL_PASSWORD>"}
+```
+
+成功响应节选
+
+```json
 {"code":200,"message":"success","data":{"token":"<ACCESS_TOKEN>"}}
 ```
 
@@ -49,7 +56,7 @@ POST /api/auth/login 接收 username、password 两个必填字符串，返回 d
 ## 第四章  通用数据结构及错误处理
 Java 的 ApiResponse 包裹 JSON 响应。调用方先判断 HTTP，再检查 code。业务异常可能保留 HTTP 200，权限过滤也可能直接返回 HTTP 401 或 403。成功无数据时 data 可以省略。字段缺失、null、空数组、真实零分要分别处理。以下是结构示例，每行独立。
 
-```json
+```jsonl
 {"code":200,"message":"success"}
 {"code":200,"message":"success","data":[]}
 {"code":200,"message":"success","data":{"records":[],"total":0,"page":1,"pageSize":20}}
@@ -108,7 +115,7 @@ GET /api/student/courses/{classId}/outline
 ### 新建学生与批量导入
 POST /api/teacher/students 未指定密码时生成随机初始密码，字段为 initialPassword。POST /api/teacher/students/import 接收 multipart/form-data 的 file（UTF-8 CSV）和可选 classId。成功返回 successCount、skippedCount、errors 与 initialPasswords 数组。每项含 studentNo 与 initialPassword。仅本次响应可见，不记录明文，安全交付本人后立即改密。
 ## 第六章  知识图谱与知识点
-章节是教学目录，知识点是考核证据的关联对象。nodeCode 供导入匹配，nodeId 供业务请求。停用后保留历史引用，新增关联只接受有效节点。初始化或编辑需检查课程维护权限。
+章节是教学目录，知识点是考核证据的关联对象。nodeCode 供导入匹配，nodeId 供业务请求。停用后保留历史引用，新增关联只接受有效节点。图谱编辑须有课程维护权限。
 
 ### 图谱节点与关系
 GET /api/knowledge/graph
@@ -124,7 +131,7 @@ POST /api/knowledge/nodes
 
 | 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
 | --- | --- |
-| 权限 | 教师 · 仅本人或授权范围 |
+| 权限 | 课程维护教师 |
 | 请求体 | JSON · courseId 整数、catalogNodeId 整数、nodeName 字符串、nodeCode 字符串、description 字符串、difficulty 字符串、status 字符串、prerequisiteIds 整数[]、relatedIds 整数[]、parentId 整数 |
 | 成功响应 | id、createdAt、updatedAt、deleted、courseId、catalogNodeId、nodeName、nodeCode、description、difficulty、level、parentId、sourceType、status |
 
@@ -133,9 +140,357 @@ GET /api/knowledge/nodes/{nodeId}/associations
 
 | 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
 | --- | --- |
-| 权限 | 登录 · 仅本人或授权范围 |
+| 权限 | 教师 · 仅本人或授权范围 |
 | 路径必填 | nodeId 整数 |
 | 成功响应 | questions、resources、tasks、papers |
+
+### 教学资源与知识点定位
+
+GET /api/resources 和 GET /api/tasks 支持 classId、knowledgeNodeIds、page、pageSize。取 data.records，按 total 分页。上传时先用下方 inspect 预检，教师勾选 matches 后提交原件。PDF 依据可提取正文，视频依据另选的 SRT/VTT 时间段推荐，不分析视频画面。推荐使用已确认节点的文字匹配，不要求付费推理。
+
+POST /api/resources 使用 multipart/form-data。classId 指向教学班，resourceTitle 为标题，resourceType 如 PDF 或 VIDEO，file 为原件。uploaderId 为兼容字段，现有运行服务的 Swagger 注解标为必填，但控制器允许省略并始终按登录教师写入。可传 catalogNodeId、durationSeconds、downloadEnabled。重复 knowledgeNodeIds 键传多个编号。返回 data.id 后，再将选中的匹配数组提交给 locations/{resourceId}。上传与定位是两次独立写入。GET /api/resources/{resourceId} 回读资源，按班级和知识点回查定位。
+
+### 从课件生成图谱的调用示例
+
+先用同一文件依次预检和预览。示例使用合成讲义《订单与退款》，本批的 K1、K2、K4 通过原文核对，另有一项被排除。以下编号仅适用于该次演示，调用时从当前预览取 code，从当前课程取 existingId。确认成功后 data.ids 对应正式编号，后续资源和任务使用正式编号。
+
+```http
+POST /api/teacher/teaching/preview?batch=0&ai=true&engine=auto
+Content-Type: multipart/form-data
+
+file = 订单与退款.pdf
+focus = 提取复合键、左连接和结果核验之间的先修关系
+```
+
+POST /api/teacher/teaching/confirm 的 JSON 请求体
+
+```json
+{"ticket":"<本次预览票据>","nodes":[
+  {"code":"K1","name":"复合键","existingId":132},
+  {"code":"K2","name":"左连接","existingId":133},
+  {"code":"K4","name":"结果核验","existingId":135}
+],"edges":[
+  {"from":"K1","to":"K4","type":"PREREQUISITE"},
+  {"from":"K2","to":"K4","type":"PREREQUISITE"}
+]}
+```
+
+节点复用不改原说明。新点改传 chapterId 与 description。PREREQUISITE 从先修点指向后续点，CONTAINS 从上位指向下位，RELATED 表示相关。手动维护使用 /api/knowledge/nodes 与 /api/knowledge/edges。新增边传 sourceNodeId、targetNodeId、relationType 和可选 weight，修改时在路径追加 /{edgeId}，用 PUT 传 relationType 和 weight。
+
+### 预检课件与资源
+POST /api/teacher/teaching/inspect
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | multipart/form-data · file 必填，二进制文件 |
+| 调用条件 | file 为可提取文字的 PDF、PPTX、DOCX、TXT、MD、PY、CSV，20 MB 以内，PDF 最多 150 页。正文与定位标记合计不超过 240000 字符。SRT/VTT 最多 4 MB。仅预检，不改图谱。 |
+| 成功响应 | version、batches[]（first、last、excerpt）、matches[]（id、name、evidence.location、evidence.text）、courseConfigured、difyConfigured。localModel 固定为 false |
+
+### 提取本批候选
+POST /api/teacher/teaching/preview
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | batch 整数，默认 0 |
+| 查询参数 | ai 布尔，默认 false |
+| 查询参数 | focus 字符串 |
+| 查询参数 | engine 字符串，默认 auto |
+| 请求体 | multipart/form-data · file 必填，二进制文件 |
+| 调用条件 | batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 |
+| 成功响应 | ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence。票据有效两小时 |
+
+### 确认图谱变更
+POST /api/teacher/teaching/confirm
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 课程维护教师 |
+| 请求体 | JSON · ticket 字符串、nodes 对象（code 字符串、name 字符串、existingId 整数、chapterId 整数、description 字符串）[]、edges 对象（from 字符串、to 字符串、type 字符串）[] |
+| 调用条件 | 只接受本批候选。整批校验并写入，相同请求重试返回原结果，内容不同或图谱变化返回 409。 |
+| 成功响应 | ids、sources、filename、method、decision、version |
+
+### 回查已采用批次
+GET /api/teacher/teaching/sources
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 调用条件 | 只读本人已采用记录。 |
+| 成功响应 | 批次数组，每项含 ids、filename、method、version、decision 和 sources[]（nodeId、name、source） |
+
+### 保存本人的资源定位
+POST /api/teacher/teaching/locations/{resourceId}
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | resourceId 整数 |
+| 请求体 | JSON 数组，每项含 id 整数、name 字符串、evidence 对象（location 字符串、text 字符串） |
+| 调用条件 | 提交 1 至 100 个已绑定的 Match，整组替换。evidence.location 最长 100 字符，text 最长 300 字符。 |
+| 成功响应 | 成功无业务数据 |
+
+### 按知识点读取定位
+GET /api/teacher/teaching/locations
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | classId* 整数 |
+| 查询参数 | nodeId* 整数 |
+| 调用条件 | 仅返回当前教师在本班的有效标注。文件地址改变、资源删除、取消关联后旧定位失效。 |
+| 成功响应 | 资源号到 location、text 的映射 |
+
+### 查询教学日程
+GET /api/teacher/teaching/lessons
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | classId* 整数 |
+| 调用条件 | 使用本人管理的班级。 |
+| 成功响应 | 数组，每项含 key 和 lesson，保留 lesson.revision |
+
+### 创建或编辑课次
+POST /api/teacher/teaching/lessons
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | key 字符串 |
+| 请求体 | JSON · classId 整数、title 字符串、start 字符串、end 字符串、nodeId 整数、resourceId 整数、note 字符串、revision 整数 |
+| 调用条件 | 新建省略 key，编辑传原 key 和当前 revision。标题 1 至 100 字符，起止时间不得与本人其他课次重叠，资源限本班。 |
+| 成功响应 | 课次 key 字符串，更新后重新查询版本 |
+
+### 取消课次
+DELETE /api/teacher/teaching/lessons/{key}
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | key 字符串 |
+| 查询参数 | revision* 整数 |
+| 调用条件 | 传当前 revision，不撤销正式任务。 |
+| 成功响应 | 成功无业务数据 |
+
+### 预览调课或资源换版
+POST /api/teacher/teaching/changes/preview
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | JSON · classId 整数、rows 对象（key 字符串、revision 整数）[]、days 整数、replacementId 整数 |
+| 调用条件 | 同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。 |
+| 成功响应 | stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition |
+
+### 确认调课或换版
+POST /api/teacher/teaching/changes/confirm
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | JSON · change 对象（classId 整数、rows Selection[]、days 整数、replacementId 整数）、stamp 字符串 |
+| 调用条件 | 原样传 change 和预览 stamp。冲突时刷新重试。只改所选日程，不改原件或任务截止时间。 |
+| 成功响应 | request、time、plan，相同确认返回原回执 |
+
+### 回查调整结果
+GET /api/teacher/teaching/changes
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | classId* 整数 |
+| 调用条件 | 按本人和班级过滤。 |
+| 成功响应 | 最近 30 条回执，按时间倒序 |
+
+### 反例验题
+POST /api/teacher/teaching/checks/preview
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | JSON · classId 整数、lessonKey 字符串、revision 整数、taskId 整数、type 字符串、first 整数[]、retest 整数[] |
+| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 |
+| 成功响应 | stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative |
+
+### 开放课堂练习
+POST /api/teacher/teaching/checks
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | JSON · draft 对象（classId 整数、lessonKey 字符串、revision 整数、taskId 整数、type 字符串、first 整数[]、retest 整数[]）、stamp 字符串 |
+| 调用条件 | 传回验题得到的 draft 与 stamp。题目须能区分误解，复测答案须不同。重复提交不会重新开放已结束的练习。 |
+| 成功响应 | 练习 id 字符串 |
+
+### 读取课堂反馈
+GET /api/teacher/teaching/checks
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | classId* 整数 |
+| 调用条件 | 仅本班。提示后答对和复测不计入正式成绩。 |
+| 成功响应 | 报告数组，含 preview、opened、closed、enrolled、first、support、retest、recovered、missedAgain、alternativeAnswers、unanswered、examples、feedback |
+
+### 更新课堂讲评
+POST /api/teacher/teaching/checks/{id}/feedback
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | id 字符串 |
+| 请求体 | JSON · classId 整数、text 字符串 |
+| 调用条件 | text 为 1 至 300 字，完成练习后可读。 |
+| 成功响应 | 成功无业务数据 |
+
+### 结束练习
+POST /api/teacher/teaching/checks/{id}/close
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | id 字符串 |
+| 查询参数 | classId* 整数 |
+| 调用条件 | 关闭后继续作答返回 409，已完成者保留解析。 |
+| 成功响应 | 成功无业务数据 |
+
+### 创建助手授权
+POST /api/knowledge/v1/assistant/grants
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | JSON · label 字符串、hours 整数、drafts 布尔、previewOnly 布尔 |
+| 调用条件 | label 最长 60 字。hours 可取 0、1、24、168，0 表示长期有效。previewOnly=true 可提交预览，drafts 不赋予直写权限。 |
+| 成功响应 | id、token、expiresAt，完整 token 仅显示一次 |
+
+### 查看本人授权
+GET /api/knowledge/v1/assistant/grants
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 调用条件 | 只列本人未到期且未撤销的授权。 |
+| 成功响应 | id、createdAt、expiresAt、grant，含 label、preview、suffix、disabled 等摘要 |
+
+### 切换授权状态
+POST /api/knowledge/v1/assistant/grants/{id}/state
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | id 整数 |
+| 请求体 | JSON · enabled 布尔 |
+| 调用条件 | enabled 为布尔值。停用后助手请求会被拒绝。 |
+| 成功响应 | 成功无业务数据 |
+
+### 撤销助手授权
+DELETE /api/knowledge/v1/assistant/grants/{id}
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | id 整数 |
+| 调用条件 | 原助手预览与回执失效，已送审记录保留。 |
+| 成功响应 | 成功无业务数据 |
+
+### 读取助手可见的课程范围
+GET /api/knowledge/v1/assistant/agent/context
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 文枢 API 密钥 |
+| 调用条件 | 使用有效的文枢 API 密钥。仅在 canPreview 为真时允许暂存。 |
+| 成功响应 | schema、courseId、courseName、graphVersion、classes、nodes、edges、schedule、materials、preferences、topicInput、canDraft、canPreview、expiresAt |
+
+### 批量暂存备课方案
+POST /api/knowledge/v1/assistant/agent/previews
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 文枢 API 密钥 |
+| 请求体 | JSON 数组，每项含 requestId 字符串、proposal 对象（kind 字符串、title 字符串、classId 整数、graphVersion 整数、description 字符串、taskType 字符串、knowledgeNodeIds 整数[]、questions QuestionDraft[]、sources SourceLine[]、aiPolicy 字符串、probe 字符串、minutes 整数、expiresOn 字符串、share 布尔） |
+| 调用条件 | 1 至 10 项，每项含 requestId 和 proposal。整批验证，重复内容复用批次。长期密钥的预览自最后提交起有效七天。 |
+| 成功响应 | batchId、size、expiresAt |
+
+### 教师核对预览
+GET /api/knowledge/v1/assistant/previews/{ticket}
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | ticket 字符串 |
+| 调用条件 | ticket 使用 batchId，核验教师、授权、班级和图谱。 |
+| 成功响应 | CreateDraft 数组 |
+
+### 教师确认送审
+POST /api/knowledge/v1/assistant/previews/{ticket}/confirm
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | ticket 字符串 |
+| 调用条件 | 相同 requestId 不重复建稿，内容变动返回 409。 |
+| 成功响应 | draftIds、published=false |
+
+### 查看助手送审回执
+GET /api/knowledge/v1/assistant/agent/drafts/{id}
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 文枢 API 密钥 |
+| 路径必填 | id 整数 |
+| 调用条件 | 仅限同一授权确认的记录。PENDING 表示已送审，APPROVED 表示已采用为试卷草稿。 |
+| 成功响应 | id、state、revision |
+
+### 网页直接送审
+POST /api/knowledge/v1/assistant/review
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 请求体 | JSON 数组，每项含 requestId 字符串、proposal 对象（kind 字符串、title 字符串、classId 整数、graphVersion 整数、description 字符串、taskType 字符串、knowledgeNodeIds 整数[]、questions QuestionDraft[]、sources SourceLine[]、aiPolicy 字符串、probe 字符串、minutes 整数、expiresOn 字符串、share 布尔） |
+| 调用条件 | 逐项提交 requestId 和 proposal。kind 支持 PAPER、TASK、MEMO、COURSE。送审不会发布。 |
+| 成功响应 | draftIds、published=false |
+
+### 查询本人送审记录
+GET /api/knowledge/v1/assistant/reviews
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 调用条件 | 仅返回当前教师的记录。 |
+| 成功响应 | 数组，每项含 id、proposal、requestId |
+
+### 将送审记录采用为试卷草稿
+POST /api/knowledge/v1/assistant/reviews/{id}/paper
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 路径必填 | id 整数 |
+| 调用条件 | 仅 PAPER。再次核对题目与知识点。重复调用返回原结果，定稿和发布另行处理。 |
+| 成功响应 | paperId、status |
+
+### 读取当前图谱版本
+GET /api/knowledge/v1/assistant/version
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 调用条件 | 只比较版本是否相等，不递增推算。 |
+| 成功响应 | 图谱版本整数 |
+
+### 查询教学 AI 状态
+GET /api/teacher/portable-ai
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 调用条件 | 只查询服务配置与可用性，不触发生成。没有教师端配置写入或删除操作。状态正常不保证每次生成成功。 |
+| 成功响应 | active 与 scenes。场景含 CHAT、GRAPH、CATALOG、PAPER、RECOMMENDATION、HOMEWORK、EXAM |
 
 ## 第七章  题库管理
 题目需关联有效 knowledgeNodeIds。旧题命中 unlinked=true 时先补充知识点，不能直接入卷。筛选 questionType、difficulty、keyword 可叠加。导入先校验再确认，逐行检查 errors，修正后重新预检。
@@ -181,6 +536,8 @@ POST /api/questions/export
 
 ## 第八章  试卷与自动组卷
 先求解再保存试卷。优先约束题型数量、分值、知识点、排除项与难度。feasible=false 时向教师展示 reason 和 messages，禁止按成功处理。规则算法与 AI 组卷是独立入口。
+
+POST /api/papers/ai-generate 由模型提出候选题号顺序，规则求解器核对题型、难度和必选知识点，分值精确到 0.01 分。成功保存试卷后仍须单独发布。限流返回 429，不自动重试。
 
 ### 规则组卷
 POST /api/papers/generation
@@ -292,7 +649,7 @@ POST /api/student/exams/{taskId}/submit
 | 成功响应 | taskId、paperId、title、instructions、totalScore、durationMinutes、attemptId、revision、status、startedAt、expiresAt、remainingSeconds、questions、answers |
 
 ## 第十章  作业提交与文件
-正式任务新增、编辑、草稿转发布至少保留一个本课已确认知识点。试卷发布省略 knowledgeNodeIds 可取有效覆盖，显式空数组拒绝。资源可不关联。详见[课程大脑联调](课程大脑联调.md)。
+POST /api/tasks 创建任务，PUT /api/tasks/{taskId} 修改任务。正式任务新增、编辑、草稿转发布至少保留一个本课已确认知识点。DRAFT 可暂缺。停用点可保留在原有记录，但不能单独满足发布条件。非法或缺失的必需关联返回业务码 400。试卷发布省略 knowledgeNodeIds 可取有效覆盖，显式空数组拒绝。资源可不关联。详见[课程大脑联调](课程大脑联调.md)。
 
 先上传文件，再将返回的 fileUrl 和 fileName 传给任务提交接口。只接受本人有权使用的文件。上传成功不等同于提交完成。解析依赖文件真实格式及可提取文字，图片扫描件、损坏或加密文档应人工复核。
 
@@ -335,6 +692,10 @@ GET /api/tasks/{taskId}/submissions
 | 权限 | 教师 · 仅本人或授权范围 |
 | 路径必填 | taskId 整数 |
 | 成功响应 | TaskSubmission[] 列表，逐项字段见 OpenAPI |
+
+### 作业提交方式与知识点
+
+任务类型为 HOMEWORK、READING、VIDEO、CHECKIN 或 EXAM。向 POST /api/tasks/{taskId}/submissions 提交 HOMEWORK 时，按 submitMethod 限定文字或文件，不能混交。allowLateSubmit 控制迟交。任务请求以 knowledgeNodeIds 和 resourceIds 传数组，回读原始任务记录时解析 knowledgeNodeIdsJson 和 resourceIdsJson。
 
 ## 第十一章  成绩管理
 成绩簿按教学班读取数据库记录。教师发布前先预览缺交及未批数量，处理缺交时显式选择 ZERO 或 EXEMPT。发布前学生端隐藏教师草稿及未公开得分。gradebook/record 用于单项核对。
@@ -565,7 +926,7 @@ GET /api/teacher/insights/classes/{classId}/association
 ```
 
 ## 第十五章  智能批改与四维评分
-教师通过任务提交列表取得 tid，对报告传提交记录 id，对简答题传考试 attemptId。先读工作区与评分标准，再显式生成，核对证据后暂存或确认。生成和确认均不会自动发布。人工评分不依赖模型可用性。
+教师通过任务提交列表取得 tid，对报告传提交记录 id，对简答题传考试 attemptId。GET /api/grading/tasks/{tid}/items/{id} 的 aiConfigured 仅表示存在可用处理分支或已配置模型。先读工作区与评分标准，再显式生成，核对证据后暂存或确认。生成和确认均不会自动发布。人工评分不依赖模型可用性。
 
 ### 读取评分标准
 GET /api/grading/tasks/{tid}/rubric
@@ -790,7 +1151,53 @@ GET /api/teacher/insights/classes/{classId}/videos
 }
 ```
 
+### 子项目三学习向导的读取范围
+
+本人登录后使用 GET /api/student/courses 选择班级，用 GET /api/student/courses/{classId}/outline 读取目录，GET /api/student/courses/{classId}/resources/{resourceId} 读取资源。GET /api/student/tasks?classId=700 返回正式任务。课堂练习单独读取，以 classId、id、nodeId 关联，taskId 可空。切班时重新读取。禁止用教师令牌代理学生访问。跨组客户端实际接入需要单独验收。
+
+### 读取本人的课堂练习
+GET /api/student/checks
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 学生本人 |
+| 查询参数 | classId* 整数 |
+| 调用条件 | 仅限本人所在教学班。未完成的已关闭练习不再返回。 |
+| 成功响应 | StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback |
+
+### 提交本轮作答
+POST /api/student/checks/{id}/answers
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 学生本人 |
+| 路径必填 | id 字符串 |
+| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔 |
+| 调用条件 | stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 |
+| 成功响应 | 新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交 |
+
 ## 第十八章  典型调用示例
+
+### 从课次到反例验题
+
+从 GET /api/teacher/teaching/lessons?classId=700 读取课次 key 与 lesson.revision。用实际值替换下例后发给 POST /api/teacher/teaching/checks/preview。
+
+```json
+{"classId":700,"lessonKey":"<课次 key>","revision":1,"type":"JOIN","first":[1,0,2],"retest":[0,3,0,1]}
+```
+
+首题 expected 为 4、alternative 为 3，复测分别为 6 和 4。左连接保留零匹配的行。仅验题不会向班级开放，教师确认后才将 draft 与 stamp 传给 POST /api/teacher/teaching/checks。
+
+### 助手整批预览
+
+教师创建授权后，助手用密钥读取 /api/knowledge/v1/assistant/agent/context。下例是 POST /api/knowledge/v1/assistant/agent/previews 请求体。按当前上下文替换班级、版本与知识点，requestId 由调用方生成并在同一请求重试时复用。
+
+```json
+[{"requestId":"demo-merge-001","proposal":{"kind":"PAPER","title":"连接键练习","classId":701,"graphVersion":0,"minutes":10,"aiPolicy":"先独立推演，再核对。","probe":"交换两表后解释结果。","questions":[{"type":"SHORT","stem":"如何避免两家门店的同号订单错配？","answer":"同时使用门店和订单号。","analysis":"单店内订单号才唯一。","points":5,"knowledgeNodeIds":[97],"source":"练习.csv 第2行","selected":true,"estimatedMinutes":3,"options":[]}]}}]
+```
+
+助手交回 batchId，教师使用自己的会话按 ticket 复核，确认后仅生成送审记录。PAPER 需另行采用为草稿，再由教师完成定稿和发布。
+
 以下为联调数据摘录与请求模板。登录以后在请求头中传递票据。例中班级、任务、题目和资源来自不同场景，不应原样批量回放。对接演示库时使用实际查询结果替换各编号和版本。
 
 ### 新题及规则组卷
@@ -886,13 +1293,14 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 | 401、403 | 身份失效或权限不足 | 重新认证或核对所属班级。禁止尝试其他人的凭证 |
 | 404 | 对象不存在或范围不可见 | 刷新列表，使用当前范围返回的标识 |
 | 409 | 版本冲突、状态不满足或反馈未发布 | 重新读取状态，不自动覆盖 |
+| 413、422 | 文件过大或内容校验失败 | 拆分材料并核对关联关系，按 message 修正 |
 | 429 | 超过调用限额 | 停止生成，稍后再评估或改人工处理 |
 | 500 | 服务内部异常 | 记录请求时间与路径，脱敏后排查 |
 | 501 | 未启用的通用旧接口 | /api/ai/review、/api/ai/recommendations、/api/ai/knowledge-extract 不可用于本版对接 |
 | 502、503 | 上游响应失败、格式不合规或生成服务关闭 | 保留原作答，允许人工处理。不能把失败当作分数 |
 
 ## 附录 D  HTTP 操作索引
-以下逐项列出方法、完整路径、入口身份及请求参数。登录表示仍须通过服务层的资源、本人或角色检查。Q 为查询名，星号代表必填。B 为请求体，详细类型及嵌套字段见同版本 openapi.json。操作按路径排序。未启用路由标明 501。
+以下逐项列出方法、完整路径、入口身份及请求参数。登录表示仍须通过服务层的资源、本人或角色检查。Q 为查询名，星号代表必填。B 为请求体，详细类型及嵌套字段见同版本 openapi.json。原有操作与联合版新增操作分表列出。未启用路由标明 501。
 
 | 方法 | 请求路径 | 入口 | 查询 / 请求体 |
 | --- | --- | --- | --- |
@@ -962,19 +1370,19 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 | GET | /api/grading/tasks/{tid}/stats | 教师 | — |
 | GET | /api/grading/templates | 教师 | — |
 | GET | /api/knowledge/courses | 登录 | — |
-| POST | /api/knowledge/drafts | 教师 |  B DraftInput |
-| POST | /api/knowledge/edges | 教师 |  B CreateKnowledgeEdgeRequest |
-| PUT | /api/knowledge/edges/{edgeId} | 教师 |  B UpdateKnowledgeEdgeRequest |
-| DELETE | /api/knowledge/edges/{edgeId} | 教师 | — |
+| POST | /api/knowledge/drafts | 课程维护教师 |  B DraftInput |
+| POST | /api/knowledge/edges | 课程维护教师 |  B CreateKnowledgeEdgeRequest |
+| PUT | /api/knowledge/edges/{edgeId} | 课程维护教师 |  B UpdateKnowledgeEdgeRequest |
+| DELETE | /api/knowledge/edges/{edgeId} | 课程维护教师 | — |
 | GET | /api/knowledge/graph | 登录 | Q courseId |
-| POST | /api/knowledge/initialize | 教师 | — |
+| POST | /api/knowledge/initialize | 课程维护教师 | — |
 | GET | /api/knowledge/nodes | 登录 | Q catalogNodeId keyword status difficulty |
-| POST | /api/knowledge/nodes | 教师 |  B Form |
+| POST | /api/knowledge/nodes | 课程维护教师 |  B Form |
 | GET | /api/knowledge/nodes/{nodeId} | 登录 | — |
-| PUT | /api/knowledge/nodes/{nodeId} | 教师 |  B Form |
-| DELETE | /api/knowledge/nodes/{nodeId} | 教师 | — |
-| GET | /api/knowledge/nodes/{nodeId}/associations | 登录 | — |
-| PUT | /api/knowledge/nodes/{nodeId}/chapter | 教师 |  B ChapterLink |
+| PUT | /api/knowledge/nodes/{nodeId} | 课程维护教师 |  B Form |
+| DELETE | /api/knowledge/nodes/{nodeId} | 课程维护教师 | — |
+| GET | /api/knowledge/nodes/{nodeId}/associations | 教师 | — |
+| PUT | /api/knowledge/nodes/{nodeId}/chapter | 课程维护教师 |  B ChapterLink |
 | GET | /api/mastery | 登录 | Q classId* studentId taskId |
 | GET | /api/mastery/export | 登录 | Q classId* studentId taskId chapterId keyword nodeIds type |
 | GET | /api/mastery/heatmap | 登录 | Q classId* taskId chapterId keyword page pageSize |
@@ -1026,7 +1434,7 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 | PUT | /api/questions/{questionId} | 教师 |  B UpdateQuestionRequest |
 | DELETE | /api/questions/{questionId} | 教师 | — |
 | GET | /api/resources | 登录 | Q classId resourceType keyword page pageSize knowledgeNodeIds |
-| POST | /api/resources | 教师 | Q classId* catalogNodeId uploaderId* resourceTitle* resourceType* durationSeconds knowledgeNodeIds downloadEnabled B 文件 |
+| POST | /api/resources | 教师 | Q classId* catalogNodeId uploaderId resourceTitle* resourceType* durationSeconds knowledgeNodeIds downloadEnabled B 文件 |
 | POST | /api/resources/upload | 教师 | Q classId* catalogNodeId uploaderId resourceTitle* resourceType* durationSeconds downloadEnabled knowledgeNodeIds B 文件 |
 | GET | /api/resources/{resourceId} | 登录 | — |
 | PUT | /api/resources/{resourceId} | 教师 |  B UpdateResourceRequest |

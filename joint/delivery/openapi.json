@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "智慧课程平台 · Python 教学与评估",
-    "description": "校验 HTTP 与业务 code。除登录等公开路径外使用由服务端签发的 Bearer 票据。",
+    "description": "校验 HTTP 与业务 code。普通登录使用会话令牌，三个 /agent/ 操作使用单课助手密钥。课程图谱写入须有维护权。",
     "version": "1.8-local"
   },
   "servers": [
@@ -621,7 +621,8 @@
               }
             }
           }
-        }
+        },
+        "description": "正式任务须关联至少一个本课已确认的有效知识点。草稿可暂缺。"
       },
       "delete": {
         "tags": [
@@ -1792,7 +1793,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       },
       "delete": {
         "tags": [
@@ -1841,7 +1843,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       }
     },
     "/api/knowledge/nodes/{nodeId}/chapter": {
@@ -1902,7 +1905,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       }
     },
     "/api/knowledge/edges/{edgeId}": {
@@ -1963,7 +1967,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       },
       "delete": {
         "tags": [
@@ -2012,7 +2017,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       }
     },
     "/api/grading/tasks/{tid}/rubric": {
@@ -3815,7 +3821,8 @@
               }
             }
           }
-        }
+        },
+        "description": "正式任务须关联至少一个本课已确认的有效知识点。草稿可暂缺。"
       }
     },
     "/api/tasks/{taskId}/submissions": {
@@ -4382,8 +4389,8 @@
           {
             "name": "uploaderId",
             "in": "query",
-            "description": "上传人 ID",
-            "required": true,
+            "description": "兼容字段，可省略。实际上传人由教师会话确定。",
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6039,7 +6046,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       }
     },
     "/api/knowledge/initialize": {
@@ -6079,7 +6087,8 @@
               }
             }
           }
-        }
+        },
+        "description": "仅课程维护教师可执行。已达到目标版本时不重复初始化。"
       }
     },
     "/api/knowledge/edges": {
@@ -6129,7 +6138,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       }
     },
     "/api/knowledge/drafts": {
@@ -6179,7 +6189,8 @@
               }
             }
           }
-        }
+        },
+        "description": "须有课程维护权限。"
       }
     },
     "/api/grading/tasks/{tid}/items/{id}/{action}": {
@@ -7540,7 +7551,8 @@
           }
         },
         "deprecated": true,
-        "summary": "未启用 · 返回业务码 501"
+        "summary": "未启用 · 返回业务码 501",
+        "description": "本版未启用，业务码 501。"
       }
     },
     "/api/ai/recommendations": {
@@ -7592,7 +7604,8 @@
           }
         },
         "deprecated": true,
-        "summary": "未启用 · 返回业务码 501"
+        "summary": "未启用 · 返回业务码 501",
+        "description": "本版未启用，业务码 501。"
       }
     },
     "/api/ai/knowledge-graph-draft": {
@@ -7695,7 +7708,8 @@
           }
         },
         "deprecated": true,
-        "summary": "未启用 · 返回业务码 501"
+        "summary": "未启用 · 返回业务码 501",
+        "description": "本版未启用，业务码 501。"
       }
     },
     "/api/ai/course-catalog-draft": {
@@ -11002,7 +11016,8 @@
               }
             }
           }
-        }
+        },
+        "description": "仅教师可查询知识点的题目、资源、任务与试卷引用。草稿点返回空关联。"
       }
     },
     "/api/knowledge/graph": {
@@ -12472,7 +12487,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -12490,7 +12506,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "default": ""
+              "default": "",
+              "maxLength": 500
             }
           },
           {
@@ -12502,12 +12519,11 @@
               "default": "auto",
               "enum": [
                 "auto",
-                "local",
-                "dify",
-                "course"
+                "course",
+                "dify"
               ]
             },
-            "description": "默认使用 auto，ai=true 使用平台教学 AI，ai=false 仅本地提取。兼容旧参数 course 和 dify，不能更改服务。"
+            "description": "ai=false 时仅接受 auto。ai=true 时推荐 auto，course 和 dify 不能切换后端服务。"
           }
         ],
         "requestBody": {
@@ -12584,7 +12600,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "提取本批候选",
+        "description": "教师。batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 成功响应 data 为ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence。票据有效两小时。"
       }
     },
     "/api/teacher/teaching/locations/{resourceId}": {
@@ -12653,7 +12671,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "保存本人的资源定位",
+        "description": "教师。提交 1 至 100 个已绑定的 Match，整组替换。evidence.location 最长 100 字符，text 最长 300 字符。 成功时无业务数据。"
       }
     },
     "/api/teacher/teaching/lessons": {
@@ -12709,7 +12729,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "查询教学日程",
+        "description": "教师。使用本人管理的班级。 成功响应 data 为数组，每项含 key 和 lesson，保留 lesson.revision。"
       },
       "post": {
         "tags": [
@@ -12772,7 +12794,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "创建或编辑课次",
+        "description": "教师。新建省略 key，编辑传原 key 和当前 revision。标题 1 至 100 字符，起止时间不得与本人其他课次重叠，资源限本班。 成功响应 data 为课次 key 字符串，更新后重新查询版本。"
       }
     },
     "/api/teacher/teaching/inspect": {
@@ -12857,7 +12881,8 @@
           }
         ],
         "parameters": [],
-        "description": "localModel、courseConfigured、difyConfigured 表示已配置的提取方式。"
+        "description": "教师。file 为可提取文字的 PDF、PPTX、DOCX、TXT、MD、PY、CSV，20 MB 以内，PDF 最多 150 页。正文与定位标记合计不超过 240000 字符。SRT/VTT 最多 4 MB。仅预检，不改图谱。 成功响应 data 为version、batches[]（first、last、excerpt）、matches[]（id、name、evidence.location、evidence.text）、courseConfigured、difyConfigured。localModel 固定为 false。",
+        "summary": "预检课件与资源"
       }
     },
     "/api/teacher/teaching/confirm": {
@@ -12933,7 +12958,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "确认图谱变更",
+        "description": "课程维护教师。只接受本批候选。整批校验并写入，相同请求重试返回原结果，内容不同或图谱变化返回 409。 成功响应 data 为ids、sources、filename、method、decision、version。"
       }
     },
     "/api/teacher/teaching/checks": {
@@ -12989,7 +13016,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "读取课堂反馈",
+        "description": "教师。仅本班。提示后答对和复测不计入正式成绩。 成功响应 data 为报告数组，含 preview、opened、closed、enrolled、first、support、retest、recovered、missedAgain、alternativeAnswers、unanswered、examples、feedback。"
       },
       "post": {
         "tags": [
@@ -13043,7 +13072,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "开放课堂练习",
+        "description": "教师。传回验题得到的 draft 与 stamp。题目须能区分误解，复测答案须不同。重复提交不会重新开放已结束的练习。 成功响应 data 为练习 id 字符串。"
       }
     },
     "/api/teacher/teaching/checks/{id}/feedback": {
@@ -13108,7 +13139,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "更新课堂讲评",
+        "description": "教师。text 为 1 至 300 字，完成练习后可读。 成功时无业务数据。"
       }
     },
     "/api/teacher/teaching/checks/{id}/close": {
@@ -13172,7 +13205,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "结束练习",
+        "description": "教师。关闭后继续作答返回 409，已完成者保留解析。 成功时无业务数据。"
       }
     },
     "/api/teacher/teaching/checks/preview": {
@@ -13228,7 +13263,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "反例验题",
+        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。"
       }
     },
     "/api/teacher/teaching/changes/preview": {
@@ -13284,7 +13321,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "预览调课或资源换版",
+        "description": "教师。同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。 成功响应 data 为stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition。"
       }
     },
     "/api/teacher/teaching/changes/confirm": {
@@ -13340,7 +13379,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "确认调课或换版",
+        "description": "教师。原样传 change 和预览 stamp。冲突时刷新重试。只改所选日程，不改原件或任务截止时间。 成功响应 data 为request、time、plan，相同确认返回原回执。"
       }
     },
     "/api/student/checks/{id}/answers": {
@@ -13405,7 +13446,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "提交本轮作答",
+        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。"
       }
     },
     "/api/knowledge/v1/assistant/reviews/{id}/paper": {
@@ -13461,7 +13504,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "将送审记录采用为试卷草稿",
+        "description": "教师。仅 PAPER。再次核对题目与知识点。重复调用返回原结果，定稿和发布另行处理。 成功响应 data 为paperId、status。"
       }
     },
     "/api/knowledge/v1/assistant/review": {
@@ -13520,7 +13565,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "网页直接送审",
+        "description": "教师。逐项提交 requestId 和 proposal。kind 支持 PAPER、TASK、MEMO、COURSE。送审不会发布。 成功响应 data 为draftIds、published=false。"
       }
     },
     "/api/knowledge/v1/assistant/previews/{ticket}/confirm": {
@@ -13575,7 +13622,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "教师确认送审",
+        "description": "教师。相同 requestId 不重复建稿，内容变动返回 409。 成功响应 data 为draftIds、published=false。"
       }
     },
     "/api/knowledge/v1/assistant/grants": {
@@ -13621,7 +13670,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "查看本人授权",
+        "description": "教师。只列本人未到期且未撤销的授权。 成功响应 data 为id、createdAt、expiresAt、grant，含 label、preview、suffix、disabled 等摘要。"
       },
       "post": {
         "tags": [
@@ -13675,7 +13726,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "创建助手授权",
+        "description": "教师。label 最长 60 字。hours 可取 0、1、24、168，0 表示长期有效。previewOnly=true 可提交预览，drafts 不赋予直写权限。 成功响应 data 为id、token、expiresAt，完整 token 仅显示一次。"
       }
     },
     "/api/knowledge/v1/assistant/agent/previews": {
@@ -13734,7 +13787,9 @@
           {
             "assistantGrant": []
           }
-        ]
+        ],
+        "summary": "批量暂存备课方案",
+        "description": "文枢 API 密钥。1 至 10 项，每项含 requestId 和 proposal。整批验证，重复内容复用批次。长期密钥的预览自最后提交起有效七天。 成功响应 data 为batchId、size、expiresAt。"
       }
     },
     "/api/teacher/teaching/sources": {
@@ -13780,7 +13835,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "回查已采用批次",
+        "description": "教师。只读本人已采用记录。 成功响应 data 为批次数组，每项含 ids、filename、method、version、decision 和 sources[]（nodeId、name、source）。"
       }
     },
     "/api/teacher/teaching/locations": {
@@ -13845,7 +13902,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "按知识点读取定位",
+        "description": "教师。仅返回当前教师在本班的有效标注。文件地址改变、资源删除、取消关联后旧定位失效。 成功响应 data 为资源号到 location、text 的映射。"
       }
     },
     "/api/teacher/teaching/changes": {
@@ -13901,7 +13960,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "回查调整结果",
+        "description": "教师。按本人和班级过滤。 成功响应 data 为最近 30 条回执，按时间倒序。"
       }
     },
     "/api/student/checks": {
@@ -13957,7 +14018,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "读取本人的课堂练习",
+        "description": "学生本人。仅限本人所在教学班。未完成的已关闭练习不再返回。 成功响应 data 为StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback。"
       }
     },
     "/api/knowledge/v1/assistant/version": {
@@ -14003,7 +14066,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "读取当前图谱版本",
+        "description": "教师。只比较版本是否相等，不递增推算。 成功响应 data 为图谱版本整数。"
       }
     },
     "/api/knowledge/v1/assistant/reviews": {
@@ -14049,7 +14114,9 @@
             "bearerAuth": []
           }
         ],
-        "parameters": []
+        "parameters": [],
+        "summary": "查询本人送审记录",
+        "description": "教师。仅返回当前教师的记录。 成功响应 data 为数组，每项含 id、proposal、requestId。"
       }
     },
     "/api/knowledge/v1/assistant/previews/{ticket}": {
@@ -14104,7 +14171,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "教师核对预览",
+        "description": "教师。ticket 使用 batchId，核验教师、授权、班级和图谱。 成功响应 data 为CreateDraft 数组。"
       }
     },
     "/api/knowledge/v1/assistant/agent/drafts/{id}": {
@@ -14160,7 +14229,9 @@
           {
             "assistantGrant": []
           }
-        ]
+        ],
+        "summary": "查看助手送审回执",
+        "description": "文枢 API 密钥。仅限同一授权确认的记录。PENDING 表示已送审，APPROVED 表示已采用为试卷草稿。 成功响应 data 为id、state、revision。"
       }
     },
     "/api/knowledge/v1/assistant/agent/context": {
@@ -14206,7 +14277,9 @@
           {
             "assistantGrant": []
           }
-        ]
+        ],
+        "summary": "读取助手可见的课程范围",
+        "description": "文枢 API 密钥。使用有效的文枢 API 密钥。仅在 canPreview 为真时允许暂存。 成功响应 data 为schema、courseId、courseName、graphVersion、classes、nodes、edges、schedule、materials、preferences、topicInput、canDraft、canPreview、expiresAt。"
       }
     },
     "/api/teacher/teaching/lessons/{key}": {
@@ -14270,7 +14343,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "取消课次",
+        "description": "教师。传当前 revision，不撤销正式任务。 成功时无业务数据。"
       }
     },
     "/api/knowledge/v1/assistant/grants/{id}": {
@@ -14326,7 +14401,9 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "summary": "撤销助手授权",
+        "description": "教师。原助手预览与回执失效，已送审记录保留。 成功时无业务数据。"
       }
     },
     "/api/knowledge/v1/assistant/grants/{id}/state": {
@@ -14388,7 +14465,8 @@
             }
           }
         },
-        "summary": "启用或停用本人的文枢 API 密钥"
+        "summary": "切换授权状态",
+        "description": "教师。enabled 为布尔值。停用后助手请求会被拒绝。 成功时无业务数据。"
       }
     },
     "/api/teacher/portable-ai": {
@@ -14434,8 +14512,8 @@
             "bearerAuth": []
           }
         ],
-        "summary": "查询统一教学 AI 的可用状态",
-        "description": "仅供教师查询。data.active 表示检查结果，data.scenes 为各项教学功能的状态。平台管理员在服务端统一配置。"
+        "summary": "查询教学 AI 状态",
+        "description": "教师。只查询服务配置与可用性，不触发生成。没有教师端配置写入或删除操作。状态正常不保证每次生成成功。 成功响应 data 为active 与 scenes。场景含 CHAT、GRAPH、CATALOG、PAPER、RECOMMENDATION、HOMEWORK、EXAM。"
       }
     }
   },
