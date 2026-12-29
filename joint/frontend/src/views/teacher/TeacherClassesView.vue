@@ -349,11 +349,16 @@ useListTable(rows)
     </el-dialog>
 
     <el-dialog v-model="importing" class="editor-dialog" title="批量导入教学班" width="510px" :close-on-click-modal="false">
-      <p>每行填班名和学期，使用 Excel XML 模板或 UTF-8 CSV。</p>
-      <el-button :icon="Download" link type="primary" @click="downloadTextFile(buildExcelXml(columns, []), '教学班模板.xls', excelType)">下载导入模板</el-button>
-      <el-upload v-model:file-list="files" drag :limit="1" accept=".csv,.xls,.xml" :auto-upload="false" :disabled="busy">
-        拖拽文件到此处，或点击选择文件
-      </el-upload>
+      <div class="editor-stack">
+        <div class="editor-heading">
+          <p class="editor-hint">每行填写班名和学期。</p>
+          <el-button :icon="Download" link type="primary" @click="downloadTextFile(buildExcelXml(columns, []), '教学班模板.xls', excelType)">下载导入模板</el-button>
+        </div>
+        <el-upload v-model:file-list="files" drag :limit="1" accept=".csv,.xls,.xml" :auto-upload="false" :disabled="busy">
+          <div>拖放或点击选择文件</div>
+          <template #tip><div class="el-upload__tip">支持 Excel XML 模板或 UTF-8 CSV。</div></template>
+        </el-upload>
+      </div>
       <template #footer>
         <el-button :disabled="busy" @click="importing = false">取消</el-button>
         <el-button type="primary" :loading="busy" :disabled="!files.length" @click="importClasses">确认导入</el-button>

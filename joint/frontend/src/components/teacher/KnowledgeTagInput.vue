@@ -72,7 +72,7 @@ async function create() {
       <el-button link type="primary" @click="refreshKnowledge">重新加载</el-button>
     </div>
     <div class="picker-row">
-      <el-select v-if="!compact && !disabled" v-model="chapter" clearable filterable placeholder="全部章节"
+      <el-select v-if="!compact && !disabled" v-model="chapter" clearable filterable placeholder="按章节筛选知识点"
         class="picker-chapter" aria-label="按章节筛选知识点">
         <el-option v-for="c in chapters" :key="c.id" :value="c.id" :label="c.title" />
       </el-select>

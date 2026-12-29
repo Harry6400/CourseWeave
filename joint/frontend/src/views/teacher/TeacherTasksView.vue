@@ -1316,7 +1316,7 @@ const batchDeleteTasks = async () => {
         </dl>
       </article>
       <el-button v-if="isTaskReadOnly" class="task-settings" :aria-expanded="fullSettings" link type="primary" @click="fullSettings=!fullSettings">{{fullSettings?'收起完整设置':'查看完整设置'}}</el-button>
-      <el-form v-if="!isTaskReadOnly || fullSettings" label-position="top" class="editor-stack task-compose-body"
+      <el-form v-if="!isTaskReadOnly || fullSettings" label-position="top" class="editor-stack task-compose-body" :class="{ 'is-readonly': isTaskReadOnly }"
         :inert="isTaskReadOnly || savingTask" @submit.prevent>
         <SegmentedControl label="任务类型" variant="panel" :options="composeTypes" v-model="taskForm.type" />
         <div class="editor-grid">
@@ -1423,7 +1423,7 @@ const batchDeleteTasks = async () => {
             <el-form-item label="截止后提交">
               <el-switch v-model="allowLateHomework" active-text="允许迟交" inactive-text="按时提交" aria-label="允许迟交" />
             </el-form-item>
-            <GradingRubric v-if="gradingRubric" class="editor-wide" v-model="gradingRubric" />
+            <GradingRubric v-if="gradingRubric" class="editor-wide editor-section" v-model="gradingRubric" />
           </section>
           <section class="editor-section editor-stack">
             <div class="editor-heading">
@@ -1451,7 +1451,7 @@ const batchDeleteTasks = async () => {
             </el-upload>
             <div v-if="taskForm.type !== 'homework'" class="editor-grid">
               <el-form-item v-if="taskForm.type === 'video'" label="观看要求">
-                <el-switch v-model="taskForm.requireFullWatch" :active-text="taskForm.requireFullWatch ? '要求完整观看' : '按累计时长完成'" aria-label="要求完整观看" />
+                <el-switch v-model="taskForm.requireFullWatch" active-text="要求完整观看" inactive-text="按累计时长完成" aria-label="要求完整观看" />
               </el-form-item>
               <el-form-item v-if="taskForm.type === 'reading' || !taskForm.requireFullWatch" label="完成时长">
                 <div class="duration-row">
@@ -1927,7 +1927,8 @@ const batchDeleteTasks = async () => {
 .task-summary dl{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px 10px;margin:16px 0}
 .task-summary dt{color:#637083}.task-summary dd{margin:0;white-space:pre-wrap}
 .progress-row { margin:16px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); line-height:normal }
-.task-settings{margin-bottom:8px}
+.task-settings.el-button { padding-inline:0; margin-bottom:12px }
+.task-compose-body.is-readonly :deep(:is(.el-select__wrapper,.el-input__wrapper,.el-textarea__inner)) { background: #f7f8fa }
 :global(.task-publish-check .el-message-box__message p){white-space:pre-line;line-height:1.9;overflow-wrap:anywhere}
 @media(max-width:600px){.task-summary h2{font-size:18px}}
 </style>

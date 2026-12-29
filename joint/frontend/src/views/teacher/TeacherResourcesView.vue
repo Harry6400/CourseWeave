@@ -1143,15 +1143,15 @@ const resetFilters = () => {
     </el-dialog>
     <el-dialog v-model="uploadDialogVisible" title="上传资源" width="720px" class="editor-dialog resource-dialog">
       <el-form class="editor-grid" label-position="top">
-        <el-form-item label="课程目录">
-          <el-select v-model="resourceForm.catalogId" placeholder="可选关联章节" clearable>
-            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="资源标题" required><el-input v-model="resourceForm.title" placeholder="请输入资源标题" /></el-form-item>
         <el-form-item label="资源类型">
           <el-select v-model="resourceForm.type">
             <el-option v-for="item in typeOptions.slice(1).filter(t => t.value !== 'LINK')" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联章节">
+          <el-select v-model="resourceForm.catalogId" placeholder="可选关联章节" clearable>
+            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="目标教学班" required>
@@ -1160,10 +1160,12 @@ const resetFilters = () => {
           </el-select>
         </el-form-item>
         <el-form-item label="关联知识点" class="editor-wide"><KnowledgeTagInput v-model="resourceForm.knowledgeNodeIds" :chapter-id="resourceForm.catalogId" /></el-form-item>
-        <el-form-item label="允许下载"><el-switch v-model="resourceForm.downloadEnabled" active-text="允许" inactive-text="仅预览" /></el-form-item>
       </el-form>
       <div class="editor-section editor-stack file-section">
-        <div class="editor-heading"><strong>资源文件</strong><span class="editor-hint">所选教学班将各收到一份文件。</span></div>
+        <div class="editor-heading">
+          <strong>资源文件</strong>
+          <el-switch v-model="resourceForm.downloadEnabled" active-text="允许下载" inactive-text="仅预览" aria-label="允许下载" />
+        </div>
         <el-upload
           v-model:file-list="uploadFileList"
           class="resource-uploader compact"
@@ -1175,7 +1177,7 @@ const resetFilters = () => {
         >
           <el-icon class="upload-icon"><Upload /></el-icon>
           <div>拖放或点击选择文件</div>
-          <template #tip><p class="upload-tip">支持 PDF、PPT、Word、视频、图片和代码。</p></template>
+          <template #tip><p class="upload-tip">所选教学班将各收到一份文件。支持 PDF、PPT、Word、视频、图片和代码。</p></template>
         </el-upload>
         <ResourceTags ref="tagger" v-if="uploadFileList[0]?.raw" :file="uploadFileList[0].raw" v-model="resourceForm.knowledgeNodeIds" />
       </div>
@@ -1213,15 +1215,15 @@ const resetFilters = () => {
       @closed="detailEditing = false"
     >
       <el-form class="editor-grid" label-position="top">
-        <el-form-item label="课程目录">
-          <el-select v-model="editForm.catalogId" placeholder="可选关联章节" clearable :disabled="!detailEditing">
-            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="资源标题" required><el-input v-model="editForm.title" :readonly="!detailEditing" /></el-form-item>
         <el-form-item label="资源类型">
           <el-select v-model="editForm.type" :disabled="!detailEditing">
             <el-option v-for="item in typeOptions.slice(1).filter(t => t.value !== 'LINK')" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关联章节">
+          <el-select v-model="editForm.catalogId" placeholder="可选关联章节" clearable :disabled="!detailEditing">
+            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="教学班">{{ activeResource?.className }}</el-form-item>

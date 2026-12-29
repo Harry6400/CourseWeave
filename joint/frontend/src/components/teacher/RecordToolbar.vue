@@ -29,6 +29,17 @@ const filterId = useId()
   .record-toolbar { flex-direction:column }
   .table-toolbar .show-filters { display:inline-flex; margin-left:auto }
   .record-toolbar .record-filters:not(.expanded) { display:none }
-  .record-toolbar .record-filters { padding-block:8px; border-bottom:1px solid #edf0f5 }
+  .record-toolbar .record-filters.expanded {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+    padding-block:8px;
+    border-bottom:1px solid #edf0f5;
+  }
+  .record-filters :deep(.el-select__wrapper) { min-height:36px }
+}
+@media (max-width: 620px) {
+  .record-toolbar .record-filters.expanded { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .record-filters :slotted(.filter-actions) { grid-column:1/-1; margin-left:0 }
+  .record-filters :deep(.filter-actions .el-button) { flex:1 }
 }
 </style>

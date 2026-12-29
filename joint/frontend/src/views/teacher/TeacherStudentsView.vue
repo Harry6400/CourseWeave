@@ -431,11 +431,11 @@ onMounted(fetchStudents)
       </el-table>
       <template #footer><el-button type="primary" @click="credentialsVisible = false">已妥善保存，关闭</el-button></template>
     </el-dialog>
-    <el-dialog v-model="studentImportDialogVisible" title="批量导入学生" width="680px" class="student-detail-dialog">
-      <div class="excel-import-panel">
-        <div class="import-panel-heading">
-            <p>请按 CSV 模板填写，保留表头。</p>
-          <el-button :icon="Download" @click="downloadStudentImportTemplate">下载导入模板</el-button>
+    <el-dialog v-model="studentImportDialogVisible" title="批量导入学生" width="620px" class="editor-dialog">
+      <div class="editor-stack">
+        <div class="editor-heading">
+          <p class="editor-hint">请按 CSV 模板填写，保留表头。</p>
+          <el-button :icon="Download" link type="primary" @click="downloadStudentImportTemplate">下载导入模板</el-button>
         </div>
         <el-select v-model="importClassId" filterable clearable placeholder="选择教学班，留空则按 CSV 班名匹配">
           <el-option v-for="item in addClassOptions" :key="item.id" :value="item.id" :label="classLabel(item.id)" />
@@ -580,30 +580,6 @@ onMounted(fetchStudents)
   --el-button-hover-border-color: var(--el-color-primary-dark-2);
   background-color: var(--el-color-primary);
   border-color: var(--el-color-primary);
-}
-
-.excel-import-panel {
-  padding: 2px 0 4px;
-}
-
-.import-panel-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.excel-import-panel p {
-  margin: 0;
-  color: #64748b;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.excel-import-panel :deep(.el-upload-dragger) {
-  border-radius: 8px;
-  background: #f8fbff;
 }
 
 .upload-icon {

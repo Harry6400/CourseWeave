@@ -32,7 +32,7 @@ async function save(){
 <template>
   <el-button link type="primary" @click="config=JSON.parse(JSON.stringify(desk.rubric))">评分标准</el-button>
   <el-button link type="primary" @click="history=true;record=undefined">批改历史</el-button>
-  <el-dialog :model-value="!!config" width="min(620px,94vw)" append-to-body title="任务评分标准" @close="config=undefined">
+  <el-dialog :model-value="!!config" width="min(620px,94vw)" append-to-body class="editor-dialog" title="任务评分标准" @close="config=undefined">
     <GradingRubric v-if="config" v-model="config" :questions="questions" scope/>
     <p>适用于本任务所有提交。仅调整权重会重新换算建议分，已确认的分数保持不变。</p>
     <template #footer><el-button @click="config=undefined">关闭</el-button><el-button v-if="desk.state!=='PUBLISHED'" type="primary" :loading="saving" @click="save">保存标准</el-button></template>
