@@ -2,15 +2,19 @@
 
 [下载与课堂操作](../../../README.md) · [随包图文说明](README.html) · [可选的 WorkBuddy 组卷](../../cli/README.md)
 
+## 统一服务与费用
+
+Mac 和 Windows 共用[教学 AI](../教学AI.md)。课程后端提供 GPT-6 Luna 时，教师直接使用，费用计入课程账户。独立包无密钥，未配置时显示「连接 AI」。可以手动批改、规则组卷，或主动选择个人 GPT 并核对费用。
+
+受控机器上可在启动前将课程专用 WENSHU_OPENAI_API_KEY 注入后台环境。请勿在陌生电脑上设置自己的长期密钥，勿转发已运行的目录。单机服务只监听 127.0.0.1:18438。启动地址单次有效，过期后用窗口中的账号、密码登录，进度在 data 中。
+
 ## 课程负责人准备一次
 
-1. 在 [Dify 工作室](https://cloud.dify.ai/apps) 中导入 ZIP 内的 `Wenshu/Dify/teaching.yml` 或[同版本模板](teaching.yml)。选择「文枢教学助手」工作流，填写保密环境变量 `GEMINI_API_KEY`。按课程授权选用可用的模型和额度，先用合成作业试运行，再发布。服务可能计费。
-2. 打开该应用的「访问 API → API 密钥」，创建可单独撤销的应用密钥，私下交给获准使用的教师。不要分享供应商密钥，也不要写进 ZIP 或仓库。参考 [Dify API 指南](https://docs.dify.ai/en/api-reference/guides/get-started)。
-3. 教师双击 START.cmd 直接进入作业，在「连接 AI」填这一个应用密钥。其他 Dify 应用、个人模型密钥和旧的单场景批改密钥无法直接替代。校内自建服务由管理员提前设置 `WENSHU_DIFY_URL`，默认使用 `https://api.dify.ai/v1`。地址须以 /v1 结尾，除本机回环外只允许 HTTPS。
+仅在学校使用 Dify 时需要以下步骤。课程 GPT 不依赖 Dify。
 
-教学助手用同一条 Workflow 接受 `system_prompt` 和 `chat_context` 两个文本输入。批改、补练等功能由文枢分别组织任务要求、校验结果。连接时只核对应用可用性和输入字段，生成失败还应检查发布版本、模型和额度。优先用示例文字作答，便携版不向此工作流直接传附件。工作流处理的内容会发至 Dify 和模型提供方，请使用演示数据。
-
-服务仅监听 127.0.0.1 的 18438 端口。启动地址一次有效，过期后用启动窗口中的账号和密码登录。教师在本机连接后，本次单机演示共用该服务。密钥仅保存在服务内存中，断开或停止服务即清除。首次运行随机生成本机演示密码，资料与进度保存在 data。不要转发使用过的目录。
+1. 将 [teaching.yml](teaching.yml) 导入学校 Dify，设置保密变量 OPENAI_API_KEY。模板调用 GPT-6 Luna，有模型用量费用。使用合成材料验证后再发布。
+2. 创建应用密钥，后台配置 WENSHU_SCHOOL_DIFY_KEY 和 WENSHU_DIFY_URL。服务地址以 /v1 结尾，非回环须使用 HTTPS。不要混用 OpenAI、Dify 和文枢外部助手的密钥。
+3. 在教师右上角选择「学校 Dify」，核对地址与额度后确认。连接检查核对 system_prompt 和 chat_context 两个字段，运行时返回 result 文本。学生不会继承此选择。
 
 ## 与 smart-course 的数据关系
 
@@ -36,4 +40,4 @@ python3 -B delivery/windows/build.py /path/to/cache /path/to/h2.jar /path/to/out
 
 ## 验收范围
 
-macOS 上使用 Wine 运行 Windows CMD、包内 CPython 和 Java。已测试首次开库、自动进入作业、Dify 字段校验、文字初评、生成补练和手动登录。使用本机已发布的兼容 Dify 工作流进行推理，随包模板已检查导入。原生 Windows、学校终端限制、云端模型额度和 Windows WorkBuddy 客户端仍需在目标环境验证。
+Windows 包在 macOS 的 Wine 中启动核对，不能替代原生 Windows 终验。学校 Dify 模板测试覆盖输入组装与输出解析，未替学校发布应用。

@@ -60,6 +60,7 @@ final class TicketAuthenticationFilter extends OncePerRequestFilter {
 
         var principal = UsernamePasswordAuthenticationToken.authenticated(id, null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getUserType())));
+        principal.setDetails(tokens.aiSession(token));
         SecurityContextHolder.getContext().setAuthentication(principal);
         request.setAttribute(SessionTokens.class.getName(), token);
         if (path.startsWith("/api/") && !path.startsWith("/api/auth/") && !hasMediaCookie(request, token)) {

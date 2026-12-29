@@ -3,7 +3,7 @@
   "info": {
     "title": "智慧课程平台 · Python 教学与评估",
     "description": "校验 HTTP 与业务 code。除登录等公开路径外使用由服务端签发的 Bearer 票据。",
-    "version": "1.4-local"
+    "version": "1.8-local"
   },
   "servers": [
     {
@@ -14389,6 +14389,173 @@
           }
         },
         "summary": "启用或停用本人的文枢 API 密钥"
+      }
+    },
+    "/api/teacher/portable-ai": {
+      "get": {
+        "tags": [
+          "portable-ai"
+        ],
+        "operationId": "teachingAi_state",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.util.MapJava.lang.StringJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "读取本次登录的教学 AI 状态"
+      },
+      "post": {
+        "tags": [
+          "portable-ai"
+        ],
+        "operationId": "teachingAi_connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode",
+                  "confirm"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "course",
+                      "personal",
+                      "school"
+                    ]
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "必须确认数据发送和额度来源"
+                  },
+                  "key": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "description": "仅个人 GPT 使用 OpenAI API Key"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "选择教学 AI 服务"
+      },
+      "delete": {
+        "tags": [
+          "portable-ai"
+        ],
+        "operationId": "teachingAi_disconnect",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "关闭本次登录的教学 AI"
       }
     }
   },

@@ -7,7 +7,7 @@ import { teaching } from '../../stores/teaching'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { inspect,post,studio,type Candidate,type Inspection,type Link,type Preview } from '../../api/teaching'
 const {confirmed,refreshKnowledge}=useCourseKnowledge()
-const file=ref<File>(), report=ref<Inspection>(), batch=ref(0),focus=ref(''),engine=ref<'local'|'course'|'rules'|'dify'>('rules'),open=ref(useRoute().query.action==='import'),busy=ref(false)
+const file=ref<File>(), report=ref<Inspection>(), batch=ref(0),focus=ref(''),engine=ref<'course'|'rules'|'dify'>('rules'),open=ref(useRoute().query.action==='import'),busy=ref(false)
 const ai=computed(()=>engine.value!=='rules')
 const ticket=ref(''),method=ref(''),omitted=ref(0),chapter=ref<number>()
 const picks=ref<(Candidate & {use:boolean;existingId?:number;chapterId?:number})[]>([])
@@ -23,7 +23,7 @@ async function choose(f:{raw?:File}){
   try{
     const info=await inspect(f.raw)
     report.value=info
-    engine.value=info.localModel?'local':'rules'
+    engine.value='rules'
     focus.value=''
     chapter.value=confirmed.value.find(n=>n.id===info.matches[0]?.id)?.catalogNodeId??undefined
   }finally{busy.value=false}
@@ -83,13 +83,11 @@ async function save(){
           <section class="methods">
             <b>提取方式</b>
             <el-radio-group v-model="engine" aria-label="提取方式">
-              <el-radio v-if="report.localModel" value="local">本机 Qwen</el-radio>
               <el-radio v-if="report.difyConfigured" value="dify">Dify 工作流</el-radio>
-              <el-radio v-if="!report.localModel&&!report.difyConfigured && report.courseConfigured!==false" value="course">课程模型</el-radio>
+              <el-radio v-if="!report.difyConfigured && report.courseConfigured!==false" value="course">GPT-6 Luna</el-radio>
               <el-radio value="rules">本地提取</el-radio>
             </el-radio-group>
             <small v-if="engine==='dify'">仅将本批正文和教学侧重交给已配置的 Dify 工作流。请确认材料可用于该服务。提取后仍需核对原文和先修关系。</small>
-            <small v-else-if="engine==='local'">仅调用本机模型。确认采用前，图谱保持原样。</small>
             <small v-else-if="engine==='course'">本批正文将发送到课程配置的模型服务。</small>
             <small v-else>按小标题和已有知识点匹配，不调用模型。</small>
           </section>

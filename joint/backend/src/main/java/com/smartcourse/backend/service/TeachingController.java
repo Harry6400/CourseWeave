@@ -26,7 +26,7 @@ public class TeachingController {
         ws.access.teacherId();
         var parts=read(file);
         var snap=ws.snapshot();
-        return ApiResponse.success(Map.of("localModel",extraction.local,"courseConfigured",extraction.courseConfigured(),"difyConfigured",extraction.difyConfigured(),"version",snap.version(),
+        return ApiResponse.success(Map.of("localModel",false,"courseConfigured",extraction.courseConfigured(),"difyConfigured",extraction.difyConfigured(),"version",snap.version(),
             "batches",split(parts).stream().map(b->Map.of("first",b.get(0).location(),"last",b.get(b.size()-1).location(),
                 "excerpt",excerpt(b.get(0),"").text())).toList(),"matches",matches(parts,snap.nodes())));
     }

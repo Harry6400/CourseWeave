@@ -3,7 +3,7 @@ package com.smartcourse.backend.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartcourse.backend.common.ApiResponse;
 import com.smartcourse.backend.common.BusinessException;
-import org.springframework.context.annotation.Profile;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import java.net.URI;
 import java.net.http.*;
@@ -12,45 +12,116 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** One Dify application for the lifetime of this isolated, single-teacher demo. */
-@Profile("portable")
+/** The choice lives with the login ticket, including for grading workers. */
 @RestController
 @RequestMapping("/api/teacher/portable-ai")
 public class PortableAi {
     private final ClassAccess access;
-    private volatile String key="";
-    private final String url=System.getenv().getOrDefault("WENSHU_DIFY_URL","https://api.dify.ai/v1");
-    private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
-
-    public PortableAi(ClassAccess access){this.access=access;}
-    String key(){return key;}
-    String url(){return url;}
-
-    private void check(){
-        if(access.teacherId()!=41001L)throw new BusinessException(403,"仅限本机演示教师操作");
+    private final Map<String,String> env;
+    private final String url;
+    private final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    record Choice(String mode,String key) {
+        @Override public String toString(){return mode;}
+    }
+    record Route(String url,String key,boolean luna) {
+        @Override public String toString(){return luna?"GPT":"Dify";}
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public PortableAi(ClassAccess access){this(access,System.getenv());}
+    PortableAi(ClassAccess access,Map<String,String> env){
+        this.access=access;
+        this.env=env;
+        url=env.getOrDefault("WENSHU_DIFY_URL","https://api.dify.ai/v1").replaceAll("/+$","");
+    }
+    private SessionTokens.AiSession session(){
+        var auth=SecurityContextHolder.getContext().getAuthentication();
+        return auth!=null && auth.getDetails() instanceof SessionTokens.AiSession a ? a : null;
+    }
+    private SessionTokens.AiSession teacher(){
+        access.teacherId();
+        var a=session();
+        if(a==null)throw new BusinessException(401,"请重新登录");
+        return a;
+    }
+    private String course(){return env.getOrDefault("WENSHU_OPENAI_API_KEY","").strip();}
+    private String courseUrl(){return LunaClient.endpoint(env.getOrDefault("WENSHU_OPENAI_BASE_URL",LunaClient.API));}
+    private String school(){return env.getOrDefault("WENSHU_SCHOOL_DIFY_KEY","").strip();}
+    private Choice current(){
+        var a=session();
+        var selected=a==null?null:a.choice;
+        return selected!=null?selected:new Choice(course().isEmpty()?"off":"course","");
+    }
+    private Route selected(Choice c){
+        return switch(c.mode()){
+            case "course" -> course().isEmpty()?null:new Route(courseUrl(),course(),true);
+            case "personal" -> new Route(LunaClient.API,c.key(),true);
+            case "school" -> new Route(url,school(),false);
+            default -> null;
+        };
+    }
+    Route route(){return selected(current());}
+    private String host(){
+        try{
+            URI u=URI.create(url);
+            if(u.getHost()!=null && u.getUserInfo()==null && u.getQuery()==null && u.getFragment()==null
+                && u.getPath().endsWith("/v1") && ("https".equals(u.getScheme()) ||
+                ("http".equals(u.getScheme()) && Set.of("localhost","127.0.0.1").contains(u.getHost()))))return u.getAuthority();
+        }catch(Exception ignored){}
+        return "";
     }
 
     @GetMapping
     public ApiResponse<Map<String,Object>> state(){
-        check();
-        return ApiResponse.success(Map.of("active",!key.isBlank(),"host",URI.create(url).getAuthority()));
+        teacher();
+        var c=current();
+        var scenes=new java.util.LinkedHashMap<String,Boolean>();
+        var r=selected(c);
+        String message="";
+        boolean ready=false;
+        if(r!=null){
+            try{
+                verify(r);
+                ready=true;
+            }catch(BusinessException e){message=e.getMessage();}
+        }
+        for(var scene:AiScene.values())scenes.put(scene.name(),ready);
+        return ApiResponse.success(Map.of("active",ready,"scenes",scenes,"message",message,
+            "mode",c.mode(),"courseAvailable",!course().isEmpty(),"schoolAvailable",!school().isBlank(),
+            "host",r==null?"":URI.create(r.url()).getAuthority(),"schoolHost",host(),
+            "courseHost",course().isEmpty()?"":URI.create(courseUrl()).getAuthority(),
+            "model",r!=null&&!r.luna()?"由学校 Dify 应用指定":LunaClient.MODEL));
     }
 
     @DeleteMapping
-    public synchronized ApiResponse<Void> disconnect(){
-        check();
-        key="";
+    public ApiResponse<Void> disconnect(){
+        teacher().choice=new Choice("off","");
         return ApiResponse.success();
     }
 
     @PostMapping
-    public synchronized ApiResponse<Void> connect(@RequestBody Map<String,String> body){
-        check();
-        String next=body.get("key");
+    public ApiResponse<Void> connect(@RequestBody Map<String,String> body){
+        var a=teacher();
+        String mode=body.getOrDefault("mode","");
+        if(!"true".equals(body.get("confirm")) ||
+            !("personal".equals(mode)||("school".equals(mode)&&!host().isBlank()&&!school().isEmpty())
+                ||("course".equals(mode)&&!course().isEmpty())))
+            throw new BusinessException(400,"请确认服务地址、资料发送范围与额度来源");
+        var c=new Choice(mode,"personal".equals(mode)?body.get("key"):"");
+        verify(selected(c));
+        a.choice=c;
+        return ApiResponse.success();
+    }
+
+    private void verify(Route route){
+        String next=route.key();
         if(next==null||!next.matches("[a-zA-Z0-9._~-]{8,500}"))
-            throw new BusinessException(400,"请粘贴完整的 Dify 应用密钥");
+            throw new BusinessException(400,"请核对 API Key");
+        if(route.luna()){
+            LunaClient.check(route.url(),next);
+            return;
+        }
         try{
-            var request=HttpRequest.newBuilder(URI.create(url+"/parameters")).timeout(Duration.ofSeconds(12))
+            var request=HttpRequest.newBuilder(URI.create(route.url()+"/parameters")).timeout(Duration.ofSeconds(8))
                 .header("Authorization","Bearer "+next).GET().build();
             var res=client.send(request,HttpResponse.BodyHandlers.ofInputStream());
             try(var in=res.body()){
@@ -66,7 +137,5 @@ public class PortableAi {
             if(e instanceof InterruptedException)Thread.currentThread().interrupt();
             throw new BusinessException(503,"暂时无法连接 Dify，请检查网络后重试");
         }
-        key=next;
-        return ApiResponse.success();
     }
 }

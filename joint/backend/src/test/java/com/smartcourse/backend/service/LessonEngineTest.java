@@ -9,7 +9,6 @@ class LessonEngineTest {
     @Test void explicitWorkflowRequiresConfigurationAndNeverFallsBack() {
         var router=mock(AiRouter.class);
         var extraction=new LessonExtraction(null,null,router);
-        extraction.local=true;
         when(router.provider(AiScene.GRAPH)).thenReturn(AiRouter.Provider.DISABLED);
         assertThatThrownBy(()->extraction.engine(true,"dify")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(()->extraction.engine(false,"dify")).isInstanceOf(BusinessException.class);
@@ -18,12 +17,10 @@ class LessonEngineTest {
         when(router.provider(AiScene.GRAPH)).thenReturn(AiRouter.Provider.DIFY);
         when(router.value("dify.knowledge-graph-workflow-key")).thenReturn("", "configured");
         assertThat(extraction.difyConfigured()).isFalse();
-        assertThat(extraction.engine(true,"auto")).isEqualTo("本机 Qwen");
         String method=extraction.engine(true,"dify");
         assertThat(method).isEqualTo("Dify 工作流");
         when(router.generate(eq(AiScene.GRAPH),anyString(),eq("正文"))).thenReturn("结果");
         assertThat(extraction.model("正文",method)).isEqualTo("结果");
-        extraction.local=false;
         assertThatThrownBy(()->extraction.engine(true,"local")).isInstanceOf(BusinessException.class);
         assertThat(extraction.engine(true,"auto")).isEqualTo(method);
     }

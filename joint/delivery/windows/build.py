@@ -56,7 +56,7 @@ def assemble(root, files):
     if [v['value'] for v in flow['environment_variables']]!=['']:
         raise ValueError('工作流密钥必须留空')
     http,=[n['data'] for n in flow['graph']['nodes'] if n['data']['type']=='http-request']
-    if http['authorization']['config']['api_key']!='{{#env.GEMINI_API_KEY#}}':
+    if http['authorization']['config']['api_key']!='{{#env.OPENAI_API_KEY#}}':
         raise ValueError('工作流必须使用 Dify 环境变量')
     copyfile(HERE/'teaching.yml',root/'Dify/teaching.yml')
     with ZipFile(files['jdk.zip']) as jre:

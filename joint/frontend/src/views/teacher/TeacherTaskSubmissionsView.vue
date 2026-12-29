@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { portable, connected } from '../../stores/portable'
+import { sceneStatus } from '../../stores/portable'
 import {parseKnowledgeIds} from '../../stores/knowledgeHub'
 import GradingDialogue from '../../components/teacher/GradingDialogue.vue'
 import ReviewBatch from '../../components/teacher/ReviewBatch.vue'
@@ -618,8 +618,8 @@ const examReason=computed(()=>{
   if(!examEditable.value)return examDesk.value?.state==='PUBLISHED'?'成绩已发布，当前答卷仅供查看。':'当前答卷仅供查看。'
   if(examLocked.value)return '评分已确认，发布前仍可手动修改。'
   if(!examDesk.value?.rubric.enabled)return '智能批改已关闭，可在评分标准中开启。'
-  if(portable && !connected.value)return '点击右上角「连接 AI」即可获取建议。'
-  if(!portable && examDesk.value.aiConfigured===false)return '本环境未配置考试批改模型，可继续人工评分。'
+  if(sceneStatus.value && !sceneStatus.value.EXAM)return '请在右上角检查 AI 服务，也可以继续人工评分。'
+  if(!sceneStatus.value && examDesk.value.aiConfigured===false)return '本环境未配置考试批改模型，可继续人工评分。'
   if(['GENERATING','PARSING'].includes(examDesk.value.state))return '正在批改这份答卷，请稍后刷新。'
   if(subjective.value.every(q=>!q.studentAnswer.trim())&&examDesk.value.suggestion.suggestionId)
     return '主观题均未作答，已按空答规则建议 0 分，未调用 AI。'

@@ -121,6 +121,12 @@ public final class PaperSelection {
 
     // Service supplies only authorized, usable, in-scope questions with confirmed knowledge IDs.
     public PaperSelection(Rules rules, Collection<Candidate> candidates, Map<Long,String> nodeNames) {
+        this(rules,candidates,nodeNames,Map.of());
+    }
+
+    private final Map<Long,Integer> preference;
+    PaperSelection(Rules rules, Collection<Candidate> candidates, Map<Long,String> nodeNames, Map<Long,Integer> preference) {
+        this.preference=preference;
         this.rules = rules;
         this.nodeNames = nodeNames;
         mandatory = new LinkedHashSet<>(rules.requiredNodeIds());
@@ -382,6 +388,7 @@ public final class PaperSelection {
 
         int cost(Candidate c) {
             int value = tieBreak.get(c.id()) + (Boolean.FALSE.equals(rules.preferLessUsed()) ? 0 : Math.min(c.usage(),100));
+            if (!preference.isEmpty()) value = preference.getOrDefault(c.id(),100);
             if (replacing != null && !Collections.disjoint(c.nodes(),replacing.nodes())) value -= 10000;
             if (!Boolean.FALSE.equals(rules.balance())) {
                 value += chapterFrequency.getOrDefault(c.chapter(),0) * 3;

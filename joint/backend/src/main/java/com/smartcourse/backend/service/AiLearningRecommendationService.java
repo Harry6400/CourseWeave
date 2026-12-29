@@ -8,9 +8,10 @@ import org.springframework.stereotype.Service;
 public class AiLearningRecommendationService {
     private static final String SYSTEM_PROMPT = """
             你是文枢智慧课程平台的个性化学习内容推荐助手。
-            请根据学生成绩、任务完成情况、低分任务、薄弱知识点和课程资源，
+            请根据学生已公布成绩、知识点掌握度和课程资源，
             生成学生可执行的个性化学习建议。
             只根据提供的记录分析，不要把无数据解释为未学习。只在提供了视频资源且有观看记录时讨论视频学习。
+            任务列表仅供复习选题，不代表欠交。不得推断提交情况或要求再次提交。比较成绩只看百分比，不把原始分当作百分制。仅描述有数据的薄弱点，不能推断哪些章节掌握较好。最多推荐两项任务，列出两条可执行的复习动作，面向学生，不展示内部编号。
             推荐必须基于输入中的真实任务、资源和知识点，不要编造不存在的 resourceId 或 taskId。
             weakPoints 仅使用输入知识点的原名，无证据时返回空数组。只输出 JSON，不要 Markdown，不要解释，不要代码块。
             JSON 格式：
@@ -44,6 +45,12 @@ public class AiLearningRecommendationService {
             .sorted(Comparator.comparing(com.smartcourse.backend.entity.GradeItem::getTaskId).reversed())
             .limit(30).forEach(g->grades.addObject().put("taskId",g.getTaskId()).put("score",g.getScore())
                     .put("totalScore",g.getTotalScore()).put("outcome",g.getOutcome()));
+        for(var grade:grades){
+            var maximum=grade.path("totalScore");
+            if(maximum.isNumber() && maximum.decimalValue().signum()>0 && grade.path("score").isNumber())
+                ((com.fasterxml.jackson.databind.node.ObjectNode)grade).put("percent",grade.get("score").decimalValue()
+                    .movePointRight(2).divide(maximum.decimalValue(),1,java.math.RoundingMode.HALF_UP));
+        }
         var points=context.putArray("knowledgePoints");
         Set<String> names=new HashSet<>();
         mastery.dashboard(new KnowledgeMasteryService.Scope(classId,studentId,null)).nodes().stream()
@@ -74,6 +81,12 @@ public class AiLearningRecommendationService {
                     .writeValueAsString(DirectModelClient.JSON.convertValue(context,Map.class));
         }catch(Exception ex){throw AiErrors.invalid();}
         return history.resolve(AiScene.RECOMMENDATION,classId,studentId,studentId,AiSuggestions.digest(SYSTEM_PROMPT,input,null),()->{
+            if(grades.isEmpty() && points.isEmpty()){
+                return Map.of("summary","暂无已公布的成绩和知识点记录，暂时无法判断薄弱点。",
+                    "priority","先完成一次练习，待成绩公布后再生成个性化建议。",
+                    "actions",List.of("选择本章一道例题，先预测输出，再核对实际结果。"),
+                    "weakPoints",List.of(),"resources",List.of(),"tasks",List.of());
+            }
             var root=AiOutput.object(router.generate(AiScene.RECOMMENDATION,SYSTEM_PROMPT,input));
             if(root.has("knowledgeNodeIds")||root.has("knowledgeNodeId"))throw AiErrors.invalid();
             var weak=AiOutput.strings(root,"weakPoints",20);

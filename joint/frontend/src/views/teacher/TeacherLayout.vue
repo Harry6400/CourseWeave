@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import TeachingAi from '../../components/teacher/TeachingAi.vue'
-import { portable } from '../../stores/portable'
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { teaching, semesters, semesterClasses, refreshTeaching, selectScope } from '../../stores/teaching'
 import { useRoute, useRouter } from 'vue-router'
@@ -287,7 +286,7 @@ const toggleSidebar = () => {
           </template>
         </div>
         <div class="topbar-actions">
-          <TeachingAi v-if="portable"/>
+          <TeachingAi/>
           <button class="topbar-action message-action" type="button" @click="handleGoMessages">
             <span>消息</span>
             <span v-if="unreadMessageCount > 0" class="message-badge">{{ unreadMessageCount > 99 ? '99+' : unreadMessageCount }}</span>
@@ -336,7 +335,7 @@ const toggleSidebar = () => {
 <style scoped>
 .scope-bar { min-width:0;display:flex;align-items:center;gap:12px;margin-right:auto;color:#54666b;font-size:14px; }
 .scope-bar strong { color:#1f3339; font-size:16px;margin-right:12px }
-@media(max-width:1100px){.scope-bar:not(.course-only) strong{display:none}.scope-bar .el-select{max-width:180px}}
+@media(max-width:1250px){.scope-bar:not(.course-only) strong{display:none}.scope-bar .el-select{max-width:180px}}
 
 .teacher-admin-layout {
   width: 100vw;
@@ -415,7 +414,7 @@ const toggleSidebar = () => {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 28px; /* 增加按钮间距 */
+  gap: clamp(10px, 1.5vw, 24px);flex-shrink:0;
   color: #5f6872;
   font-size: 14px;
 }

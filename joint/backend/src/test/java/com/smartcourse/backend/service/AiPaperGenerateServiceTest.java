@@ -96,6 +96,40 @@ class AiPaperGenerateServiceTest {
                 .containsExactly("[5]", "[6]");
     }
 
+    @Test void rankedPaperKeepsTeacherRulesAndRejectsInventedIdsBeforeSave(){
+        var router=mock(AiRouter.class);
+        var bank=mock(QuestionRepository.class);
+        var papers=mock(ExamPaperRepository.class);
+        var links=mock(ExamPaperQuestionRepository.class);
+        var service=new AiPaperGenerateService(router,bank,mock(QuestionKnowledgeRepository.class),papers,links);
+        ReflectionTestUtils.setField(service,"transactions",new org.springframework.transaction.support.TransactionTemplate(
+                mock(org.springframework.transaction.PlatformTransactionManager.class)));
+        ReflectionTestUtils.setField(service,"bindings",mock(KnowledgeBindingService.class));
+        ReflectionTestUtils.setField(service,"entityManager",mock(jakarta.persistence.EntityManager.class));
+        var tags=mock(PaperKnowledgeService.class);
+        ReflectionTestUtils.setField(service,"paperKnowledge",tags);
+        var questions=List.of(question(11L,"SINGLE","MEDIUM","甲","5"),question(12L,"SINGLE","MEDIUM","乙","5"),
+                question(13L,"SINGLE","MEDIUM","丙","5"));
+        questions.forEach(q->ReflectionTestUtils.setField(q,"validKnowledgeNodeIds",List.of(5L)));
+        when(bank.findByClassIdAndDeletedFalse(3L)).thenReturn(questions);
+        when(tags.snapshots(List.of(13L,11L))).thenReturn(Map.of(13L,List.of(5L),11L,List.of(5L)));
+        when(papers.save(any())).thenAnswer(x->x.getArgument(0));
+        when(router.generate(eq(AiScene.PAPER),any(),any()))
+            .thenReturn("{\"order\":[999]}","{\"order\":[11,11]}","{\"order\":[13,11]}");
+        Map<String,Object> rules=Map.of("classId",3,"createdBy",8,"paperTitle","小测","durationMinutes",15,
+                "questionTypeCounts",Map.of("single",2,"short",0),"difficultyRatios",Map.of("medium",1),"totalScore",10.01);
+        for(int i=0;i<2;i++)org.assertj.core.api.Assertions.assertThatThrownBy(()->service.generatePaper(rules))
+            .isInstanceOf(com.smartcourse.backend.common.BusinessException.class);
+        org.mockito.Mockito.verifyNoInteractions(papers,links);
+        var paper=service.generatePaper(rules);
+        assertThat(paper.getTotalScore()).isEqualByComparingTo("10.01");
+        assertThat(paper.getDurationMinutes()).isEqualTo(15);
+        assertThat(paper.getPaperTitle()).isEqualTo("小测");
+        var captor=ArgumentCaptor.forClass(ExamPaperQuestion.class);
+        verify(links,org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(ExamPaperQuestion::getQuestionId).containsExactly(13L,11L);
+    }
+
     private static Question question(Long id, String type, String difficulty, String stem, String score) {
         Question question = new Question();
         question.setId(id);

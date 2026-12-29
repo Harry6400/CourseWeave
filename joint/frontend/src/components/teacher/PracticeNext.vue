@@ -23,7 +23,7 @@ async function generate(){
   const key=request.value
   pending.value=true;error.value=''
   try{
-    const r=await aiChat('为 Python 本科生出一道五分钟练习，知识点为「'+point.value.nodeName+'」，目标为「'+goal.value+'」。只写给学生看的题干，包含具体输入、作答要求和改变输入后的独立复测。限 180 字，不给答案、代码解法、评分或提示语。')
+    const r=await aiChat('为 Python 本科生出一道五分钟练习，知识点为「'+point.value.nodeName+'」，目标为「'+goal.value+'」。只写给学生看的编程题干，不出选择题。包含具体输入、作答要求和改变边界条件的第二组独立复测输入。限 180 字，不给答案、代码解法、评分或提示语。')
     if(key===request.value)draft.value=r.data.reply.trim()
   }catch{error.value='未能生成练习。请检查模型连接，也可使用 WorkBuddy。'}
   finally{pending.value=false}

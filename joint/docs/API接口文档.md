@@ -1,9 +1,10 @@
 # 智慧课程平台 API 接口文档
-Python 编程与数据分析基础  |  教学评价与学情分析  |  V1.4 本地联合版
+Python 编程与数据分析基础  |  教学评价与学情分析  |  V1.8 本地联合版
 
 ## 修订记录
 | 版本 | 日期 | 范围 | 核对依据 |
 |---|---|---|---|
+| 1.8 本地 | 2026-12-29 | 联合版教师 AI 状态与会话设置、外部助手密钥管理 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.4 本地 | 2026-12-28 | 课件引擎、作业提交方式、批改能力与助手送审 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.3 本地 | 2026-12-28 | 课堂反馈、反例验题、学生复测与教师讲评 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.2 本地 | 2026-12-28 | 课次变更预览、确认与回读 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
@@ -13,7 +14,7 @@ Python 编程与数据分析基础  |  教学评价与学情分析  |  V1.4 本�
 ## 第一章  项目与接口概述
 本系统对一门 Python 课程提供多教学班的考核和学习分析。教学班承载成员、任务、考试、成绩与视频记录，知识点按课程维护。子项目二可读取教师负责班级的聚合结果和单人在班成绩。跨系统开发先读第二至四章和第十七章。
 
-主应用运行时共有 195 条路径、236 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
+主应用运行时共有 197 条路径、240 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
 
 边界包括 3 个未启用的旧路由，详见附录 C。可选 Kingbase 兼容模块不属于本版主应用契约。AI 章节以真实文件解析、受控模拟返回和教师确认后的数据说明格式，不承诺在线供应商一定响应。
 
@@ -1122,6 +1123,9 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 | GET | /api/knowledge/v1/assistant/version | 教师 | — |
 | GET | /api/student/checks | 学生 | Q classId* |
 | POST | /api/student/checks/{id}/answers | 学生 | B Answer |
+| GET | /api/teacher/portable-ai | 教师 | 当前登录的来源、模型、可选服务与逐项状态 |
+| POST | /api/teacher/portable-ai | 教师 | B mode*、confirm、key，详见联调说明 |
+| DELETE | /api/teacher/portable-ai | 教师 | 关闭本次登录的教学 AI |
 | GET | /api/teacher/teaching/changes | 教师 | Q classId* |
 | POST | /api/teacher/teaching/changes/confirm | 教师 | B Confirmation |
 | POST | /api/teacher/teaching/changes/preview | 教师 | B Change |

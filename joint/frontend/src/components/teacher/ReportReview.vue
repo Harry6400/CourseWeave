@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import InfoPanel from '../shared/InfoPanel.vue'
-import { portable, connected, showConnection } from '../../stores/portable'
+import { sceneStatus, showConnection } from '../../stores/portable'
 import {computed,nextTick,onMounted,ref,watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import ReviewTools from './ReviewTools.vue'
@@ -44,8 +44,8 @@ const reason=computed(()=>{
   if(!props.editable)return '当前任务仅供查看。'
   if(confirmed.value)return '教师已确认评分，不能再次发起 AI 批改。发布前仍可手动修改成绩。'
   if(!desk.value?.rubric.enabled)return '智能批改已关闭，可在评分标准中开启。'
-  if(portable && !connected.value)return '可先人工评分，也可以连接 AI 获取建议。'
-  if(!portable && desk.value.aiConfigured===false)return '本环境未配置作业批改模型。可直接给分、写评语，或按四维评分。'
+  if(sceneStatus.value && !sceneStatus.value.HOMEWORK)return '可先人工评分，也可以连接 AI 获取建议。'
+  if(!sceneStatus.value && desk.value.aiConfigured===false)return '本环境未配置作业批改模型。可直接给分、写评语，或按四维评分。'
   if(['GENERATING','PARSING'].includes(desk.value.state))return '正在处理这份作业，稍后请刷新查看结果。'
   return desk.value.warning
 })
@@ -188,7 +188,7 @@ function split(text:string){
         <p v-if="desk.state==='STALE'" class="notice" role="status">当前版本与上次批改不同，旧建议和暂存分未套用。若刚切换了模型或启动模式，请先切回原模式核对批改历史。</p>
         <small v-if="suggestion?.reweighted">已按最新权重换算，沿用原有分析。</small>
         <p v-for="flag in suggestion?.reviewFlags" :key="flag" class="notice">{{flag}}</p>
-        <el-button v-if="portable && !connected && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">连接 AI 批改</el-button>
+        <el-button v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">连接 AI 批改</el-button>
         <GradingDialogue v-if="pane==='智能批改'" v-model="teacherNote" :desk="desk" :max="max" :reason="reason"
           :editable="writable" :busy="locked" :generating="generating" @generate="generate" @adopt="adopt" @basis="selectPane('四维评分')"/>
         <div v-else-if="pane==='四维评分'">

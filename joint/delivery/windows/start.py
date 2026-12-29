@@ -92,7 +92,7 @@ def launch():
     password = account.read_text(encoding='ascii').strip()
     # Never inherit cloud model settings, old class databases, or real mail credentials.
     base = {k:v for k,v in os.environ.items() if not k.upper().startswith(
-        ('AI_', 'DIFY_', 'SILICONFLOW_', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'SPRING_', 'SMART_COURSE_', 'WENSHU_', 'TEACHING_', 'SERVER_', 'GEMINI_', 'FILE_UPLOAD_', 'LOADER_'))}
+        ('AI_', 'OPENAI_', 'DIFY_', 'SILICONFLOW_', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'SPRING_', 'SMART_COURSE_', 'WENSHU_', 'TEACHING_', 'SERVER_', 'GEMINI_', 'FILE_UPLOAD_', 'LOADER_'))}
     url=os.environ.get('WENSHU_DIFY_URL','https://api.dify.ai/v1').rstrip('/')
     target=urlsplit(url)
     if (not target.hostname or target.username or target.query or target.fragment or not target.path.endswith('/v1')
@@ -105,8 +105,11 @@ def launch():
                SPRING_JPA_HIBERNATE_DDL_AUTO='update',SPRING_WEB_RESOURCES_STATIC_LOCATIONS='file:./web/',
                SMART_COURSE_CATALOG_EDITORS='41001',SMART_COURSE_MAIL_ENABLED='false',
                SERVER_ADDRESS='127.0.0.1',SERVER_PORT=str(PORT),FILE_UPLOAD_DIR='data/uploads',
-               AI_ENABLED='true',AI_PROVIDER='DIFY',AI_SCENES_HOMEWORK_ALLOW_FILES='false',
-               TEACHING_LOCAL_MODEL='false',WENSHU_DEMO_PASSWORD=password,WENSHU_MONITOR='1')
+               WENSHU_DEMO_PASSWORD=password,WENSHU_MONITOR='1')
+    env['WENSHU_SCHOOL_DIFY_KEY']=os.environ.get('WENSHU_SCHOOL_DIFY_KEY','')
+    for name in ('WENSHU_OPENAI_API_KEY','WENSHU_OPENAI_BASE_URL'):
+        if os.environ.get(name):
+            env[name]=os.environ[name]
     with ExitStack() as stack:
         def start(cmd,params,log):
             output=stack.enter_context((state/log).open('wb'))

@@ -15,15 +15,24 @@ public class SessionTokens {
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Ticket> sessions = new ConcurrentHashMap<>();
 
-    private record Ticket(Long userId, Instant expiresAt) {}
+    public static final class AiSession {
+        volatile PortableAi.Choice choice;
+        void end(){choice=new PortableAi.Choice("off","");}
+    }
+    private record Ticket(Long userId, Instant expiresAt, AiSession ai) {}
+
+    public AiSession aiSession(String token) {
+        Ticket ticket = token == null ? null : sessions.get(token);
+        return ticket == null ? null : ticket.ai();
+    }
 
     public String issue(Long userId) {
         Instant now = Instant.now();
-        sessions.values().removeIf(ticket -> !ticket.expiresAt().isAfter(now));
+        sessions.values().removeIf(ticket -> expire(ticket,!ticket.expiresAt().isAfter(now)));
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        sessions.put(token, new Ticket(userId, now.plus(LIFETIME)));
+        sessions.put(token, new Ticket(userId, now.plus(LIFETIME), new AiSession()));
         return token;
     }
 
@@ -31,15 +40,22 @@ public class SessionTokens {
         Ticket ticket = token == null ? null : sessions.get(token);
         if (ticket == null) return null;
         if (ticket.expiresAt().isAfter(Instant.now())) return ticket.userId();
+        ticket.ai().end();
         sessions.remove(token, ticket);
         return null;
     }
 
     public void revoke(String token) {
-        if (token != null) sessions.remove(token);
+        Ticket removed=token==null?null:sessions.remove(token);
+        if(removed!=null)removed.ai().end();
+    }
+
+    private boolean expire(Ticket ticket,boolean remove){
+        if(remove)ticket.ai().end();
+        return remove;
     }
 
     public void revokeAll(Long userId) {
-        sessions.values().removeIf(ticket -> userId.equals(ticket.userId()));
+        sessions.values().removeIf(ticket -> expire(ticket,userId.equals(ticket.userId())));
     }
 }

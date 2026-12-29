@@ -48,7 +48,7 @@ const courses = ref<CourseInfo[]>([])
 const reportData = ref<StudentReport | null>(null)
 
 const quickQuestions = [
-  { label: '分析学习情况', prompt: '根据本班报告，概括任务进度和已公布成绩，再给我一个五分钟就能做的 Python 复习练习。', icon: Star, color: '#8b5cf6', contextKey: 'report' },
+  { label: '分析学习情况', prompt: '根据本班报告，给我一道五分钟的 Python 复习练习。只给出练习目标、输入和要求，不重复或推断成绩、进度和提交状态。', icon: Star, color: '#8b5cf6', contextKey: 'report' },
   { label: '推荐学习资源', prompt: '推荐学习资源', icon: Reading, color: '#3b82f6', contextKey: 'courses' },
   { label: '复习知识点', prompt: '帮我复习知识点', icon: Document, color: '#10b981', contextKey: 'courses' },
   { label: '课程答疑', prompt: '解答课程问题', icon: ChatDotRound, color: '#f59e0b', contextKey: 'courses' },
@@ -176,6 +176,7 @@ async function handleSend(message?: string, context?: string) {
   activeRequest.value = controller
   const timer = window.setTimeout(() => controller.abort('timeout'), 195000)
   try {
+    if (text === quickQuestions[0]!.prompt && questionContext) typingMsg.content = reportFacts.value + '\n\n'
     await aiChatStream(text, chunk => {
       typingMsg.content += chunk
       scrollToBottom()

@@ -7,17 +7,11 @@ import KnowledgeTagInput from './KnowledgeTagInput.vue'
 const emit = defineEmits<{ close: []; done: [] }>()
 const showTeacherToast = inject<(message: string) => void>('showTeacherToast')
 const aiPaperGenerating = ref(false)
+const shortQuiz={singleCount:2,multipleCount:0,fillCount:0,shortCount:0,
+  totalScore:10,durationMinutes:15,easyRatio:0,mediumRatio:100,hardRatio:0}
 const aiPaperForm = reactive({
   title: 'Python 课程测验',
-  totalScore: 100,
-  durationMinutes: 60,
-  singleCount: 6,
-  multipleCount: 2,
-  fillCount: 4,
-  shortCount: 2,
-  easyRatio: 40,
-  mediumRatio: 40,
-  hardRatio: 20,
+  ...shortQuiz,
   knowledgeNodeIds: [] as number[],
 })
 
@@ -25,14 +19,13 @@ const aiPaperQuestionTotal = computed(() => aiPaperForm.singleCount + aiPaperFor
 const aiPaperDifficultyTotal = computed(() => aiPaperForm.easyRatio + aiPaperForm.mediumRatio + aiPaperForm.hardRatio)
 
 function useShortQuiz(){
-  Object.assign(aiPaperForm,{singleCount:2,multipleCount:0,fillCount:0,shortCount:0,
-    totalScore:10,durationMinutes:15,easyRatio:0,mediumRatio:100,hardRatio:0})
+  Object.assign(aiPaperForm,shortQuiz)
 }
 const submitAiPaper = async () => {
   const createdBy = authState.user?.id
   if (!createdBy || aiPaperGenerating.value) return
-  if (aiPaperQuestionTotal.value <= 0) {
-    showTeacherToast?.('请至少设置 1 道题')
+  if (!Number.isInteger(aiPaperQuestionTotal.value) || aiPaperQuestionTotal.value <= 0 || aiPaperQuestionTotal.value > 100) {
+    showTeacherToast?.('请设置 1 到 100 道题')
     return
   }
   if (aiPaperDifficultyTotal.value !== 100) {
@@ -80,10 +73,10 @@ const submitAiPaper = async () => {
     <el-dialog :model-value="true" title="AI 组卷" :show-close="!aiPaperGenerating" :close-on-click-modal="false" :close-on-press-escape="!aiPaperGenerating" @close="emit('close')" style="margin-block:auto" align-center width="min(920px,96vw)" class="exam-dialog ai-paper-dialog">
       <el-form class="ai-paper-form" label-position="top" :disabled="aiPaperGenerating">
         <div class="starter"><span>从本课自有题库选题，生成后可核对修改。公共题请先复制到自有题库。</span>
-          <el-button type="primary" plain size="small" @click="useShortQuiz">填入小测参数 · 2 道中等单选</el-button></div>
+          <el-button type="primary" plain size="small" @click="useShortQuiz">重置为小测 · 2 道中等单选</el-button></div>
         <div class="ai-paper-grid">
           <el-form-item label="试卷名称">
-            <el-input v-model="aiPaperForm.title" placeholder="Python 基础测验" />
+            <el-input v-model="aiPaperForm.title" maxlength="120" placeholder="Python 基础测验" />
           </el-form-item>
           <el-form-item label="题目总数">
             <el-input-number :model-value="aiPaperQuestionTotal" :min="0" disabled controls-position="right" />
@@ -99,7 +92,7 @@ const submitAiPaper = async () => {
         <section class="ai-paper-section">
           <div class="ai-section-title">
             <strong>题目类型</strong>
-            <span>优先覆盖更多知识点</span>
+            <span>按题数均分总分</span>
           </div>
           <div class="ai-type-grid">
             <label><span>单选题</span><el-input-number v-model="aiPaperForm.singleCount" :min="0" :max="50" controls-position="right" /></label>

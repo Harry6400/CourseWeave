@@ -1,9 +1,9 @@
 # 智慧课程平台 · 部署与运行
-版本 1.7 本地联合版  |  2026 年 12 月 29 日  |  Python 编程与数据分析基础
+版本 1.8 本地联合版  |  2026 年 12 月 29 日  |  Python 编程与数据分析基础
 
-**[Windows 教师包下载与体验](../README.md)**　全部解压后双击 Wenshu 文件夹中的 START.cmd，直接进入作业。需要 AI 时再点「连接 AI」，粘贴课程负责人提供的一把 Dify 应用密钥。详见[教学数据、工作流与构建说明](delivery/windows/README.md)。
+**[Windows 教师包下载与体验](../README.md)**　全部解压后双击 Wenshu 文件夹中的 START.cmd，直接进入作业。两端共用右上角教学 AI 状态。配置课程 GPT 服务后自动使用 GPT-6 Luna，未配置时默认关闭。详见[教学数据、工作流与构建说明](delivery/windows/README.md)。
 
-**开发环境演示**　[本机启动与七项 AI 体验](delivery/dify/local-graph/README.md) · [WorkBuddy 桌面接入](cli/README.md)。数据库、构建产物和模型准备好后，在本目录运行 `python3 delivery/teacher.py --model "/本机路径/qwen.gguf"`。只运行课程功能可省略 --model 及其参数。此入口使用 15438 和 18138，下方第 3、4 节的双终端方式适合开发，二选一即可。
+**开发环境演示**　[七项 AI 体验](delivery/教学AI.md) · [WorkBuddy 桌面接入](cli/README.md)。数据库和构建产物准备好后，在本目录运行 `python3 delivery/teacher.py`。此入口使用 15438 和 18138，下方第 3、4 节的双终端方式适合开发，二选一即可。
 
 从「备课中心 → 教学便签」打开常用操作。知识图谱的「3D 知识球」支持拖转、缩放、键盘选点、查看直接关联和切回平面。学生端「AI 助理 → 用 AI 分析」可对照本班报告解读任务进度并得到复习练习。
 
@@ -11,7 +11,7 @@
 
 在「成绩分析」可切换五个视图。在「备课中心 → 教学日程 → 调课与换版」选择未来课次，先核对影响再确认，任务截止时间与原文件保留。学生提交附件前有本机格式提醒。
 
-教师从「知识图谱 → 从课件构图」查看当前可用模型，预览结果会标明生成方式。[本地 Dify 工作流](delivery/dify/local-graph/README.md) 使用本机 Qwen。外部助手从「教师头像 → API 密钥」下载 CLI 并创建密钥，终端登录一次即可。课程 AI 服务独立配置。CLI 提交预览后由教师确认送审，发布仍需单独操作。
+教师从「知识图谱 → 从课件构图」查看当前可用模型，预览结果会标明生成方式。[教学 AI](delivery/教学AI.md) 使用服务端配置的 GPT-6 Luna。外部助手从「教师头像 → API 密钥」下载 CLI 并创建密钥，终端登录一次即可。课程 AI 服务独立配置。CLI 提交预览后由教师确认送审，发布仍需单独操作。
 
 教师从「备课中心 → 课堂反馈」选课次、验题并开放练习。学生在本班任务中心作答、独立复测和查看讲评。练习不计入正式成绩。[跨组核对脚本](delivery/verify_joint.py)的参数和示例见联调说明。
 
@@ -81,7 +81,7 @@ $env:SMART_COURSE_CATALOG_EDITORS = '41001'
 $env:SMART_COURSE_MAIL_ENABLED = 'false'
 $env:SERVER_ADDRESS = '127.0.0.1'
 $env:SERVER_PORT = '8080'
-$env:AI_PROVIDER = 'DISABLED'
+# 如需课程 AI，通过受控环境为后端注入 WENSHU_OPENAI_API_KEY
 $env:FILE_UPLOAD_DIR = 'uploads'
 Set-Location backend
 if (!(Test-Path src/main/resources/application.properties)) {
@@ -111,17 +111,12 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 ## 5  可选服务与隐私
 
-上游曾在其环境配置七个独立的 Python 课程 Dify 应用。联合版 1.4 的本机验证仅覆盖本地构图工作流。新环境需先按[接入说明](delivery/dify/python-gemini/README.md)导入并发布应用、配置本机凭证。要使用新工作流，先启动本机 Dify、准备好第 3 节所需的课程数据库环境，在项目根目录运行 `.\backend\scripts\Dify.ps1 -Mode Start`。用 `-Mode Check` 可离线检查七把密钥。原启动方式保持可用。详情见[工作流与联调记录](delivery/dify/python-gemini/README.md)。
-
-应用密钥在本机使用 Windows DPAPI 加密保存。其他凭证仅写入后端进程环境或本机忽略的 backend/config/application.properties。不要把密钥写入 Web、工作流导出或提交记录。只在明确允许计费后执行生成。身份票据随服务重启需重新获取。
+[教学 AI 部署与验收](delivery/教学AI.md) 说明七项功能和费用归属。未配置时保留人工教学操作。使用外部模型前确认材料获准发送。登录票据随服务重启失效。
 
 | 变量 | 配置方式 |
 |---|---|
-| AI_PROVIDER | DISABLED 关闭。显式选择 GEMINI、DIFY 或 SILICONFLOW。AI_ENABLED=false 会全局关闭 |
-| GEMINI_API_KEY、GEMINI_MODEL | 在本地安全输入，默认模型 gemini-3.1-flash-lite。模型可用性取决于供应商账号。切换后重启 |
-| SMART_COURSE_DIFY_BASE_URL | 例如 http://localhost/v1。后端位于容器内时需改成容器可达地址 |
-| SMART_COURSE_DIFY_APP_KEY | 聊天应用凭证与工作流凭证分开。六个工作流的绑定和启动流程见 [Dify 接入说明](delivery/dify/README.md) |
-| SILICONFLOW_API_KEY | 仅显式使用该服务时提供。默认模型及地址见后端配置示例 |
+| WENSHU_OPENAI_API_KEY | 课程专用 OpenAI 密钥，服务端注入后使用 gpt-6-luna。由课程服务承担教师及学生的调用用量 |
+| WENSHU_SCHOOL_DIFY_KEY、WENSHU_DIFY_URL | 可选的学校应用与服务地址，须在界面确认 |
 | SMART_COURSE_MAIL_ENABLED | 默认为 false。启用时配置 SMART_COURSE_MAIL_HOST、PORT、USERNAME、PASSWORD、FROM 各同前缀变量 |
 | SMART_COURSE_DDL | 默认 validate，不用 create 或 create-drop 操作现有库 |
 

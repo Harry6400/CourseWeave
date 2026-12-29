@@ -21,6 +21,7 @@ public final class GradingRules {
     static final String REPORT=COMMON+"""
         dimensionCode 依次为 R、L、K、I，每项一次。按四个维度各打0到100整数分，不算总分。R 内容相关性看目标、关键步骤和结果是否相符。
         L 逻辑结构看方法、数据、代码到结论的推理，不按篇幅。K 知识覆盖看指定概念应用及正确性，不惩罚无关知识点。
+        对照作答逐步推演一个能区分正确和错误算法的输入。只有文字自述或正例时，不得断言函数正确。若题目要求筛选后计算，须检查遗漏筛选的反例，并向教师指出。
         I 创新性看合理边界测试、独立讨论和替代方案，不追求复杂或论文创新，未要求拓展不额外扣分。
         每项 reason、strengths、issues、improvement 各用一句短语，没有写无。每项 evidence 只复制 submitText 中某个 text 字段内连续的 4 至 16 字，勿改写或引用任务要求。
         knowledgePoints 只列输入节点且逐一覆盖。coverageStatus 使用 CORRECT、PARTIAL、ERROR、MISSING 或 UNCERTAIN。

@@ -10,8 +10,8 @@ import java.util.function.Consumer;
 
 @Service
 public class AiRouter {
-    enum Provider {GEMINI,DIFY,LOCAL,SILICONFLOW,DISABLED}
-    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    enum Provider {GEMINI,DIFY,OPENAI,SILICONFLOW,DISABLED}
+    @org.springframework.beans.factory.annotation.Autowired
     private PortableAi portable;
     private final Environment env;
     private final ClassAccess access;
@@ -34,8 +34,11 @@ public class AiRouter {
     private String workflow(AiScene scene){
         return scene.workflow==null?"":value("dify."+scene.workflow+"-workflow-key");
     }
+    private static Provider selectedProvider(PortableAi.Route route){
+        return route==null?Provider.DISABLED:route.luna()?Provider.OPENAI:Provider.DIFY;
+    }
     Provider provider(AiScene scene){
-        if(portable!=null)return Provider.DIFY;
+        if(portable!=null)return selectedProvider(portable.route());
         String global=value("ai.provider").toUpperCase(Locale.ROOT);
         if(global.equals("DISABLED")||!env.getProperty("ai.enabled",Boolean.class,true))return Provider.DISABLED;
         String which=value(scene.prefix()+"provider").toUpperCase(Locale.ROOT);
@@ -48,21 +51,21 @@ public class AiRouter {
         try{return Provider.valueOf(which);}catch(Exception ex){return Provider.DISABLED;}
     }
     private String credential(AiScene scene,Provider provider){
-        if(portable!=null)return portable.key();
+
         return switch(provider){
-            case LOCAL -> "loopback";
             case GEMINI -> value("ai.gemini.api-key");
             case SILICONFLOW -> value("ai.api-key");
             case DIFY -> workflow(scene).isEmpty()&&Set.of(AiScene.CHAT,AiScene.GRAPH,AiScene.CATALOG).contains(scene)?value("dify.api-key"):workflow(scene);
             default -> "";
         };
     }
-    boolean portableConnected(){return portable!=null&&!portable.key().isBlank();}
+    boolean portableConnected(){return portable!=null&&configured(AiScene.GRAPH);}
     boolean configured(AiScene scene){
+        if(portable!=null)return portable.route()!=null;
         return !credential(scene,provider(scene)).isEmpty();
     }
     String model(AiScene scene,Provider p){
-        if(p==Provider.LOCAL)return "Qwen3-4B-Instruct-2507";
+        if(p==Provider.OPENAI)return LunaClient.MODEL;
         if(p==Provider.DIFY)return scene.workflow==null?"chat":scene.workflow;
         String override=value(scene.prefix()+"model");
         if(!override.isBlank())return override;
@@ -70,7 +73,7 @@ public class AiRouter {
                 env.getProperty("ai.model","Pro/moonshotai/Kimi-K2.6");
     }
     int seconds(AiScene s){
-        return Math.max(1,limit(s.prefix()+"timeout-seconds",provider(s)==Provider.DIFY&&s!=AiScene.CHAT?180:s.timeout,180));
+        return Math.max(1,limit(s.prefix()+"timeout-seconds",(provider(s)==Provider.DIFY||provider(s)==Provider.OPENAI)&&s!=AiScene.CHAT?180:s.timeout,180));
     }
     private synchronized void charge(long uid,AiScene scene){
         long now=System.currentTimeMillis();
@@ -92,22 +95,23 @@ public class AiRouter {
     public record Meter(String provider,String model,long millis,DirectModelClient.Usage usage){}
     String generate(AiScene scene,String system,String input,AiDocuments.FileInput file,Consumer<String> sink,Consumer<Meter> measured){
         long uid=access.userId();
-        Provider provider=provider(scene);
+        var route=portable==null?null:portable.route();
+        Provider provider=portable==null?provider(scene):selectedProvider(route);
         if(provider==Provider.DISABLED)throw new BusinessException(503,"生成服务暂未启用，可继续人工处理。");
         String prefix=scene.prefix();
         if(input==null||input.isBlank()||input.length()>limit(prefix+"max-input-chars",scene.input,80000))
             throw new BusinessException(400,"内容为空或超出本次可分析范围，请精简内容或人工处理。");
         if(file!=null&&!env.getProperty(prefix+"allow-files",Boolean.class,scene==AiScene.HOMEWORK))throw AiErrors.file();
-        String key=credential(scene,provider);
+        String key=route==null?credential(scene,provider):route.key();
         if(key.isEmpty())throw AiErrors.unavailable();
         String model=model(scene,provider);
         if(!model.matches("[a-zA-Z0-9_./:-]{1,120}"))throw AiErrors.unavailable();
         var options=new DirectModelClient.Options(model,Math.max(1,limit(prefix+"max-output-tokens",scene.output,8192)),
             seconds(scene),env.getProperty(prefix+"structured",Boolean.class,true),env.getProperty(prefix+"minimal",Boolean.class,true));
-        Consumer<String> stream=provider!=Provider.LOCAL && env.getProperty(prefix+"stream",Boolean.class,true)?sink:null;
+        Consumer<String> stream=provider!=Provider.OPENAI && env.getProperty(prefix+"stream",Boolean.class,true)?sink:null;
         if(provider==Provider.SILICONFLOW&&file!=null&&file.binary())throw AiErrors.file();
         String id=UUID.randomUUID().toString();
-        String operation=uid+"/"+scene+"/"+AiSuggestions.digest(system,input,file);
+        String operation=uid+"/"+scene+"/"+AiSuggestions.digest(system,input,file)+"/"+AiSuggestions.digest("route",key,null);
         var future=new CompletableFuture<String>();
         var existing=running.putIfAbsent(operation,future);
         if(existing!=null){
@@ -123,9 +127,13 @@ public class AiRouter {
             charge(uid,scene);
             String answer;
             if(provider==Provider.DIFY){
-                answer=workflow(scene,system+GUARD,input,key,file,options.seconds());
+                answer=workflow(scene,system+GUARD,input,key,file,options.seconds(),route);
+            }else if(provider==Provider.OPENAI){
+                if(file!=null)throw AiErrors.file();
+                var response=LunaClient.generate(route.url(),key,scene,system+GUARD,input,options.seconds(),options.limit());
+                answer=response.text();usage=response.usage();
             }else{
-                String endpoint=provider==Provider.LOCAL?"http://127.0.0.1:18402/v1":value("ai.base-url");
+                String endpoint=value("ai.base-url");
                 var response=direct.generate(provider==Provider.GEMINI,endpoint,key,options,scene,system+GUARD,input,file,stream);
                 answer=response.text();usage=response.usage();
             }
@@ -144,10 +152,10 @@ public class AiRouter {
                 provider,model.equals(key)?"redacted":model,scene,id,status,(System.nanoTime()-start)/1000000,usage);
         }
     }
-    private String workflow(AiScene scene,String prompt,String input,String key,AiDocuments.FileInput file,int seconds){
-        if(portable!=null){
+    private String workflow(AiScene scene,String prompt,String input,String key,AiDocuments.FileInput file,int seconds,PortableAi.Route route){
+        if(route!=null){
             if(file!=null)throw AiErrors.file();
-            return DifyGatewayService.timed(seconds,()->dify.runWorkflow(portable.url(),key,
+            return DifyGatewayService.timed(seconds,()->dify.runWorkflow(route.url(),key,
                 Map.of("system_prompt",prompt,"chat_context",input)));
         }
         String url=env.getProperty("dify.base-url","http://localhost/v1");

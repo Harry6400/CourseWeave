@@ -83,13 +83,63 @@ public class AiPaperGenerateService {
                 throw new BusinessException(400, "当前课程题库中暂无可用于 AI 组卷的题目");
             }
 
-            JsonNode result=AiOutput.object(router.generate(AiScene.PAPER,SYSTEM_PROMPT,buildPaperContext(request,candidates)));
+            boolean ranked=request.get("totalScore")!=null && request.get("difficultyRatios")!=null
+                    && request.get("questionTypeCounts")!=null;
+            JsonNode result=ranked ? rank(request,candidates) :
+                AiOutput.object(router.generate(AiScene.PAPER,SYSTEM_PROMPT,buildPaperContext(request,candidates)));
             AiOutput.text(result,"paperTitle",120);
             if(AiOutput.id(result,"durationMinutes")>1440)throw AiErrors.invalid();
             List<SelectedQuestion> selectedQuestions=parseSelectedQuestions(result,candidates);
             validate(request,selectedQuestions,candidates);
             return transactions.execute(status -> save(request,courseId,classId,createdBy,result,selectedQuestions,teacherClasses));
         }finally{pending.remove(operation);}
+    }
+
+    // Keep prose and arithmetic out of the model response. An invalid ranking never creates a paper.
+    private JsonNode rank(Map<String,Object> request,List<Question> candidates){
+        var data=MAPPER.valueToTree(request);
+        Map<String,PaperSelection.Quota> types=new LinkedHashMap<>();
+        Map<String,BigDecimal> levels=new LinkedHashMap<>();
+        data.get("questionTypeCounts").fields().forEachRemaining(e->types.put(e.getKey().toUpperCase(java.util.Locale.ROOT),
+                new PaperSelection.Quota(e.getValue().asInt(),BigDecimal.ONE)));
+        data.get("difficultyRatios").fields().forEachRemaining(e->levels.put(e.getKey().toUpperCase(java.util.Locale.ROOT),
+                e.getValue().decimalValue().movePointRight(2)));
+        int count=types.values().stream().mapToInt(PaperSelection.Quota::count).sum();
+        int cents=data.get("totalScore").decimalValue().movePointRight(2).intValueExact();
+        if(cents<count || cents>100000*count)throw badRules();
+        var nodes=longList(request.get("knowledgeNodeIds"));
+        var rules=new PaperSelection.Rules("GENERATE",BigDecimal.valueOf(count),types,levels,null,
+                nodes,nodes,null,null,null,null,false,false,1L,null,null);
+        var weights=new LinkedHashMap<Long,Integer>();
+        solve(rules,candidates,weights); // Detect infeasible combinations before spending a model call.
+        var response=AiOutput.object(router.generate(AiScene.PAPER,
+            "你是智能组卷助手。按试卷主题、题型、难度和知识点覆盖面选出最适合的 "+count+
+            " 道题。仅输出一个 JSON 对象，唯一字段 order 的值为候选 questionId 整数数组，按推荐顺序排列，不重复，不输出理由。",
+            buildPaperContext(request,candidates)));
+        var order=response.path("order");
+        if(!order.isArray()||order.isEmpty()||order.size()>candidates.size())throw AiErrors.invalid();
+        for(var id:order){
+            if(!id.isIntegralNumber()||!id.canConvertToLong()||candidates.stream().noneMatch(q->q.getId().equals(id.longValue()))
+                ||weights.putIfAbsent(id.longValue(),weights.size())!=null)throw AiErrors.invalid();
+        }
+        var rows=solve(rules,candidates,weights).questions().stream().sorted(java.util.Comparator.comparingInt(
+            row->weights.getOrDefault(row.id(),MAX_CANDIDATE_QUESTIONS))).toList();
+        var result=MAPPER.createObjectNode().put("paperTitle",text(request.get("paperTitle"),"AI 智能组卷"))
+            .put("durationMinutes",intValue(request.get("durationMinutes"),60));
+        var list=result.putArray("questions");
+        for(int i=0;i<count;i++)list.addObject().put("questionId",rows.get(i).id())
+            .put("questionScore",BigDecimal.valueOf(cents/count+(i<cents%count?1:0),2));
+        return result;
+    }
+
+    private static PaperSelection.Result solve(PaperSelection.Rules rules,List<Question> candidates,Map<Long,Integer> rank){
+        var pool=candidates.stream().map(q->new PaperSelection.Candidate(q.getId(),
+                q.getQuestionType().toUpperCase(java.util.Locale.ROOT),q.getDifficulty().toUpperCase(java.util.Locale.ROOT),
+                null,q.getValidKnowledgeNodeIds()==null?List.of():q.getValidKnowledgeNodeIds(),
+                0)).toList();
+        var result=new PaperSelection(rules,pool,Map.of(),rank).solve();
+        if(!result.feasible())throw new BusinessException(400,String.join(" ",result.messages()));
+        return result;
     }
 
     private ExamPaper save(Map<String,Object> request, Long courseId, Long classId, Long createdBy,
@@ -179,7 +229,7 @@ public class AiPaperGenerateService {
         }
         if(needed<1||needed>MAX_CANDIDATE_QUESTIONS)throw badRules();
         // Reserve room for every requested type before adding alternative candidates.
-        int cap=Math.min(MAX_CANDIDATE_QUESTIONS,Math.max(needed*3,12));
+        int cap=MAX_CANDIDATE_QUESTIONS;
         for(var q:questions){
             if(selected.size()>=cap)break;
             if(counts.path(q.getQuestionType().toLowerCase(java.util.Locale.ROOT)).asInt()>0)selected.add(q);
@@ -199,7 +249,7 @@ public class AiPaperGenerateService {
                     item.put("type", question.getQuestionType());
                     item.put("difficulty", question.getDifficulty());
                     item.put("score", question.getScore());
-                    item.put("stem", trim(question.getStem(), 240));
+                    item.put("stem", trim(question.getStem(), candidates.size()>40?100:240));
                     item.put("knowledgeNodeIds",question.getValidKnowledgeNodeIds());
                     return item;
                 })

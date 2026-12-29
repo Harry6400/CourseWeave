@@ -39,5 +39,17 @@ class DeliveryTest(unittest.TestCase):
         nodes = {n['data']['type']:n['data'] for n in flow['graph']['nodes']}
         self.assertEqual({v['variable'] for v in nodes['start']['variables']},
                          {'system_prompt', 'chat_context'})
-        self.assertTrue(nodes['http-request']['url'].startswith('https://generativelanguage.googleapis.com/'))
+        self.assertTrue(nodes['http-request']['url'].startswith('https://api.openai.com/v1/responses'))
         self.assertIn('end', nodes)
+        self.assertEqual(nodes['http-request']['authorization']['config']['api_key'],'{{#env.OPENAI_API_KEY#}}')
+        pack,parse=[x['data']['code'] for x in flow['graph']['nodes'] if x['data']['type']=='code']
+        scope={}
+        exec(pack,scope)
+        body=json.loads(scope['main']('生成 JSON','课程材料')['request'])
+        self.assertEqual(body['model'],'gpt-6-luna')
+        self.assertFalse(body['store'])
+        self.assertIn('JSON',body['input'])
+        exec(parse,scope)
+        result=scope['main'](json.dumps(dict(status='completed',output=[
+            dict(type='message',content=[dict(type='output_text',text='{}')])])))
+        self.assertEqual(result['result'],'{}')
