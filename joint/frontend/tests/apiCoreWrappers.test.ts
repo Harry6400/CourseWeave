@@ -379,7 +379,9 @@ describe('remaining api wrappers', () => {
     })
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, body: stream, headers: new Headers({'content-type':'text/event-stream'}) })
     vi.stubGlobal('fetch', fetchMock)
+    const { authState }=await import('../src/stores/authStorage')
     localStorage.setItem('token', 'token-1')
+    authState.token='token-1'
     const chunks: string[] = []
 
     await aiApi.aiChatStream('hello', (chunk) => chunks.push(chunk), 'ctx')

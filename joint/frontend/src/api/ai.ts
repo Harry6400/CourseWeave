@@ -1,4 +1,5 @@
 import request from './request'
+import { authState, expireSession, storedToken } from '../stores/authStorage'
 
 export function aiChat(message: string, context?: string) {
   return request.post<any, { code: number; data: { reply: string } }>('/api/ai/chat', { message, context }, { timeout: 195000 })
@@ -6,7 +7,8 @@ export function aiChat(message: string, context?: string) {
 
 export async function aiChatStream(message: string, onChunk: (chunk: string) => void, context?: string, signal?: AbortSignal) {
   const baseURL = import.meta.env.VITE_API_BASE_URL || ''
-  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const token = storedToken()
+  if(token!==authState.token)throw new Error('账号已切换，请重新进入页面')
 
   const response = await fetch(`${baseURL}/api/ai/chat/stream`, {
     method: 'POST', signal,
@@ -17,6 +19,8 @@ export async function aiChatStream(message: string, onChunk: (chunk: string) => 
     body: JSON.stringify({ message, context }),
   })
 
+  if (response.status === 401) expireSession(token ? 'Bearer '+token : undefined)
+  if (response.status === 429) throw new Error('提问过于频繁，请稍后重试。')
   if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
     throw new Error('暂时无法回答，请稍后再试。')
   }

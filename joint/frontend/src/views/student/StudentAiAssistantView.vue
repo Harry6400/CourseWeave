@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { removalTrace } from './listTrace'
 import { studentScope } from '../../stores/studentClass'
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, reactive, shallowRef } from 'vue'
+import { computed, watch, nextTick, onMounted, onBeforeUnmount, ref, reactive, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MagicStick, ChatDotRound, Promotion, Star, Document, Reading } from '@element-plus/icons-vue'
 import { aiChatStream } from '../../api/ai'
@@ -11,6 +12,7 @@ interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   time: string
+  trace?:string
   typing?: boolean
 }
 
@@ -68,18 +70,21 @@ const reportFacts = computed(() => {
   ].join(' · ')
 })
 
+let contextVersion=0
 async function fetchContextData() {
   if (loadingReport.value) return
+  const version=++contextVersion
   loadingReport.value = true
   try {
     const [courseRes, reportRes] = await Promise.allSettled([
       getMyCourses(), getStudentReport(studentScope.classId)
     ])
+    if(version!==contextVersion)return
     courses.value = courseRes.status === 'fulfilled'
       ? (courseRes.value.data || []).filter(item => item.id === studentScope.classId) : []
     reportData.value = reportRes.status === 'fulfilled' ? reportRes.value.data : null
   } finally {
-    loadingReport.value = false
+    if(version===contextVersion)loadingReport.value = false
   }
 }
 
@@ -155,6 +160,7 @@ async function handleSend(message?: string, context?: string) {
     id: Date.now(),
     role: 'user',
     content: text,
+    trace: removalTrace(text),
     time: formatTime(new Date()),
   }
   chatMessages.value.push(userMsg)
@@ -179,10 +185,12 @@ async function handleSend(message?: string, context?: string) {
   try {
     if (text === quickQuestions[0]!.prompt && questionContext) typingMsg.content = reportFacts.value + '\n\n'
     await aiChatStream(text, chunk => {
+      if(activeRequest.value!==controller)return
       typingMsg.content += chunk
       scrollToBottom()
     }, questionContext, controller.signal)
   } catch (error) {
+    if(activeRequest.value!==controller)return
     const reason = controller.signal.aborted
       ? controller.signal.reason === 'timeout' ? '请求超时，请稍后再试。' : '已停止生成。'
       : error instanceof Error && !(error instanceof TypeError) ? error.message : '暂时无法回答，请稍后再试。'
@@ -190,10 +198,12 @@ async function handleSend(message?: string, context?: string) {
     typingMsg.content += (typingMsg.content ? '\n' : '') + reason
   } finally {
     window.clearTimeout(timer)
-    activeRequest.value = undefined
-    typingMsg.typing = false
-    isTyping.value = false
-    scrollToBottom()
+    if(activeRequest.value===controller){
+      activeRequest.value = undefined
+      typingMsg.typing = false
+      isTyping.value = false
+      scrollToBottom()
+    }
   }
 }
 
@@ -228,7 +238,9 @@ async function sendInitialQuestionFromRoute() {
     ]
     scrollToBottom()
     isTyping.value = true
+    const version=conversationVersion
     await streamTextToMessage(assistantMsg, homeReply)
+    if(version!==conversationVersion)return
     assistantMsg.typing = false
     isTyping.value = false
   } else {
@@ -268,7 +280,29 @@ function getConversationTitle(messages: ChatMessage[]): string {
   return firstUserMessage.length > 16 ? `${firstUserMessage.slice(0, 16)}...` : firstUserMessage
 }
 
+let conversationVersion=0
+function interruptConversation(){
+  conversationVersion++
+  activeRequest.value?.abort()
+  activeRequest.value=undefined
+  isTyping.value=false
+  for(const msg of chatMessages.value)if(msg.typing){
+    msg.typing=false
+    msg.content+='\n已停止生成。'
+  }
+  chatInput.value=''
+}
+watch(()=>studentScope.classId,()=>{
+  interruptConversation()
+  clearChat()
+  conversationHistory.value=[]
+  reportData.value=null
+  courses.value=[]
+  loadingReport.value=false
+  void fetchContextData()
+})
 function startNewConversation() {
+  interruptConversation()
   if (chatMessages.value.length > 0) {
     conversationHistory.value.unshift({
       id: Date.now(),
@@ -282,6 +316,7 @@ function startNewConversation() {
 }
 
 function restoreConversation(item: ConversationItem) {
+  interruptConversation()
   chatMessages.value = cloneMessages(item.messages)
   scrollToBottom()
 }
@@ -362,6 +397,7 @@ onMounted(() => {
               </div>
               <div class="msg-bubble" :class="msg.role">
                 <div v-if="msg.content" class="msg-content" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ msg.content }}</div>
+                <pre v-if="msg.trace" class="trace">{{ msg.trace }}</pre>
                 <span v-if="msg.typing && msg.content" class="stream-cursor" aria-hidden="true"></span>
                 <div v-else-if="msg.typing" class="typing-indicator" aria-label="AI 正在思考">
                   <span></span><span></span><span></span>
@@ -406,6 +442,7 @@ onMounted(() => {
 
 
 <style scoped>
+.trace{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65;border-top:1px solid currentColor;padding-top:8px}
 .verify-hint { color: #546674; font-size: 12px; line-height: 1.6; margin: 0 0 6px; }
 .ai-assistant-page {
   display: flex;
