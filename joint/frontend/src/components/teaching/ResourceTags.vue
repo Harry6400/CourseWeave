@@ -2,14 +2,16 @@
 import {ref,watch,computed} from 'vue'
 import {inspect,type Match} from '../../api/teaching'
 const props=defineProps<{file:File}>()
-defineExpose({matches:()=>hits.value})
+const chosen=ref<Record<number,number>>({})
+const sources=(hit:Match)=>[hit.evidence,...(hit.alternatives||[])]
+defineExpose({matches:()=>hits.value.map(hit=>({id:hit.id,name:hit.name,evidence:sources(hit)[chosen.value[hit.id]??0]}))})
 const selected=defineModel<number[]>({required:true})
 const video=computed(()=>/\.(mkv|mp4|webm|mov|m4v|avi)$/i.test(props.file.name))
 const hits=ref<Match[]>([]),loading=ref(false),message=ref('')
 let generation=0
 async function find(file?:File){
   const ticket=++generation
-  hits.value=[];message.value='';loading.value=false
+  chosen.value={};hits.value=[];message.value='';loading.value=false
   if(!file||!/\.(pdf|pptx|docx|txt|md|py|csv|srt|vtt)$/i.test(file.name))return
   loading.value=true
   try{
@@ -33,7 +35,11 @@ function toggle(id:number){selected.value=selected.value.includes(id)?selected.v
     <b v-else-if="hits.length">推荐知识点 · {{hits.length}}</b>
     <div v-for="hit in hits" :key="hit.id">
       <el-check-tag :checked="selected.includes(hit.id)" @change="toggle(hit.id)">{{hit.name}}</el-check-tag>
-      <span>　{{hit.evidence.location}}　{{hit.evidence.text}}</span>
+      <el-select v-if="hit.alternatives?.length" :model-value="chosen[hit.id]??0" :aria-label="hit.name+'引用位置'" style="width:min(220px,100%)" @change="chosen[hit.id]=$event">
+        <el-option v-for="(source,index) in sources(hit)" :key="index" :label="source.location+' · '+source.text.slice(0,30)" :value="index"/>
+      </el-select>
+      <span v-if="hit.alternatives?.length">　{{sources(hit)[chosen[hit.id]??0]?.text}}</span>
+      <span v-else>　{{hit.evidence.location}}　{{hit.evidence.text}}</span>
     </div>
   </div>
 </template>

@@ -76,18 +76,65 @@ class LessonExtraction {
         String line=s.text();int index=Math.max(0,line.toLowerCase(Locale.ROOT).indexOf(term.toLowerCase(Locale.ROOT)));
         return new Source(s.location(),line.substring(Math.max(0,index-35),Math.min(line.length(),index+Math.max(92,term.length()))));
     }
-    static List<Match> matches(List<Source> parts,List<KnowledgeNode> nodes) {
-        var result=new ArrayList<Match>();
+    record Suggestion(long id,String name,Source evidence,List<Source> alternatives) {}
+    private static final Map<String,String> ALIASES=Map.ofEntries(
+        Map.entry("数据表连接","左连接|内连接|复合键|连接键|left join|merge *[(]"),
+        Map.entry("左连接","left join|how *= *['\"]left['\"]"),
+        Map.entry("数据分组","groupby *[(]|分组统计"),
+        Map.entry("聚合运算","agg(?:regate)? *[(]"),
+        Map.entry("缺失值处理","(?:dropna|fillna|interpolate) *[(]|填充缺失值"),
+        Map.entry("缺失值识别","(?:isna|isnull|notna) *[(]"),
+        Map.entry("重复值处理","(?:drop_duplicates|duplicated) *[(]"),
+        Map.entry("数据排序","sort_(?:values|index) *[(]"),
+        Map.entry("数据文件读取","read_(?:csv|excel|json|table) *[(]"),
+        Map.entry("数据导出","to_(?:csv|excel|json) *[(]"),
+        Map.entry("CSV文件处理","(?:read_csv|to_csv|csv[.](?:reader|writer)) *[(]"),
+        Map.entry("loc与iloc索引","i?loc *\\["),
+        Map.entry("DataFrame对象","DataFrame *[(]"),
+        Map.entry("Series对象","Series *[(]"),
+        Map.entry("数组形状变换","reshape *[(]"),
+        Map.entry("数组创建","(?:np|numpy)[.](?:array|arange|linspace|zeros|ones) *[(]"),
+        Map.entry("ndarray数组","ndarray|(?:np|numpy)[.](?:array|arange|linspace|zeros|ones) *[(]"),
+        Map.entry("函数定义与调用","def +[a-z_]\\w* *[(]"),
+        Map.entry("for循环","for +[^:，。]{1,64} +in +|for 循环"),
+        Map.entry("while循环","while +[^:，。]{1,100}:|while 循环"),
+        Map.entry("try与except","异常处理|try *:|except(?: +[^:]{1,64})? *:|try[- /]except"),
+        Map.entry("range函数","range *[(]"),
+        Map.entry("返回值","return +"),
+        Map.entry("模块导入","import +[a-z_]"),
+        Map.entry("if分支结构","if +[^:，。]{1,100}:"),
+        Map.entry("多分支结构","elif +"),
+        Map.entry("break与continue","(?:break|continue)(?![a-z0-9_])"),
+        Map.entry("循环中的累加器","[a-z_]\\w{0,60} *[+] *="),
+        Map.entry("文件打开与关闭","open *[(]"),
+        Map.entry("集合去重","set *[(]"),
+        Map.entry("集合","set *[(]"),
+        Map.entry("字典","dict *[(]"),
+        Map.entry("列表","list *[(]"),
+        Map.entry("基本输入与输出","(?:input|print) *[(]")
+    );
+    private static final Pattern SKIP=Pattern.compile("目录|预告|下周|下节课|以后再|暂不|不(?:涉及|讲|讨论|介绍|使用|包含|学习|会讲)|无需掌握|略过|跳过");
+    static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes) {
+        var result=new ArrayList<Suggestion>();
+        var sentences=new ArrayList<Source>();
+        for(var part:parts)for(String sentence:part.text().split("[。！？；\\n]")){
+            if(!sentence.isBlank()&&!SKIP.matcher(sentence).find())sentences.add(new Source(part.location(),sentence.strip()));
+        }
         for(var n:nodes){
-            var terms=new ArrayList<>(List.of(n.getNodeName()));
-            if(n.getNodeName().equals("数据表连接"))terms.addAll(List.of("左连接","内连接","复合键","连接键","merge("));
-            if(n.getNodeName().equals("函数定义与调用"))terms.add("def ");
-            if(n.getNodeName().equals("for循环"))terms.add("for ");
-            for(var part:parts) {
-                String lower=part.text().toLowerCase(Locale.ROOT);
-                String hit=terms.stream().filter(k->lower.contains(k.toLowerCase(Locale.ROOT))).findFirst().orElse(null);
-                if(hit!=null){result.add(new Match(n.getId(),n.getNodeName(),excerpt(part,hit)));break;}
+            String name=n.getNodeName();
+            String alias=ALIASES.get(name);
+            var pattern=Pattern.compile(Pattern.quote(name)+(alias==null?"":"|(?<![a-z0-9_])(?:"+alias+")"),
+                Pattern.CASE_INSENSITIVE);
+            var hits=new ArrayList<Source>();
+            for(var sentence:sentences){
+                var m=pattern.matcher(sentence.text());
+                if(m.find()){
+                    var hit=excerpt(sentence,m.group());
+                    if(!hits.contains(hit))hits.add(hit);
+                    if(hits.size()==3)break;
+                }
             }
+            if(!hits.isEmpty())result.add(new Suggestion(n.getId(),name,hits.get(0),hits.subList(1,hits.size())));
         }
         return result;
     }

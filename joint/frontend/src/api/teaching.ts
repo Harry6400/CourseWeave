@@ -2,7 +2,7 @@ import request from './request'
 export const assistant='/api/knowledge/v1/assistant'
 export const studio='/api/teacher/teaching'
 export interface Evidence {location:string;text:string}
-export interface Match {id:number;name:string;evidence:Evidence}
+export interface Match {id:number;name:string;evidence:Evidence;alternatives?:Evidence[]}
 export interface Inspection {courseConfigured?:boolean;difyConfigured?:boolean;version:number;localModel:boolean;batches:{first:string;last:string;excerpt:string}[];matches:Match[]}
 export interface Candidate {code:string;name:string;description:string;reuse?:number;evidence:Evidence}
 export interface Link {from:string;to:string;type:string}

@@ -27,13 +27,46 @@ class EditionComparison {
         return MaterialText.parse(path.getFileName().toString(),Files.readAllBytes(path));
     }
 
-    Result compare(CourseResource old,CourseResource next){
+    Result compare(CourseResource old,CourseResource next,List<LessonExtraction.Match> references,Set<String> warnings){
         try {
-            return compareText(old.getResourceTitle(),next.getResourceTitle(),read(old),read(next));
+            var newer=read(next);
+            checkReferences(references,newer,warnings);
+            return compareText(old.getResourceTitle(),next.getResourceTitle(),read(old),newer);
         }catch(IOException|BusinessException ex){
+            if(!references.isEmpty())warnings.add("有 "+references.size()+" 条旧引用，请手动核对新版位置。");
             return new Result(old.getResourceTitle(),next.getResourceTitle(),0,0,0,0,0,0,List.of(),
                 "未能核对两份正文，请打开原文件逐项确认。");
         }
+    }
+
+    static void checkReferences(List<LessonExtraction.Match> references,MaterialText next,Set<String> warnings){
+        for(var mark:references){
+            var quote=mark.evidence();
+            var positions=new ArrayList<String>();
+            for(int i=0;i<next.fragments().size();i++)
+                if(next.fragments().get(i).contains(quote.text()))positions.add(label(i,next));
+            String state=positions.isEmpty()?"新版未找到原句":positions.size()>1?"新版多处出现":
+                positions.get(0).equals(quote.location())?"原位仍有原句":"新版移至"+positions.get(0);
+            warnings.add("旧引用「"+mark.name()+"」"+quote.location()+"，"+state+"。请核对新版标注，旧定位不会自动迁移。");
+        }
+    }
+
+    // A single insertion/deletion in short code or prose may preserve fewer than two 16-character blocks.
+    private static int similarity(String x,String y){
+        int min=Math.min(x.length(),y.length()),max=Math.max(x.length(),y.length());
+        if(min<5)return 0;
+        if(max<=512){
+            int prefix=0,suffix=0;
+            while(prefix<min&&x.charAt(prefix)==y.charAt(prefix))prefix++;
+            while(suffix<min-prefix&&x.charAt(x.length()-1-suffix)==y.charAt(y.length()-1-suffix))suffix++;
+            int common=prefix+suffix;
+            if(common>=5 && common*10>=min*7 && common*2>=max && (min>=10 || (prefix>=2&&suffix>=2)))
+                return 100+100*common/max;
+        }
+        int hits=0;
+        for(int at=0;at+16<=x.length()&&at<1600;at+=16)
+            if(y.contains(x.substring(at,at+16)))hits++;
+        return hits>=2?hits:0;
     }
 
     private static String excerpt(String text,int offset){
@@ -79,6 +112,15 @@ class EditionComparison {
         }
         var keys=newer.stream().map(EditionComparison::normalized).toList();
         var left=index(original);var right=index(newer);
+        var oldKeys=original.stream().map(EditionComparison::normalized).toList();
+        // Only mutual unique best matches qualify. Exact matches reserve their targets first.
+        int[][] scores=null;
+        if((long)original.size()*newer.size()<=90000){
+            scores=new int[original.size()][newer.size()];
+            for(int i=0;i<original.size();i++)if(!right.containsKey(oldKeys.get(i)))
+                for(int j=0;j<newer.size();j++)if(!left.containsKey(keys.get(j)))
+                    scores[i][j]=similarity(oldKeys.get(i),keys.get(j));
+        }
         var used=new HashSet<Integer>();
         var details=new ArrayList<Line>();
         int unchanged=0,moved=0,changed=0,ambiguous=0,missing=0,added=0;
@@ -96,24 +138,23 @@ class EditionComparison {
                 if(i==j){unchanged++;continue;}
                 status="位置变动";to=label(j,b);moved++;
             }else{
-                // Only attempt fuzzy alignment for small paged documents. Never guess between ties.
                 int winner=-1,best=0;
-                if(!a.unit().equals("段") && !b.unit().equals("段") && original.size()<=150 && newer.size()<=150){
+                if(scores!=null){
                     for(int j=0;j<newer.size();j++){
-                        if(used.contains(j)||left.containsKey(keys.get(j)))continue;
-                        int hits=0;
-                        for(int at=0;at+16<=source.length() && at<1600;at+=16)
-                            if(newer.get(j).contains(source.substring(at,at+16)))hits++;
-                        if(hits>best){winner=j;best=hits;}
-                        else if(hits==best)winner=-2;
+                        int score=scores[i][j];
+                        if(score>best){winner=j;best=score;}
+                        else if(score==best)winner=-2;
+                    }
+                    if(best>0 && winner>=0)for(int k=0;k<original.size();k++){
+                        if(k!=i && scores[k][winner]>=best){winner=-2;break;}
                     }
                 }
-                if(best>=2 && winner>=0){
+                if(best>0 && winner>=0){
                     String target=newer.get(winner);
                     used.add(winner);changed++;status="疑似改写";to=label(winner,b);
                     while(offset<source.length() && offset<target.length() && source.charAt(offset)==target.charAt(offset))offset++;
                     replacement=excerpt(target,offset);
-                }else if(best>=2){ambiguous++;status="多处相似，待核对";}
+                }else if(best>0){ambiguous++;status="多处相似，待核对";}
                 else {missing++;status="未定位";}
             }
             if(details.size()<12)details.add(new Line(label(i,a),to,status,excerpt(source,offset),replacement));
@@ -124,6 +165,6 @@ class EditionComparison {
             if(details.size()<12)details.add(new Line("",label(j,b),"新版未配对","",excerpt(newer.get(j),0)));
         }
         return new Result(old,next,unchanged,moved,changed,ambiguous,missing,added,details,
-            headerNotice+(moved+changed+ambiguous+missing+added>12?"仅列出前 12 项差异，请同时核对原件。":""));
+            headerNotice+(scores==null?"材料较长，仅核对精确匹配。":"")+(moved+changed+ambiguous+missing+added>12?"仅列出前 12 项差异，请同时核对原件。":""));
     }
 }

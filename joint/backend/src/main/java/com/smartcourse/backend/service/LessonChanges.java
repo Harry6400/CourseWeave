@@ -167,7 +167,17 @@ public class LessonChanges {
                 related.add(new Impact(task.getId(),task.getTaskTitle(),deadline==null?"":deadline.toString(),early,usesFile));
         }
         related.sort(Comparator.comparing(Impact::id));
-        var edition=replacing ? comparison.compare(files.values().iterator().next(),nextFile) : null;
+        EditionComparison.Result edition=null;
+        if(replacing){
+            var old=files.values().iterator().next();
+            var references=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),
+                    "LOCATION",old.getId().toString()).filter(r->!r.getDeleted())
+                .map(r->JSON.convertValue(data(r),TeachingController.Location.class))
+                .filter(l->old.getFileUrl()!=null && digest(old.getFileUrl()).equals(l.fileVersion()))
+                .map(l->l.matches().stream().filter(m->parse(old.getKnowledgeNodeIdsJson()).contains(m.id())).toList())
+                .orElse(List.of());
+            edition=comparison.compare(old,nextFile,references,warnings);
+        }
         var plan=new Plan(room,steps,List.copyOf(conflicts),List.copyOf(warnings),related,edition);
         var versions=new ArrayList<String>();
         if(replacing)files.put(nextFile.getId(),nextFile);
