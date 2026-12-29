@@ -26,7 +26,7 @@ const rooms=computed(()=>semesterClasses.value.filter(r=>r.status==='OPEN'))
 const hints=computed(()=>[
   upcoming.value.length?'接下来有 '+upcoming.value.length+' 个课次':'添加本班教学安排',
   '提取知识点，核对原文',confirmed.value.length+' 个已确认知识点',
-  '先验题，再开放独立复测','从自有题库选题成卷','管理密钥与安装 CLI',
+  '先验题，再开放独立复测','从个人或本课公共题库选题','管理密钥与安装 CLI',
   '选学生，打开学习建议'
 ])
 function chooseNote(index:number){

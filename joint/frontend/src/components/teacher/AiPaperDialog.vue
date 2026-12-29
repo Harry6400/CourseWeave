@@ -12,6 +12,7 @@ const shortQuiz={singleCount:2,multipleCount:0,fillCount:0,shortCount:0,
 const aiPaperForm = reactive({
   title: 'Python 课程测验',
   ...shortQuiz,
+  includePublic:false,
   knowledgeNodeIds: [] as number[],
 })
 
@@ -51,6 +52,7 @@ const submitAiPaper = async () => {
         hard: Number(aiPaperForm.hardRatio) / 100,
       },
       knowledgeNodeIds: [...aiPaperForm.knowledgeNodeIds],
+      includePublic:aiPaperForm.includePublic,
       createdBy,
     })
     emit('done')
@@ -72,8 +74,9 @@ const submitAiPaper = async () => {
 <template>
     <el-dialog append-to-body :model-value="true" title="AI 组卷" :show-close="!aiPaperGenerating" :close-on-click-modal="false" :close-on-press-escape="!aiPaperGenerating" @close="emit('close')" style="margin-block:auto" align-center width="min(920px,96vw)" class="editor-dialog exam-dialog ai-paper-dialog">
       <el-form class="ai-paper-form" label-position="top" :disabled="aiPaperGenerating">
-        <div class="starter"><span>从本课自有题库选题，生成后可核对修改。公共题请先复制到自有题库。</span>
+        <div class="starter"><span>从个人题库选题，生成后可核对修改。</span>
           <el-button type="primary" plain size="small" @click="useShortQuiz">重置为小测 · 2 道中等单选</el-button></div>
+        <el-checkbox v-model="aiPaperForm.includePublic">同时使用本课程公共题库（只读）</el-checkbox>
         <div class="ai-paper-grid">
           <el-form-item label="试卷名称">
             <el-input v-model="aiPaperForm.title" maxlength="120" placeholder="Python 基础测验" />
@@ -117,7 +120,7 @@ const submitAiPaper = async () => {
         <section class="ai-paper-section">
           <div class="ai-section-title">
             <strong>知识点</strong>
-            <span>留空则从本课自有题库选题</span>
+            <span>留空则不限知识点</span>
           </div>
           <KnowledgeTagInput v-model="aiPaperForm.knowledgeNodeIds" placeholder="请选择知识点范围" />
         </section>

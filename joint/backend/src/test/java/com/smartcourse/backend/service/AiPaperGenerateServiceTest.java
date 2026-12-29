@@ -130,6 +130,32 @@ class AiPaperGenerateServiceTest {
         assertThat(captor.getAllValues()).extracting(ExamPaperQuestion::getQuestionId).containsExactly(13L,11L);
     }
 
+    @Test void publicBankIsExplicitCourseScopedReadOnlyAndDeduplicated(){
+        var repo=mock(QuestionRepository.class);
+        var service=new AiPaperGenerateService(mock(AiRouter.class),repo,mock(QuestionKnowledgeRepository.class),
+            mock(ExamPaperRepository.class),mock(ExamPaperQuestionRepository.class));
+        ReflectionTestUtils.setField(service,"bindings",mock(KnowledgeBindingService.class));
+        var personal=question(1L,"SINGLE","MEDIUM","A","5");
+        var other=question(2L,"SINGLE","MEDIUM","B","5");
+        other.setCreatedBy(9L);
+        var bank=new java.util.ArrayList<Question>();
+        for(long i=3;i<=10;i++){
+            var q=question(i,"SINGLE","MEDIUM","Q"+i,"5");
+            q.setBankCode("PY");
+            q.setCourseId(i==8?999L:700L);
+            q.setClassId(i==9?3L:null);
+            q.setDeleted(i==10);
+            bank.add(q);
+        }
+        when(repo.findByCreatedByAndDeletedFalse(8L)).thenReturn(List.of(personal,other,bank.get(0)));
+        when(repo.findByCourseIdAndBankCodeIsNotNullAndDeletedFalse(700L)).thenReturn(bank);
+        var classes=java.util.Set.of(3L);
+        assertThat(service.loadCandidateQuestions(Map.of(),null,List.of(),700L,8L,classes))
+            .extracting(Question::getId).containsExactly(1L);
+        assertThat(service.loadCandidateQuestions(Map.of("includePublic",true,"questionTypeCounts",Map.of("single",5)),
+            null,List.of(),700L,8L,classes)).extracting(Question::getId).containsExactly(1L,3L,4L,5L,6L,7L);
+    }
+
     private static Question question(Long id, String type, String difficulty, String stem, String score) {
         Question question = new Question();
         question.setId(id);

@@ -82,6 +82,7 @@ export function runGeneration(data: PaperRules) {
 }
 
 export function generateAiPaper(data: {
+  includePublic?: boolean
   classId?: number
   paperTitle: string
   totalScore: number

@@ -186,13 +186,18 @@ public class AiPaperGenerateService {
         return savedPaper;
     }
 
-    private List<Question> loadCandidateQuestions(Map<String,Object> request,Long classId, List<Long> knowledgeNodeIds, Long courseId,
+    List<Question> loadCandidateQuestions(Map<String,Object> request,Long classId, List<Long> knowledgeNodeIds, Long courseId,
                                                   Long teacherId, Set<Long> teacherClasses) {
         List<Question> questions = new ArrayList<>(courseId == null
                 ? questionRepository.findByClassIdAndDeletedFalse(classId)
                 : questionRepository.findByCreatedByAndDeletedFalse(teacherId));
-        if (courseId != null) questions.removeIf(q -> !TeachingScope.ownsCourseItem(teacherId, courseId,
-                teacherClasses, q.getCreatedBy(), q.getCourseId(), q.getClassId()));
+        if (courseId != null) {
+            boolean includePublic=Boolean.TRUE.equals(request.get("includePublic"));
+            if(includePublic)questions.addAll(questionRepository.findByCourseIdAndBankCodeIsNotNullAndDeletedFalse(courseId));
+            var seen=new java.util.HashSet<Long>();
+            questions.removeIf(q -> (!includePublic && q.getBankCode()!=null) || Boolean.TRUE.equals(q.getDeleted())
+                || !QuestionRules.readable(q,teacherId,courseId,teacherClasses) || !seen.add(q.getId()));
+        }
         bindings.restrictCandidates(questions, knowledgeNodeIds);
         var rules=MAPPER.valueToTree(request);
         if(rules.hasNonNull("durationMinutes")&&(!rules.get("durationMinutes").isIntegralNumber()
