@@ -148,3 +148,32 @@ it('shows one task type at a time, groups all tasks before paging and counts sea
   await page.findAllComponents(ElButton).find(item => item.text() === '重置')!.trigger('click')
   expect(titles()).toEqual(['视频课'])
 })
+
+it('keeps one shared set of fields while changing the task type and score options', async () => {
+  route.query = { action: 'publish' }
+  const page = mount(TeacherTasksView, { global })
+  await flushPromises()
+  const editor = page.get('.task-compose-body')
+  const fields = () => editor.findAll('.el-form-item__label').map(item => item.text())
+  for (const [type, active] of [
+    ['homework', '作业要求'], ['checkin', '签到限时'], ['video', '观看要求'],
+    ['exam', '考试限时（分钟）'], ['reading', '完成时长'],
+  ]) {
+    await editor.get(`[data-value="${type}"]`).trigger('click')
+    await flushPromises()
+    for (const name of ['任务名称', '开始时间', '目标教学班', '关联知识点', '计分设置', active]) {
+      expect(fields().filter(label => label === name)).toHaveLength(1)
+    }
+    expect(fields().includes('截止时间')).toBe(type !== 'checkin')
+    expect(fields().includes('满分')).toBe(type !== 'exam')
+    expect(editor.findAll('.knowledge-picker')).toHaveLength(1)
+    expect(editor.findAll('.el-upload')).toHaveLength(['reading', 'video', 'homework'].includes(type) ? 1 : 0)
+  }
+  const toggle = editor.get('[aria-label="计分设置"] .el-switch')
+  const counted = fields().includes('成绩构成')
+  await toggle.trigger('click')
+  expect(fields().includes('成绩构成')).toBe(!counted)
+  expect(fields()).toContain('满分')
+  expect(request.post).not.toHaveBeenCalled()
+  expect(request.put).not.toHaveBeenCalled()
+})
