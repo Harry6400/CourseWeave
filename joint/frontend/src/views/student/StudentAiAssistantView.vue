@@ -916,7 +916,7 @@ onMounted(() => {
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 760px) {
   .assistant-shell {
     flex-direction: column;
     overflow-y: auto;
@@ -926,7 +926,9 @@ onMounted(() => {
     width: auto;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow: visible;
+    max-height: 25dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .panel-heading {
@@ -934,18 +936,27 @@ onMounted(() => {
   }
 
   .chat-workspace {
-    min-height: 520px;
+    min-height: 0;
   }
 }
 
+@media (max-height: 540px) {
+  .report-strip { padding:4px 10px; gap:4px }
+  .report-strip b { display:none }
+  .input-area { padding:5px 10px }
+  .verify-hint { margin:0; font-size:12px }
+  .chat-container { min-height:0; padding:6px 10px }
+  .prompt-panel { max-height:100%; padding:6px }
+}
+@media (max-width:760px) and (max-height:540px) {
+  .prompt-panel { max-height:58px }
+  .assistant-shell { gap:4px }
+}
 @media (max-width: 640px) {
-  .ai-assistant-page {
-    min-height: calc(100vh - 56px);
-  }
 
   .assistant-shell {
     gap: 12px;
-    padding: 12px;
+    padding: 0;
   }
 
   .prompt-panel {

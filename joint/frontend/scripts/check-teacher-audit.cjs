@@ -1,4 +1,4 @@
-// Local portable synthetic fixture only. Never send a model request.
+// Fresh local portable synthetic fixture only. Saves a private draft on 71022. Never send a model request.
 const { chromium }=require('playwright')
 const assert=require('node:assert/strict')
 const password=require('node:fs').readFileSync(0,'utf8').trim()
@@ -32,6 +32,15 @@ async function run(browser){
     await r.fulfill({status:429,contentType:'application/json',body:'{}'}).catch(()=>{})
   })
   const field=p.getByLabel('向 AI 助理提问')
+  await field.waitFor()
+  for(const [width,height] of [[390,780],[900,420],[1206,728]]){
+    await p.setViewportSize({width,height})
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+    assert(await field.evaluate(el=>{
+      const b=el.getBoundingClientRect()
+      return b.bottom<=innerHeight && b.right<=innerWidth && document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===el
+    }),'chat field clipped at '+width)
+  }
   await field.fill('遍历 [2,4,5] 原地删偶')
   await field.press('Enter')
   await see('停止生成')
@@ -55,12 +64,29 @@ async function run(browser){
   await p.getByText('薄弱知识点',{exact:true}).first().click()
   await see(/薄弱 0 个\s*·\s*待复核 6 个/)
   await see('同题失分待复核')
+  await p.goto(origin+'/teacher/tasks?classId=700')
+  await p.locator('.task-title-cell').first().waitFor()
+  console.log('task rows fully visible',await p.locator('.task-title-cell').evaluateAll(rows=>rows.filter(row=>{
+    const r=row.getBoundingClientRect(),box=row.closest('.el-table__body-wrapper').getBoundingClientRect()
+    return r.top>=box.top && r.bottom<=box.bottom
+  }).length))
   await p.goto(origin+'/teacher/tasks?classId=701')
   await see('任务中心')
-  await p.goto(origin+'/teacher/tasks/71022/submissions?classId=701')
+  await p.goto(origin+'/teacher/tasks/71022/submissions?classId=701&studentId=700001')
   await see('演示 01 班')
   assert.equal(await p.locator('.scope-bar .room').count(),0)
   console.log('repeat question flags and task class OK')
+  const note='请补一组含零和负数的边界数据。'
+  const comment=p.locator('#student-comment')
+  assert(['',note].includes(await comment.inputValue()))
+  await comment.fill(note)
+  await p.getByText('暂存',{exact:true}).click()
+  await see('已暂存，学生不可见')
+  await p.reload()
+  assert.equal(await comment.inputValue(),note)
+  await p.getByRole('button',{name:'批改历史',exact:true}).click()
+  await p.locator('.review-drawer article').getByText(note).waitFor()
+  console.log('saved draft and automatic history detail OK')
   await p.goto(origin+'/teacher/grades')
   const room=p.locator('.scope-bar .room')
   await room.click()
