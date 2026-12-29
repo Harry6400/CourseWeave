@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { attention } from '../../components/grades/attention'
 import ListOverview from '../../components/shared/ListOverview.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import WorkbenchTree from '../../components/teacher/workbench/WorkbenchTree.vue'
@@ -54,7 +55,7 @@ const indicators = {
   '本周到期任务提交率': { icon: DataLine, tone: 'success' },
 } as const
 const stats = computed(() => (dashboard.value?.kpiCards ?? []).map(card => ({
-  label: card.label,
+  label: card.label==='学生总人数'?'学生人数（去重）':card.label,
   value: card.value,
   unit: card.unit,
   noteTitle: '本周一至周日截止的任务，按已提交人次与应交人次计算',
@@ -138,7 +139,7 @@ const focus = computed(() => {
     return !mastery.value || pending.value ? '学情与补讲' : '暂无逐题成绩'
   }
   const weak = grade.value.weak
-  return weak ? (weak.stats.weak ? '建议补讲 · ' : '单次失分 · ') + weak.name
+  return weak ? attention(weak)+' · '+weak.name
     : '查看学情'
 })
 async function loadMastery() {
@@ -195,7 +196,7 @@ const tableWidth = useTableWidth(useListTable(page, filtered))
       <SegmentedControl label="工作台视图" variant="inline" :options="views" :model-value="view" @update:model-value="changeView" />
       <nav class="priorities" aria-label="近期教学安排">
         <RouterLink :to="prepLink('today',next?.group.room.id)" :title="prepLabel+' · '+lesson" @click="history.record('prep')"><span>{{ prepLabel }}</span>{{ lesson }}</RouterLink>
-        <RouterLink :to="prepLink('evidence',grade?.room.id)" :title="grade ? classLabel(grade.room,overviewClasses)+' · '+focus : focus" @click="history.record('grades')">{{ focus }}</RouterLink>
+        <RouterLink :to="prepLink('evidence',grade?.room.id)" :title="grade ? classLabel(grade.room,overviewClasses)+' · '+focus : focus" @click="history.record('grades')">{{ grade && !teaching.classId ? classLabel(grade.room,overviewClasses)+' · ' : '' }}{{ focus }}</RouterLink>
         <RouterLink to="/teacher/qa?status=OPEN" @click="history.record('qa')">{{ questions }}</RouterLink>
       </nav>
       <div class="sc-tools">

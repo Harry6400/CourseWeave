@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { attention } from './attention'
 import SegmentedControl from '../shared/SegmentedControl.vue'
 import { useListTable } from '../../composables/useListTable'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -50,7 +51,7 @@ const metrics=computed(()=>board.value?.nodes??[])
 const topics=computed(()=>metrics.value.filter(n=>!chapter.value||n.chapterId===chapter.value))
 const columns=computed(()=>[...topics.value].sort((a,b)=>Number(!a.stats.valid)-Number(!b.stats.valid)))
 const measured=computed(()=>topics.value.filter(n=>n.stats.valid>0))
-const weak=computed(()=>measured.value.filter(n=>n.stats.weak))
+const weak=computed(()=>measured.value.filter(n=>attention(n,individual.value)))
 const limited=computed(()=>measured.value.filter(n=>n.stats.small))
 const summary=computed(()=>tab.value==='weak'?weak.value:topics.value)
 const sorted=computed(()=>{
@@ -231,7 +232,7 @@ useListTable(page, sorted)
         </template>
         <template v-else>
           <div class="filter">
-            <strong v-if="tab==='weak'">优先关注 {{ weak.length }} 个</strong>
+            <strong v-if="tab==='weak'">薄弱 {{ weak.filter(n=>n.stats.weak).length }} 个 · 待复核 {{ weak.filter(n=>!n.stats.weak).length }} 个</strong>
             <strong v-else>已考查 {{ measured.length }} / {{ topics.length }} 个</strong>
             <span v-if="limited.length">样本较少 {{ limited.length }} 个</span>
             <el-popover placement="bottom-start" :width="300" trigger="click" title="掌握度计算">
@@ -253,10 +254,11 @@ useListTable(page, sorted)
           <el-table ref="listTable" :class="{ 'list-table':fitList }" scrollbar-always-on
             :height="fitList ? '100%' : undefined" :max-height="fitList === undefined ? '58vh' : undefined"
             :data="sorted.slice((page-1)*10,page*10)" row-key="id"
-            :empty-text="tab==='weak'?'暂无满足样本要求的薄弱知识点':status==='measured'&&!measured.length?'尚无考查数据，可切换到按课程顺序查看全部知识点':'暂无符合条件的知识点'">
+            :empty-text="tab==='weak'?'暂无薄弱或待复核知识点':status==='measured'&&!measured.length?'尚无考查数据，可切换到按课程顺序查看全部知识点':'暂无符合条件的知识点'">
             <el-table-column label="知识点 / 章节" min-width="160">
               <template #default="{row}">
                 <button class="topic-name" @click="show(row.id)">{{ row.name }}</button>
+                <span v-if="tab==='weak'" class="sub">{{row.stats.weak?'跨次薄弱':attention(row,individual)}}</span>
                 <span class="sub">{{ row.chapter }}{{row.sharedQuestions?' · 多标签题':''}}{{row.distinctQuestions<row.stats.questionCount?' · 重复题号':''}}</span>
               </template>
             </el-table-column>
@@ -273,7 +275,7 @@ useListTable(page, sorted)
               <template #default="{row}">{{ individual?(row.stats.valid?row.stats.score+' / '+row.stats.full:'—'):percentage(row.stats.rate) }}</template>
             </el-table-column>
             <el-table-column v-if="tab==='weak'" label="判断依据" min-width="166">
-              <template #default="{row}">{{ row.advice }}</template>
+              <template #default="{row}">{{ row.stats.weak ? row.advice : attention(row,individual) + '，建议换题核对' }}</template>
             </el-table-column>
             <el-table-column v-else-if="individual" label="掌握情况" width="130" align="center">
               <template #default="{row}">

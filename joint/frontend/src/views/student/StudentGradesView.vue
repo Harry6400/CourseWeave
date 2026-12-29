@@ -186,7 +186,7 @@ useListTable(filtered)
             <p v-if="adviceError" role="status">{{ adviceError }}</p>
             <div v-if="aiRecommendation" class="advice-content">
               <p>{{ aiRecommendation.summary }} {{ aiRecommendation.priority }}</p>
-              <p v-if="aiRecommendation.weakPoints.length">重点复习 {{ aiRecommendation.weakPoints.join('、') }}</p>
+              <p v-if="aiRecommendation.weakPoints.length">个人复习建议（与考试薄弱判定分开） {{ aiRecommendation.weakPoints.join('、') }}</p>
               <ul><li v-for="r in aiRecommendation.resources" :key="r.title">{{ r.title }} · {{ r.reason }}</li>
               <li v-for="t in aiRecommendation.tasks" :key="t.title">{{ t.title }} · {{ t.reason }}</li>
               <li v-for="action in aiRecommendation.actions" :key="action">{{ action }}</li></ul>

@@ -57,7 +57,7 @@ it('displays real personal mastery, ignores late class responses and excludes sm
   expect(view.text()).not.toContain('热力图')
   await view.findAll('button').find(b=>b.text()==='薄弱知识点')!.trigger('click')
   await flushPromises()
-  expect(view.text()).toContain('优先关注 0 个')
+  expect(view.text()).toContain('薄弱 0 个 · 待复核 0 个')
 })
 
 it('separates the class graph from student search and resets student scope on class changes', async () => {

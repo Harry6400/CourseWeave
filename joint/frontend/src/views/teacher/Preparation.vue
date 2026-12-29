@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { attention } from '../../components/grades/attention'
 import QuestionPreview from '../../components/shared/QuestionPreview.vue'
 import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
@@ -104,19 +105,15 @@ watch([room,tab],async([id,page])=>{
     if(current===checkRequest)classroom.value=rows.sort((a,b)=>b.opened.localeCompare(a.opened))
   }catch{if(current===checkRequest)problem.value=true}
 },{immediate:true})
-function repeatAlert(n:MasteryMetric){
-  const s=n.stats
-  return n.distinctQuestions===1 && s.taskCount>1 && s.valid>=3 && s.valid*2>=s.total && (s.rate??100)<60
-}
 function judgment(n:MasteryMetric){
   if(!n.stats.valid)return '暂无考试依据'
-  if(repeatAlert(n))return '同题失分待复核'
-  if(n.singleTaskAlert)return '单次失分'
+  const label=attention(n)
+  if(label)return label
   if((n.distinctQuestions??2)<n.stats.questionCount)return '重复题号'
   return n.stats.small?'样本较少':n.stats.weak?'建议补讲':'—'
 }
 const metrics=computed(()=>reports.value?.nodes.filter(n=>n.stats.valid||latest.value.has(n.id)).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
-const weak=computed(()=>metrics.value.filter(n=>n.stats.weak||n.singleTaskAlert||repeatAlert(n)))
+const weak=computed(()=>metrics.value.filter(n=>attention(n)))
 const byTime=computed(()=>[...lessons.value].sort((a,b)=>a.lesson.start.localeCompare(b.lesson.start)))
 const upcoming=computed(()=>byTime.value.filter(x=>x.lesson.end>=stamp(new Date())))
 const history=computed(()=>byTime.value.filter(x=>!upcoming.value.includes(x)).reverse())

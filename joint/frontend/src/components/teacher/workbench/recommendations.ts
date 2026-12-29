@@ -1,3 +1,4 @@
+import { attention } from '../../grades/attention'
 import type { RouteLocationRaw } from 'vue-router'
 import type { KnowledgeAssociations } from '../../../api/knowledge'
 import type { MasteryMetric } from '../../../api/mastery'
@@ -62,7 +63,7 @@ export function classLabel(room: ClassContext['room'], classes: ClassContext[]) 
 export function priorityGrade(classes: ClassContext[], selected?: Row) {
   return classes.map(({ room, nodes }) => {
     const measured = (nodes ?? []).filter(n => n.stats.valid && (!selected || n.id === selected.lesson.nodeId))
-    const weak = measured.filter(n => n.stats.weak || n.singleTaskAlert)
+    const weak = measured.filter(n => attention(n))
       .sort((a,b) => (a.stats.rate ?? 100) - (b.stats.rate ?? 100))[0]
     return { room, count:measured.length, weak }
   }).filter(g => g.count).sort((a,b) =>
@@ -151,7 +152,7 @@ export function rankActions(ctx: Context): Recommendation[] {
   const grade = priorityGrade(classes, selected)
   if (grade) {
     const { room, count, weak } = grade
-    const message = weak ? weak.name + (weak.stats.weak ? '建议补讲' : '有单次失分记录')
+    const message = weak ? weak.name + (weak.singleTaskAlert ? '有单次失分记录' : attention(weak))
       : count+' 个知识点有逐题成绩'
     add('grades', weak ? .65 : .19, classLabel(room,classes)+' · '+message, '查看知识点学情',
       { to:{path:'/teacher/grades',query:{classId:room.id,tab:'mastery'}} })
