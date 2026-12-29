@@ -61,6 +61,7 @@ describe('request interceptors', () => {
   })
 
   it('creates an axios instance and injects bearer tokens from storage', async () => {
+    localStorage.setItem('token', 'local-token')
     const instance = await loadRequestModule()
 
     expect(axiosState.create).toHaveBeenCalledWith({ baseURL: '', timeout: 30000 })
@@ -72,9 +73,12 @@ describe('request interceptors', () => {
 
     localStorage.clear()
     sessionStorage.setItem('token', 'session-token')
+    await expect(axiosState.requestFulfilled!({ headers: {} })).rejects.toThrow('账号已切换')
+    await loadRequestModule()
     expect(axiosState.requestFulfilled!({ headers: {} }).headers.Authorization).toBe('Bearer session-token')
 
     sessionStorage.clear()
+    await loadRequestModule()
     expect(axiosState.requestFulfilled!({ headers: {} }).headers.Authorization).toBeUndefined()
   })
 

@@ -38,5 +38,5 @@ export function expireSession(sentAuthorization?: unknown) {
   // Ignore late responses from the previous session after another login.
   if (sentAuthorization && sentAuthorization !== 'Bearer ' + storedToken()) return
   clearAuth()
-  if (window.location.pathname !== '/login') window.location.href = '/login'
+  if (window.location.pathname !== '/login') window.location.reload() // The route guard carries only allowed parameters to login.
 }

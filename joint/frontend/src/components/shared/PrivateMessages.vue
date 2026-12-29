@@ -18,6 +18,9 @@ const props = defineProps<{
 
 const conversations = ref<Conversation[]>([])
 const contacts = ref<Contact[]>([])
+function contactInfo(id:number){
+  return contacts.value.find(c=>c.id===id)?.detail
+}
 const search = ref('')
 const matches = computed(() => {
   const term = search.value.trim().toLowerCase()
@@ -203,6 +206,7 @@ onMounted(() => {
             <div class="item-avatar">{{ initials(conv.userName) }}</div>
             <div class="item-info">
               <div class="item-name" :title="conv.userName">{{ conv.userName }}</div>
+              <div class="item-detail" :title="contactInfo(conv.userId)">{{contactInfo(conv.userId)}}</div>
               <div class="item-last">{{ conv.lastMessage }}</div>
             </div>
             <div class="item-meta">
@@ -253,7 +257,7 @@ onMounted(() => {
       <template v-else>
         <div class="chat-header">
           <el-button class="to-contacts" link type="primary" @click="selectedUserId=null">‹ 返回列表</el-button>
-          <h3>{{ selectedUserName }}</h3>
+          <div><h3>{{ selectedUserName }}</h3><small>{{ contactInfo(selectedUserId) }}</small></div>
         </div>
         <div ref="messagesContainer" class="chat-messages">
           <div

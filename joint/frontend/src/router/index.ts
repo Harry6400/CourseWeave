@@ -32,7 +32,7 @@ router.beforeEach((to) => {
   const user = readStoredUser()
 
   if (publicPaths.has(to.path)) {
-    if (to.path === '/login' && user?.userType === 'STUDENT' &&
+    if (to.path === '/login' && !to.query.changed && user?.userType === 'STUDENT' &&
         (!to.query.next || isTeacherEntry(to.query.next))) return true
     return token && user ? userHomePath(user) : true
   }
@@ -43,20 +43,20 @@ router.beforeEach((to) => {
       return {path:'/login',query:{next:'grading',taskId:to.params.taskId,studentId:to.query.studentId,classId:to.query.classId}}
     }
     if(to.path==='/teacher/knowledge-graph'){
-      return {path:'/login',query:{next:'knowledge',view:to.query.view,action:to.query.action,node:to.query.node}}
+      return {path:'/login',query:{next:'knowledge',view:to.query.view,action:to.query.action,node:to.query.node,knowledgeNodeId:to.query.knowledgeNodeId,classId:to.query.classId}}
     }
     if(to.path==='/student/ai-assistant')return {path:'/login',query:{next:'chat'}}
-    if(to.path==='/teacher/exams' && to.query.action==='ai')return {path:'/login',query:{next:'paper'}}
+    if(to.path==='/teacher/exams' && to.query.action==='ai')return {path:'/login',query:{next:'paper',classId:to.query.classId}}
     if (to.path === '/teacher/grades') {
-      const {tab,classId}=to.query
-      return {path:'/login',query:{next:'grades',tab,classId}}
+      const {tab,classId,studentId,taskId}=to.query
+      return {path:'/login',query:{next:'grades',tab,classId,studentId,taskId}}
     }
     if (to.path === '/teacher/assistant') {
       const batch = typeof to.query.batch === 'string' && /^[0-9a-f]{64}$/.test(to.query.batch) ? to.query.batch : undefined
-      return {path:'/login',query:{next:'assistant',batch,tab:to.query.tab,classId:to.query.classId}}
+      return {path:'/login',query:{next:'assistant',batch,report:to.query.report,lesson:to.query.lesson,reteach:to.query.reteach,taskId:to.query.taskId,tab:to.query.tab,classId:to.query.classId}}
     }
     if (to.path.startsWith('/teacher/')) {
-      return { path: '/login', query: { next: 'teacher', page: to.path,
+      return { path: '/login', query: { next: 'teacher', page: to.path, classId:to.query.classId,
         tab: to.path === '/teacher/exams' ? to.query.tab : undefined,
         status: to.path === '/teacher/qa' ? to.query.status : undefined } }
     }

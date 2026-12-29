@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
-import { expireSession, storedToken } from '../stores/authStorage'
+import { authState, expireSession, storedToken } from '../stores/authStorage'
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -17,6 +17,9 @@ const request = axios.create({
 request.interceptors.request.use(
   (config) => {
     const token = storedToken()
+    if (token !== authState.token && config.url !== '/api/auth/login') {
+      return Promise.reject(new Error('账号已切换，请重新进入页面'))
+    }
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }

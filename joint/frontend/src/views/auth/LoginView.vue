@@ -36,35 +36,37 @@ const handleSubmit = async () => {
     }, remember.value, teacherEntry.value)
 
     if (user.userType === 'TEACHER') {
-      const {next,batch,tab,classId,view,action,node,taskId,studentId}=router.currentRoute.value.query
+      const {next,batch,tab,classId,view,action,node,knowledgeNodeId,taskId,studentId,report,lesson,reteach}=router.currentRoute.value.query
       const id=(value:unknown)=>typeof value==='string' && /^[1-9][0-9]{0,14}$/.test(value)?value:undefined
       const page = router.currentRoute.value.query.page
       if (next === 'teacher' && typeof page === 'string' && page.startsWith('/teacher/') &&
           router.resolve(page).matched.some(record => record.path === '/teacher')) {
         const status = router.currentRoute.value.query.status
         router.replace({path: page, query: {
-          tab: page === '/teacher/exams' && (tab === 'classes' || tab === 'papers') ? tab : undefined,
+          classId:id(classId), tab: page === '/teacher/exams' && (tab === 'classes' || tab === 'papers') ? tab : undefined,
           status: page === '/teacher/qa' && status === 'OPEN' ? status : undefined,
         }})
       } else if(next==='grading' && id(taskId)){
         router.replace({name:'teacher-task-submissions',params:{taskId:id(taskId)},query:{classId:id(classId),studentId:id(studentId)}})
       } else if(next==='knowledge'){
         router.replace({path:'/teacher/knowledge-graph',query:{
-          view:view==='globe'?'globe':undefined,action:action==='import'?'import':undefined,
+          classId:id(classId),knowledgeNodeId:id(knowledgeNodeId)??id(node),view:view==='globe'||view==='list'||view==='mastery'?view:undefined,action:action==='import'?'import':undefined,
           node:typeof node==='string'?node.slice(0,100):undefined
         }})
       } else if(next==='keys'){
         router.replace('/teacher/api-keys')
       } else if(next==='paper'){
-        router.replace('/teacher/exams?tab=papers&action=ai')
+        router.replace({path:'/teacher/exams',query:{tab:'papers',action:'ai',classId:id(classId)}})
       } else if (next==='grades') {
         router.replace({path:'/teacher/grades',query:{
-          tab:typeof tab==='string' && ['student','tasks','analysis','mastery','weights'].includes(tab)?tab:undefined,
+          studentId:id(studentId),taskId:id(taskId),tab:typeof tab==='string' && ['student','tasks','analysis','mastery','weights'].includes(tab)?tab:undefined,
           classId:typeof classId==='string' && /^[1-9][0-9]*$/.test(classId)?classId:undefined,
         }})
       } else if (next==='assistant') {
         router.replace({path:'/teacher/assistant',query:typeof batch==='string' && /^[0-9a-f]{64}$/.test(batch) ? {batch} : {
-          tab:typeof tab==='string' && ['today','evidence','review','checks','notes'].includes(tab)?tab:undefined,
+          report:typeof report==='string'&&/^[a-f0-9]{64}$/.test(report)?report:undefined,
+          lesson:typeof lesson==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(lesson)?lesson:undefined,
+          reteach:id(reteach),taskId:id(taskId),tab:typeof tab==='string' && ['today','evidence','review','checks','notes'].includes(tab)?tab:undefined,
           classId:typeof classId==='string' && /^[1-9][0-9]*$/.test(classId)?classId:undefined
         }})
       } else router.push('/teacher')

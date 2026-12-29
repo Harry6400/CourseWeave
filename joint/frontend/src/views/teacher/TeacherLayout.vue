@@ -76,7 +76,7 @@ const availableClasses = computed(() => preparing.value ? semesterClasses.value.
 const displayedClass = computed(() => preparing.value
   ? availableClasses.value.find(c=>c.id===teaching.classId)?.id ?? availableClasses.value[0]?.id
   : teaching.classId ?? 0)
-const coursePage = computed(() => route.path.startsWith('/teacher/courses') ||
+const coursePage = computed(() => route.name==='teacher-task-submissions' || route.path.startsWith('/teacher/courses') ||
   ['api-keys','knowledge-graph','classes','profile','messages'].includes(route.path.split('/')[2] ?? ''))
 async function setupScope() {
   failed.value = false
@@ -90,7 +90,7 @@ async function setupScope() {
 }
 function applyLinkedScope() {
   const id = Number(route.query.classId)
-  if (!['/teacher/workbench','/teacher/grades','/teacher/video-study','/teacher/assistant','/teacher/tasks','/teacher/students','/teacher/resources'].includes(route.path) || !id || !userStore.state.user) return
+  if (!['/teacher/exams','/teacher/qa','/teacher/workbench','/teacher/grades','/teacher/video-study','/teacher/assistant','/teacher/tasks','/teacher/students','/teacher/resources'].includes(route.path) || !id || !userStore.state.user) return
   const target = teaching.classes.find(c=>c.id===id)
   if (target && (!preparing.value || target.status==='OPEN')) selectScope(userStore.state.user.id, target.semester, target.id)
 }
