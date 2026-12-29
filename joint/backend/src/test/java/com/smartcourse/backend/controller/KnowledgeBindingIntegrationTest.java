@@ -71,12 +71,12 @@ class KnowledgeBindingIntegrationTest {
         assertThat(card.stage()).isEqualTo("FIRST");
         assertThat(card.review()).isNull();
         assertThat(card.hint()).isNull();
-        var first=new ClassroomChecks.Answer(room,"FIRST",3,"SURE",true);
-        var retest=new ClassroomChecks.Answer(room,"RETEST",6,"SURE",false);
+        var first=new ClassroomChecks.Answer(room,"FIRST",3,"SURE",true,List.of(1,0,2));
+        var retest=new ClassroomChecks.Answer(room,"RETEST",6,"SURE",false,null);
         assertThatThrownBy(()->checks.answer(id,retest)).hasMessageContaining("阶段");
         assertThat(checks.answer(id,first).getData().hint()).isNotBlank();
         assertThatThrownBy(()->checks.answer(id,first)).hasMessageContaining("阶段");
-        var next=checks.answer(id,new ClassroomChecks.Answer(room,"SUPPORT",4,"UNSURE",true)).getData();
+        var next=checks.answer(id,new ClassroomChecks.Answer(room,"SUPPORT",4,"UNSURE",true,List.of(1,1,2))).getData();
         assertThat(next.stage()).isEqualTo("RETEST");
         assertThat(next.hint()).isNull();
         assertThat(next.review()).isNull();
@@ -89,6 +89,8 @@ class KnowledgeBindingIntegrationTest {
         assertThat(report.first().correct()).isZero();
         assertThat(report.support().unsure()).isOne();
         assertThat(report.retest().correct()).isOne();
+        assertThat(report.learners().get(0).first().evidence()).isEqualTo("漏留未匹配行");
+        assertThat(report.learners().get(0).retest().evidence()).isNull();
         assertThat(report.recovered()).isOne();
         assertThat(report.unanswered()).isZero();
         assertThat(report.examples()).isOne();
@@ -112,6 +114,8 @@ class KnowledgeBindingIntegrationTest {
             assertThat(p.distinguishable()).isFalse();
             assertThatThrownBy(()->checks.publish(new ClassroomChecks.Publish(draft,p.stamp()))).hasMessageContaining("复测答案");
         }
+        var flat=new ClassroomChecks.Draft(room,key,1,null,"JOIN",List.of(1,0,1),List.of(0,1,0,1));
+        assertThat(checks.preview(flat).getData().distinguishable()).isFalse();
         var negative=new ClassroomChecks.Draft(room,key,1,null,"JOIN",List.of(-1,0),List.of(0,2));
         assertThatThrownBy(()->checks.preview(negative)).hasMessageContaining("为负");
     }

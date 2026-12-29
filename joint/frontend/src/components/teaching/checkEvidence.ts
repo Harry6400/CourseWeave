@@ -1,0 +1,41 @@
+export interface Mark {
+  value:number; correct:boolean; confidence:string; example:boolean
+  outputRows?:number[]; evidence?:string
+}
+export interface Learner {
+  studentId:number; name:string; first?:Mark; support?:Mark; retest?:Mark
+}
+export interface CheckSummary {
+  preview:{nodeId:number;node:string;title:string;stamp:string;draft:{type:string}}
+  opened:string; enrolled:number; first:{submitted:number;correct:number}; retest:{submitted:number;correct:number}
+  learners:Learner[]
+}
+export function paths(learners:Learner[]){
+  const groups=new Map<string,Learner[]>()
+  const result=(m:Mark)=>m.correct?'对':'错'
+  for(const l of learners){
+    const key=!l.first?'未首答':[
+      result(l.first),
+      l.support?result(l.support):l.first.correct?'跳过':'待提示后作答',
+      l.retest?result(l.retest):'未复测'
+    ].join(' → ')
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key)!.push(l)
+  }
+  return [...groups].sort(([a],[b])=>Number(b.endsWith('→ 错'))-Number(a.endsWith('→ 错')))
+}
+export function describe(m?:Mark){
+  if(!m)return '—'
+  return [m.correct?'对':'错',m.value,m.outputRows?'['+m.outputRows.join(', ')+'] '+m.evidence:'仅数值',
+    m.confidence==='SURE'?'有把握':'不确定',m.example?'想看例子':''].filter(v=>v!=='').join(' · ')
+}
+export function focus(r:CheckSummary){
+  const marks=r.learners.map(l=>l.retest).filter(m=>m&&!m.correct)
+  if(!marks.length)return r.retest.submitted?'换一组数据，请学生解释判断依据。':'先收集独立复测。'
+  if(r.preview.draft.type!=='JOIN')return '请学生逐步写出中间结果，核对与预期第一次不同的位置。'
+  const missing=marks.filter(m=>m?.evidence?.includes('漏留')).length
+  const repeats=marks.filter(m=>m?.evidence?.includes('漏展开')).length
+  return '复测错误中，漏留 '+missing+' 人，漏展开 '+repeats+' 人（可重叠）。'+
+    (missing?'用零次匹配演示空值占位。':'')+(repeats?'用一对多逐行展开。':'')+
+    '请对照逐行结果追问，单凭合计无法判断原因。'
+}

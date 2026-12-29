@@ -5,16 +5,18 @@ import {Refresh} from '@element-plus/icons-vue'
 import {get,post} from '../../api/teaching'
 interface Card {
   id:string;classId:number;title:string;node:string;stage:'FIRST'|'SUPPORT'|'RETEST'|'DONE'
-  question?:string;hint?:string;review?:string;feedback?:string;firstCorrect?:boolean;supportCorrect?:boolean;retestCorrect?:boolean
+  matches?:number[];question?:string;hint?:string;review?:string;feedback?:string;firstCorrect?:boolean;supportCorrect?:boolean;retestCorrect?:boolean
 }
 const props=defineProps<{room:number}>()
 const labels={FIRST:'首次作答',SUPPORT:'提示后再试',RETEST:'独立复测',DONE:'已完成'}
 const api='/api/student/checks'
 const cards=ref<Card[]>([]),current=ref<Card>(),busy=ref(false),failed=ref(false)
+const rows=ref<string[]>([])
 const example=ref(false),value=ref(''),confidence=ref(''),visible=ref(false)
 const answers=computed(()=>[ ['首次作答',current.value?.firstCorrect], ['提示后再试',current.value?.supportCorrect], ['独立复测',current.value?.retestCorrect] ] as const)
 const remaining=computed(()=>cards.value.filter(c=>c.stage!=='DONE').length)
 function show(c:Card){
+  rows.value=c.matches?.map(()=>'')??[]
   example.value=false;value.value='';confidence.value='';current.value=c;visible.value=true
 }
 async function load(){
@@ -30,9 +32,10 @@ async function send(){
   const c=current.value
   if(!c||busy.value)return
   if(!/^-?\d{1,6}$/.test(value.value.trim())||Math.abs(Number(value.value))>100000||!confidence.value)return ElMessage.warning('请填写 -100000 到 100000 之间的整数，并选择把握程度')
+  if(c.matches&&rows.value.some(n=>!/^\d{1,2}$/.test(n.trim())))return ElMessage.warning('请逐行填写 0 至 99 的整数')
   busy.value=true
   try{
-    const next=await post<Card>(api+'/'+c.id+'/answers',{classId:props.room,stage:c.stage,value:Number(value.value),confidence:confidence.value,example:example.value})
+    const next=await post<Card>(api+'/'+c.id+'/answers',{classId:props.room,stage:c.stage,outputRows:c.matches?rows.value.map(Number):undefined,value:Number(value.value),confidence:confidence.value,example:example.value})
     cards.value=cards.value.map(r=>r.id===c.id?next:r)
     show(next)
   }catch{visible.value=false;await load()}finally{busy.value=false}
@@ -63,7 +66,15 @@ async function send(){
           <p v-if="current.hint" class="explain">再想一想。{{current.hint}}</p>
           <p v-else-if="current.stage==='RETEST'">上一轮已记录。请独立完成新题，本轮不提供提示。</p>
           <h3>{{current.question}}</h3>
-          <el-input v-model="value" maxlength="7" aria-label="整数答案" placeholder="输入整数答案" :disabled="busy"/>
+          <template v-if="current.matches">
+            <p>按左表顺序填写每行产生的输出行数，再填合计。</p>
+            <div class="outputs">
+              <label v-for="(n,i) in current.matches" :key="i">第 {{i+1}} 行 · 匹配 {{n}} 次
+                <el-input v-model="rows[i]" inputmode="numeric" maxlength="2" :aria-label="'第'+(i+1)+'行输出'" :disabled="busy"/>
+              </label>
+            </div>
+          </template>
+          <el-input v-model="value" maxlength="7" aria-label="整数答案" :placeholder="current.matches?'合计输出行数':'输入整数答案'" :disabled="busy"/>
           <el-radio-group v-model="confidence" aria-label="把握程度" :disabled="busy">
             <el-radio value="SURE">有把握</el-radio><el-radio value="UNSURE">还不确定</el-radio>
           </el-radio-group>
@@ -77,6 +88,7 @@ async function send(){
   </section>
 </template>
 <style scoped>
+.outputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px;margin-bottom:12px;font-size:13px}
 .practice{padding:16px 20px;border:1px solid #cfe3df;border-radius:10px;background:white;margin-bottom:16px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .item{border-top:1px solid #e2eae9;margin-top:12px;padding-top:12px}

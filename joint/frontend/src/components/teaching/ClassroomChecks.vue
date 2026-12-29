@@ -8,12 +8,13 @@ import {Refresh,Plus} from '@element-plus/icons-vue'
 import {get,post,studio,type Row} from '../../api/teaching'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
+import {paths,describe,focus,type Learner} from './checkEvidence'
 type Type='JOIN'|'SUM'|'UNIQUE'
 interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
 interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
-interface Preview {stamp:string;draft:Draft;node:string;title:string;sourceTask:string;first:Exercise;retest:Exercise;distinguishable:boolean}
+interface Preview {nodeId:number;stamp:string;draft:Draft;node:string;title:string;sourceTask:string;first:Exercise;retest:Exercise;distinguishable:boolean}
 interface Count {submitted:number;correct:number;unsure:number}
-interface Report {preview:Preview;opened:string;closed?:string;enrolled:number;first:Count;support:Count;retest:Count;recovered:number;missedAgain:number;alternativeAnswers:number;examples:number;unanswered:number;feedback?:string}
+interface Report {learners:Learner[];preview:Preview;opened:string;closed?:string;enrolled:number;first:Count;support:Count;retest:Count;recovered:number;missedAgain:number;alternativeAnswers:number;examples:number;unanswered:number;feedback?:string}
 const props=defineProps<{room:number;rows:Row[];initialLesson?:string}>()
 const api=studio+'/checks'
 const templates={
@@ -144,11 +145,19 @@ async function close(r:Report){
         </section>
       </div>
       <p>在班 {{r.enrolled}} 人　·　未回应 {{r.unanswered}} 人　·　想再看例子 {{r.examples}} 人</p>
-      <p v-if="r.first.submitted">首答有 {{r.alternativeAnswers}} 人填了 {{r.preview.first.alternative}}。首次答错后，{{r.recovered}} 人复测答对，{{r.missedAgain}} 人仍答错。</p>
+      <p v-if="r.first.submitted">{{focus(r)}}</p>
+      <small>首答 → 提示后 → 独立复测 · 仅反映本次表现</small>
+      <InfoPanel v-for="[path,people] in paths(r.learners)" :key="path">
+        <template #title>{{path}}　{{people.length}} 人</template>
+        <section v-for="l in people" :key="l.studentId" class="learner">
+          <b>{{l.name}} #{{l.studentId}}</b>
+          <div v-for="(label,k) in stages" :key="k">{{label}}　{{describe(l[k])}}</div>
+        </section>
+      </InfoPanel>
       <p v-if="r.feedback" class="reply"><b>课堂讲评</b>　{{r.feedback}}</p>
       <p v-if="r.retest.submitted<5" class="note">独立复测样本不足 5 人，仅展示实际作答人数。</p>
       <InfoPanel><template #title>题目与反例</template>
-        <p v-for="q in [r.preview.first,r.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}</p>
+        <p v-for="(q,i) in [r.preview.first,r.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}<span v-if="r.preview.draft.type==='JOIN'">忽略重复匹配得 {{(i?r.preview.draft.retest:r.preview.draft.first).length}} 行。</span></p>
       </InfoPanel>
     </article>
     <el-dialog v-model="editing" append-to-body title="发起课堂练习" class="editor-dialog" width="min(800px,95vw)" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
@@ -177,6 +186,7 @@ async function close(r:Report){
               <h3>{{q.question}}</h3>
               <b>正确 {{q.expected}}</b>　<span>常见误答 {{q.alternative}}</span>
               <p>{{q.reasoning}}</p>
+              <p v-if="preview.draft.type==='JOIN'">漏留未匹配行得 {{q.alternative}} 行，忽略重复匹配得 {{(i?preview.draft.retest:preview.draft.first).length}} 行。请同时包含 0 和大于 1 的次数。</p>
             </div>
           </div>
           <dl class="guidance">
@@ -196,6 +206,7 @@ async function close(r:Report){
   </section>
 </template>
 <style scoped>
+.learner{padding:8px 0;border-bottom:1px solid #dfe9e8}
 .guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
 .guidance dt { color:#637388 }
 .guidance dd { margin:0; overflow-wrap:anywhere }
