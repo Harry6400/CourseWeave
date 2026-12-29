@@ -55,7 +55,7 @@ async function send(){
       <el-button type="primary" :disabled="busy" :plain="c.stage==='DONE'" @click="show(c)">{{c.stage==='DONE'?'查看解析':c.stage==='FIRST'?'开始练习':'继续练习'}}</el-button>
     </div>
     <el-dialog v-model="visible" width="min(520px,94vw)" append-to-body :title="current?labels[current.stage]:'课堂练习'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
-      <div v-if="current" class="answer" aria-live="polite">
+      <div v-if="current" :key="current.id+current.stage" class="answer" aria-live="polite">
         <small>{{current.title}} · {{current.node}}</small>
         <template v-if="current.stage==='DONE'">
           <div class="line" v-for="[stage,result] in answers" :key="stage">
@@ -78,6 +78,7 @@ async function send(){
               </label>
             </div>
           </template>
+          <b v-if="current.matches">合计输出行数</b>
           <el-input v-model="value" maxlength="7" aria-label="整数答案" :placeholder="current.matches?'合计输出行数':'输入整数答案'" :disabled="busy"/>
           <el-radio-group v-model="confidence" aria-label="把握程度" :disabled="busy">
             <el-radio value="SURE">有把握</el-radio><el-radio value="UNSURE">还不确定</el-radio>

@@ -29,6 +29,17 @@ export function describe(m?:Mark){
   return [m.correct?'对':'错',m.value,m.outputRows?'['+m.outputRows.join(', ')+'] '+m.evidence:'仅数值',
     m.confidence==='SURE'?'有把握':'不确定',m.example?'想看例子':''].filter(v=>v!=='').join(' · ')
 }
+export function contrast(learners:Learner[]){
+  const groups=new Map<number,Map<string,number>>()
+  for(const {first} of learners){
+    if(!first||first.correct||!first.evidence)continue
+    const counts=groups.get(first.value)??new Map<string,number>()
+    counts.set(first.evidence,(counts.get(first.evidence)??0)+1)
+    groups.set(first.value,counts)
+  }
+  return [...groups].filter(([,counts])=>counts.size>1).map(([total,counts])=>
+    '首答同填 '+total+' 行 · '+[...counts].map(([reason,n])=>reason+' '+n+' 人').join('，'))
+}
 export function focus(r:CheckSummary){
   const marks=r.learners.map(l=>l.retest).filter(m=>m&&!m.correct)
   if(!marks.length)return r.retest.submitted?'换一组数据，请学生解释判断依据。':'先收集独立复测。'

@@ -8,7 +8,7 @@ import {Refresh,Plus} from '@element-plus/icons-vue'
 import {get,post,studio,type Row} from '../../api/teaching'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
-import {paths,describe,focus,type Learner} from './checkEvidence'
+import {paths,describe,focus,contrast,type Learner} from './checkEvidence'
 type Type='JOIN'|'SUM'|'UNIQUE'
 interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
 interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
@@ -145,6 +145,7 @@ async function close(r:Report){
         </section>
       </div>
       <p>在班 {{r.enrolled}} 人　·　未回应 {{r.unanswered}} 人　·　想再看例子 {{r.examples}} 人</p>
+      <p v-for="line in contrast(r.learners)" :key="line"><b>{{line}}</b></p>
       <p v-if="r.first.submitted">{{focus(r)}}</p>
       <small>首答 → 提示后 → 独立复测 · 仅反映本次表现</small>
       <InfoPanel v-for="[path,people] in paths(r.learners)" :key="path">
