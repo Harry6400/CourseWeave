@@ -15,7 +15,7 @@ const qa = vi.hoisted(() => ({
   deleteQaMeeting: vi.fn(),
 }))
 vi.mock('../src/api/qa', () => qa)
-vi.mock('vue-router', () => ({useRouter: () => ({push:vi.fn()})}))
+vi.mock('vue-router', () => ({useRouter: () => ({push:vi.fn(),currentRoute:{value:{query:{}}}})}))
 vi.mock('../src/stores/teaching', () => ({
   scopedClasses: {value:[{id:8, className:'一班', semester:'秋'}]},
 }))
