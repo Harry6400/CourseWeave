@@ -1,4 +1,5 @@
 """Compile only the two public synthetic SQL fixtures into grouped JDBC values."""
+from extra import extend
 import csv
 import json
 from pathlib import Path
@@ -36,6 +37,9 @@ def fixtures():
            description='写一个 Python 函数计算列表内全部正数之和，说明空列表及含零、负数时的结果。')
     append('task_submission',id='901',task_id='71022',student_id='700001',status='SUBMITTED',
            submit_at='2026-11-25 09:00:00',submit_text='正数求和函数如下。\ndef positive_sum(nums):\n    return sum(x for x in nums if x > 0)\n我测试了空列表，结果是 0。输入 [-2, 0, 3, 5] 时返回 8，负数和零不会计入。')
+    append('task_submission',id='902',task_id='71022',student_id='700003',status='SUBMITTED',
+           submit_at='2026-11-25 09:10:00',submit_text='我用 sum(nums) 加起列表所有元素。输入 [1, 2] 时结果是 3。')
+    extend(groups,at)
     return dict(accounts=json.loads((SOURCE/'accounts.json').read_text(encoding='utf8')),tables=groups)
 
 if __name__=='__main__':

@@ -1,11 +1,28 @@
 # 文枢 CourseWeave
 
-## 单课联合版 · 教师体验入口
+## Windows 教师版 · Python 编程与数据分析基础
 
-从 [joint](joint/README.md) 进入完整师生流程。已拿到 Windows 包时，按[教师上手指南](joint/delivery/windows/README.html)解压，双击 START.cmd，选择模型 API、Dify 工作流或不使用 AI，再用启动窗口里的密码登录 demoTeacher。第一次登录会直接打开列表作业。可体验 AI 初评、追问、教师核分、学生反馈和课后补练。
+**[下载 Windows 64 位教师包](https://github.com/Harry6400/CourseWeave/releases/latest/download/Wenshu-Windows-x64.zip)**　·　[版本与校验值](https://github.com/Harry6400/CourseWeave/releases/latest)
 
-- [Windows 包构建与验收](joint/delivery/windows/README.md) · [本地 Dify 工作流](joint/delivery/dify/local-graph/README.md) · [WorkBuddy 接入](joint/cli/README.md) · [联合版接口](joint/delivery/openapi.json)
-- 联合版以 smart-course 的 ffa6841 为基线，接入本组备课、图谱和分析能力。本次集成快照为 790a3a7。联合版命令均以 joint 为工作目录，端口、演示库和配置独立。模型、运行库、教师压缩包和本机口令不进仓库。
+请使用有仓库读取权限的 GitHub 账号登录。无法访问时，可请课程负责人转交原始 `Wenshu-Windows-x64.zip`。请勿下载页面下方的 Source code。
+
+1. 右键 ZIP，选择「全部解压」。打开 Wenshu 文件夹，双击 **START.cmd**。保持启动窗口开启，浏览器自动进入「边界测试 · 列表正数求和」。无需安装开发环境。
+2. 先看学生 01 号和 03 号的作业。两人对负数的处理有何不同？可直接人工评分、写评语，或按下方步骤试用 AI。
+3. 在「知识图谱 → 3D 知识球」搜索「左连接」，再到「题库组卷 → 试卷管理」查看「订单与退款 · 独立练习」。备课中心还安排了首次启动后四天的课次。
+4. 结束时在启动窗口按回车。再次启动会保留本机操作。若未自动进入课程，复制窗口中的本次地址，或用教师 `demoTeacher`、学生 `demo01` 和窗口中的本机密码登录。
+
+### 用一把 Dify 应用密钥体验 AI
+
+- 在批改页点 **连接 AI 批改**，或点右上角 **连接 AI**。粘贴课程负责人提供的「文枢教学助手」应用密钥，点击「连接」。只需在本次运行中填写一次。没有密钥也能浏览课程和手动批改。
+- 点击 **一键评估**，核对建议分和理由。可追问「用 [-2, 0, 3] 举例，解释这个答案是否满足题意」。按需采用、修改并暂存。确认评分和发布成绩由教师操作，发布后用学生账号查看反馈。此练习不计入总评。
+- 在 **批量批改与统计 · 补练** 中点击 **AI 生成补练**，检查题目，再决定是否带到任务编辑页。WorkBuddy 组卷是可选功能，批改无需安装它。
+- AI 会将所用作答、材料发送到 Dify 和工作流配置的模型服务，可能产生用量费用。请仅使用演示数据。点击「AI 已连接」可断开，退出服务也会清除内存中的密钥。
+
+课程负责人首次使用请先[发布一个教学工作流](joint/delivery/windows/README.md#课程负责人准备一次)，再安全分发应用密钥。包内无本地模型或服务密钥。请始终分发原始 ZIP，避免分享已运行的目录。
+
+[联合版开发说明](joint/README.md) · [演示数据与打包](joint/delivery/windows/README.md) · [WorkBuddy 组卷](joint/cli/README.md) · [接口](joint/delivery/openapi.json)
+
+联合版位于 `joint/`，以 smart-course 的 ffa6841 为基线，融合本组备课、图谱和分析能力。以下为原教师端分组开发说明。
 
 ## 原教师端分组开发入口
 

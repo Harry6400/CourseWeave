@@ -40,17 +40,20 @@ def assemble(root, files):
     copytree(PROJECT/'cli/wenshu_cli',root/'cli/wenshu_cli',ignore=ignore_patterns('__pycache__','*.pyc','.DS_Store'))
     copyfile(PROJECT/'cli/workbuddy.py',root/'cli/workbuddy.py')
     copyfile(PROJECT/'cli/示例/课前两问.csv',root/'cli/practice.csv')
-    (root/'seed.json').write_text(json.dumps(fixtures(),ensure_ascii=False),encoding='utf8')
-    for file in ('start.py','connect.py','setup.html','README.html','dependencies.json'):
+    (root/'course-data.json').write_text(json.dumps(fixtures(),ensure_ascii=False),encoding='utf8')
+    for file in ('start.py','README.html','dependencies.json'):
         copyfile(HERE/file,root/file)
+    index=root/'web/index.html'
+    index.write_text(index.read_text(encoding='utf8').replace('<head>','<head><meta name="wenshu-portable" content="1">'),encoding='utf8')
+    copyfile(HERE/'entry.html',root/'web/entry.html')
     (root/'Dify').mkdir()
-    for scene in ('homework','exam','chat','catalog','graph','paper','recommendation'):
-        workflow=HERE.parent/'dify/python-gemini'/(scene+'.yml')
-        text=workflow.read_text(encoding='utf8')
-        if ("    value: ''" not in text or "api_key: '{{#env.GEMINI_API_KEY#}}'" not in text
-                or text.count('api_key:')!=1):
-            raise ValueError('请先核对模板的环境变量')
-        copyfile(workflow,root/'Dify'/workflow.name)
+    flow=json.loads((HERE/'teaching.yml').read_text(encoding='utf8'))['workflow']
+    if [v['value'] for v in flow['environment_variables']]!=['']:
+        raise ValueError('工作流密钥必须留空')
+    http,=[n['data'] for n in flow['graph']['nodes'] if n['data']['type']=='http-request']
+    if http['authorization']['config']['api_key']!='{{#env.GEMINI_API_KEY#}}':
+        raise ValueError('工作流必须使用 Dify 环境变量')
+    copyfile(HERE/'teaching.yml',root/'Dify/teaching.yml')
     with ZipFile(files['jdk.zip']) as jre:
         jre.extractall(root)
         (root/jre.namelist()[0].split('/')[0]).rename(root/'java')
@@ -58,8 +61,7 @@ def assemble(root, files):
         python.extractall(root/'python')
     (root/'python/python311._pth').write_text('python311.zip\n.\n..\n..\\cli\nimport site\n',encoding='ascii')
     py = r'"python\python.exe" -X utf8 -B '
-    for name,flags in [('START',''),('BASIC',' --basic')]:
-        command(root/(name+'.cmd'),[py+'start.py'+flags])
+    command(root/'START.cmd',[py+'start.py'])
     command(root/'WORKBUDDY.cmd',['set WENSHU_TOKEN=','set WENSHU_BASE_URL=http://127.0.0.1:18438',
             'set WENSHU_WEB_PORT=18438',py+r'cli\workbuddy.py config',py+r'cli\workbuddy.py connect --questions cli\practice.csv'])
     for exe in ('java/bin/java.exe','python/python.exe','web/index.html'):
@@ -89,7 +91,7 @@ def build(vendor,h2,output):
     with TemporaryDirectory() as stage:
         root=Path(stage)/'Wenshu'
         assemble(root,files)
-        sums=[archive(root,output/'文枢教师版-Win64.zip')]
+        sums=[archive(root,output/'Wenshu-Windows-x64.zip')]
     (output/'SHA256SUMS.txt').write_text('\n'.join(sums)+'\n',encoding='utf8')
     copyfile(HERE/'README.html',output/'先读我.html')
     print(*sums,sep='\n')

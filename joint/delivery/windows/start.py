@@ -1,6 +1,7 @@
 """Teacher demo launcher. Keep all persistent state separate from the supplied fixtures."""
 from contextlib import ExitStack
-import connect
+from datetime import date, timedelta
+from urllib.parse import urlsplit
 import os
 from pathlib import Path
 import secrets
@@ -83,17 +84,28 @@ def launch():
             raise RuntimeError('原演示库的口令文件缺失，请恢复原 data 目录或另行解压一份。')
         with account.open('x',encoding='ascii') as handle:
             handle.write(secrets.token_hex(8))
+    if not (state/'course.mv.db').exists():
+        data=(ROOT/'course-data.json').read_text(encoding='utf8')
+        for i in range(1,5):
+            data=data.replace('@lesson'+str(i)+'@',(date.today()+timedelta(days=i)).isoformat())
+        (ROOT/'seed.json').write_text(data,encoding='utf8')
     password = account.read_text(encoding='ascii').strip()
     # Never inherit cloud model settings, old class databases, or real mail credentials.
     base = {k:v for k,v in os.environ.items() if not k.upper().startswith(
         ('AI_', 'DIFY_', 'SILICONFLOW_', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'SPRING_', 'SMART_COURSE_', 'WENSHU_', 'TEACHING_', 'SERVER_', 'GEMINI_', 'FILE_UPLOAD_', 'LOADER_'))}
-    env = dict(base,SPRING_PROFILES_ACTIVE='portable',SPRING_DATASOURCE_USERNAME='sa',
+    url=os.environ.get('WENSHU_DIFY_URL','https://api.dify.ai/v1').rstrip('/')
+    target=urlsplit(url)
+    if (not target.hostname or target.username or target.query or target.fragment or not target.path.endswith('/v1')
+        or (target.scheme!='https' and not (target.scheme=='http' and target.hostname in ('127.0.0.1','localhost')))):
+        raise RuntimeError('课程服务地址无效，请联系课程负责人。')
+    ticket=secrets.token_urlsafe(32)
+    env = dict(base,WENSHU_ENTRY=ticket,WENSHU_DIFY_URL=url,SPRING_PROFILES_ACTIVE='portable',SPRING_DATASOURCE_USERNAME='sa',
                SPRING_DATASOURCE_PASSWORD='',SPRING_DATASOURCE_DRIVER_CLASS_NAME='org.h2.Driver',
                SPRING_DATASOURCE_URL='jdbc:h2:file:./data/course;MODE=MySQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=USER,VALUE,LEVEL',
                SPRING_JPA_HIBERNATE_DDL_AUTO='update',SPRING_WEB_RESOURCES_STATIC_LOCATIONS='file:./web/',
                SMART_COURSE_CATALOG_EDITORS='41001',SMART_COURSE_MAIL_ENABLED='false',
                SERVER_ADDRESS='127.0.0.1',SERVER_PORT=str(PORT),FILE_UPLOAD_DIR='data/uploads',
-               AI_ENABLED='false',AI_PROVIDER='DISABLED',AI_SCENES_HOMEWORK_ALLOW_FILES='false',
+               AI_ENABLED='true',AI_PROVIDER='DIFY',AI_SCENES_HOMEWORK_ALLOW_FILES='false',
                TEACHING_LOCAL_MODEL='false',WENSHU_DEMO_PASSWORD=password,WENSHU_MONITOR='1')
     with ExitStack() as stack:
         def start(cmd,params,log):
@@ -101,21 +113,17 @@ def launch():
             process=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,env=params)
             stack.callback(close,process)
             return process
-        entry=URL+'/teacher/tasks/71022/submissions?studentId=700001&classId=700'
-        def boot(options,mode):
-            print('正在打开课程，首次启动会初始化演示库。',flush=True)
-            server=start([str(runtime(stack,base)),'-Xmx1024m','-Dfile.encoding=UTF-8','-Duser.timezone=Asia/Shanghai',
-                          '-cp','course.jar'+os.pathsep+'h2.jar','org.springframework.boot.loader.launch.JarLauncher'],
-                         dict(env,**options),'course.log')
-            if not wait_for(server,URL+'/portable-ready',b'course-ready'):
-                raise RuntimeError('课程服务未就绪。请检查 data/course.log，保留原 data 目录。')
-            print('\n文枢 · '+mode+'\n'+entry+'\n教师 demoTeacher    学生 demo01\n本机演示密码 '+password,flush=True)
-        if '--basic' in sys.argv:
-            boot({},'基础模式')
-            if '--no-open' not in sys.argv:
-                webbrowser.open(entry)
-        else:
-            connect.choose('--no-open' not in sys.argv,entry,boot)
+        print('正在打开文枢，首次启动需准备课程数据。',flush=True)
+        server=start([str(runtime(stack,base)),'-Xmx1024m','-Dfile.encoding=UTF-8','-Duser.timezone=Asia/Shanghai',
+                      '-cp','course.jar'+os.pathsep+'h2.jar','org.springframework.boot.loader.launch.JarLauncher'],
+                     env,'course.log')
+        if not wait_for(server,URL+'/portable-ready',b'course-ready'):
+            raise RuntimeError('课程服务未就绪。请检查 data/course.log，保留原 data 目录。')
+        entry=URL+'/entry.html#'+ticket
+        print('课程已就绪。如未自动打开，请复制本次地址到浏览器。\n'+entry,flush=True)
+        if '--no-open' not in sys.argv:
+            webbrowser.open(entry)
+        print('手动登录 · 教师 demoTeacher    学生 demo01\n本机演示密码 '+password,flush=True)
         input('使用期间保持此窗口开启。按回车结束本次服务。')
 
 

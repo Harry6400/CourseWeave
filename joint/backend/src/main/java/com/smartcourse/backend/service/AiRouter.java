@@ -11,6 +11,8 @@ import java.util.function.Consumer;
 @Service
 public class AiRouter {
     enum Provider {GEMINI,DIFY,LOCAL,SILICONFLOW,DISABLED}
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private PortableAi portable;
     private final Environment env;
     private final ClassAccess access;
     private final DifyGatewayService dify;
@@ -33,6 +35,7 @@ public class AiRouter {
         return scene.workflow==null?"":value("dify."+scene.workflow+"-workflow-key");
     }
     Provider provider(AiScene scene){
+        if(portable!=null)return Provider.DIFY;
         String global=value("ai.provider").toUpperCase(Locale.ROOT);
         if(global.equals("DISABLED")||!env.getProperty("ai.enabled",Boolean.class,true))return Provider.DISABLED;
         String which=value(scene.prefix()+"provider").toUpperCase(Locale.ROOT);
@@ -45,6 +48,7 @@ public class AiRouter {
         try{return Provider.valueOf(which);}catch(Exception ex){return Provider.DISABLED;}
     }
     private String credential(AiScene scene,Provider provider){
+        if(portable!=null)return portable.key();
         return switch(provider){
             case LOCAL -> "loopback";
             case GEMINI -> value("ai.gemini.api-key");
@@ -53,6 +57,7 @@ public class AiRouter {
             default -> "";
         };
     }
+    boolean portableConnected(){return portable!=null&&!portable.key().isBlank();}
     boolean configured(AiScene scene){
         return !credential(scene,provider(scene)).isEmpty();
     }
@@ -140,6 +145,11 @@ public class AiRouter {
         }
     }
     private String workflow(AiScene scene,String prompt,String input,String key,AiDocuments.FileInput file,int seconds){
+        if(portable!=null){
+            if(file!=null)throw AiErrors.file();
+            return DifyGatewayService.timed(seconds,()->dify.runWorkflow(portable.url(),key,
+                Map.of("system_prompt",prompt,"chat_context",input)));
+        }
         String url=env.getProperty("dify.base-url","http://localhost/v1");
         return DifyGatewayService.timed(seconds,()->{
             if(workflow(scene).isBlank())return dify.chat(url,key,prompt,input);

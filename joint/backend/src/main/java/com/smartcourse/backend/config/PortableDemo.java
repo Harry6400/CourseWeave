@@ -13,6 +13,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import java.nio.file.Path;
+import java.util.Map;
+import com.smartcourse.backend.controller.AuthController;
+import com.smartcourse.backend.common.ApiResponse;
+import com.smartcourse.backend.common.BusinessException;
+import com.smartcourse.backend.dto.ApiRequests.LoginRequest;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import java.util.ArrayList;
 import java.util.Set;
 import java.util.HashSet;
@@ -24,8 +31,21 @@ public class PortableDemo implements ApplicationRunner {
     private final JdbcTemplate db;
     private final PasswordEncoder passwords;
     private volatile boolean ready;
+    private final AuthController auth;
+    private String ticket=System.getenv("WENSHU_ENTRY");
+    private final long expires=System.nanoTime()+java.util.concurrent.TimeUnit.MINUTES.toNanos(5);
 
-    public PortableDemo(JdbcTemplate db, PasswordEncoder passwords) {
+    @PostMapping("/portable-enter")
+    @ResponseBody
+    public synchronized ApiResponse<Map<String,Object>> enter(@RequestBody Map<String,String> body){
+        if(!ready || ticket==null || ticket.length()<32 || System.nanoTime()>expires || !ticket.equals(body.get("ticket")))
+            throw new BusinessException(401,"请使用启动窗口中的演示账号登录");
+        ticket=null;
+        return auth.login(new LoginRequest("demoTeacher",System.getenv("WENSHU_DEMO_PASSWORD")));
+    }
+
+    public PortableDemo(JdbcTemplate db, PasswordEncoder passwords, AuthController auth) {
+        this.auth=auth;
         this.db = db;
         this.passwords = passwords;
     }

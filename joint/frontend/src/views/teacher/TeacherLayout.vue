@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TeachingAi from '../../components/teacher/TeachingAi.vue'
+import { portable } from '../../stores/portable'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { teaching, semesters, semesterClasses, refreshTeaching, selectScope } from '../../stores/teaching'
 import { useRoute, useRouter } from 'vue-router'
@@ -252,6 +254,7 @@ const toggleSidebar = () => {
           </template>
         </div>
         <div class="topbar-actions">
+          <TeachingAi v-if="portable"/>
           <button class="topbar-action message-action" type="button" @click="handleGoMessages">
             <span>消息</span>
             <span v-if="unreadMessageCount > 0" class="message-badge">{{ unreadMessageCount > 99 ? '99+' : unreadMessageCount }}</span>

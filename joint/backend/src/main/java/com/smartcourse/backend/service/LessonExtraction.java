@@ -25,7 +25,7 @@ class LessonExtraction {
     boolean courseConfigured(){return router.configured(AiScene.GRAPH);}
     boolean difyConfigured(){
         return router.provider(AiScene.GRAPH)==AiRouter.Provider.DIFY
-            && !router.value("dify.knowledge-graph-workflow-key").isBlank();
+            && (router.portableConnected() || !router.value("dify.knowledge-graph-workflow-key").isBlank());
     }
     String engine(boolean useAi,String requested){
         check(Set.of("auto","local","dify","course").contains(requested),"请选择有效的构图方式");
