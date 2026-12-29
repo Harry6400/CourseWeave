@@ -13,26 +13,32 @@ footer{margin-top:20px;font-size:14px;color:#49605b} @media print{main{margin:0;
 <main>
 <header>文枢　/　Python 编程与数据分析基础　/　Windows 10、11 x64</header>
 <h1>第一次使用，从一份作业开始</h1>
-<p>本机演示使用虚拟班级。教师版内含本地 AI，基础版可体验人工批改、知识图谱和备课。任选一包即可。</p>
+<p>文枢已准备好两个演示班和一份待批改作业。无需安装 Java、数据库或 Docker。请使用虚拟数据。</p>
 <section><strong>全部解压 → 打开 Wenshu → 双击 START.cmd</strong>
-<p>建议解压到本地可写的短路径，预留 7 GB 空间。请勿在压缩包里直接运行。首次启动需要加载模型并创建演示库，看到登录页后保留启动窗口。</p>
-<p>教师账号 <code>demoTeacher</code>　学生账号 <code>demo01</code><br>两者均使用启动窗口显示的本机演示密码。<a href="http://127.0.0.1:18438/teacher/tasks/71022/submissions?studentId=700001&amp;classId=700">重新打开示例作业</a></p></section>
+<p>请选择本地可写目录，建议用简短路径。启动窗口请保持开启。如浏览器未自动打开，复制窗口中的本次设置地址到浏览器。</p>
+<p>选好模式后等登录页打开。教师账号 <code>demoTeacher</code>，学生账号 <code>demo01</code>，密码显示在启动窗口。<a href="http://127.0.0.1:18438/teacher/tasks/71022/submissions?studentId=700001&amp;classId=700">重新打开示例作业</a></p></section>
+<h2>选择一种启动方式</h2>
+<p><strong>有模型 API Key</strong>　「模型 API」下选择 Gemini 并填入密钥。使用硅基流动或兼容服务时，请核对服务地址、模型名称和密钥。点击「启动课程」，密钥在第一次请求时验证。</p>
+<p><strong>有 Dify 应用</strong>　选「Dify 工作流」。在<a href="https://cloud.dify.ai/apps" target="_blank" rel="noopener noreferrer">工作室</a>打开已发布的作业批改应用，从「访问 API」创建应用密钥，粘贴到「作业批改」。自建服务请填写以 /v1 结尾的服务 API 地址。点击「检查并启动」。可只填一个场景。如需生成补练，请再填「课程答疑与补练」。</p>
+<details><summary>还没有 Dify 应用，怎样导入模板？</summary>
+<p>进入 Dify 工作室，从 DSL 文件导入包内 <code>Dify/homework.yml</code>，在工作流环境变量里设置自己的 <code>GEMINI_API_KEY</code>，检查模型是否可用，发布应用并启用服务 API。回到文枢时填写这个应用的 Key。请勿把模型密钥填到应用密钥栏。</p>
+<p>其他模板按需分别导入和发布。exam 对应主观题批改，chat 对应答疑与补练，graph 对应知识图谱，catalog 对应目录，paper 对应组卷，recommendation 对应学习建议。<a href="https://docs.dify.ai/en/api-reference/guides/get-started">查看 Dify API 说明</a></p></details>
+<p><strong>先体验课程</strong>　点「不使用 AI，直接进入」，也可双击 BASIC.cmd。可以查看图谱、布置任务和人工评分。</p>
+<p>本包不含模型权重或密钥。文枢只在本次运行使用您填写的密钥。使用 AI 会将相关课程材料、作答发送到选择的服务，可能产生服务费用。请先核对服务地址和数据授权。</p>
 <h2>核对模型有没有读懂原文</h2>
 <ol>
-<li>用教师账号打开「边界测试 · 列表正数求和」，选择学生 01 号。在「智能批改」里点<strong>一键评估</strong>，等待返回。CPU 推理可能需要几分钟。</li>
+<li>用教师账号打开「边界测试 · 列表正数求和」，选择学生 01 号。在「智能批改」里点<strong>一键评估</strong>，等待返回。如未连接 AI，可在右侧人工给分。</li>
 <li>对照原文，检查模型有没有看到空列表返回 0、混合列表返回 8。可以追问「请引用非空列表的实际输入和输出，再按原要求复评」。展开之前的评估，比较分数和扣分依据。模型读的是文字，没有执行代码。</li>
 <li>核对后采用或修改建议，写给学生的评语。暂存只供老师查看。确认评分后不能再让模型复评，请先完成比较。需要让学生看到结果时，在任务中心发布成绩，示例中其他未交学生可选免计。另开浏览器隐私窗口，用学生账号查看反馈。示例不计入总评。</li>
 <li>点「批量批改与统计 · 补练」，选择目标，点「AI 生成补练」，检查题干后带到任务编辑页。默认不计分。核对班级、时间和知识点，点发布后才会发给演示班。</li>
 </ol>
 <h2>结束演示</h2>
-<p>回到启动窗口按回车。用相同模式重新启动会保留记录。切换本机模型、Dify 或基础模式时，旧建议和暂存可能显示为旧版本，请切回原模式核对后再评分。备份请在停止后复制整个 <code>data</code> 目录，内含演示口令。重新演练可解压到另一个空目录。请勿使用真实学生资料或转发运行过的目录。</p>
+<p>回到启动窗口按回车。用相同模式重新启动会保留记录。切换模型服务、Dify 或基础模式时，旧建议和暂存可能显示为旧版本，请切回原模式核对后再评分。备份请在停止后复制整个 <code>data</code> 目录，内含演示口令。重新演练可解压到另一个空目录。请勿使用真实学生资料或转发运行过的目录。</p>
 <details><summary>启动遇到问题，或电脑较慢</summary>
-<p>若提示缺少微软运行库，可在确认来源后输入 Y 打开随包安装程序。没有安装权限时直接回车。若窗口显示「基础模式」，可人工批改。双击 BASIC.cmd 可跳过模型。请先结束上一次服务，避免端口 18438 或 18402 冲突。</p>
-<p>检查 <code>data/course.log</code> 和 <code>data/model.log</code>。学校设备限制脚本时请联系管理员。关闭网页不会停止程序。</p></details>
+<p>请先结束上一次服务，避免端口 18438 冲突。设置地址仅本次启动有效，超过 15 分钟请重新运行。要换密钥，先回启动窗口按回车，重新运行 START.cmd。中文路径若无法启动，移到可写的英文目录重试。</p>
+<p>检查 <code>data/course.log</code>。学校设备限制脚本时请联系管理员。关闭网页不会停止程序。</p></details>
 <details><summary>可选 · 用 WorkBuddy 设计补练</summary>
 <p>保持文枢运行，双击 WORKBUDDY.cmd。首次把窗口打印的 JSON 加入 WorkBuddy 的 MCP 配置中，保留已有工具。目录移动后须更新路径。打开「备课中心 → 备课审阅 → 连接外部助手」，选择「允许提交预览」，创建一小时授权码。只粘贴到命令窗口的提示处，输入时不会显示。不要发给聊天助手。</p>
 <p>回批改页的补练区点「复制给 WorkBuddy」，粘贴到已连接的助手。打开返回的链接，确认整批送审，再带到任务编辑页。助手没有发布或打分权限。用完按 Ctrl+C 断开，并在网页撤销授权。使用外部助手前请核对其账户、费用和数据规则。</p></details>
-<details><summary>可选 · 用 Dify 运行教学工作流</summary>
-<p>日常演示只用 START.cmd。教师版如需体验 Dify，请先准备好支持 Linux 容器的 Docker Desktop，首次需联网下载镜像。关闭原启动窗口中的服务后双击 DIFY.cmd。看到「Dify + 本机 Qwen」后再体验批改、答疑或补练。工作流配置保存在用户目录的 .wenshu-local-ai，请勿分享。结束后按回车，再运行 STOP-DIFY.cmd 停止容器。</p></details>
-<footer>仅供单机教学演示。教师版使用 Qwen3-4B-Instruct-2507 的 Unsloth Q4_K_M 量化版本，许可见 Qwen-LICENSE.txt。组件来源与校验值见 dependencies.json。</footer>
+<footer>文枢 · 单机教学演示　运行库来源和校验值见 dependencies.json。</footer>
 </main></html>

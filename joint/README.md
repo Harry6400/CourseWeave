@@ -1,7 +1,7 @@
 # 智慧课程平台 · 部署与运行
 版本 1.6 本地联合版  |  2026 年 12 月 29 日  |  Python 编程与数据分析基础
 
-**Windows 教师演示**　解压后双击 START.cmd，使用窗口中的临时演示账号密码。教师版自带本机模型，基础版只运行课堂功能。首次登录直达一份已提交的作业，可一键评估、追问复评、核分、发布反馈和准备补练。详见 [教师上手指南](delivery/windows/README.html) 和 [构建与验收](delivery/windows/README.md)。
+**Windows 教师演示**　解压后双击 START.cmd。选择模型 API、Dify 工作流或不使用 AI。演示包不含权重和密钥。使用窗口中的本机演示账号密码。首次登录直达一份已提交的作业，可一键评估、追问复评、核分、发布反馈和准备补练。详见 [教师上手指南](delivery/windows/README.html) 和 [构建与验收](delivery/windows/README.md)。
 
 **开发环境演示**　[本机启动与七项 AI 体验](delivery/dify/local-graph/README.md) · [WorkBuddy 桌面接入](cli/README.md)。数据库、构建产物和模型准备好后，在本目录运行 `python3 delivery/teacher.py --model "/本机路径/qwen.gguf"`。只运行课程功能可省略 --model 及其参数。此入口使用 15438 和 18138，下方第 3、4 节的双终端方式适合开发，二选一即可。
 
