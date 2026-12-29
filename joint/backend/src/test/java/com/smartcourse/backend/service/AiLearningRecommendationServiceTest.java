@@ -76,7 +76,8 @@ class AiLearningRecommendationServiceTest {
         var stats=mock(MasteryMath.Statistics.class);
         when(stats.average()).thenReturn(BigDecimal.valueOf(58));
         var dashboard=mock(KnowledgeMasteryService.Dashboard.class);
-        when(dashboard.nodes()).thenReturn(List.of(new KnowledgeMasteryService.Metric(1,"函数定义与调用",2,"函数","P",1,stats,"")));
+        var metric=new KnowledgeMasteryService.Metric(1,"函数定义与调用",2,"函数","P",1,stats,"");
+        when(dashboard.nodes()).thenReturn(List.of(metric));
         when(mastery.dashboard(ArgumentMatchers.any())).thenReturn(dashboard);
         when(videos.overview(ArgumentMatchers.any())).thenReturn(mock(VideoInsights.Overview.class));
         when(book.studentRelease(3L,9L)).thenReturn(new GradebookService.Released(List.of(grade),null));
