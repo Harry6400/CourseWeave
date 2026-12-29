@@ -18,6 +18,7 @@ import { ElMessageBox } from 'element-plus'
 import type { PendingReview } from '../../api/grading'
 import { useUserStore } from '../../stores/user'
 import { teaching } from '../../stores/teaching'
+import { invalidateClassEvidence } from '../../components/teaching/classEvidence'
 import { ArrowLeft, User, MagicStick, Refresh } from '@element-plus/icons-vue'
 import type { TeachingClass } from '../../api/classes'
 import { getTeachingRoster, type TeacherStudent } from '../../api/teacherStudents'
@@ -757,6 +758,7 @@ const saveExam = async (finish: boolean) => {
         examRevision:submission.saveRevision,share:shareExam.value,
         answers:submission.examQuestions.filter(q=>!isObjectiveQuestion(q.type)).map(q=>({questionId:q.id,score:q.score,comment:q.comment})),
       })
+      invalidateClassEvidence(taskContext.value?.classId)
       showTeacherToast?.('已完成批改')
       await loadTaskPage()
       selectedSubmission.value=submissions.value.find(s=>s.id===submission.id)??selectedSubmission.value
@@ -771,6 +773,7 @@ const saveExam = async (finish: boolean) => {
     submission.saveRevision = data.saveRevision
     submission.score = data.totalScore == null ? undefined : Number(data.totalScore)
     submission.reviewStatus = data.status === 'GRADED' ? 'graded' : 'ungraded'
+    if (finish) invalidateClassEvidence(taskContext.value?.classId)
     if(selectedSubmission.value===submission)await loadSuggestion()
     showTeacherToast?.(finish ? '已完成批改' : '评分已暂存')
   } catch (e) { showTeacherToast?.(getErrorMessage(e,'评分保存失败，请重试')) }
@@ -795,6 +798,7 @@ const saveSubmissionScore = async () => {
     submission.score = data.score
     submission.teacherComment = data.teacherComment
     submission.reviewStatus = 'graded'
+    invalidateClassEvidence(taskContext.value?.classId)
     showTeacherToast?.('成绩已保存')
   } catch (error) { showTeacherToast?.(getErrorMessage(error,'成绩保存失败，请重试')) }
   finally { savingSubmission.value = false }

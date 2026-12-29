@@ -2,6 +2,7 @@
 import { Document, EditPen } from '@element-plus/icons-vue'
 import ContextNote from '../shared/ContextNote.vue'
 import SegmentedControl from '../shared/SegmentedControl.vue'
+import { invalidateClassEvidence } from '../teaching/classEvidence'
 import ReviewScores from './ReviewScores.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
 import { sceneStatus, showConnection } from '../../stores/portable'
@@ -137,7 +138,10 @@ async function save(action:'draft'|'confirmed'|'rejected'){
     await send(url+'/'+action,body)
     baseline=snapshot()
     props.pending?.delete(props.id)
-    if(action==='confirmed')emit('saved',body.score!,body.comment??'')
+    if(action==='confirmed'){
+      invalidateClassEvidence()
+      emit('saved',body.score!,body.comment??'')
+    }
     if(action==='rejected'){form.value.share=false;selectPane('智能批改')}
     await refresh()
     ElMessage.success(action==='draft'?'已暂存，学生不可见':action==='confirmed'?'成绩已确认，发布后学生可见':'已拒绝建议，可继续人工评分')

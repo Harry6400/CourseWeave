@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { getPapers, type PaperItem } from '../../api/papers'
 import { publicationHistory, publishExam, type PublishRecord, type PublicationTarget } from '../../api/examSessions'
 import { teaching } from '../../stores/teaching'
+import { invalidateClassEvidence } from '../teaching/classEvidence'
 import { examError as getErrorMessage, publicationId } from '../../utils/examSession'
 
 const visible = defineModel<boolean>({ required: true })
@@ -91,6 +92,7 @@ async function submit() {
     ids.value = (await publishExam(paper.value.id, { revision:paper.value.revision, requestId:requestId.value, targets,
       taskTitle:form.taskTitle.trim(), durationMinutes:form.durationMinutes, description:form.description,
       counted:form.counted, scoreComponent:form.scoreComponent })).data
+    form.classIds.forEach(id => invalidateClassEvidence(id))
     mode.value = 'success'
     emit('published', ids.value)
   } catch (reason) { error.value = getErrorMessage(reason, '发布未确认，请检查发布记录后重试。') }
