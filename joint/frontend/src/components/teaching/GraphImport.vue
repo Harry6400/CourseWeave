@@ -113,6 +113,7 @@ async function save(){
           <el-input v-if="n.use&&!n.existingId" v-model="n.description" type="textarea" autosize maxlength="1000" placeholder="知识点说明"/>
           <SourceExcerpt :label="n.evidence.location" :text="n.evidence.text" />
         </article>
+        <small v-if="!ai && file?.name.toLowerCase().endsWith('.md')">本地只读取本批明确标注的「先修关系：甲 → 乙」，两端须对应唯一候选。箭头从先学指向后学，请逐条核对。</small>
         <div class="spread"><b>知识关系 · {{links.length}}</b><el-button :icon="Plus" :disabled="chosen.length<2" @click="links.push({from:'',to:'',type:'PREREQUISITE'})">添加关系</el-button></div>
         <div class="edge" v-for="(e,i) in links" :key="i">
           <el-select v-model="e.from" aria-label="起点"><el-option v-for="n in chosen" :key="n.code" :value="n.code" :label="confirmed.find(x=>x.id===n.existingId)?.nodeName||n.name"/></el-select>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import SourceExcerpt from '../../shared/SourceExcerpt.vue'
 import { computed, ref, watch } from 'vue'
 import { Close, Right } from '@element-plus/icons-vue'
@@ -9,6 +10,12 @@ import { neighbors, statusNames } from './graph'
 
 import {get,studio,type Import} from '../../../api/teaching'
 const sources=ref<Import[]>([])
+const router=useRouter()
+function plan(){
+  const classId=teaching.classId
+  if(!classId)return
+  void router.push({path:'/teacher/assistant',query:{tab:'today',classId,planNode:props.node.id}})
+}
 const props = defineProps<{ node: Node; busy: boolean }>()
 const emit = defineEmits<{
   close: []; select: [node: Node]; edit: []; manage: []; disable: []; remove: []
@@ -61,6 +68,7 @@ watch(() => props.node, (node, previous) => {
     <div class="detail-body">
       <p class="meta">{{ node.nodeCode }} · {{ node.difficulty }} · {{ statusNames[node.status] }}</p>
       <p class="chapter">{{ node.catalogNodeId ? chapterTitle(node.catalogNodeId) : '待补充章节' }}</p>
+      <el-button v-if="node.status==='CONFIRMED' && node.catalogNodeId" link type="primary" :disabled="!teaching.classId" @click="plan">{{teaching.classId?'用此知识点备课':'请先选班再备课'}}</el-button>
       <p v-if="node.description" class="description">{{ node.description }}</p>
       <SourceExcerpt v-for="(item,i) in references" :key="i" :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
       <section class="counts" aria-label="教学关联统计">

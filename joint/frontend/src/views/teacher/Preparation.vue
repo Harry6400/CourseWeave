@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { attention } from '../../components/grades/attention'
+import PrerequisiteBrief from '../../components/teaching/PrerequisiteBrief.vue'
+import { prerequisiteRows,boundaryQuestions } from '../../components/teaching/lessonDecision'
 import QuestionPreview from '../../components/shared/QuestionPreview.vue'
 import WorkspaceHeading from '../../components/shared/WorkspaceHeading.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
@@ -20,7 +22,7 @@ import LessonPlanner from '../../components/teaching/LessonPlanner.vue'
 import { get,post,studio,type Evidence,type Lesson,type Row } from '../../api/teaching'
 import ReviewDesk from '../../components/teaching/ReviewDesk.vue'
 const router=useRouter(),route=useRoute()
-const {confirmed,loadKnowledge,byId}=useCourseKnowledge()
+const {confirmed,loadKnowledge,byId,edges}=useCourseKnowledge()
 const room=ref<number>(),task=ref<number>()
 const reports=ref<MasteryDashboard>(),choices=ref<MasteryDashboard['tasks']>([]),detail=ref<MasteryDetail>()
 const resources=ref<CourseResource[]>([]),lessons=ref<Row[]>([]),dialog=ref(false),busy=ref(false),problem=ref(false),selected=ref<number>(),popup=ref(false)
@@ -70,10 +72,15 @@ function edit(row?:Row,n?:Pick<MasteryMetric,'id'|'name'>,source?:CheckSummary){
   const evidence=!source&&n&&detail.value?.node.id===n.id?detail.value:undefined
   const material=evidence?.resources.find(r=>positions.value[r.id]&&resources.value.some(m=>m.id===r.id))
   const report=source??(n?latest.value.get(n.id):undefined)
+  const priors=n?priorFor(n.id,stamp(start)):[]
+  const prompts=boundaryQuestions(report)
   const plan=evidence||report?[
     report?'依据 · '+report.preview.title+' · '+report.opened.slice(0,10)+' · 复测正确 '+report.retest.correct+' / '+report.retest.submitted+' 人（在班 '+report.enrolled+' 人）':undefined,
-    '2 分钟 · 请学生先独立预测，说明判断依据。',
-    report?focus(report):undefined,
+    priors.length?'2 分钟 · 先核对'+priors.slice(0,2).map(p=>'「'+p.name+'」').join('、')+'，让学生独立预测并说出依据。':'2 分钟 · 请学生先独立预测，说明判断依据。',
+    ...prompts.map(p=>'复测轨迹相符 '+p.count+' 人 · '+p.ask),
+    report?.preview.draft.type==='POSITIVE' && report.retest.submitted>report.retest.correct
+      ?'先逐项判断是否大于零，再给出正确的真假序列让学生计数。判断错就核对比较条件，判断对但计数错就追踪每轮累加。'
+      :report?focus(report):undefined,
     evidence?.node.sharedQuestions?'同题涉及多个知识点，先分开提问。':undefined,
     evidence?.questions[0]?.stem?.slice(0,220),
     '4 分钟 · '+(material?material.title+' '+positions.value[material.id]?.location+'，':'')+'逐步展示解法，对照最初的预测。',
@@ -87,6 +94,10 @@ function edit(row?:Row,n?:Pick<MasteryMetric,'id'|'name'>,source?:CheckSummary){
 function when(s:string){return s.slice(5,10).replace('-',' / ')}
 const classroom=ref<CheckSummary[]>([])
 const latest=computed(()=>recentEvidence(classroom.value))
+function priorFor(id:number,start='',omit=''){
+  return prerequisiteRows(id,start,confirmed.value,edges.value,lessons.value,reports.value?.nodes,latest.value,omit)
+}
+const draftPriors=computed(()=>draft.value.nodeId?priorFor(draft.value.nodeId,draft.value.start,editKey.value):[])
 function showReport(r:CheckSummary){
   void router.push({path:route.path,query:{tab:'checks',classId:room.value,report:r.preview.stamp}})
 }
@@ -157,7 +168,17 @@ function jump(id:number,node:number){
   const time=cue?Number(cue[1]||0)*3600+Number(cue[2])*60+Number(cue[3])+Number(cue[4])/1000:undefined
   void router.push({path:'/teacher/resources',query:{classId:room.value,resourceId:id,knowledgeNodeId:node,page,time}})
 }
-// 由成绩分析进入时保留同一班级和考试范围，只打开草稿。
+// 从图谱进入时不代选班级，不自动保存。
+watch([loadedRoom,()=>route.query.planNode],([id,target])=>{
+  if(!id||!target||tab.value!=='today')return
+  const node=confirmed.value.find(n=>n.id===Number(target))
+  const linked=Number(route.query.classId)
+  void router.replace({path:route.path,query:{tab:'today',classId:id}})
+  if(!node || linked!==id)return ElMessage.warning('请核对当前班级和已确认知识点')
+  edit()
+  draft.value.nodeId=node.id
+  draft.value.title=node.nodeName
+},{immediate:true})
 watch([loadedRoom,reports,()=>route.query.reteach],([id,data,node])=>{
   if(!node||!id||!data||id!==Number(route.query.classId)||id!==data.classId||tab.value!=='evidence')return
   const tid=Number(route.query.taskId)
@@ -268,6 +289,7 @@ async function remove(r:Row){
       <div v-if="detail" class="proof">
         <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
         <el-alert v-if="detail.node.stats.valid" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
+        <PrerequisiteBrief :rows="priorFor(detail.node.id)" :filtered="!!task" />
         <div class="next-actions">
           <el-button type="primary" @click="popup=false;edit(undefined,detail.node)">安排 10 分钟补讲</el-button>
           <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
@@ -305,6 +327,7 @@ async function remove(r:Row){
         <div class="editor-grid"><el-form-item label="开始时间" required><el-date-picker popper-class="editor-calendar" v-model="draft.start" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item>
         <el-form-item label="结束时间" required><el-date-picker popper-class="editor-calendar" v-model="draft.end" type="datetime" value-format="YYYY-MM-DDTHH:mm" format="YYYY-MM-DD HH:mm"/></el-form-item></div>
         <el-form-item label="知识点"><el-select clearable filterable v-model="draft.nodeId" placeholder="选择后可发起课堂练习"><el-option v-for="n in confirmed" :key="n.id" :value="n.id" :label="n.nodeName"/></el-select></el-form-item>
+        <PrerequisiteBrief :rows="draftPriors" :filtered="!!task" />
         <el-form-item label="本班资料"><el-select clearable filterable v-model="draft.resourceId" placeholder="可选，关联本班讲义或视频" no-data-text="本班还没有资料"><el-option v-for="m in resources" :key="m.id" :value="m.id" :label="m.resourceTitle"/></el-select></el-form-item>
         <el-form-item label="教学安排"><el-input type="textarea" v-model="draft.note" :rows="3" maxlength="2000"/></el-form-item>
       </el-form>
