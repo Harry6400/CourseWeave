@@ -311,7 +311,7 @@ POST /api/teacher/teaching/checks/preview
 | --- | --- |
 | 权限 | 教师 |
 | 请求体 | JSON · classId 整数、lessonKey 字符串、revision 整数、taskId 整数、type 字符串、first 整数[]、retest 整数[] |
-| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数，首题和复测各须包含 0 和大于 1 的数。 |
+| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE、POSITIVE 分别校验左连接行数、累加、去重和正数计数。POSITIVE 每组均需正数、负数和零。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数，首题和复测各须包含 0 和大于 1 的数。 |
 | 成功响应 | stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative |
 
 ### 开放课堂练习
@@ -1163,7 +1163,7 @@ GET /api/student/checks
 | 权限 | 学生本人 |
 | 查询参数 | classId* 整数 |
 | 调用条件 | 仅限本人所在教学班。未完成的已关闭练习不再返回。 |
-| 成功响应 | StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback、matches（JOIN 当前输入） |
+| 成功响应 | StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback、type、matches（JOIN 当前输入）、inputs（其他题型当前输入） |
 
 ### 提交本轮作答
 POST /api/student/checks/{id}/answers
@@ -1172,7 +1172,7 @@ POST /api/student/checks/{id}/answers
 | --- | --- |
 | 权限 | 学生本人 |
 | 路径必填 | id 字符串 |
-| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔、outputRows 可选整数数组（JOIN 逐行输出 0 到 99） |
+| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔、outputRows 可选整数数组（JOIN 逐行输出 0 到 99）、steps 可选整数数组（其他题型每步结果，末项等于 value） |
 | 调用条件 | stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 |
 | 成功响应 | 新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交 |
 
@@ -1180,7 +1180,7 @@ POST /api/student/checks/{id}/answers
 
 ### 分来源核对学情
 
-GET /api/mastery 的 nodes 新增 singleTaskAlert（单次失分）、distinctQuestions（不同题号数）、sharedQuestions（多标签题次）、sameEvidence（考题相同的其他节点）。课堂练习按 classId、nodeId 单独关联，不写正式成绩。详见[联调说明](课程大脑联调.md)。
+GET /api/mastery 的 nodes 新增 singleTaskAlert（单次失分）、distinctQuestions（不同题号数）、sharedQuestions（多标签题次）、sameEvidence（考题相同的其他节点）。仅同一题号多次发布时 small 为真，仍保留实际得分。课堂练习按 classId、nodeId 单独关联，不写正式成绩。详见[联调说明](课程大脑联调.md)。
 
 ### 从课次到反例验题
 

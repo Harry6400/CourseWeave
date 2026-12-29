@@ -10690,7 +10690,7 @@
             }
           }
         },
-        "description": " 节点支持 singleTaskAlert、distinctQuestions、sharedQuestions、sameEvidence，课堂练习另查 checks。"
+        "description": " 节点支持 singleTaskAlert、distinctQuestions、sharedQuestions、sameEvidence，课堂练习另查 checks。 相同题号重复出现仍计分，仅一个题号时 small 为真，不标为长期薄弱。"
       }
     },
     "/api/mastery/nodes/{nodeId}": {
@@ -13273,7 +13273,7 @@
         ],
         "parameters": [],
         "summary": "反例验题",
-        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。 JOIN 每题必须同时包含零匹配和重复匹配。"
+        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。 JOIN 每题必须同时包含零匹配和重复匹配。 POSITIVE 为正数计数，每组同时含正数、负数和零。"
       }
     },
     "/api/teacher/teaching/changes/preview": {
@@ -13456,7 +13456,7 @@
           }
         ],
         "summary": "提交本轮作答",
-        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。 JOIN 网页提交 outputRows 和总行数，两项都对才算正确。仅数值记录不推断错因。"
+        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。 JOIN 网页提交 outputRows 和总行数，两项都对才算正确。仅数值记录不推断错因。 SUM、UNIQUE、POSITIVE 网页提交 steps，逐步核对且末步等于 value。"
       }
     },
     "/api/knowledge/v1/assistant/reviews/{id}/paper": {
@@ -14028,7 +14028,7 @@
           }
         ],
         "summary": "读取本人的课堂练习",
-        "description": "学生本人。仅限本人所在教学班。未完成的已关闭练习不再返回。 成功响应 data 为StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback。 未完成 JOIN 返回当前题 matches，按左表顺序展示。"
+        "description": "学生本人。仅限本人所在教学班。未完成的已关闭练习不再返回。 成功响应 data 为StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback。 未完成 JOIN 返回当前题 matches，按左表顺序展示。 卡片 type 指定题型，其他未完成题返回 inputs。"
       }
     },
     "/api/knowledge/v1/assistant/version": {
@@ -21024,7 +21024,8 @@
             "enum": [
               "JOIN",
               "SUM",
-              "UNIQUE"
+              "UNIQUE",
+              "POSITIVE"
             ]
           },
           "first": {
@@ -21467,6 +21468,17 @@
             "minItems": 2,
             "maxItems": 8,
             "description": "仅 JOIN，按左表顺序填写每行输出条数，与 matches 等长。旧客户端可省略。"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -999,
+              "maximum": 999
+            },
+            "minItems": 2,
+            "maxItems": 8,
+            "description": "非 JOIN，按 inputs 顺序提交每步结果，最后一项等于 value。旧客户端可省略。"
           }
         },
         "required": [
@@ -21552,6 +21564,23 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "JOIN",
+              "SUM",
+              "UNIQUE",
+              "POSITIVE"
+            ]
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "非 JOIN 的当前题输入，已完成时不返回。"
           }
         }
       },
@@ -21898,6 +21927,13 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       }
