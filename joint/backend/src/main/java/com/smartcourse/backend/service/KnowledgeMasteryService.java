@@ -121,9 +121,13 @@ public class KnowledgeMasteryService {
                     + s.score().stripTrailingZeros().toPlainString() + "/" + s.full().stripTrailingZeros().toPlainString()
                     + "，建议先复习相关错题，再练习同类题。";
             else if (individual) advice = "已考查 " + s.questionCount() + " 道题。";
-            else advice = "有 " + s.weakCount() + " 人掌握度低于 60%，有效样本 " + s.valid() + " 人。"
+            else advice = "有 " + s.weakCount() + " 人得分率低于 60%，有效样本 " + s.valid() + " 人。"
                         + (s.weak() ? "建议结合失分题目安排针对性练习。" : "");
             if(distinct<s.questionCount())advice+=" 共 "+s.questionCount()+" 题次，按题号去重为 "+distinct+" 题，重复作答不等于独立新题。";
+            if(!chapter && keys.stream().filter(k->stems.get(k)!=null&&!stems.get(k).isBlank())
+                .collect(Collectors.groupingBy(k->stems.get(k).strip().replaceAll("(?U)\\s+"," "),
+                    Collectors.mapping(Key::questionId,Collectors.toSet()))).values().stream().anyMatch(ids->ids.size()>1))
+                advice+=" 存在题号不同但题干相同的题目，需核对选项和条件，不能视作独立验证。";
             if(sharedCount>0)advice+=" "+sharedCount+" 题次关联多个知识点。"+(peers.isEmpty()?"":"与「"+String.join("、",peers)+"」考题完全相同。")+"请用单点题区分错因。";
             return new Metric(id, name, heading.getId(), heading.getTitle(),
                     chapter ? heading.getCode() : topic.getNodeCode(), chapter ? 0 : links.getOrDefault(id,0),s,advice,alert,distinct,sharedCount,peers);
@@ -163,6 +167,7 @@ public class KnowledgeMasteryService {
                 perNode.get(id).add(value);
                 perChapter.get(chapterOf.get(id)).add(value);
             }
+            if(item!=null && item.stem()!=null)stems.putIfAbsent(key,item.stem());
             if (drill != null && ids.contains(drill)) {
                 String stem = item == null ? "历史题目 #" + answer.questionId() + "（无题面快照）" : item.stem();
                 perQuestion.computeIfAbsent(key,k -> new Bucket()).add(value);

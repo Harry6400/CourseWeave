@@ -60,7 +60,7 @@ class EditionComparison {
             while(prefix<min&&x.charAt(prefix)==y.charAt(prefix))prefix++;
             while(suffix<min-prefix&&x.charAt(x.length()-1-suffix)==y.charAt(y.length()-1-suffix))suffix++;
             int common=prefix+suffix;
-            if(common>=5 && common*10>=min*7 && common*2>=max && (min>=10 || (prefix>=2&&suffix>=2)))
+            if(common>=5 && common*10>=min*7 && (common*2>=max || (common>=16 && common*10>=max*4 && x.contains("(") && y.contains("("))) && (min>=10 || (prefix>=2&&suffix>=2)))
                 return 100+100*common/max;
         }
         int hits=0;
@@ -103,7 +103,7 @@ class EditionComparison {
                 var stripped=original.stream().map(s->s.substring(oldTitle.length())).toList();
                 var revised=newer.stream().map(s->s.substring(newTitle.length())).toList();
                 var known=new HashSet<>(revised);
-                if(stripped.stream().filter(s->s.length()>=24 && known.contains(s)).distinct().count()>=2){
+                if(stripped.stream().filter(s->normalized(s).length()>=5 && known.contains(s) && Collections.frequency(stripped,s)==1 && Collections.frequency(revised,s)==1).distinct().count()>=2){
                     headerNotice="各页开头统一变更「"+oldTitle.strip()+"」→「"+newTitle.strip()+"」，以下仅比较其余正文。";
                     original=stripped;
                     newer=revised;

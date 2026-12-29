@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import EvidenceBoard from '../../teaching/EvidenceBoard.vue'
 import SourceExcerpt from '../../shared/SourceExcerpt.vue'
 import { computed, ref, watch } from 'vue'
 import { Close, Right } from '@element-plus/icons-vue'
@@ -71,6 +72,8 @@ watch(() => props.node, (node, previous) => {
       <el-button v-if="node.status==='CONFIRMED' && node.catalogNodeId" link type="primary" :disabled="!teaching.classId" @click="plan">{{teaching.classId?'用此知识点备课':'请先选班再备课'}}</el-button>
       <p v-if="node.description" class="description">{{ node.description }}</p>
       <SourceExcerpt v-for="(item,i) in references" :key="i" :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
+      <EvidenceBoard v-if="teaching.classId && node.status==='CONFIRMED'" :room="teaching.classId" :node="node.id"/>
+      <p v-else-if="!teaching.classId" class="meta">选择一个教学班可查看本班教学证据。</p>
       <section class="counts" aria-label="教学关联统计">
         <button v-for="(name, key) in labels" :key="key" :data-jump="key" :title="'前往' + name" @click="emit('jump', key)">
           <b>{{ records?.[key].length ?? counts[node.id]?.[key] ?? '—' }}</b>{{ name }}

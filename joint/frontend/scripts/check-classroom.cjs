@@ -37,13 +37,13 @@ async function run(browser){
   console.log('opened')
   const A=[1,0,2],B=[1,1,1],C=[1,1,2],D=[1,3,1,1],E=[1,1,1,1]
   let student
-  for(const [i,rounds] of [[A,C,D],[B,B,D],[C,E],[A,C,E],[C,E]].entries()){
+  for(const [i,rounds] of [[A,C,D],[B,B,D],[C,C,E],[A,C,E],[C,E]].entries()){
     const p=await login(browser,'demo'+(31+i),'/student/tasks')
     await p.setViewportSize([{width:390,height:780},{width:900,height:420},{width:1440,height:900},{width:1206,height:728},{width:390,height:780}][i])
     await click(p,'开始练习')
     for(const [j,rows] of rounds.entries()){
       const last=j===rounds.length-1
-      await see(p,last?'本轮不提供提示':j?'再想一想':'首次作答')
+      await see(p,last?'本轮不提供提示':j?(i===2?'首答正确':'再想一想'):'首次作答')
       const dialog=p.locator('.el-dialog:visible')
       if(last)assert.equal(await dialog.getByText('再想一想').count(),0)
       const total=p.getByLabel('整数答案')
@@ -62,7 +62,7 @@ async function run(browser){
     console.log('completed',i+1)
   }
   await click(teacher.locator('.checks'),'刷新')
-  for(const label of ['对 → 跳过 → 错 2 人','错 → 对 → 对 1 人','错 → 错 → 对 1 人','错 → 对 → 错 1 人','未首答 27 人'])await see(teacher,label)
+  for(const label of ['对 → 跳过 → 错 1 人','对 → 对 → 错 1 人','错 → 对 → 对 1 人','错 → 错 → 对 1 人','错 → 对 → 错 1 人','未首答 27 人'])await see(teacher,label)
   await see(teacher,'首答同填 3 行')
   await see(teacher,'漏留未匹配行 2 人')
   await see(teacher,'漏展开重复匹配 1 人')
@@ -158,14 +158,26 @@ async function run(browser){
   assert.equal((await response.json()).code,200)
   assert.equal(response.request().postDataJSON()[0].evidence.location,'第2段')
   console.log('resource choice OK')
+  await teacher.goto(origin+'/teacher/assistant?tab=checks&classId=701')
+  const earlier=teacher.locator('.checks article').filter({hasText:'漏展开 3 人'}).first()
+  await click(earlier,'按本次复测补讲')
+  const draft=teacher.locator('.el-dialog:visible')
+  await draft.waitFor()
+  assert.match(await draft.locator('textarea').inputValue(),/merge 第2段/)
+  await click(draft,'取消')
+  await draft.waitFor({state:'hidden'})
+  console.log('report resource anchor OK')
   await checkSteps(teacher,student)
 }
 
 // Only create synthetic lessons in the local portable fixture. The exercise itself is opened in the UI.
 async function checkSteps(teacher,student){
   const scenarios=[
-    [131,'循环累加',[3,2,6],[3,5,6],[4,3,8],'第 2 步起不符'],
-    [7,'集合去重',[1,2,3],[1,2,2],[1,1,2,3],'重复值也计数'],
+    [131,'循环累加',[3,-2,6],[3,1,6],[4,3,8],'第 2 步起不符'],
+    [7,'集合去重',[1,2,3],[1,2,2],[1,2,2,3],'重复值也计数'],
+    [133,'复合键匹配',[0,1,2,3],[0,0,1,2],[0,0,1,2,2,3],'忽略门店'],
+    [7,'列表操作',[4,7,7],[4,7,4],[6,3,8,3],'头部删除'],
+    [27,'字典计数',[1,1,1,2],[1,1,2,3],[1,1,1,2],'只计连续重复'],
     [27,'正数计数',[1,2,2,3],[1,1,1,2],[0,0,1,2,3],'零也计为正数']
   ]
   const {data}=await (await teacher.request.post(origin+'/api/auth/login',{data:{username:'demoTeacher',password}})).json()

@@ -72,8 +72,9 @@ class KnowledgeBindingIntegrationTest {
         assertThat(card.review()).isNull();
         assertThat(card.hint()).isNull();
         var first=new ClassroomChecks.Answer(room,"FIRST",3,"SURE",true,List.of(1,0,2));
-        var retest=new ClassroomChecks.Answer(room,"RETEST",6,"SURE",false,null);
+        var retest=new ClassroomChecks.Answer(room,"RETEST",6,"SURE",false,List.of(1,3,1,1));
         assertThatThrownBy(()->checks.answer(id,retest)).hasMessageContaining("阶段");
+        assertThatThrownBy(()->checks.answer(id,new ClassroomChecks.Answer(room,"FIRST",4,"SURE",false,null))).hasMessageContaining("过程");
         assertThat(checks.answer(id,first).getData().hint()).isNotBlank();
         assertThatThrownBy(()->checks.answer(id,first)).hasMessageContaining("阶段");
         var next=checks.answer(id,new ClassroomChecks.Answer(room,"SUPPORT",4,"UNSURE",true,List.of(1,1,2))).getData();
@@ -90,7 +91,7 @@ class KnowledgeBindingIntegrationTest {
         assertThat(report.support().unsure()).isOne();
         assertThat(report.retest().correct()).isOne();
         assertThat(report.learners().get(0).first().evidence()).isEqualTo("漏留未匹配行");
-        assertThat(report.learners().get(0).retest().evidence()).isNull();
+        assertThat(report.learners().get(0).retest().evidence()).isEqualTo("逐行正确");
         assertThat(report.recovered()).isOne();
         assertThat(report.unanswered()).isZero();
         assertThat(report.examples()).isOne();
@@ -114,6 +115,17 @@ class KnowledgeBindingIntegrationTest {
             assertThat(p.distinguishable()).isFalse();
             assertThatThrownBy(()->checks.publish(new ClassroomChecks.Publish(draft,p.stamp()))).hasMessageContaining("复测答案");
         }
+        for(var bad:List.of(
+            new ClassroomChecks.Draft(room,key,1,null,"POSITIVE",List.of(1,0,-2),List.of(1,0,-3,1)),
+            new ClassroomChecks.Draft(room,key,1,null,"SUM",List.of(1,2,3),List.of(2,2)),
+            new ClassroomChecks.Draft(room,key,1,null,"SUM",List.of(2,3),List.of(3,4)),
+            new ClassroomChecks.Draft(room,key,1,null,"UNIQUE",List.of(1,1,2),List.of(4,4,5,6))))
+            assertThat(checks.preview(bad).getData().distinguishable()).isFalse();
+        var original=new ClassroomChecks.Draft(room,key,1,null,"JOIN",List.of(1,0,2),List.of(0,3,0,1));
+        checks.publish(new ClassroomChecks.Publish(original,checks.preview(original).getData().stamp()));
+        var reused=new ClassroomChecks.Draft(room,key,1,null,"JOIN",List.of(0,2,2),original.retest());
+        var token=checks.preview(reused).getData().stamp();
+        assertThatThrownBy(()->checks.publish(new ClassroomChecks.Publish(reused,token))).hasMessageContaining("已用过");
         var flat=new ClassroomChecks.Draft(room,key,1,null,"JOIN",List.of(1,0,1),List.of(0,1,0,1));
         assertThat(checks.preview(flat).getData().distinguishable()).isFalse();
         var negative=new ClassroomChecks.Draft(room,key,1,null,"JOIN",List.of(-1,0),List.of(0,2));
@@ -148,6 +160,33 @@ class KnowledgeBindingIntegrationTest {
         assertThat((List<?>)changes.history(other).getData()).isEmpty();
         assertThatThrownBy(()->changes.preview(single)).hasMessageContaining("刷新");
     }
+    @Autowired ClassEvidence evidence;
+    @Test void partialIsReadOnlyAndClassEvidenceIsTeacherOnly(){
+        var room=section();
+        var nodeId=node(0,"字典计数");
+        var time=java.time.LocalDateTime.now().plusDays(2);
+        var key=(String)teaching.saveLesson(new TeachingController.Lesson(room,"字典",time,time.plusMinutes(20),nodeId,null,"",null),null).getData();
+        var d=new ClassroomChecks.Draft(room,key,1,null,"DICT",List.of(4,7,4,4),List.of(3,2,5,3));
+        var p=checks.preview(d).getData();
+        var id=checks.publish(new ClassroomChecks.Publish(d,p.stamp())).getData();
+        assertThat(evidence.evidence(room).getData().homework()).isEmpty();
+        var m=new ClassStudent();m.setClassId(room);m.setStudentId(210L);m.setStatus("ACTIVE");m.setJoinedAt(time.minusDays(5));
+        members.save(m);
+        student(210L);
+        assertThatThrownBy(()->evidence.evidence(room)).isInstanceOf(BusinessException.class);
+        var response=checks.answer(id,new ClassroomChecks.Answer(room,"FIRST",3,"UNSURE",true,null,List.of(1,1,2,3))).getData();
+        assertThat(response.stage()).isEqualTo("SUPPORT");
+        teacher();
+        checks.feedback(id,new ClassroomChecks.Feedback(room,"继续核对键值"));
+        checks.close(id,room);
+        student(210L);
+        var closed=checks.available(room).getData().get(0);
+        assertThat(closed.stage()).isEqualTo("CLOSED");
+        assertThat(closed.retestCorrect()).isNull();
+        assertThat(closed.review()).doesNotContain("[3, 2, 5, 3]");
+        assertThat(closed.feedback()).isEqualTo("继续核对键值");
+    }
+
     @Autowired KnowledgeBindingService binding;
     @Autowired QuestionController questions;
     @Autowired ExamPaperController papers;
@@ -244,6 +283,27 @@ class KnowledgeBindingIntegrationTest {
         assertThat(teaching.inspect(file).getData().toString()).contains("00:01:03,500","一对多匹配会增加行数");
         assertThat(binding.directory().valid(id)).isTrue();
         assertThat(teaching.sources().getData().toString()).isEqualTo("[]");
+    }
+
+    @Test void sharingRequiresOptInAndATeachingAssignment() throws Exception {
+        var id=node(0,"跨店匹配");
+        var other=classes.findById(section()).orElseThrow();
+        other.setTeacherId(92L);
+        classes.saveAndFlush(other);
+        for(boolean share:List.of(false,true)){
+            var file=new MockMultipartFile("file",share?"shared.md":"private.md","text/plain",
+                "# 跨店匹配".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var data=(Map<?,?>)teaching.preview(file,-1,false,"","auto").getData();
+            var json=new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(data);
+            String code=json.path("preview").path("nodes").get(0).path("code").asText();
+            var pick=new TeachingController.Pick(code,"跨店匹配",id,null,null);
+            teaching.confirm(new TeachingController.Decision((String)data.get("ticket"),List.of(pick),List.of(),share));
+        }
+        assertThat(teaching.sources().getData().toString()).contains("private.md","shared.md");
+        login(92L);
+        assertThat(teaching.sources().getData().toString()).contains("shared.md","跨店匹配").doesNotContain("private.md","decision");
+        login(93939L);
+        assertThat(teaching.sources().getData().toString()).doesNotContain("shared.md","private.md");
     }
 
     private void refresh() { em.flush(); em.clear(); }

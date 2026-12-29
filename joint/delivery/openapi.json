@@ -12610,7 +12610,7 @@
           }
         ],
         "summary": "提取本批候选",
-        "description": "教师。batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 成功响应 data 为ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence。票据有效两小时。"
+        "description": "教师。batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 成功响应 data 为ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence。票据有效两小时。ai=false 可传 batch=-1 本地核对全文。"
       }
     },
     "/api/teacher/teaching/locations/{resourceId}": {
@@ -12804,7 +12804,7 @@
           }
         ],
         "summary": "创建或编辑课次",
-        "description": "教师。新建省略 key，编辑传原 key 和当前 revision。标题 1 至 100 字符，起止时间不得与本人其他课次重叠，资源限本班。 成功响应 data 为课次 key 字符串，更新后重新查询版本。"
+        "description": "教师。新建省略 key，编辑传原 key 和当前 revision。标题 1 至 100 字符，起止时间不得与本人其他课次重叠，资源限本班。 成功响应 data 为课次 key 字符串，更新后重新查询版本。补讲可带同班同点的来源练习 sourceCheck。"
       }
     },
     "/api/teacher/teaching/inspect": {
@@ -12968,7 +12968,7 @@
         ],
         "parameters": [],
         "summary": "确认图谱变更",
-        "description": "课程维护教师。只接受本批候选。整批校验并写入，相同请求重试返回原结果，内容不同或图谱变化返回 409。 成功响应 data 为ids、sources、filename、method、decision、version。"
+        "description": "课程维护教师。只接受本批候选。整批校验并写入，相同请求重试返回原结果，内容不同或图谱变化返回 409。 成功响应 data 为ids、sources、filename、method、decision、version。shareSources 默认 false，开启后向同课教师共享本批文件名和所选节选。"
       }
     },
     "/api/teacher/teaching/checks": {
@@ -13082,7 +13082,7 @@
         ],
         "parameters": [],
         "summary": "开放课堂练习",
-        "description": "教师。传回验题得到的 draft 与 stamp。题目须能区分误解，复测答案须不同。重复提交不会重新开放已结束的练习。 成功响应 data 为练习 id 字符串。"
+        "description": "教师。传回验题得到的 draft 与 stamp。题目须能区分误解，复测答案须不同。本教师在同班同题型已用过的首题或复测序列不能再次作为复测。重复提交不会重新开放已结束的练习。 成功响应 data 为练习 id 字符串。复测仅重排数据同样拒绝。"
       }
     },
     "/api/teacher/teaching/checks/{id}/feedback": {
@@ -13273,7 +13273,7 @@
         ],
         "parameters": [],
         "summary": "反例验题",
-        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE 分别校验左连接行数、累加、去重。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。 JOIN 每题必须同时包含零匹配和重复匹配。 POSITIVE 为正数计数，每组同时含正数、负数和零。"
+        "description": "教师。课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。两组各 2 至 8 个整数，除 PAIR 外范围 −99 至 99。JOIN 匹配次数非负，每组含 0 和大于 1 的数。SUM 每组至少 3 项，含正负数，总和不同于末项、末两项之和及乘积（全组）。UNIQUE 每组至少有同一元素分散在不同位置且中间隔有其他值。POSITIVE 每组含负数、零和大于 1 的正数。 成功响应 data 为stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative。 JOIN 每题必须同时包含零匹配和重复匹配。 POSITIVE 为正数计数，每组同时含正数、负数和零。PAIR 跟踪同店同号退款，LIST 跟踪末项，DICT 跟踪当前键频次。"
       }
     },
     "/api/teacher/teaching/changes/preview": {
@@ -13456,7 +13456,7 @@
           }
         ],
         "summary": "提交本轮作答",
-        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。 JOIN 网页提交 outputRows 和总行数，两项都对才算正确。仅数值记录不推断错因。 SUM、UNIQUE、POSITIVE 网页提交 steps，逐步核对且末步等于 value。"
+        "description": "学生本人。stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。JOIN 必传 outputRows，其他六种题必传 steps，末项等于 value。阶段不符返回 409。 成功响应 data 为新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交。"
       }
     },
     "/api/knowledge/v1/assistant/reviews/{id}/paper": {
@@ -13845,7 +13845,7 @@
         ],
         "parameters": [],
         "summary": "回查已采用批次",
-        "description": "教师。只读本人已采用记录。 成功响应 data 为批次数组，每项含 ids、filename、method、version、decision 和 sources[]（nodeId、name、source）。"
+        "description": "教师。可读本人已采用记录。 成功响应 data 为批次数组，每项含 ids、filename、method、version、decision 和 sources[]（nodeId、name、source）。也可读取同课教师明确共享的文件名、方法与出处。"
       }
     },
     "/api/teacher/teaching/locations": {
@@ -14028,7 +14028,7 @@
           }
         ],
         "summary": "读取本人的课堂练习",
-        "description": "学生本人。仅限本人所在教学班。未完成的已关闭练习不再返回。 成功响应 data 为StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback。 未完成 JOIN 返回当前题 matches，按左表顺序展示。 卡片 type 指定题型，其他未完成题返回 inputs。"
+        "description": "学生本人。仅限本人所在教学班。答错、没把握或请求举例时进入 SUPPORT。关闭后已首答未完成者返回只读 CLOSED，未首答者隐藏，已完成者保留 DONE。 成功响应 data 为 StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback、type、matches、inputs。"
       }
     },
     "/api/knowledge/v1/assistant/version": {
@@ -14522,6 +14522,74 @@
         ],
         "summary": "查询教学 AI 状态",
         "description": "教师。只查询服务配置与可用性，不触发生成。没有教师端配置写入或删除操作。状态正常不保证每次生成成功。 成功响应 data 为active 与 scenes。场景含 CHAT、GRAPH、CATALOG、PAPER、RECOMMENDATION、HOMEWORK、EXAM。"
+      }
+    },
+    "/api/teacher/teaching/evidence": {
+      "get": {
+        "tags": [
+          "class-evidence"
+        ],
+        "operationId": "evidence",
+        "parameters": [
+          {
+            "name": "classId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseCom.smartcourse.backend.service.ClassEvidence.Evidence"
+                }
+              }
+            }
+          }
+        },
+        "summary": "本班作业覆盖与已用试题",
+        "description": "本班管理教师按当前提交的已确认记录统计，unavailable 表示不可读的试卷快照数。",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     }
   },
@@ -20942,6 +21010,9 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "sourceCheck": {
+            "type": "string"
           }
         }
       },
@@ -20976,6 +21047,9 @@
             "items": {
               "$ref": "#/components/schemas/com.smartcourse.backend.service.LessonExtraction.Link"
             }
+          },
+          "shareSources": {
+            "type": "boolean"
           }
         }
       },
@@ -21025,7 +21099,10 @@
               "JOIN",
               "SUM",
               "UNIQUE",
-              "POSITIVE"
+              "POSITIVE",
+              "PAIR",
+              "LIST",
+              "DICT"
             ]
           },
           "first": {
@@ -21033,24 +21110,24 @@
             "items": {
               "type": "integer",
               "format": "int32",
-              "minimum": -99,
-              "maximum": 99
+              "minimum": -2999,
+              "maximum": 2999
             },
             "minItems": 2,
             "maxItems": 8,
-            "description": "JOIN 仅接受非负整数"
+            "description": "PAIR 是带符号的门店及订单号，其余限 -99 到 99。JOIN 仅接受非负整数。"
           },
           "retest": {
             "type": "array",
             "items": {
               "type": "integer",
               "format": "int32",
-              "minimum": -99,
-              "maximum": 99
+              "minimum": -2999,
+              "maximum": 2999
             },
             "minItems": 2,
             "maxItems": 8,
-            "description": "JOIN 仅接受非负整数"
+            "description": "PAIR 是带符号的门店及订单号，其余限 -99 到 99。JOIN 仅接受非负整数。"
           }
         },
         "required": [
@@ -21412,6 +21489,9 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "sourceCheck": {
+            "type": "string"
           }
         }
       },
@@ -21467,7 +21547,7 @@
             },
             "minItems": 2,
             "maxItems": 8,
-            "description": "仅 JOIN，按左表顺序填写每行输出条数，与 matches 等长。旧客户端可省略。"
+            "description": "仅 JOIN，按左表顺序填写每行输出条数，与 matches 等长。必传。"
           },
           "steps": {
             "type": "array",
@@ -21478,7 +21558,7 @@
             },
             "minItems": 2,
             "maxItems": 8,
-            "description": "非 JOIN，按 inputs 顺序提交每步结果，最后一项等于 value。旧客户端可省略。"
+            "description": "非 JOIN，按 inputs 顺序提交每步结果，最后一项等于 value。必传。"
           }
         },
         "required": [
@@ -21487,6 +21567,18 @@
           "value",
           "confidence",
           "example"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "outputRows"
+            ]
+          },
+          {
+            "required": [
+              "steps"
+            ]
+          }
         ]
       },
       "com.smartcourse.backend.common.ApiResponseCom.smartcourse.backend.service.ClassroomChecks.StudentCard": {
@@ -21534,7 +21626,8 @@
               "FIRST",
               "SUPPORT",
               "RETEST",
-              "DONE"
+              "DONE",
+              "CLOSED"
             ]
           },
           "question": {
@@ -21571,7 +21664,10 @@
               "JOIN",
               "SUM",
               "UNIQUE",
-              "POSITIVE"
+              "POSITIVE",
+              "PAIR",
+              "LIST",
+              "DICT"
             ]
           },
           "inputs": {
@@ -21849,6 +21945,12 @@
             "items": {
               "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassroomChecks.Learner"
             }
+          },
+          "plannedStart": {
+            "type": "string"
+          },
+          "sourceCheck": {
+            "type": "string"
           }
         }
       },
@@ -21933,6 +22035,72 @@
             "items": {
               "type": "integer",
               "format": "int32"
+            }
+          }
+        }
+      },
+      "com.smartcourse.backend.common.ApiResponseCom.smartcourse.backend.service.ClassEvidence.Evidence": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassEvidence.Evidence"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.ClassEvidence.Evidence": {
+        "type": "object",
+        "properties": {
+          "homework": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassEvidence.Homework"
+            }
+          },
+          "usedIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "uniqueItems": true
+          },
+          "usedStems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "unavailable": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.ClassEvidence.Homework": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
             }
           }
         }

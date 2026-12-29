@@ -189,7 +189,7 @@ watch([() => props.growth, page], () => { hover.value = -1 })
         </div>
       </div>
       <footer v-if="growth">
-        <span>花开越多，平均掌握度越高</span>
+        <span>花开越多，平均得分率越高</span>
         <el-pagination size="small" :current-page="page+1" :page-size="pageSize" :total="points.length"
           layout="prev, slot, next" @current-change="choose(points[($event-1)*pageSize])">
           <span>{{page+1}} / {{Math.ceil(points.length/pageSize)}}</span>

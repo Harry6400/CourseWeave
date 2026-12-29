@@ -1,22 +1,36 @@
 <script setup lang="ts">
 import SourceExcerpt from '../shared/SourceExcerpt.vue'
 import { ref,computed,watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute,useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { UploadFilled, Delete, Plus, Right, MagicStick } from '@element-plus/icons-vue'
 import { teaching } from '../../stores/teaching'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { inspect,post,studio,type Candidate,type Inspection,type Link,type Preview } from '../../api/teaching'
-const {confirmed,refreshKnowledge}=useCourseKnowledge()
-const file=ref<File>(), report=ref<Inspection>(), batch=ref(0),focus=ref(''),engine=ref<'course'|'rules'>('rules'),open=ref(useRoute().query.action==='import'),busy=ref(false)
+const {confirmed,refreshKnowledge,edges}=useCourseKnowledge()
+const file=ref<File>(), report=ref<Inspection>(), batch=ref(0),focus=ref(''),engine=ref<'course'|'rules'>('rules'),open=ref(false),busy=ref(false)
+const route=useRoute(),router=useRouter()
+watch(()=>route.query.action,action=>{
+  if(action!=='import')return
+  open.value=true
+  const query={...route.query}
+  delete query.action
+  void router.replace({path:route.path,query,hash:route.hash})
+},{immediate:true})
 const ai=computed(()=>engine.value!=='rules')
+const shareSources=ref(false)
 const ticket=ref(''),method=ref(''),omitted=ref(0),chapter=ref<number>()
 const picks=ref<(Candidate & {use:boolean;existingId?:number;chapterId?:number})[]>([])
 const links=ref<Link[]>([])
+function existingLink(link:Link){
+  const id=(code:string)=>picks.value.find(n=>n.code===code)?.existingId
+  return edges.value.some(e=>e.sourceNodeId===id(link.from)&&e.targetNodeId===id(link.to)&&e.relationType===link.type)
+}
 const chosen=computed(()=>picks.value.filter(n=>n.use))
 const catalog=computed(()=>teaching.course?.catalogNodes||[])
 const names:Record<string,string>={PREREQUISITE:'先修于',RELATED:'相关',CONTAINS:'包含'}
-function reset(){ticket.value='';picks.value=[];links.value=[]}
+function reset(){shareSources.value=false;ticket.value='';picks.value=[];links.value=[]}
+watch(ai,enabled=>{if(enabled&&batch.value<0)batch.value=0})
 watch(chapter,id=>picks.value.forEach(n=>n.chapterId=id))
 async function choose(f:{raw?:File}){
   if(!f.raw)return
@@ -60,11 +74,11 @@ async function save(){
   if(links.value.some(l=>!codes.has(l.from)||!codes.has(l.to)||l.from===l.to))return ElMessage.warning('请修正或移除失效的关系')
   busy.value=true
   try{
-    await post(studio+'/confirm',{ticket:ticket.value,nodes:chosen.value.map(({name,code,description,existingId,chapterId})=>({name,code,description,existingId,chapterId})),edges:links.value})
+    await post(studio+'/confirm',{ticket:ticket.value,shareSources:shareSources.value,nodes:chosen.value.map(({name,code,description,existingId,chapterId})=>({name,code,description,existingId,chapterId})),edges:links.value})
     await refreshKnowledge()
     ElMessage.success('已更新图谱，选中节点可查看原文')
     reset()
-    if(report.value&&batch.value+1<report.value.batches.length)batch.value++
+    if(report.value&&batch.value>=0&&batch.value+1<report.value.batches.length)batch.value++
     else {open.value=false;file.value=undefined;report.value=undefined}
   }finally{busy.value=false}
 }
@@ -81,9 +95,10 @@ async function save(){
         </el-upload>
         <template v-if="report">
           <div class="spread"><b>核对原文</b><el-select v-model="batch" aria-label="处理批次" style="width:225px">
+            <el-option v-if="!ai&&report.batches.length>1" :value="-1" label="全文合并核对（本地）"/>
             <el-option v-for="(b,i) in report.batches" :key="i" :value="i" :label="'第 '+(i+1)+' 批 · '+b.first+' 至 '+b.last"/>
           </el-select></div>
-          <SourceExcerpt label="课件摘录" :text="report.batches[batch]?.excerpt" />
+          <SourceExcerpt label="课件摘录" :text="report.batches[Math.max(0,batch)]?.excerpt" />
           <div class="matches" v-if="report.matches.length">已有关联候选 <el-tag v-for="m in report.matches" :key="m.id">{{m.name}}</el-tag></div>
           <section class="methods">
             <b>提取方式</b>
@@ -92,14 +107,15 @@ async function save(){
               <el-radio value="rules">本地提取</el-radio>
             </el-radio-group>
             <small v-if="ai">本批正文和教学侧重将发送至教学服务。请核对知识点和先修关系后再保存。</small>
-            <small v-else>仅在本机按小标题和已有知识点匹配。</small>
+            <small v-else>本地按标题和正文匹配，可选全文合并。先修关系来自课程图谱或原文明确声明，需核对后采用。</small>
           </section>
           <el-input v-if="ai" v-model="focus" maxlength="500" placeholder="教学侧重（选填），例如分开提取左连接与一对多匹配"/>
 
         </template>
       </template>
       <template v-else>
-        <div class="spread"><div><b>{{file?.name}}</b><div class="source-label">{{method}} · 第 {{batch+1}} 批 · 选中 {{chosen.length}} / {{picks.length}} 个知识点</div></div><el-select v-model="chapter" placeholder="统一设置新增点的章节" filterable style="width:265px">
+        <el-checkbox class="source-sharing" v-if="teaching.course?.canEdit" v-model="shareSources" :disabled="busy">向本课程任课教师共享本批选中点的文件名、位置和原文摘录</el-checkbox>
+        <div class="spread"><div><b>{{file?.name}}</b><div class="source-label">{{method}} · {{batch<0?'全文':'第 '+(batch+1)+' 批'}} · 选中 {{chosen.length}} / {{picks.length}} 个知识点</div></div><el-select v-model="chapter" placeholder="统一设置新增点的章节" filterable style="width:265px">
           <el-option v-for="c in catalog" :key="c.id" :label="c.title" :value="c.id"/>
         </el-select></div>
         <small v-if="chosen.some(n=>!n.existingId&&!n.chapterId)">请为新增知识点选择章节。命中多个章节或没有章节依据时不自动分配。</small>
@@ -118,8 +134,9 @@ async function save(){
           <el-input v-if="n.use&&!n.existingId" v-model="n.description" type="textarea" autosize maxlength="1000" placeholder="知识点说明"/>
           <SourceExcerpt :label="n.evidence.location" :text="n.evidence.text" />
         </article>
-        <small v-if="!ai && file?.name.toLowerCase().endsWith('.md')">本地只读取本批明确标注的「先修关系：甲 → 乙」，两端须对应唯一候选。箭头从先学指向后学，请逐条核对。</small>
+        <small v-if="!ai && file?.name.toLowerCase().endsWith('.md')">本地仅读取原文明确标注的「先修关系：甲 → 乙」，两端须对应唯一候选。箭头从先学指向后学，请逐条核对。</small>
         <div class="spread"><b>知识关系 · {{links.length}}</b><el-button :icon="Plus" :disabled="chosen.length<2" @click="links.push({from:'',to:'',type:'PREREQUISITE'})">添加关系</el-button></div>
+        <small v-if="links.length">其中 {{links.filter(existingLink).length}} 条与当前课程图谱一致。其他为候选，请核对方向。</small>
         <div class="edge" v-for="(e,i) in links" :key="i">
           <el-select v-model="e.from" aria-label="起点"><el-option v-for="n in chosen" :key="n.code" :value="n.code" :label="confirmed.find(x=>x.id===n.existingId)?.nodeName||n.name"/></el-select>
           <el-select v-model="e.type" aria-label="关系类型"><el-option v-for="(label,id) in names" :key="id" :value="id" :label="label"/></el-select>
@@ -138,6 +155,7 @@ async function save(){
   </el-dialog>
 </template>
 <style scoped>
+.source-sharing{height:auto;white-space:normal;align-items:flex-start}.source-sharing :deep(.el-checkbox__label){white-space:normal;line-height:1.45}
 .methods{display:grid;gap:6px;padding:14px 16px;background:#f3f8f7;border:1px solid #dae9e5;border-radius:8px;line-height:1.6}
 .methods .el-radio-group{gap:5px 20px}.methods .el-radio{margin:0}
 .source-label{color:var(--el-color-primary);font-size:13px;margin-top:6px}

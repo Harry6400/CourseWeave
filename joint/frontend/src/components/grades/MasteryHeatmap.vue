@@ -97,7 +97,7 @@ watch([()=>props.matrix,visible],redraw,{flush:'post'})
         <el-button size="small" :disabled="offset+length>=nodes.length" @click="offset+=length">下一组</el-button>
       </div>
     </div>
-    <div ref="chart" class="matrix" :style="{height:height+'px'}" role="img" aria-label="学生与知识点掌握度热力图" />
+    <div ref="chart" class="matrix" :style="{height:height+'px'}" role="img" aria-label="学生与知识点得分率热力图" />
     <el-pagination v-if="matrix.total>matrix.pageSize" :current-page="matrix.page" :page-size="matrix.pageSize"
       layout="prev,pager,next" :total="matrix.total" @current-change="emit('page',$event)" />
   </section>

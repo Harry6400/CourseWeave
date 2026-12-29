@@ -68,7 +68,8 @@ class LessonExtraction {
         return parts;
     }
     private static byte[] limited(MultipartFile file) throws Exception {
-        check(!file.isEmpty() && file.getSize()<=20*1024*1024,"请选择 20 MB 以内的非空文件");
+        check(!file.isEmpty(),"请选择非空文件");
+        if(file.getSize()>20L*1024*1024)throw new BusinessException(413,"请上传不超过 20 MB 的材料");
         return file.getBytes();
     }
     static String norm(String s){return KnowledgeGraphService.normalized(s);}
@@ -95,7 +96,14 @@ class LessonExtraction {
         Map.entry("数组形状变换","reshape *[(]"),
         Map.entry("数组创建","(?:np|numpy)[.](?:array|arange|linspace|zeros|ones) *[(]"),
         Map.entry("ndarray数组","ndarray|(?:np|numpy)[.](?:array|arange|linspace|zeros|ones) *[(]"),
-        Map.entry("函数定义与调用","def +[a-z_]\\w* *[(]"),
+        Map.entry("默认参数","default arguments?\\b|default parameters?\\b"),
+        Map.entry("关键字参数","keyword arguments?\\b"),
+        Map.entry("形式参数与实际参数","passing arguments?\\b|传递实参"),
+        Map.entry("广播机制","broadcasting\\b|数组广播"),
+        Map.entry("数组切片","array slicing\\b|indexing and slicing"),
+        Map.entry("数组形状与维度","[.]shape\\b|[.]ndim\\b"),
+        Map.entry("数组统计运算","(?:np|numpy)[.](?:mean|std|sum|median) *[(]"),
+        Map.entry("函数定义与调用","defining a function|def +[a-z_]\\w* *[(]"),
         Map.entry("for循环","for +[^:，。]{1,64} +in +|for 循环"),
         Map.entry("while循环","while +[^:，。]{1,100}:|while 循环"),
         Map.entry("try与except","异常处理|try *:|except(?: +[^:]{1,64})? *:|try[- /]except"),
@@ -109,7 +117,7 @@ class LessonExtraction {
         Map.entry("文件打开与关闭","open *[(]"),
         Map.entry("列表推导式","\\[[^]\\n]{1,96} +for +[^]\\n]{1,64} +in +"),
         Map.entry("字典遍历","(?:items|keys|values) *[(] *[)]"),
-        Map.entry("变量作用域","(?:global|nonlocal) +[a-z_]"),
+        Map.entry("变量作用域","scope of a variable|(?:global|nonlocal) +[a-z_]"),
         Map.entry("Lambda表达式","lambda +[^:]{1,60}:"),
         Map.entry("finally语句","finally *:"),
         Map.entry("主动抛出异常","raise +[a-z_]"),
@@ -126,37 +134,63 @@ class LessonExtraction {
         Map.entry("列表","list *[(]"),
         Map.entry("基本输入与输出","(?:input|print) *[(]")
     );
-    private static final Pattern SKIP=Pattern.compile("目录|预告|下周|下节课|以后再|暂不|不(?:涉及|讲|讨论|介绍|使用|包含|学习|会讲)|无需掌握|略过|跳过");
+    static boolean slideHeading(String s){
+        return s.length()>=2 && s.length()<=32
+            && !s.matches("(?i)(contents?|examples?|programming in python|python for data analysis|objectives?|outline|summary|thank you|questions?|attributes description|[0-9 /.-]+)[!！:：]?")
+            && !s.matches("(?i)(import |from |def |class |struct |>>>|lecture *[0-9]|方法[一二三]|练习|请|将|为了|以下|再通过|建立|创建一个|执行结果|参数名称|定义求取|常用参数).*")
+            && !s.matches(".*[，。；;？?！!{}=<>\\[\\]].*|.*[:：]|.*(?:如下|描述|哪些|说明|其中|然后|需要|是指).*")
+            && !s.matches(".*[a-zA-Z0-9_][.][a-zA-Z_].*");
+    }
+    private static final Pattern SKIP=Pattern.compile("目录|预告|下周|下节课|以后再|暂不|不(?:涉及|讲|讨论|介绍|使用|包含|学习|会讲)|先不用|避免使用|不要用|上节课已讲|无需掌握|不要求|不考查|不展开|不做讲解|暂且不|略过|跳过");
     static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes) {
         return matches(parts,nodes,"");
     }
     // Mask literals in Python without changing offsets in the original evidence.
-    private static String codeOnly(String line){
-        var code=new StringBuilder(line);
-        char quote=0;
-        for(int i=0;i<line.length();i++){
-            char c=line.charAt(i);
-            if(quote!=0){
-                code.setCharAt(i,' ');
-                if(c=='\\' && i+1<line.length())code.setCharAt(++i,' ');
-                else if(c==quote)quote=0;
-            }else if(c=='#'){
-                code.setLength(i);
-                break;
-            }else if(c=='\''||c=='"'){
-                quote=c;
-                code.setCharAt(i,' ');
+    private static final class PythonMask {
+        private String triple;
+        String codeOnly(String line){
+            if(triple==null && line.startsWith("#"))return line;
+            var code=new StringBuilder(line);
+            char quote=0;
+            for(int i=0;i<line.length();i++){
+                char c=line.charAt(i);
+                if(triple!=null){
+                    if(line.startsWith(triple,i)){
+                        code.replace(i,i+3,"   ");
+                        i+=2;
+                        triple=null;
+                    }else{
+                        code.setCharAt(i,' ');
+                        if(c=='\\' && i+1<line.length())code.setCharAt(++i,' ');
+                    }
+                }else if(quote!=0){
+                    code.setCharAt(i,' ');
+                    if(c=='\\' && i+1<line.length())code.setCharAt(++i,' ');
+                    else if(c==quote)quote=0;
+                }else if(c=='#'){
+                    code.setLength(i);
+                    break;
+                }else if(c=='\''||c=='"'){
+                    if(line.startsWith(String.valueOf(c).repeat(3),i)){
+                        triple=line.substring(i,i+3);
+                        code.replace(i,i+3,"   ");
+                        i+=2;
+                        continue;
+                    }
+                    quote=c;
+                    code.setCharAt(i,' ');
+                }
             }
-        }
-        // Restore only a real merge keyword argument, never examples inside strings or trailing comments.
-        if(MERGE.matcher(code).find()){
-            var left=LEFT.matcher(line);
-            while(left.find()){
-                if(left.end()<=code.length() && code.substring(left.start(),left.start()+3).equals("how"))
-                    code.replace(left.start(),left.end(),left.group());
+            // Restore only a real merge keyword argument, never examples inside strings or trailing comments.
+            if(MERGE.matcher(code).find()){
+                var left=LEFT.matcher(line);
+                while(left.find()){
+                    if(left.end()<=code.length() && code.substring(left.start(),left.start()+3).equals("how"))
+                        code.replace(left.start(),left.end(),left.group());
+                }
             }
+            return code.toString();
         }
-        return code.toString();
     }
     private static final Pattern MERGE=Pattern.compile("\\bmerge *[(]");
     private static final Pattern LEFT=Pattern.compile("\\bhow *= *['\"]left['\"]");
@@ -167,11 +201,11 @@ class LessonExtraction {
     private static List<Suggestion> matches(List<Source> parts,List<KnowledgeNode> nodes,String filename,CourseMarkdown md){
         var result=new ArrayList<Suggestion>();
         boolean python=filename.toLowerCase(Locale.ROOT).endsWith(".py");
+        var mask=new PythonMask();
         var sentences=new ArrayList<Passage>();
         for(var part:parts)if(!md.hidden(part))for(String sentence:part.text().split(python||md.python(part)?"\\n":"[。！？；\\n]|，(?=但|本节|本讲|今天|下周|下节|暂不)")){
             var source=new Source(part.location(),sentence.strip());
-            boolean code=md.python(part)||python&&!source.text().startsWith("#");
-            String text=code?codeOnly(source.text()):source.text();
+            String text=python||md.python(part)?mask.codeOnly(source.text()):source.text();
             if(!text.isBlank()&&!SKIP.matcher(text).find())sentences.add(new Passage(source,text));
         }
         for(var n:nodes){
@@ -181,6 +215,8 @@ class LessonExtraction {
                 Pattern.CASE_INSENSITIVE);
             var hits=new ArrayList<Source>();
             for(var sentence:sentences){
+                if(Set.of("列表","集合","返回值","打开文件").contains(name)
+                    && sentence.searchable().matches(".*(点击|按钮|下拉|菜单|名单|人员集合|集合地点|请集合|系统返回值|接口返回值).*"))continue;
                 var m=pattern.matcher(sentence.searchable());
                 if(m.find()){
                     var original=sentence.source();
@@ -239,11 +275,20 @@ class LessonExtraction {
             for(var m:matches(parts,snap.nodes(),filename,md)){
                 String key="N"+m.id();names.put(key,new Candidate(key,m.name(),"",m.id(),m.evidence()));
             }
+            var mask=new PythonMask();
             for(var part:parts){
                 if(!md.title(part))continue;
                 String title=part.text().split("\n",2)[0].trim();
-                if(SKIP.matcher(title).find())continue;
-                if(filename.toLowerCase(Locale.ROOT).endsWith(".py")&&!title.startsWith("#"))continue;
+                if(filename.toLowerCase(Locale.ROOT).endsWith(".py")){
+                    var lines=part.text().lines().map(String::strip).map(mask::codeOnly).toList();
+                    if(lines.isEmpty()||!lines.get(0).startsWith("#"))continue;
+                }
+                if(title.matches("#* *(思考题|课后作业|谢谢聆听|感谢聆听|谢谢大家|课堂小结)[！!。:： ]*"))continue;
+                if(SKIP.matcher(title).find() || title.matches("#* *(第[一二三四五六七八九十0-9]+讲.*|.*(点击|按钮|谢谢观看|参考文献|课后练习).*|[0-9]+)"))continue;
+                if(filename.toLowerCase(Locale.ROOT).matches(".*[.](pptx|pdf)")){
+                    title=title.replaceFirst("^[\\p{Co}•●]+","").trim();
+                    if(!slideHeading(title))continue;
+                }
                 if(title.startsWith("#")||title.length()<=26){
                     title=title.replaceFirst("^#+\\s*","").trim();
                     if(title.isBlank()||title.length()>55||names.values().stream().map(Candidate::name).toList().contains(title))continue;
@@ -251,6 +296,17 @@ class LessonExtraction {
                 }
             }
             md.connect(parts,names.values(),links);
+            if(!filename.toLowerCase(Locale.ROOT).endsWith(".md")){
+                // Only surface prerequisites already present in the confirmed syllabus.
+                var codes=new HashMap<Long,String>();
+                for(var n:names.values())if(n.reuse()!=null)codes.put(n.reuse(),n.code());
+                for(var edge:snap.edges()){
+                    var from=codes.get(edge.getSourceNodeId());
+                    var to=codes.get(edge.getTargetNodeId());
+                    if(from!=null && to!=null && "PREREQUISITE".equals(edge.getRelationType()))
+                        links.add(new Link(from,to,"PREREQUISITE"));
+                }
+            }
         }
         links.removeIf(e->!names.containsKey(e.from())||!names.containsKey(e.to()));
         check(!names.isEmpty(),"没有可核对的原文概念，请换用带小标题的章节或调整提取方式");

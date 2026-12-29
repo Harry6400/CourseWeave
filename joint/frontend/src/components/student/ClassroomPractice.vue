@@ -4,14 +4,17 @@ import {ElMessage} from 'element-plus'
 import {Refresh} from '@element-plus/icons-vue'
 import {get,post} from '../../api/teaching'
 interface Card {
-  id:string;classId:number;title:string;node:string;stage:'FIRST'|'SUPPORT'|'RETEST'|'DONE'
-  type:'JOIN'|'POSITIVE'|'SUM'|'UNIQUE';inputs?:number[];matches?:number[];question?:string;hint?:string;review?:string;feedback?:string;firstCorrect?:boolean;supportCorrect?:boolean;retestCorrect?:boolean
+  id:string;classId:number;title:string;node:string;stage:'FIRST'|'SUPPORT'|'RETEST'|'DONE'|'CLOSED'
+  type:'JOIN'|'POSITIVE'|'SUM'|'UNIQUE'|'PAIR'|'LIST'|'DICT';inputs?:number[];matches?:number[];question?:string;hint?:string;review?:string;feedback?:string;firstCorrect?:boolean;supportCorrect?:boolean;retestCorrect?:boolean
 }
 const props=defineProps<{room:number}>()
-const labels={FIRST:'首次作答',SUPPORT:'提示后再试',RETEST:'独立复测',DONE:'已完成'}
+const labels={FIRST:'首次作答',SUPPORT:'提示后再试',RETEST:'独立复测',DONE:'已完成',CLOSED:'已结束 · 未完成复测'}
 const api='/api/student/checks'
 const cards=ref<Card[]>([]),current=ref<Card>(),busy=ref(false),failed=ref(false)
 const instructions={
+  PAIR:'正数是下单，负数是退款。逐步记录累计匹配笔数。',
+  LIST:'每步只填操作后的末项，空列表填 0。',
+  DICT:'只填当前键更新后的值，换键时保留字典。',
   JOIN:'按左表顺序填写每行产生的输出行数，再填合计。',
   SUM:'按顺序填写每轮结束时 s 的值，最后一格就是最终答案。',
   POSITIVE:'按顺序填写每轮结束时 count 的值，最后一格就是最终答案。',
@@ -20,7 +23,12 @@ const instructions={
 const rows=ref<string[]>([])
 const example=ref(false),value=ref(''),confidence=ref(''),visible=ref(false)
 const answers=computed(()=>[ ['首次作答',current.value?.firstCorrect], ['提示后再试',current.value?.supportCorrect], ['独立复测',current.value?.retestCorrect] ] as const)
-const remaining=computed(()=>cards.value.filter(c=>c.stage!=='DONE').length)
+function finished(c?:Card){return c?.stage==='DONE'||c?.stage==='CLOSED'}
+function event(n:number){
+  const key=Math.abs(n)
+  return (key>=2000?'乙店':'甲店')+(key%1000)+(n>0?'下单':'退款')
+}
+const remaining=computed(()=>cards.value.filter(c=>!finished(c)).length)
 function show(c:Card){
   rows.value=(c.matches??c.inputs)?.map(()=>'')??[]
   example.value=false;value.value='';confidence.value='';current.value=c;visible.value=true
@@ -57,17 +65,17 @@ async function send(){
 </script>
 <template>
   <section v-if="cards.length||failed" class="practice">
-    <div class="line"><h2>课堂练习 <small>{{remaining?'待完成 '+remaining+' 项':'已完成'}} · 不计入成绩</small></h2>
+    <div class="line"><h2>课堂练习 <small>{{remaining?'待完成 '+remaining+' 项':'暂无待做'}} · 不计入成绩</small></h2>
       <el-button link :icon="Refresh" :loading="busy" @click="load">刷新</el-button></div>
     <p v-if="failed">课堂练习读取失败，请刷新重试</p>
     <div class="line item" v-for="c in cards" :key="c.id">
       <div><strong>{{c.title}}</strong><small>{{c.node}} · {{labels[c.stage]}}</small></div>
-      <el-button type="primary" :disabled="busy" :plain="c.stage==='DONE'" @click="show(c)">{{c.stage==='DONE'?'查看解析':c.stage==='FIRST'?'开始练习':'继续练习'}}</el-button>
+      <el-button type="primary" :disabled="busy" :plain="finished(c)" @click="show(c)">{{finished(c)?'查看解析':c.stage==='FIRST'?'开始练习':'继续练习'}}</el-button>
     </div>
     <el-dialog v-model="visible" width="min(520px,94vw)" append-to-body :title="current?labels[current.stage]:'课堂练习'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
       <div v-if="current" :key="current.id+current.stage" class="answer" aria-live="polite">
         <small>{{current.title}} · {{current.node}}</small>
-        <template v-if="current.stage==='DONE'">
+        <template v-if="finished(current)">
           <div class="line" v-for="[stage,result] in answers" :key="stage">
             <span>{{stage}}</span><b :class="{wrong:result===false,correct:result===true}">{{result==null?'未使用':result?'正确':'错误'}}</b>
           </div>
@@ -77,14 +85,14 @@ async function send(){
           <p v-if="current.feedback" class="explain"><b>教师讲评</b><br>{{current.feedback}}</p>
         </template>
         <template v-else>
-          <p v-if="current.hint" class="explain">再想一想。{{current.hint}}</p>
+          <p v-if="current.hint" class="explain">{{current.firstCorrect?'首答正确。再核对一次思路。':'再想一想。'}}{{current.hint}}</p>
           <p v-else-if="current.stage==='RETEST'">上一轮已记录。请独立完成新题，本轮不提供提示。</p>
           <h3>{{current.question}}</h3>
           <template v-if="current.matches||current.inputs">
             <p>{{instructions[current.type]}}</p>
             <div class="outputs">
               <label v-for="(n,i) in (current.matches??current.inputs)" :key="i">
-                {{current.matches?'第 '+(i+1)+' 行 · 匹配 '+n+' 次':'第 '+(i+1)+' 步 · 输入 '+n}}
+                {{current.matches?'第 '+(i+1)+' 行 · 匹配 '+n+' 次':'第 '+(i+1)+' 步 · '+(current.type==='PAIR'?event(n):'输入 '+n)}}
                 <el-input v-model="rows[i]" :inputmode="current.matches?'numeric':'text'" :maxlength="current.matches?2:4" :aria-label="'第'+(i+1)+(current.matches?'行输出':'步结果')" :disabled="busy"/>
               </label>
             </div>
@@ -98,7 +106,7 @@ async function send(){
         </template>
       </div>
       <template #footer><el-button :disabled="busy" @click="visible=false">关闭</el-button>
-        <el-button v-if="current?.stage!=='DONE'" :loading="busy" type="primary" @click="send">提交本轮</el-button>
+        <el-button v-if="!finished(current)" :loading="busy" type="primary" @click="send">提交本轮</el-button>
       </template>
     </el-dialog>
   </section>

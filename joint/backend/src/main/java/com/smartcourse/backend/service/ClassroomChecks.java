@@ -36,7 +36,7 @@ public class ClassroomChecks {
     public record Exercise(String question,int expected,int alternative,String mistake,String hint,String reasoning) {}
     public record Preview(String stamp,Draft draft,String title,Long nodeId,String node,String sourceTask,
                           Exercise first,Exercise retest,boolean distinguishable) {}
-    record Activity(Preview preview,String opened,String closed,String feedback) {}
+    record Activity(Preview preview,String opened,String closed,String feedback,String plannedStart,String sourceCheck) {}
     public record Feedback(Long classId,String text) {}
     public record Answer(Long classId,String stage,Integer value,String confidence,boolean example,List<Integer> outputRows,List<Integer> steps) {
         public Answer(Long classId,String stage,Integer value,String confidence,boolean example,List<Integer> outputRows){
@@ -48,6 +48,7 @@ public class ClassroomChecks {
     public record Learner(Long studentId,String name,Mark first,Mark support,Mark retest) {}
 
     static List<Integer> states(String type,List<Integer> input){
+        if(TraceExercises.supports(type))return TraceExercises.run(type,input).correct();
         var result=new ArrayList<Integer>();
         int state=0;
         var seen=new HashSet<Integer>();
@@ -68,7 +69,7 @@ public class ClassroomChecks {
         int i=0;
         while(i<input.size() && steps.get(i).equals(target.get(i)))i++;
         if(i==input.size())return "各步正确";
-        String why="待追问";
+        String why=TraceExercises.supports(type)?TraceExercises.run(type,input).explain(steps):"待追问";
         if("SUM".equals(type)&&steps.equals(input))why="每轮覆盖累加值";
         if("UNIQUE".equals(type)&&steps.equals(java.util.stream.IntStream.rangeClosed(1,input.size()).boxed().toList()))
             why="重复值也计数";
@@ -89,6 +90,7 @@ public class ClassroomChecks {
         var input=retest?p.draft().retest():p.draft().first();
         var type=p.draft().type();
         var steps=a.steps();
+        check(steps!=null||out!=null,"请逐行或逐步填写作答过程");
         if(steps!=null){
             check(!"JOIN".equals(type) && out==null && steps.size()==input.size()
                 && steps.stream().allMatch(v->v!=null && v>=-999 && v<=999),"每一步请填写 -999 至 999 的整数");
@@ -113,7 +115,7 @@ public class ClassroomChecks {
     record Attempt(Mark first,Mark support,Mark retest) {
         String stage(){
             if(first==null)return "FIRST";
-            if(!first.correct() && support==null)return "SUPPORT";
+            if((!first.correct() || "UNSURE".equals(first.confidence()) || first.example()) && support==null && retest==null)return "SUPPORT";
             return retest==null?"RETEST":"DONE";
         }
         Attempt submit(Answer a,Preview p){
@@ -134,9 +136,14 @@ public class ClassroomChecks {
                               Boolean retestCorrect,String review,String feedback,List<Integer> matches,String type,List<Integer> inputs) {}
     public record Counts(long submitted,long correct,long unsure) {}
     public record Report(Preview preview,String opened,String closed,int enrolled,Counts first,Counts support,
-                         Counts retest,long recovered,long missedAgain,long alternativeAnswers,int unanswered,long examples,String feedback,List<Learner> learners) {}
+                         Counts retest,long recovered,long missedAgain,long alternativeAnswers,int unanswered,long examples,String feedback,List<Learner> learners,String plannedStart,String sourceCheck) {}
 
     static Exercise exercise(String type,List<Integer> numbers){
+        if(TraceExercises.supports(type)){
+            int limit="PAIR".equals(type)?2999:99;
+            check(numbers!=null&&numbers.size()>=2&&numbers.size()<=8&&numbers.stream().allMatch(n->n!=null&&Math.abs((long)n)<=limit),"请核对输入范围，每题 2 至 8 步");
+            return TraceExercises.run(type,numbers).exercise();
+        }
         check(numbers!=null && numbers.size()>=2 && numbers.size()<=8 &&
             numbers.stream().allMatch(n->n!=null && n>=-99 && n<=99),"每题需要 2 至 8 个整数，范围为 -99 到 99");
         var sum=numbers.stream().mapToInt(Integer::intValue).sum();
@@ -168,6 +175,29 @@ public class ClassroomChecks {
             "不同的值有 "+new TreeSet<>(numbers)+"，共 "+count+" 个。");
     }
 
+    // The same checks apply at preview and publication, including custom input.
+    static boolean discriminates(String type,List<Integer> ns,Exercise q){
+        if(TraceExercises.supports(type))return TraceExercises.run(type,ns).distinct();
+        if(q.expected()==q.alternative())return false;
+        return switch(type){
+            case "JOIN" -> q.expected()!=ns.size();
+            case "POSITIVE" -> Collections.min(ns)<0 && Collections.max(ns)>1;
+            case "UNIQUE" -> {
+                int runs=1;
+                for(int i=1;i<ns.size();i++)if(!ns.get(i).equals(ns.get(i-1)))runs++;
+                yield runs!=q.expected();
+            }
+            case "SUM" -> ns.size()>=3 && Collections.min(ns)<0 && Collections.max(ns)>0
+                && q.expected()!=ns.get(ns.size()-1)+ns.get(ns.size()-2)
+                && q.expected()!=ns.stream().mapToLong(Integer::longValue).reduce(1L,(a,b)->a*b);
+            default -> false;
+        };
+    }
+
+    static boolean sameData(List<Integer> a,List<Integer> b){
+        return a.stream().sorted().toList().equals(b.stream().sorted().toList());
+    }
+
     private Preview build(Draft draft){
         check(draft!=null && draft.lessonKey()!=null && !draft.lessonKey().isBlank(),"请选择课次");
         var teacher=ws.access.teacherId();
@@ -188,10 +218,8 @@ public class ClassroomChecks {
         }
         var a=exercise(draft.type(),draft.first());
         var b=exercise(draft.type(),draft.retest());
-        boolean valid=a.expected()!=a.alternative() && b.expected()!=b.alternative() && a.expected()!=b.expected()
-            && (!"JOIN".equals(draft.type()) || (a.expected()!=draft.first().size() && b.expected()!=draft.retest().size()));
-        if("POSITIVE".equals(draft.type()))valid=valid && Stream.of(draft.first(),draft.retest())
-            .allMatch(ns->Collections.min(ns)<0 && Collections.max(ns)>0);
+        boolean valid=!sameData(draft.first(),draft.retest()) && a.expected()!=b.expected() && discriminates(draft.type(),draft.first(),a)
+            && discriminates(draft.type(),draft.retest(),b);
         var stamp=digest(encode(List.of(teacher,draft,lesson.nodeId(),node,task,a,b)));
         return new Preview(stamp,draft,lesson.title(),lesson.nodeId(),node,task,a,b,valid);
     }
@@ -209,7 +237,16 @@ public class ClassroomChecks {
         check(p.distinguishable(),"两题都要能区分常见错误，复测答案也必须改变");
         var teacher=ws.access.teacherId();
         var existing=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"CHECK",p.stamp());
-        if(existing.isEmpty())ws.save(teacher,"CHECK",p.stamp(),new Activity(p,LocalDateTime.now().toString(),null,null),null);
+        if(existing.isEmpty()){
+            var next=p.draft();
+            boolean reused=inClass(teacher,next.classId()).stream().map(a->a.preview().draft())
+                .filter(d->next.type().equals(d.type()))
+                .anyMatch(d->sameData(next.retest(),d.first()) || sameData(next.retest(),d.retest()));
+            check(!reused,"本班已用过这组复测数据，请更换后重新验题");
+            var lesson=JSON.convertValue(data(ws.find(teacher,"LESSON",next.lessonKey())),LessonData.class);
+            ws.save(teacher,"CHECK",p.stamp(),new Activity(p,LocalDateTime.now().toString(),null,null,
+                lesson.start(),lesson.sourceCheck()),null);
+        }
         return ApiResponse.success(p.stamp());
     }
 
@@ -227,7 +264,7 @@ public class ClassroomChecks {
         var lesson=JSON.convertValue(data(prior.get()),LessonData.class);
         if(!lesson.classId().equals(d.classId()) || lesson.revision()!=d.revision())return a;
         return new Activity(new Preview(p.stamp(),d,p.title(),lesson.nodeId(),p.node(),p.sourceTask(),
-            p.first(),p.retest(),p.distinguishable()),a.opened(),a.closed(),a.feedback());
+            p.first(),p.retest(),p.distinguishable()),a.opened(),a.closed(),a.feedback(),a.plannedStart(),a.sourceCheck());
     }
     private Attempt attempt(TeachingRecord r){return JSON.convertValue(data(r),Attempt.class);}
     private List<Activity> inClass(Long teacher,Long room){
@@ -271,7 +308,7 @@ public class ClassroomChecks {
                 rows.stream().filter(r->r.first().value()==p.first().alternative()).count(),
                 enrolled.size()-rows.size(),
                 rows.stream().filter(r->Stream.of(r.first(),r.support(),r.retest()).anyMatch(m->m!=null && m.example())).count(),
-                activity.feedback(),learners));
+                activity.feedback(),learners,activity.plannedStart(),activity.sourceCheck()));
         }
         return ApiResponse.success(results);
     }
@@ -288,7 +325,7 @@ public class ClassroomChecks {
     public ApiResponse<Void> close(@PathVariable String id,@RequestParam Long classId){
         var record=locked(ws.access.manage(classId).getTeacherId(),classId,id);
         var a=decode(record);
-        if(a.closed()==null)record.payload=encode(new Activity(a.preview(),a.opened(),LocalDateTime.now().toString(),a.feedback()));
+        if(a.closed()==null)record.payload=encode(new Activity(a.preview(),a.opened(),LocalDateTime.now().toString(),a.feedback(),a.plannedStart(),a.sourceCheck()));
         return ApiResponse.success();
     }
 
@@ -298,7 +335,7 @@ public class ClassroomChecks {
         var record=locked(ws.access.manage(request.classId()).getTeacherId(),request.classId(),id);
         var a=decode(record);
         check(request.text()!=null && !request.text().isBlank() && request.text().length()<=300,"请填写 1 至 300 字的讲评");
-        record.payload=encode(new Activity(a.preview(),a.opened(),a.closed(),request.text().strip()));
+        record.payload=encode(new Activity(a.preview(),a.opened(),a.closed(),request.text().strip(),a.plannedStart(),a.sourceCheck()));
         return ApiResponse.success();
     }
 
@@ -317,17 +354,18 @@ public class ClassroomChecks {
 
     private StudentCard card(Activity activity,Attempt result){
         var p=activity.preview();
-        var stage=result.stage();
-        var done=stage.equals("DONE");
+        boolean partial=activity.closed()!=null && result.first()!=null && result.retest()==null;
+        var stage=partial?"CLOSED":result.stage();
+        var done=partial||stage.equals("DONE");
         var d=p.draft();
         return new StudentCard(p.stamp(),d.classId(),d.taskId(),p.title(),p.nodeId(),p.node(),stage,
             done?null:stage.equals("RETEST")?p.retest().question():p.first().question(),
             stage.equals("SUPPORT")?p.first().hint():null,
             result.first()==null?null:result.first().correct(),
             result.support()==null?null:result.support().correct(),
-            done?result.retest().correct():null,
+            result.retest()==null?null:result.retest().correct(),
             done?"首题"+p.first().question()+" "+p.first().reasoning()+solution(d.type(),d.first())+trace(result.first())+(result.support()==null?"":" 提示后"+trace(result.support()))
-                +"\n复测"+p.retest().question()+" "+p.retest().reasoning()+solution(d.type(),d.retest())+trace(result.retest()):null,done?activity.feedback():null,
+                +(partial?"\n复测未完成，未计为错误。":"\n复测"+p.retest().question()+" "+p.retest().reasoning()+solution(d.type(),d.retest())+trace(result.retest())):null,done?activity.feedback():null,
             done || !"JOIN".equals(d.type())?null:stage.equals("RETEST")?d.retest():d.first(),
             d.type(),done || "JOIN".equals(d.type())?null:stage.equals("RETEST")?d.retest():d.first());
     }
@@ -340,7 +378,7 @@ public class ClassroomChecks {
         for(var a:inClass(teacher,classId)){
             var p=a.preview();
             var response=ws.records.findByTeacherAndCourseAndKindAndRecordKey(teacher,ws.course.courseId(),"RESPONSE",p.stamp()+"-"+student);
-            if(a.closed()==null || response.map(this::attempt).map(r->r.retest()!=null).orElse(false))
+            if(a.closed()==null || response.map(this::attempt).map(r->r.first()!=null).orElse(false))
                 cards.add(card(a,response.map(this::attempt).orElse(new Attempt(null,null,null))));
         }
         return ApiResponse.success(cards);

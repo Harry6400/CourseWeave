@@ -24,4 +24,11 @@ class EditionComparisonTest {
         assertThat(result.added()).isOne();
         assertThat(result.details().get(0).to()).isEmpty();
     }
+    @Test void shortSlidesWithChangedHeaderStayReviewable(){
+        var r=EditionComparison.compareText("a","b",
+            pages("Python 数据分析 认识连接键","Python 数据分析 df.merge(a, b, how='left')","Python 数据分析 核对输出行数"),
+            pages("Python 2026秋季 认识连接键","Python 2026秋季 df.merge(a, b, how='left', on=['store','id'])","Python 2026秋季 核对输出行数"));
+        assertThat(r.changed()).isOne();
+        assertThat(r.unchanged()).isEqualTo(2);
+    }
 }

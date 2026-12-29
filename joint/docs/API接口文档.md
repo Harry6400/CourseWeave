@@ -4,7 +4,7 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 ## 修订记录
 | 版本 | 日期 | 范围 | 核对依据 |
 |---|---|---|---|
-| 1.8 本地 | 2026-12-29 | 校对联合版 197 条路径、238 个操作，补齐构图、资源、课次、课堂反馈、助手与教学 AI 状态 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
+| 1.8 本地 | 2026-12-29 | 校对联合版 198 条路径、239 个操作，补齐构图、资源、课次、课堂反馈、助手与教学 AI 状态 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.4 本地 | 2026-12-28 | 课件引擎、作业提交方式、批改能力与助手送审 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.3 本地 | 2026-12-28 | 课堂反馈、反例验题、学生复测与教师讲评 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.2 本地 | 2026-12-28 | 课次变更预览、确认与回读 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
@@ -16,7 +16,7 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 
 与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 30 条路径、33 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
 
-主应用运行时共有 197 条路径、238 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
+主应用运行时共有 198 条路径、239 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
 
 边界包括 3 个未启用的旧路由，详见附录 C。可选 Kingbase 兼容模块不属于本版主应用契约。AI 章节以真实文件解析、受控模拟返回和教师确认后的数据说明格式，不承诺在线供应商一定响应。
 
@@ -198,7 +198,7 @@ POST /api/teacher/teaching/preview
 | 查询参数 | focus 字符串 |
 | 查询参数 | engine 字符串，默认 auto |
 | 请求体 | multipart/form-data · file 必填，二进制文件 |
-| 调用条件 | batch 从 0 开始。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 |
+| 调用条件 | batch 从 0 开始，ai=false 时可用 -1 核对全文。focus 最长 500 字符。ai=false 仅接受 auto，做文字匹配。ai=true 时 auto 跟随当前服务，course、dify 仅验证路由。engine=local 无效。 |
 | 成功响应 | ticket 与 preview，含 version、filename、method、nodes、edges、omitted。节点含 code、name、description、reuse、evidence。票据有效两小时 |
 
 ### 确认图谱变更
@@ -217,7 +217,7 @@ GET /api/teacher/teaching/sources
 | 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
 | --- | --- |
 | 权限 | 教师 |
-| 调用条件 | 只读本人已采用记录。 |
+| 调用条件 | 本人已采用记录及同课教师确认时明确共享的出处（shareSources 默认 false）。 |
 | 成功响应 | 批次数组，每项含 ids、filename、method、version、decision 和 sources[]（nodeId、name、source） |
 
 ### 保存本人的资源定位
@@ -304,6 +304,11 @@ GET /api/teacher/teaching/changes
 | 调用条件 | 按本人和班级过滤。 |
 | 成功响应 | 最近 30 条回执，按时间倒序 |
 
+### 本班作业覆盖与已用试题
+GET /api/teacher/teaching/evidence?classId=701
+
+限本班管理教师。homework 按任务、知识点汇总当前提交中经教师确认的覆盖状态和四维总分、各维样本数。usedIds 和 usedStems 来自可读的已发试卷快照，unavailable 为无法核对的快照数。考试和课堂复测仍分别读取，分母独立。
+
 ### 反例验题
 POST /api/teacher/teaching/checks/preview
 
@@ -311,7 +316,7 @@ POST /api/teacher/teaching/checks/preview
 | --- | --- |
 | 权限 | 教师 |
 | 请求体 | JSON · classId 整数、lessonKey 字符串、revision 整数、taskId 整数、type 字符串、first 整数[]、retest 整数[] |
-| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。JOIN、SUM、UNIQUE、POSITIVE 分别校验左连接行数、累加、去重和正数计数。POSITIVE 每组均需正数、负数和零。两组各 2 至 8 个整数，范围 −99 至 99，JOIN 不允许负数，首题和复测各须包含 0 和大于 1 的数。 |
+| 调用条件 | 课次须有有效知识点。可选 taskId 须为本班同点非草稿任务。两组各 2 至 8 个整数，除 PAIR 外范围 −99 至 99。PAIR 按门店和订单号匹配退款，LIST 记录末项，DICT 记录当前键频次，详见联调说明。JOIN 匹配次数非负，每组含 0 和大于 1 的数。SUM 每组至少 3 项，含正负数，总和不同于末项、末两项之和及乘积（全组）。UNIQUE 每组至少有同一元素分散在不同位置且中间隔有其他值。POSITIVE 每组含负数、零和大于 1 的正数。 |
 | 成功响应 | stamp、draft、title、nodeId、node、sourceTask、first、retest、distinguishable。核对 expected 与 alternative |
 
 ### 开放课堂练习
@@ -321,7 +326,7 @@ POST /api/teacher/teaching/checks
 | --- | --- |
 | 权限 | 教师 |
 | 请求体 | JSON · draft 对象（classId 整数、lessonKey 字符串、revision 整数、taskId 整数、type 字符串、first 整数[]、retest 整数[]）、stamp 字符串 |
-| 调用条件 | 传回验题得到的 draft 与 stamp。题目须能区分误解，复测答案须不同。重复提交不会重新开放已结束的练习。 |
+| 调用条件 | 传回验题得到的 draft 与 stamp。题目须能区分误解，复测答案须不同。本教师在同班同题型已用过的首题或复测序列及其重排不能再次作为复测。重复提交不会重新开放已结束的练习。 |
 | 成功响应 | 练习 id 字符串 |
 
 ### 读取课堂反馈
@@ -1162,7 +1167,7 @@ GET /api/student/checks
 | --- | --- |
 | 权限 | 学生本人 |
 | 查询参数 | classId* 整数 |
-| 调用条件 | 仅限本人所在教学班。未完成的已关闭练习不再返回。 |
+| 调用条件 | 仅限本人所在教学班。关闭时未首答者隐藏，已参与未完成者返回只读 CLOSED。 |
 | 成功响应 | StudentCard 数组，含 id、classId、taskId、title、nodeId、node、stage、question、hint、firstCorrect、supportCorrect、retestCorrect、review、feedback、type、matches（JOIN 当前输入）、inputs（其他题型当前输入） |
 
 ### 提交本轮作答
@@ -1172,7 +1177,7 @@ POST /api/student/checks/{id}/answers
 | --- | --- |
 | 权限 | 学生本人 |
 | 路径必填 | id 字符串 |
-| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔、outputRows 可选整数数组（JOIN 逐行输出 0 到 99）、steps 可选整数数组（其他题型每步结果，末项等于 value） |
+| 请求体 | JSON · classId 整数、stage 字符串、value 整数、confidence 字符串、example 布尔、以下二选一必传。outputRows 整数数组（JOIN 逐行输出 0 到 99）、steps 整数数组（其他题型每步结果，末项等于 value） |
 | 调用条件 | stage 取当前 FIRST、SUPPORT 或 RETEST。value 为绝对值不超过 100000 的整数。confidence 取 SURE 或 UNSURE，example 表示是否希望举例。阶段不符返回 409。 |
 | 成功响应 | 新的 StudentCard，DONE 表示完成。超时先重新查询，避免重复提交 |
 
@@ -1546,6 +1551,7 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 | POST | /api/teacher/teaching/checks/{id}/feedback | 教师 | B Feedback |
 | POST | /api/teacher/teaching/confirm | 课程维护教师 | B Decision |
 | POST | /api/teacher/teaching/inspect | 教师 | multipart file* |
+| GET | /api/teacher/teaching/evidence | 教师 | Q classId* |
 | GET | /api/teacher/teaching/lessons | 教师 | Q classId* |
 | POST | /api/teacher/teaching/lessons | 教师 | Q key B Lesson |
 | DELETE | /api/teacher/teaching/lessons/{key} | 教师 | Q revision* |

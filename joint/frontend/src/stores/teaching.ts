@@ -28,7 +28,7 @@ export async function refreshTeaching(userId?: number) {
     // A deliberate "all classes" choice is distinct from an empty or obsolete selection.
     const allSelected = id === '0' && semester === teaching.semester
     const preferred = semesterClasses.value
-      .filter(c => c.status === 'OPEN' && c.className.replace(/\s/g, '') === 'Python数据分析01班')
+      .filter(c => c.status === 'OPEN')
       .sort((a, b) => b.semester.localeCompare(a.semester) || a.id - b.id)[0]
     const selected = saved ?? (allSelected ? undefined : preferred)
     teaching.classId = selected?.id ?? null

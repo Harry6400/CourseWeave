@@ -48,7 +48,7 @@ const destinations = computed(() => {
       </RouterLink>
     </header>
     <div class="metrics">
-      <div><span>平均掌握度</span><strong>{{stats.valid ? percentage(stats.average) : '—'}}</strong></div>
+      <div><span>平均得分率</span><strong>{{stats.valid ? percentage(stats.average) : '—'}}</strong></div>
       <div><span>有效人数</span><strong>{{stats.valid}} / {{stats.total}}</strong></div>
       <div><span>考核次数</span><strong>{{stats.taskCount}}</strong></div>
       <RouterLink :to="{path:'/teacher/grades', query:{tab:'mastery',classId}}" @click="$emit('visit','grades')">查看学情</RouterLink>

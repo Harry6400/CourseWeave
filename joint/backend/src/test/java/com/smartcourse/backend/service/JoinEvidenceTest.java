@@ -17,7 +17,7 @@ class JoinEvidenceTest {
         assertThat(mark(4,List.of(2,1,1)).correct()).isFalse();
         assertThat(mark(4,List.of(1,0,2)).evidence()).isEqualTo("合计与逐行不符");
         assertThat(mark(4,List.of(1,1,2)).correct()).isTrue();
-        assertThat(mark(4,null).evidence()).isNull();
+        assertThatThrownBy(()->mark(4,null)).hasMessageContaining("过程");
         assertThatThrownBy(()->mark(4,List.of(4))).hasMessageContaining("每个左表行");
     }
 }

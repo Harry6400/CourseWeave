@@ -19,5 +19,5 @@ export function inspect(file:File){
   data.append('file',file)
   return post<Inspection>(studio+'/inspect',data)
 }
-export interface Lesson{title:string;classId:number;start:string;end:string;nodeId?:number;resourceId?:number;note:string;revision?:number}
+export interface Lesson{sourceCheck?:string;title:string;classId:number;start:string;end:string;nodeId?:number;resourceId?:number;note:string;revision?:number}
 export interface Row{key:string;lesson:Lesson}

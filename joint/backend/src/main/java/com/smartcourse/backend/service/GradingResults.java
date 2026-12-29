@@ -112,7 +112,15 @@ public class GradingResults {
                           boolean suggested,boolean confirmed,Map<String,BigDecimal> dimensions){}
     public record Stats(List<ItemRow> items,long submitted,long suggested,long confirmed,long pending,
                         Map<String,Double> averages,Map<String,Integer> weak){}
-    public Stats stats(long tid){
+    public Stats stats(long tid){return collect(tid,null);}
+
+    // Aggregate by stable node id, only for the confirmed version of the current submission.
+    Map<Long,Map<String,BigDecimal>> coverage(long tid){
+        var counts=new LinkedHashMap<Long,Map<String,BigDecimal>>();
+        collect(tid,counts);
+        return counts;
+    }
+    private Stats collect(long tid,Map<Long,Map<String,BigDecimal>> counts){
         var task=ledger.scope().manage(tid);
         var filter=new GradebookService.Filter(null,null,tid,null,null,null,null,null,null,null);
         var people=book.read(task.getClassId(),filter,true).students();
@@ -139,6 +147,22 @@ public class GradingResults {
                     reviewed=true;
                     if(meta.has("weighted"))for(var code:CODES)
                         dimensions.put(code,meta.path("review").path("dimensions").path(code).decimalValue());
+                    if(counts!=null && meta.has("weighted")){
+                        var recorded=new HashSet<Long>();
+                        for(var k:meta.path("approved").path("knowledgePoints")){
+                            long node=k.path("knowledgeNodeId").asLong();
+                            if(node<=0||!recorded.add(node))continue;
+                            var grouped=counts.computeIfAbsent(node,x->new TreeMap<>());
+                            grouped.merge(k.path("coverageStatus").asText(),BigDecimal.ONE,BigDecimal::add);
+                            for(var code:CODES){
+                                var score=meta.path("review").path("dimensions").path(code);
+                                if(score.isNumber()){
+                                    grouped.merge(code,score.decimalValue(),BigDecimal::add);
+                                    grouped.merge(code+"Count",BigDecimal.ONE,BigDecimal::add);
+                                }
+                            }
+                        }
+                    }
                     for(var k:meta.path("approved").path("knowledgePoints"))
                         if(Set.of("MISSING","ERROR","PARTIAL").contains(k.path("coverageStatus").asText()))
                             weak.merge(k.path("knowledgeNodeName").asText(),1,Integer::sum);

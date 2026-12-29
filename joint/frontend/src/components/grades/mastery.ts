@@ -1,10 +1,10 @@
 import type { MasteryCell, MasteryLevel, MasteryMetric, MasteryRow } from '../../api/mastery'
 
 export const levels:Record<MasteryLevel,{title:string;range:string;color:string;ink:string}> = {
-  FLUENT:{title:'掌握熟练',range:'≥90%',color:'#14766c',ink:'#ffffff'},
-  GOOD:{title:'掌握良好',range:'80%–<90%',color:'#8cd3b9',ink:'#103e3c'},
-  BASIC:{title:'基本掌握',range:'60%–<80%',color:'#f4daa0',ink:'#543f16'},
-  WEAK:{title:'有待加强',range:'<60%',color:'#efac90',ink:'#6e2b1a'},
+  FLUENT:{title:'高分',range:'≥90%',color:'#14766c',ink:'#ffffff'},
+  GOOD:{title:'良好',range:'80%–<90%',color:'#8cd3b9',ink:'#103e3c'},
+  BASIC:{title:'及格',range:'60%–<80%',color:'#f4daa0',ink:'#543f16'},
+  WEAK:{title:'低于及格线',range:'<60%',color:'#efac90',ink:'#6e2b1a'},
   NONE:{title:'暂无数据',range:'',color:'#e9eef1',ink:'#637581'},
 }
 export function percentage(v?:number|null) {

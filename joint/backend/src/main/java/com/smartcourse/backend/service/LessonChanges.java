@@ -130,7 +130,7 @@ public class LessonChanges {
                         warnings.add("「"+before.title()+"」的知识点尚未关联新版资料");
                 }
                 after=new LessonData(room,before.title(),start.plusDays(input.days()).toString(),end.plusDays(input.days()).toString(),
-                    before.nodeId(),replacing?nextFile.getId():before.resourceId(),before.note(),before.revision()+1);
+                    before.nodeId(),replacing?nextFile.getId():before.resourceId(),before.note(),before.revision()+1,before.sourceCheck());
                 steps.add(new Step(row.recordKey,before,after,before.resourceId()==null?"":files.get(before.resourceId()).getResourceTitle()));
             }
             all.add(new Entry(row.recordKey,before,after));

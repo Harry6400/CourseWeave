@@ -224,7 +224,7 @@ function split(text:string){
         </div>
         <div v-else-if="pane==='知识点'">
           <ContextNote v-if="!suggestion?.knowledgePoints?.length">暂无覆盖分析，请核对关联知识点和批改状态。</ContextNote>
-          <ContextNote v-else>仅说明本次报告的覆盖情况，不计入考试掌握度。</ContextNote>
+          <ContextNote v-else>仅说明本次报告的覆盖情况，不计入考试得分率。</ContextNote>
           <article v-for="n in suggestion?.knowledgePoints" :key="n.knowledgeNodeId"><b>{{n.knowledgeNodeName}} · {{n.correctness}}</b>
             <p>{{n.suggestion}}</p><button v-if="n.location" class="evidence" @click="jump(n.location,n.evidence)">{{n.location}}　{{n.evidence}}</button>
           </article>

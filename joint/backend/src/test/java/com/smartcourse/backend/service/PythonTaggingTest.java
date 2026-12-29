@@ -31,4 +31,12 @@ class PythonTaggingTest {
         assertThat(matches(List.of(new Source("第1段","下周再讲左连接，今天学习数据分组")),nodes))
             .extracting(Suggestion::name).containsExactly("数据分组");
     }
+    @Test void ignoreMultilineExamplesAcrossParagraphs(){
+        for(String q:List.of("\"\"\"", "'".repeat(3))){
+            var parts=List.of(new Source("1",q+"example"),new Source("2","df.merge(b, how='left')"),
+                new Source("3","# 左连接"),new Source("4",q+"; df.merge(b, how='left')"));
+            var hits=matches(parts,List.of(node("左连接")),"test.py");
+            assertThat(hits).singleElement().satisfies(hit->assertThat(hit.evidence().location()).isEqualTo("4"));
+        }
+    }
 }

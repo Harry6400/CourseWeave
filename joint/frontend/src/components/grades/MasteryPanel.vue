@@ -74,7 +74,7 @@ const bands=(s:MasteryStats)=>[
   {n:s.fluent,color:levels.FLUENT.color},{n:s.good,color:levels.GOOD.color},
   {n:s.basic,color:levels.BASIC.color},{n:s.weakCount,color:levels.WEAK.color},{n:s.noData,color:levels.NONE.color},
 ]
-const breakdown=(s:MasteryStats)=>'熟练 '+s.fluent+' · 良好 '+s.good+' · 基本掌握 '+s.basic+' · 有待加强 '+s.weakCount+' · 暂无数据 '+s.noData
+const breakdown=(s:MasteryStats)=>'熟练 '+s.fluent+' · 良好 '+s.good+' · 60–79% '+s.basic+' · 有待加强 '+s.weakCount+' · 暂无数据 '+s.noData
 let ticket=0
 async function reload() {
   const id=++ticket
@@ -91,7 +91,7 @@ async function reload() {
     if(!data.chapters.some(c=>c.id===chapter.value)) chapter.value=undefined
     board.value=data
   } catch(err) {
-    if(id===ticket) error.value=err instanceof Error?err.message:'无法读取掌握度'
+    if(id===ticket) error.value=err instanceof Error?err.message:'无法读取得分率'
   } finally { if(id===ticket) loading.value=false }
 }
 defineExpose({reload})
@@ -167,7 +167,7 @@ useListTable(page, sorted)
     <div v-if="!props.classId" class="note">请选择教学班。</div>
     <template v-else>
       <div class="actions">
-        <nav v-if="!graphOnly && (!embedded||initial==='overview')" aria-label="掌握度视图">
+        <nav v-if="!graphOnly && (!embedded||initial==='overview')" aria-label="得分率视图">
           <template v-for="(label,key) in tabs" :key="key">
             <button v-if="(!embedded||key==='overview'||key==='chapters')&&(key!=='heatmap'||!(personal||studentId))"
               :aria-pressed="tab===key" @click="tab=key">{{ label }}</button>
@@ -191,15 +191,15 @@ useListTable(page, sorted)
           <el-button :icon="Download" :disabled="!board||awaitingStudent" :loading="exporting">导出</el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="nodes">知识点掌握度</el-dropdown-item>
-              <el-dropdown-item command="chapters">章节掌握度</el-dropdown-item>
+              <el-dropdown-item command="nodes">知识点得分率</el-dropdown-item>
+              <el-dropdown-item command="chapters">章节得分率</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
       </div>
       <el-skeleton v-if="loading" :rows="5" animated />
       <div v-else-if="error" class="note" role="alert">{{ error }} <el-button @click="reload">重试</el-button></div>
-      <el-empty v-else-if="awaitingStudent" :description="roster.length ? '选择学生，查看个人掌握情况' : '班内暂无学生'" />
+      <el-empty v-else-if="awaitingStudent" :description="roster.length ? '选择学生，查看个人得分区间' : '班内暂无学生'" />
       <template v-else-if="board">
         <div v-if="tab==='graph'||tab==='heatmap'" class="legend">
           <span v-for="l in levels" :key="l.title"><i :style="{background:l.color}"/>{{ l.title }} {{ l.range }}</span>
@@ -220,7 +220,7 @@ useListTable(page, sorted)
           <div v-else class="note">{{ !columns.length?'该章节暂无知识点':'暂无匹配的学生' }}</div>
         </template>
         <template v-else-if="tab==='chapters'">
-          <div class="filter"><strong>章节掌握情况</strong></div>
+          <div class="filter"><strong>章节得分区间</strong></div>
           <div class="chapter-list">
             <button v-for="c in board.chapters" :key="c.id" :title="c.name" @click="inside(c.id)">
               <span>{{ c.name }}</span>
@@ -235,17 +235,17 @@ useListTable(page, sorted)
             <strong v-if="tab==='weak'">薄弱 {{ weak.filter(n=>n.stats.weak).length }} 个 · 待复核 {{ weak.filter(n=>!n.stats.weak).length }} 个</strong>
             <strong v-else>已考查 {{ measured.length }} / {{ topics.length }} 个</strong>
             <span v-if="limited.length">样本较少 {{ limited.length }} 个</span>
-            <el-popover placement="bottom-start" :width="300" trigger="click" title="掌握度计算">
+            <el-popover placement="bottom-start" :width="300" trigger="click" title="得分率计算">
               <template #reference><el-button link>统计说明</el-button></template>
-              <div>{{ individual?'个人掌握度为实际得分占满分的百分比。':'平均掌握度取有效学生的个人掌握度均值。整体得分率为合计得分占总满分的百分比。' }}</div>
+              <div>{{ individual?'个人得分率为实际得分占满分的百分比。':'平均得分率取有效学生的个人得分率均值。整体得分率为合计得分占总满分的百分比。' }}</div>
               <p v-if="tab==='weak'">
-                {{ individual?'至少两次考核、两个不同题号，且个人掌握度低于 60%。':'至少两次考核、两个不同题号，有效人数至少 3 人且覆盖半数学生。班级平均低于 60% 或半数以上有效学生未达 60%。' }}
+                {{ individual?'至少两次考核、两个不同题号，且个人得分率低于 60%。':'至少两次考核、两个不同题号，有效人数至少 3 人且覆盖半数学生。班级平均低于 60% 或半数以上有效学生未达 60%。' }}
               </p>
             </el-popover>
             <el-input v-model="name" clearable placeholder="搜索知识点或编码" />
             <el-select v-if="tab!=='weak'" v-model="status" aria-label="知识点排序" style="width:164px">
               <el-option label="仅看已考查" value="measured" />
-              <el-option label="掌握度从低到高" value="low" /><el-option label="掌握度从高到低" value="high" />
+              <el-option label="得分率从低到高" value="low" /><el-option label="得分率从高到低" value="high" />
               <el-option label="按课程顺序" value="all" /><el-option label="有待加强" value="below" />
               <el-option label="样本较少" value="small" /><el-option label="尚未考查" value="missing" />
             </el-select>
@@ -268,7 +268,7 @@ useListTable(page, sorted)
             <el-table-column v-if="!individual" label="人数 / 覆盖率" width="111" align="right">
               <template #default="{row}">{{ row.stats.valid }} / {{ row.stats.total }} <span class="sub">{{ percentage(row.stats.coverage) }}</span></template>
             </el-table-column>
-            <el-table-column :label="individual?'个人掌握度':'平均掌握度'" width="98" align="right">
+            <el-table-column :label="individual?'个人得分率':'平均得分率'" width="98" align="right">
               <template #default="{row}"><b>{{ percentage(row.stats.average) }}</b><span class="sub" v-if="row.stats.small">{{row.singleTaskAlert?'单次失分':'样本较少'}}</span></template>
             </el-table-column>
             <el-table-column :label="individual?'得分 / 满分':'整体得分率'" width="98" align="right">
@@ -277,12 +277,12 @@ useListTable(page, sorted)
             <el-table-column v-if="tab==='weak'" label="判断依据" min-width="166">
               <template #default="{row}">{{ row.stats.weak ? row.advice : attention(row,individual) + '，建议换题核对' }}</template>
             </el-table-column>
-            <el-table-column v-else-if="individual" label="掌握情况" width="130" align="center">
+            <el-table-column v-else-if="individual" label="得分区间" width="130" align="center">
               <template #default="{row}">
                 <span class="grade"><i :style="{background:levels[row.stats.level as keyof typeof levels].color}"/>{{ levels[row.stats.level as keyof typeof levels].title }}</span>
               </template>
             </el-table-column>
-            <el-table-column v-else label="掌握等级分布" min-width="163">
+            <el-table-column v-else label="得分分布" min-width="163">
               <template #default="{row}">
                 <div class="bands" :title="breakdown(row.stats)">
                   <span v-for="(part,i) in bands(row.stats)" :key="i" :style="{background:part.color,flexGrow:part.n}" />

@@ -59,6 +59,10 @@ record MaterialText(List<String> fragments, String unit, int offset) {
                         appendShapes(slide.getShapes(), text);
                         parts.add(text.toString());
                     }
+                } catch(IOException ex){
+                    if(!String.valueOf(ex.getMessage()).contains("MAX_FILE_COUNT"))throw ex;
+                    parts.clear();
+                    parts.addAll(SlideText.read(bytes));
                 }
             } else {
                 unit = "段";

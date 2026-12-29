@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvidenceBoard from '../teaching/EvidenceBoard.vue'
 import PracticeNext from '../teacher/PracticeNext.vue'
 import { teaching } from '../../stores/teaching'
 import InfoPanel from '../shared/InfoPanel.vue'
@@ -92,12 +93,13 @@ function url(raw?:string) {
         <div class="crumb">{{ individual?detail.students[0]?.student.name:data.className }} · {{ node?.chapter }} · {{ node?.code }}</div>
         <p v-if="detail.description">{{ detail.description }}</p>
         <section class="readings">
-          <div><span>{{ individual?'个人掌握度':'班级平均掌握度' }}</span><b>{{ percentage(stats.average) }}</b></div>
+          <div><span>{{ individual?'个人得分率':'班级平均得分率' }}</span><b>{{ percentage(stats.average) }}</b></div>
           <div><span>{{ individual?'得分 / 满分':'整体得分率' }}</span><b>{{ individual?(stats.valid?stats.score+' / '+stats.full:'—'):percentage(stats.rate) }}</b></div>
           <div><span>考题 / 考核</span><b>{{ stats.questionCount }} / {{ stats.taskCount }}</b></div>
           <div v-if="!individual"><span>有效 / 全班</span><b>{{ stats.valid }} / {{ stats.total }}</b></div>
         </section>
         <div class="advice">{{ detail.node.advice }}</div>
+        <EvidenceBoard v-if="!personal&&!individual" :room="scope.classId" :node="nodeId" :exam="detail.node" :filtered="!!scope.taskId"/>
         <div v-if="canPlan" class="next-actions">
           <el-button type="primary" @click="$router.push({path:'/teacher/assistant',query:{tab:'evidence',classId:scope.classId,taskId:scope.taskId,reteach:nodeId}})">安排 10 分钟补讲</el-button>
           <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
@@ -116,10 +118,10 @@ function url(raw?:string) {
               <el-table-column label="得分 / 满分" width="110" align="right">
                 <template #default="{row}">{{ row.cell?row.cell.score+' / '+row.cell.full:'—' }}</template>
               </el-table-column>
-              <el-table-column label="掌握度" width="96" align="right">
+              <el-table-column label="得分率" width="96" align="right">
                 <template #default="{row}">{{ percentage(row.cell?.mastery) }}</template>
               </el-table-column>
-              <el-table-column label="掌握情况" width="110">
+              <el-table-column label="得分区间" width="110">
                 <template #default="{row}">
                   <span v-if="!row.cell">暂无数据</span>
                   <span v-else :class="{weak:row.cell.level==='WEAK'}">{{ levels[row.cell.level as keyof typeof levels].title }}</span>

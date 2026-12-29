@@ -73,7 +73,7 @@ watch([target,()=>props.book.classId],load)
         <el-table-column label="平均分" width="95" align="right"><template #default="{row}">{{fmt(row.stats.average)}}</template></el-table-column>
         <el-table-column label="及格率" width="95" align="right"><template #default="{row}">{{pct(row.stats.passRate)}}</template></el-table-column>
         <el-table-column label="优秀率" width="95" align="right"><template #default="{row}">{{pct(row.stats.excellentRate)}}</template></el-table-column>
-        <el-table-column v-if="selected" :label="selected.name+' · 平均掌握度'" min-width="158" align="right">
+        <el-table-column v-if="selected" :label="selected.name+' · 平均得分率'" min-width="158" align="right">
           <template #default="{$index}">{{pct(($index ? selected.second : selected.first).stats.average)}}</template>
         </el-table-column>
       </el-table>

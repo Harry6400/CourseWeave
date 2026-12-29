@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {classChecks,classEvidence,coverage,stemKey,targetFor,unseen} from './classEvidence'
 import SegmentedControl from '../shared/SegmentedControl.vue'
 import { ref,computed,nextTick,onMounted,watch } from 'vue'
 import { editPractice } from '../../stores/practiceDraft'
@@ -32,7 +33,7 @@ function estimated(p:Proposal){
   return rows.length&&rows.every(q=>q.estimatedMinutes)?rows.reduce((sum,q)=>sum+(q.estimatedMinutes||0),0):null
 }
 const duplicates=computed(()=>{
-  const stems=plan.value.flatMap(p=>picked(p.proposal).map(q=>q.stem.trim()))
+  const stems=plan.value.flatMap(p=>picked(p.proposal).map(q=>stemKey(q.stem)))
   return stems.length-new Set(stems).size
 })
 function parse(raw:string){try{return JSON.parse(raw)}catch{return raw}}
@@ -56,21 +57,29 @@ async function generate(){
     const version=await get<number>(assistant+'/version')
     const used=new Set<string>(),result:Plan[]=[]
     for(const room of targets.value){
+      const [evidence,checks]=await Promise.all([classEvidence(room),classChecks(room)])
+      if(evidence.unavailable){message.value=roomName(room)+'有未能核对的历史试卷，暂不能保证换题，请检查考试记录';return}
       const pool:QuestionDto[]=[]
       for(let page=1;page<=20;page++){
         const r=(await getQuestions({classId:room,page,pageSize:100,knowledgeNodeIds:topic.value?String(topic.value):undefined})).data
         pool.push(...r.records)
         if(!r.records.length||pool.length>=r.total)break
       }
-      const eligible=pool.filter(q=>q.status==='PUBLISHED'&&q.answerJson&&q.validKnowledgeNodeIds?.length&&!q.invalidKnowledgeNodeIds?.length&&['SHORT','SINGLE','MULTIPLE','FILL','JUDGE'].includes(q.questionType)&&(!topic.value||q.validKnowledgeNodeIds.includes(topic.value)))
-      const distinct=[...new Map(eligible.map(q=>[q.stem.trim(),q])).values()]
-      distinct.sort((a,b)=>Number(used.has(a.stem.trim()))-Number(used.has(b.stem.trim())) || (a.usageCount??0)-(b.usageCount??0) || a.id-b.id)
-      if(distinct.length<count.value){message.value=roomName(room)+'仅找到 '+distinct.length+' 道可用题，请调整范围';return}
+      const eligible=pool.filter(unseen(evidence)).filter(q=>q.status==='PUBLISHED'&&q.answerJson&&q.validKnowledgeNodeIds?.length&&!q.invalidKnowledgeNodeIds?.length&&['SHORT','SINGLE','MULTIPLE','FILL','JUDGE'].includes(q.questionType)&&(!topic.value||q.validKnowledgeNodeIds.includes(topic.value)))
+      const distinct=[...new Map(eligible.map(q=>[stemKey(q.stem),q])).values()]
+      const priorities=new Map<number,number>()
+      for(const id of new Set(distinct.flatMap(q=>q.validKnowledgeNodeIds??[]))){
+        const focus=targetFor(id,evidence,checks)
+        priorities.set(id,(focus?1:0)+coverage(evidence,id).weak)
+      }
+      const urgency=(q:QuestionDto)=>Math.max(0,...(q.validKnowledgeNodeIds??[]).map(id=>priorities.get(id)??0))
+      distinct.sort((a,b)=>Number(used.has(stemKey(a.stem)))-Number(used.has(stemKey(b.stem))) || urgency(b)-urgency(a) || (a.usageCount??0)-(b.usageCount??0) || a.id-b.id)
+      if(distinct.length<count.value){message.value=roomName(room)+'排除本班历史考试题号及相同题干后，仅找到 '+distinct.length+' 道可用题，请调整范围';return}
       const chosen=distinct.slice(0,count.value)
-      chosen.forEach(q=>used.add(q.stem.trim()))
+      chosen.forEach(q=>used.add(stemKey(q.stem)))
       const requestId='web-'+crypto.randomUUID()
       const questions=chosen.map((q,i)=>make(q,Math.floor(total.value/count.value)+(i<total.value%count.value?1:0)))
-      result.push({requestId,proposal:{kind:'PAPER',classId:room,graphVersion:version,title:title.value.trim(),minutes:minutes.value,questions,aiPolicy:'先独立作答，再使用工具核对。',probe:'改变一个输入条件，独立解释输出的变化。'}})
+      result.push({requestId,proposal:{kind:'PAPER',classId:room,graphVersion:version,title:title.value.trim(),minutes:minutes.value,questions,aiPolicy:'先独立作答，再使用工具核对。',probe:[...new Set(chosen.flatMap(q=>q.validKnowledgeNodeIds??[]))].map(id=>targetFor(id,evidence,checks)).filter(Boolean).slice(0,2).join('。').slice(0,180)||'改变一个输入条件，独立解释输出的变化。'}})
     }
     show(result)
   }finally{busy.value=false}
@@ -122,6 +131,7 @@ onMounted(async()=>{
       <ContextNote v-if="!room && !batch">从外部助手提供的预览链接核对方案，确认送审后可在下方查看记录。
         <template #action><el-button @click="$router.push('/teacher/exams?tab=classes')">分班组卷</el-button></template>
       </ContextNote>
+      <p v-if="room">排除本班历史试卷中的题号及相同题干。优先选择本班作业和复测中需要核对的知识点。</p>
       <el-form v-if="room"  label-position="top" :disabled="busy" class="fields">
         <el-form-item label="测验名称"><el-input v-model="title" placeholder="例如，随堂小测" maxlength="105"/></el-form-item>
         <el-form-item label="教学班"><el-select v-model="targets" multiple collapse-tags collapse-tags-tooltip><el-option v-for="r in rooms" :key="r.id" :value="r.id" :label="r.className"/></el-select></el-form-item>

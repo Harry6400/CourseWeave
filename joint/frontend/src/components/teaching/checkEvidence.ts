@@ -7,8 +7,13 @@ export interface Learner {
 }
 export interface CheckSummary {
   preview:{nodeId:number;node:string;title:string;stamp:string;draft:{type:string;first?:number[];retest?:number[]}}
-  opened:string; enrolled:number; first:{submitted:number;correct:number}; retest:{submitted:number;correct:number}
+  plannedStart?:string; sourceCheck?:string; opened:string; enrolled:number; first:{submitted:number;correct:number}; retest:{submitted:number;correct:number}
   learners:Learner[]
+}
+export function timing(r:CheckSummary){
+  if(r.plannedStart && r.opened<r.plannedStart)
+    return '开放时'+(r.sourceCheck?'补讲':'')+'课次尚未开始（计划 '+r.plannedStart.slice(0,16).replace('T',' ')+'），本次首答不能当作课后验证。'
+  return r.sourceCheck?'关联补讲日程，是否实际授课需另行核对。':''
 }
 export function paths(learners:Learner[]){
   const groups=new Map<string,Learner[]>()
@@ -16,7 +21,7 @@ export function paths(learners:Learner[]){
   for(const l of learners){
     const key=!l.first?'未首答':[
       result(l.first),
-      l.support?result(l.support):l.first.correct?'跳过':'待提示后作答',
+      l.support?result(l.support):l.first.correct&&(l.retest||(!l.first.example&&l.first.confidence==='SURE'))?'跳过':'待提示后作答',
       l.retest?result(l.retest):'未复测'
     ].join(' → ')
     if(!groups.has(key))groups.set(key,[])
@@ -46,7 +51,7 @@ export function focus(r:CheckSummary){
   if(r.preview.draft.type!=='JOIN'){
     const points=marks.map(m=>m?.evidence?.match(/^第 (\d+) 步/)?.[1]).filter(Boolean)
     const groups=[...new Set(points)].sort().map(i=>'第 '+i+' 步 '+points.filter(p=>p===i).length+' 人')
-    const prompt={SUM:'对比 s += n 和 s = n，核对上一轮结果能否保留。',UNIQUE:'在两个相同元素之间插入新值，核对集合大小。',POSITIVE:'分别代入 0 和负数，比较 > 0、>= 0 与 != 0。'}
+    const prompt={PAIR:'把两家店相同单号并排，再逐笔核对退款，不能按订单去重。',LIST:'对照 pop() 与 pop(0)，记录移除后新的末项。',DICT:'隔一个不同的键再访问原键，核对旧值是否保留。',SUM:'对比 s += n 和 s = n，核对上一轮结果能否保留。',UNIQUE:'在两个相同元素之间插入新值，核对集合大小。',POSITIVE:'分别代入 0 和负数，比较 > 0、>= 0 与 != 0。'}
     return (groups.length?'复测首次不符 · '+groups.join('，')+'。':'')+
       (points.length<marks.length?'另有 '+(marks.length-points.length)+' 人缺少过程记录。':'')+
       (prompt[r.preview.draft.type as keyof typeof prompt]??'请学生解释每一步。')
@@ -69,12 +74,13 @@ export function recentEvidence(rows:CheckSummary[]){
   return found
 }
 
+export function inputKey(values:number[]){return [...values].sort((a,b)=>a-b).join(',')}
 export function seenInputs(rows:CheckSummary[],type:string){
   const used=new Set<string>()
   for(const row of rows){
     const d=row.preview.draft
     if(d.type!==type)continue
-    for(const inputs of [d.first,d.retest])if(inputs)used.add(inputs.join(','))
+    for(const inputs of [d.first,d.retest])if(inputs)used.add(inputKey(inputs))
   }
   return used
 }
@@ -84,21 +90,44 @@ export function followUp(row:CheckSummary,rows:CheckSummary[]){
   const {nodeId,draft}=row.preview
   if(!draft.first)return
   const earlier=rows.filter(r=>r.opened<row.opened && r.preview.draft.type===draft.type)
-  if(seenInputs(earlier,draft.type).has(draft.first.join(',')))return
+  if(seenInputs(earlier,draft.type).has(inputKey(draft.first)))return
   const prior=earlier.filter(r=>r.preview.nodeId===nodeId && r.retest.submitted)
-    .sort((a,b)=>b.opened.localeCompare(a.opened))[0]
-  if(!prior)return
-  const previous=new Map(prior.learners.map(l=>[l.studentId,l.retest]))
-  const paired=row.learners.filter(l=>{
-    const mark=previous.get(l.studentId)
-    return mark && l.first && mark.time && l.first.time && mark.time<row.opened && mark.time<l.first.time
-  })
-  if(!paired.length)return
+    .sort((a,b)=>b.opened.localeCompare(a.opened))
+  const previous=new Map<number,Mark>()
+  const sources=new Set<CheckSummary>()
+  const late=new Set<number>()
+  const answers=new Map(row.learners.filter(l=>l.first?.time).map(l=>[l.studentId,l.first!.time!]))
+  for(const report of prior){
+    for(const {studentId,retest} of report.learners){
+      const first=answers.get(studentId)
+      if(!first||!retest?.time)continue
+      if(retest.time>=row.opened){late.add(studentId);continue}
+      if(retest.time>=first||previous.has(studentId))continue
+      previous.set(studentId,retest)
+      sources.add(report)
+    }
+  }
+  const paired=row.learners.filter(l=>previous.has(l.studentId))
+  if(!paired.length&&!late.size)return
   const missed=paired.filter(l=>!previous.get(l.studentId)?.correct)
   const improved=missed.filter(l=>l.first?.correct)
   const names=(people:Learner[])=>people.map(l=>l.name+' #'+l.studentId).join('、')
-  return {title:prior.preview.title,date:prior.opened.slice(0,16).replace('T',' '),count:paired.length,
-    missed:missed.length,improved:improved.length,
+  const baseline=sources.size?'按人回溯最近有效复测 · '+[...sources].map(r=>r.preview.title+' '+r.opened.slice(0,16).replace('T',' ')).join('、'):'没有可对照的旧复测'
+  return {baseline,late:late.size,count:paired.length,missed:missed.length,improved:improved.length,
+    improvedNames:names(improved),
     still:names(missed.filter(l=>!l.first?.correct)),
     slipped:names(paired.filter(l=>previous.get(l.studentId)?.correct&&!l.first?.correct))}
+}
+
+export function reviewChecks(latest:Map<number,CheckSummary>){
+  const errors=(r:CheckSummary)=>r.retest.submitted-r.retest.correct
+  return [...latest.values()].filter(r=>errors(r)>0)
+    .sort((a,b)=>errors(b)-errors(a)||b.opened.localeCompare(a.opened))
+}
+
+export function confidenceGroups(learners:Learner[]){
+  return [
+    {label:'首答有把握但答错',people:learners.filter(l=>l.first?.confidence==='SURE'&&!l.first.correct)},
+    {label:'首答不确定但答对',people:learners.filter(l=>l.first?.confidence==='UNSURE'&&l.first.correct)},
+  ].filter(g=>g.people.length)
 }

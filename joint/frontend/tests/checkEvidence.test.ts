@@ -32,7 +32,7 @@ it('keeps prior evidence and pairs only earlier retests with fresh independent f
     preview:{nodeId:1,title:'A',node:'点',stamp:'old',draft:{type:'SUM',first:[1,2],retest:[3,4]}},
     learners:[1,2,3,4].map(studentId=>({studentId,name:'S',retest:mark(studentId===4?'05':'02',studentId===3)}))}
   const next={...old,opened:'03',retest:{submitted:0,correct:0},
-    preview:{...old.preview,stamp:'next',draft:{type:'SUM',first:[4,3],retest:[5,6]}},
+    preview:{...old.preview,stamp:'next',draft:{type:'SUM',first:[4,7],retest:[5,6]}},
     learners:[5,4,3,2,1].map(studentId=>({studentId,name:'S',first:mark('06',studentId===1)}))}
   const rows=[next,old]
   expect(recentEvidence(rows).get(1)).toBe(old)
@@ -41,6 +41,29 @@ it('keeps prior evidence and pairs only earlier retests with fresh independent f
   next.preview.nodeId=2
   expect(followUp(next,rows)).toBeUndefined()
   next.preview.nodeId=1
-  next.preview.draft.first=[3,4]
+  next.preview.draft.first=[4,3]
   expect(followUp(next,rows)).toBeUndefined()
+})
+
+import {reviewChecks,confidenceGroups} from '../src/components/teaching/checkEvidence'
+it('ranks by observed errors only and does not revive an older failure after a perfect retest',()=>{
+  const report=(id:number,opened:string,submitted:number,correct:number)=>({
+    preview:{nodeId:id},opened,retest:{submitted,correct}
+  } as CheckSummary)
+  const rows=[report(1,'1',4,0),report(1,'2',4,4),report(2,'3',0,0),report(3,'4',3,2),report(4,'2',5,2)]
+  expect(reviewChecks(recentEvidence(rows)).map(r=>r.preview.nodeId)).toEqual([4,3])
+})
+it('uses the latest eligible round per learner, skipping absence and late answers',()=>{
+  const mark=(time:string,correct:boolean)=>({time,correct,value:1,confidence:correct?'UNSURE':'SURE',example:false})
+  const make=(opened:string,ids:number[]):CheckSummary=>({
+    opened,enrolled:3,first:{submitted:ids.length,correct:0},retest:{submitted:ids.length,correct:0},
+    preview:{nodeId:1,title:opened,node:'A',stamp:opened,draft:{type:'SUM',first:[+opened]}},
+    learners:ids.map(studentId=>({studentId,name:'S',retest:mark(opened,false)}))
+  })
+  const a=make('01',[1,2,3]),b=make('02',[1,3]),c=make('03',[])
+  b.learners[0]!.retest=mark('02',true)
+  b.learners[1]!.retest=mark('05',true)
+  c.learners=[1,2,3].map(studentId=>({studentId,name:'S',first:mark('04',studentId===2)}))
+  expect(followUp(c,[a,b,c])).toMatchObject({count:3,missed:2,improved:1,late:1,still:'S #3',slipped:'S #1'})
+  expect(confidenceGroups(c.learners).map(g=>g.people.length)).toEqual([2,1])
 })

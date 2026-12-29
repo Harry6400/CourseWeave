@@ -38,13 +38,15 @@ public class TeachingController {
         var snap=ws.snapshot();
         var parts=read(file);
         var batches=split(parts);
-        check(batch>=0 && batch<batches.size() && focus.length()<=500,"请检查批次或教学侧重");
-        var preview=extraction.propose(snap,String.valueOf(file.getOriginalFilename()),batches.get(batch),ai,focus,engine,new CourseMarkdown(String.valueOf(file.getOriginalFilename()),parts));
+        check((batch>=0 || (!ai && batch==-1)) && batch<batches.size() && focus.length()<=500,"请检查批次或教学侧重");
+        var preview=extraction.propose(snap,String.valueOf(file.getOriginalFilename()),batch==-1?parts:batches.get(batch),ai,focus,engine,new CourseMarkdown(String.valueOf(file.getOriginalFilename()),parts));
         var row=ws.save(teacher,"PREVIEW",UUID.randomUUID().toString(),preview,LocalDateTime.now().plusHours(2));
         return ApiResponse.success(Map.of("ticket",row.recordKey,"preview",preview));
     }
     public record Pick(String code,String name,Long existingId,Long chapterId,String description) {}
-    public record Decision(String ticket,List<Pick> nodes,List<Link> edges) {}
+    public record Decision(String ticket,List<Pick> nodes,List<Link> edges,boolean shareSources) {
+        public Decision(String ticket,List<Pick> nodes,List<Link> edges){this(ticket,nodes,edges,false);}
+    }
     @PostMapping("/confirm")
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public ApiResponse<?> confirm(@RequestBody Decision input) throws Exception {
@@ -91,11 +93,20 @@ public class TeachingController {
         var result=Map.of("ids",ids,"sources",sources,"filename",preview.filename(),"method",preview.method(),
             "decision",digest(encode(input)),"version",ws.snapshot().version());
         ws.save(teacher,"IMPORT",input.ticket(),result,null);
+        if(input.shareSources())ws.save(teacher,"COURSE_SOURCE",input.ticket(),
+            Map.of("sources",sources,"filename",preview.filename(),"method",preview.method()),null);
         return ApiResponse.success(result);
     }
     @GetMapping("/sources")
     public ApiResponse<?> sources(){
-        return ApiResponse.success(ws.mine(ws.access.teacherId(),"IMPORT").stream().map(TeachingWorkspace::body).toList());
+        var teacher=ws.access.teacherId();
+        var result=new ArrayList<Object>();
+        ws.mine(teacher,"IMPORT").forEach(r->result.add(body(r)));
+        if(!ws.rooms(teacher).isEmpty()){
+            ws.records.findByCourseAndKindAndDeletedFalseOrderByIdDesc(ws.course.courseId(),"COURSE_SOURCE")
+                .stream().filter(r->!teacher.equals(r.teacher)).forEach(r->result.add(body(r)));
+        }
+        return ApiResponse.success(result);
     }
     public record Location(Long resourceId,String fileVersion,List<Match> matches) {}
     @PostMapping("/locations/{resourceId}")
@@ -137,7 +148,11 @@ public class TeachingController {
         }
         return ApiResponse.success(result);
     }
-    public record Lesson(Long classId,String title,LocalDateTime start,LocalDateTime end,Long nodeId,Long resourceId,String note,Long revision) {}
+    public record Lesson(Long classId,String title,LocalDateTime start,LocalDateTime end,Long nodeId,Long resourceId,String note,Long revision,String sourceCheck) {
+        public Lesson(Long c,String t,LocalDateTime start,LocalDateTime end,Long n,Long r,String note,Long revision){
+            this(c,t,start,end,n,r,note,revision,null);
+        }
+    }
     @GetMapping("/lessons")
     public ApiResponse<?> lessons(@RequestParam Long classId){
         ws.access.manage(classId);
@@ -162,8 +177,13 @@ public class TeachingController {
         var rec=key==null?null:ws.find(teacher,"LESSON",key);
         if(rec!=null && (data(rec).path("classId").asLong()!=l.classId()||!Objects.equals(l.revision(),data(rec).path("revision").asLong())))
             throw new BusinessException(409,"课次已更新，请刷新后再编辑");
+        String source=l.sourceCheck();
+        if(source!=null){
+            var report=data(ws.find(teacher,"CHECK",source)).path("preview");
+            check(Objects.equals(l.nodeId(),report.path("nodeId").asLong()) && report.path("draft").path("classId").asLong()==l.classId(),"补讲须对应同班同知识点的练习");
+        }
         var item=new LessonData(l.classId(),l.title(),l.start().toString(),l.end().toString(),l.nodeId(),l.resourceId(),
-            ProposalRules.text(l.note(),2000,false),rec==null?1:l.revision()+1);
+            ProposalRules.text(l.note(),2000,false),rec==null?1:l.revision()+1,source);
         if(rec==null)rec=ws.save(teacher,"LESSON",UUID.randomUUID().toString(),item,null);
         else {
             ws.save(teacher,"LESSON_HISTORY",key+"-"+l.revision(),data(rec),null);
@@ -171,7 +191,11 @@ public class TeachingController {
         }
         return ApiResponse.success(rec.recordKey);
     }
-    record LessonData(Long classId,String title,String start,String end,Long nodeId,Long resourceId,String note,long revision){}
+    record LessonData(Long classId,String title,String start,String end,Long nodeId,Long resourceId,String note,long revision,String sourceCheck){
+        LessonData(Long c,String t,String start,String end,Long n,Long r,String note,long revision){
+            this(c,t,start,end,n,r,note,revision,null);
+        }
+    }
     @DeleteMapping("/lessons/{key}")
     @Transactional
     public ApiResponse<?> cancel(@PathVariable String key,@RequestParam long revision){

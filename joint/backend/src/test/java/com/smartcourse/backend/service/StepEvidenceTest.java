@@ -35,4 +35,16 @@ class StepEvidenceTest {
         assertThat(evaluateSteps("POSITIVE",input,List.of(1,1,2,3)).evidence()).contains("非零");
         assertThat(evaluateSteps("POSITIVE",input,List.of(1,1,1,2)).correct()).isTrue();
     }
+    @Test void distinguishCrossShopRefundsMutableListsAndPerKeyCounts(){
+        var orders=List.of(1111,-2111,-1111,-1111);
+        assertThat(states("PAIR",orders)).containsExactly(0,0,1,2);
+        assertThat(evaluateSteps("PAIR",orders,List.of(0,1,2,3)).evidence()).contains("忽略门店");
+        assertThat(evaluateSteps("PAIR",orders,List.of(0,0,1,1)).evidence()).contains("只记一次");
+        assertThat(states("LIST",List.of(4,7,0))).containsExactly(4,7,4);
+        assertThatThrownBy(()->exercise("LIST",List.of(0,4))).hasMessageContaining("空列表");
+        assertThat(states("DICT",List.of(4,7,4,4))).containsExactly(1,1,2,3);
+        assertThat(sameData(List.of(1,0,2),List.of(2,1,0))).isTrue();
+        assertThat(TraceExercises.run("DICT",List.of(4,7,4)).distinct()).isFalse();
+        assertThat(new Attempt(new Mark(1,true,"UNSURE","",false,null,null,null),null,null).stage()).isEqualTo("SUPPORT");
+    }
 }

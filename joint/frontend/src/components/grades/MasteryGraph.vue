@@ -56,7 +56,7 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',escape))
 <template>
   <section class="mastery-graph" :class="{expanded}">
     <div class="locate">
-      <span>{{ data.individual ? data.students[0]?.name : data.className }} · {{ data.individual?'个人掌握度':'班级平均掌握度' }}</span>
+      <span>{{ data.individual ? data.students[0]?.name : data.className }} · {{ data.individual?'个人得分率':'班级平均得分率' }}</span>
       <el-select :model-value="focus" filterable clearable placeholder="定位知识点" @change="open">
         <el-option v-for="n in data.nodes" :key="n.id" :label="n.name" :value="n.id">
           {{ n.name }} · {{ percentage(n.stats.average) }}

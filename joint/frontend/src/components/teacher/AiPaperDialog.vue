@@ -13,7 +13,7 @@ const shortQuiz={singleCount:2,multipleCount:0,fillCount:0,shortCount:0,
 const aiPaperForm = reactive({
   title: 'Python 课程测验',
   ...shortQuiz,
-  includePublic:false,
+  includePublic:true,
   knowledgeNodeIds: [] as number[],
 })
 

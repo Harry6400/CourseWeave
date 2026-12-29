@@ -56,6 +56,29 @@ class ReviewLedgerIntegrationTest {
         id=desk.submissions.saveAndFlush(submission).getId();
     }
     @AfterEach void logout(){SecurityContextHolder.clearContext();}
+    @Autowired ClassEvidence evidence;
+    @Test void onlyCurrentConfirmedHomeworkCountsOncePerNode(){
+        submission.setStatus("GRADED");
+        submission.setScore(BigDecimal.TEN);
+        desk.submissions.saveAndFlush(submission);
+        var node=Map.of("knowledgeNodeId",42,"coverageStatus","PARTIAL");
+        var meta=new HashMap<String,Object>();
+        meta.put("weighted",10);
+        meta.put("review",Map.of("dimensions",Map.of("R",80,"L",60,"K",70,"I",75)));
+        meta.put("approved",Map.of("knowledgePoints",List.of(node,node)));
+        meta.put("submittedAt",submission.getSubmitAt().minusDays(1).toString());
+        ledger.add(task,id,sid,"CONFIRMED",meta);
+        meta.put("submittedAt",submission.getSubmitAt().toString());
+        ledger.add(task,id,sid,"SUGGESTED",meta);
+        assertTrue(evidence.evidence(task.getClassId()).getData().homework().isEmpty());
+        ledger.add(task,id,sid,"CONFIRMED",meta);
+        var rows=evidence.evidence(task.getClassId()).getData().homework();
+        assertEquals(1,rows.size());
+        var counts=rows.get(0).nodes().get(42L);
+        assertEquals(BigDecimal.ONE,counts.get("PARTIAL"));
+        assertEquals(BigDecimal.ONE,counts.get("KCount"));
+        assertEquals(BigDecimal.valueOf(70),counts.get("K"));
+    }
     private long suggestion(){
         var w=desk.read(tid,id);
         var value=GradingRules.report(GradingRulesTest.reportJson(),w.input().rubric(),w.input().max(),w.input().blocks(),Map.of(),"正文");

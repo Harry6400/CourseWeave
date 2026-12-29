@@ -56,7 +56,7 @@ export async function exportMastery(params:MatrixFilter & {type:'chapters'|'node
   const link = document.createElement('a')
   link.href = URL.createObjectURL(response.data)
   const task = params.taskId ? '-考试' + params.taskId : ''
-  link.download = className+'-'+params.classId+task+(params.type==='chapters'?'-章节掌握度':'-知识点掌握度')+'.xlsx'
+  link.download = className+'-'+params.classId+task+(params.type==='chapters'?'-章节得分率':'-知识点得分率')+'.xlsx'
   link.click()
   window.setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
