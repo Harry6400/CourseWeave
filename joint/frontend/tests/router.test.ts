@@ -63,7 +63,11 @@ describe('router definitions and guards', () => {
 
     localStorage.setItem('user', JSON.stringify({ userType: 'STUDENT' }))
     expect(await go('/register')).toBe('/student/home')
-    expect(await go('/teacher/workbench')).toBe('/student/home')
+    expect(await go('/teacher/workbench')).toBe('/login')
+    expect(router.currentRoute.value.query.next).toBe('teacher')
+    expect(await go('/teacher/assistant?tab=today')).toBe('/login')
+    expect(router.currentRoute.value.query).toMatchObject({ next: 'assistant', tab: 'today' })
+    expect(await go('/login')).toBe('/login')
     expect(await go('/student/home')).toBe('/student/home')
   })
 })

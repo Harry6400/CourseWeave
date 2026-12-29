@@ -10,6 +10,20 @@ const chart = ref<HTMLElement>()
 // Keep the visible knowledge columns when paging through the rest of the class.
 const offset = defineModel<number>('offset',{default:0})
 const length = ref(10)
+function axisName(name:string){
+  // 一个汉字约占两个拉丁字符的位置，完整保留标识符。
+  const width=(s:string)=>s.replace(/[^\x00-\xff]/g,'xx').length
+  const lines=['']
+  for(const word of name.match(/[a-zA-Z0-9_]+|./gu)??[]){
+    const i=lines.length-1
+    if(lines[i] && width(lines[i]+word)>12){
+      if(i===1){lines[i]=lines[i]!.trimEnd()+'…';break}
+      lines.push('')
+    }
+    lines[lines.length-1]+=word.length>12?word.slice(0,11)+'…':word
+  }
+  return lines.join('\n')
+}
 const visible = computed(()=>props.nodes.slice(offset.value,offset.value+length.value))
 const names = computed(()=>props.matrix.rows.map(row=>row.student.name+'  '+row.student.number))
 const height = computed(()=>Math.max(1,names.value.length)*34+74)
@@ -46,8 +60,7 @@ function redraw() {
       },
     },
     xAxis:{type:'category',position:'top',data:columns.map(n=>n.name),axisLine:{show:false},axisTick:{show:false},
-      axisLabel:{interval:0,margin:10,fontSize:12,lineHeight:16,color:'#33535e',formatter:(s:string)=>
-        s.length<=6?s:s.slice(0,6)+'\n'+(s.length>12?s.slice(6,11)+'…':s.slice(6))}},
+      axisLabel:{interval:0,margin:10,fontSize:12,lineHeight:16,color:'#33535e',formatter:axisName}},
     yAxis:{type:'category',inverse:true,data:names.value,axisLine:{show:false},axisTick:{show:false},
       axisLabel:{interval:0,margin:12,fontSize:12,width:154,overflow:'truncate',color:'#33535e'}},
     visualMap:{show:false,dimension:2,min:-1,max:100,inRange:{color:['#e9eef1','#14766c']}},

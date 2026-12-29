@@ -7,7 +7,7 @@ import ListToolbar from '../../components/shared/ListToolbar.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
 import { publishExam } from '../../api/examSessions'
 import { publicationId, examError } from '../../utils/examSession'
-import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { UploadFile } from 'element-plus'
@@ -53,7 +53,7 @@ const classes = computed(() => teaching.classes)
 const chapterNodes = computed(() => teaching.course?.catalogNodes ?? [])
 
 type TaskType = 'reading' | 'video' | 'checkin' | 'exam' | 'homework'
-type TaskStatus = 'draft' | 'published' | 'ending' | 'grading' | 'reviewed' | 'ended'
+import { taskStatus, type TaskStatus } from '../../components/teacher/taskProgress'
 type ResourceMode = 'center' | 'upload'
 type PaperMode = 'existing' | 'new'
 type SubmissionMode = 'file' | 'text'
@@ -162,7 +162,9 @@ const resourceCenterOptions = ref<TaskResourceOption[]>([])
 const paperOptions = ref<PaperOption[]>([])
 
 const tasks = ref<TaskItem[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const loadError = ref(false)
+let loadVersion = 0
 const paperLoading = ref(false)
 const taskUploadFile = ref<File | null>(null)
 
@@ -210,22 +212,6 @@ const formatDateTime = (value?: string | null) => {
   const time = rawTime.split('.')[0]
   return date && time ? `${date} ${normalizeClock(time)}` : value
 }
-const parseTaskTime = (value?: string | null) => {
-  if (!value) return Number.NaN
-  return new Date(value.replace(' ', 'T')).getTime()
-}
-const deriveTaskStatus = (status: string, startAt?: string | null, deadlineAt?: string | null): TaskStatus => {
-  if (status === 'DRAFT') return 'draft'
-  if (status === 'GRADED') return 'ended'
-  if (status === 'READY_TO_PUBLISH') return 'reviewed'
-
-  const now = Date.now()
-  const start = parseTaskTime(startAt)
-  const deadline = parseTaskTime(deadlineAt)
-  if (Number.isFinite(start) && now < start) return 'draft'
-  if (Number.isFinite(deadline) && now > deadline) return 'grading'
-  return 'published'
-}
 const toApiDateTime = (date: string, time: string) => {
   if (!date || !time) return undefined
   return `${date}T${normalizeClock(time)}`
@@ -272,7 +258,10 @@ async function loadPaperOptions() {
 
 // 从后端加载任务
 async function loadTasks() {
+  const version = ++loadVersion
   loading.value = true
+  loadError.value = false
+  selectedTasks.value = []
   try {
     await Promise.allSettled([loadPaperOptions(), loadResourceOptions(), loadKnowledge()])
 
@@ -281,13 +270,14 @@ async function loadTasks() {
     const visible = new Set(scopedClasses.value.map(cls => cls.id))
     const taskItems = res.data.records.filter(task => visible.has(task.classId)).map(mapApiTaskToItem)
     const stats = await Promise.all(taskItems.map(loadTaskProgressStats))
+    if (version !== loadVersion) return
     tasks.value = taskItems.map((task, index) => normalizeTaskReviewStatus({ ...task, ...stats[index] }))
   } catch {
+    if (version !== loadVersion) return
+    loadError.value = true
     tasks.value = []
-    paperOptions.value = []
-    resourceCenterOptions.value = []
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -339,17 +329,9 @@ const loadTaskProgressStats = async (task: TaskItem) => {
   }
 }
 
-const normalizeTaskReviewStatus = (task: TaskItem): TaskItem => {
-  if (task.gradePublished) return { ...task, status: 'ended' }
-  if (task.statsUnavailable || !manualReviewTypes.includes(task.type)) return task
-  if (task.type === 'exam' && task.completed) {
-    if (task.pendingReview) return { ...task, status: 'grading' }
-    if (task.total > 0 && task.completed >= task.total) return { ...task, status: 'reviewed' }
-  }
-  if (task.status === 'reviewed' || task.status === 'ended') return task
-  if (task.status !== 'grading') return task
-  return task.pendingReview > 0 ? task : { ...task, status: 'reviewed' }
-}
+const normalizeTaskReviewStatus = (task: TaskItem): TaskItem => ({
+  ...task, status: taskStatus(task.statusCode ?? '', task.startTime, task.deadline, task),
+})
 
 // 将 API 任务转换为显示格式
 function mapApiTaskToItem(task: LearningTask): TaskItem {
@@ -378,7 +360,7 @@ function mapApiTaskToItem(task: LearningTask): TaskItem {
     submitMethod: task.submitMethod || '',
     allowLateSubmit: !!task.allowLateSubmit,
     related: paperOptions.value.find((paper) => paper.id === task.paperId)?.title || linkedResources.map((resource) => resource.title).join('、'),
-    status: deriveTaskStatus(task.status, task.startAt, task.deadlineAt),
+    status: taskStatus(task.status, task.startAt, task.deadlineAt),
     total: 0,
     completed: 0,
     pendingReview: 0,
@@ -397,13 +379,14 @@ function mapApiTaskToItem(task: LearningTask): TaskItem {
 }
 
 onMounted(() => {
-  void loadTasks().then(() => {
-    selectedType.value ??= taskTypes.find(type => groupedTasks.value[type].length) ?? 'homework'
-    return openInitialTaskAction()
-  })
+  void loadInitialTasks()
 })
+async function loadInitialTasks() {
+  await loadTasks()
+  if (!loading.value && !loadError.value) await openInitialTaskAction()
+}
 const searchKeyword = ref('')
-const selectedType = ref<TaskType | '全部'>()
+const selectedType = ref<TaskType | '全部'>('全部')
 const selectedStatus = ref<TaskStatus | '全部'>('全部')
 const currentPage = ref(1)
 const pageSize = ref(10)
@@ -595,7 +578,6 @@ const resetTypeFields = () => {
       : taskForm.type === 'homework'
         ? 100
         : 10
-  taskForm.title = getDefaultTitle()
 }
 
 const resetForm = () => {
@@ -679,6 +661,11 @@ watch(selectedPaperTotalScore, (score) => {
 })
 
 const getCompletionRate = (task: TaskItem) => task.total > 0 ? Math.round((task.completed / task.total) * 100) : 0
+const canPublish = (row: TaskItem) => !row.statsUnavailable && !row.gradePublished && !row.pendingReview &&
+  (row.status === 'reviewed' || row.status === 'grading')
+function confirmRemove(row:TaskItem) {
+  confirmDanger(`确认删除任务“${row.title}”吗？删除后无法恢复。`, () => deleteTask(row), '删除任务')
+}
 const getStatusMeta = (status: TaskStatus) => statusMeta[status]
 const getTaskKnowledgeIds = () => [...taskForm.knowledgeNodeIds]
 
@@ -706,8 +693,8 @@ const pagedTasks = computed(() => {
 })
 
 const taskFilters = computed(() => [
-  ...taskTypes.map(id => ({ id, label: typeLabels[id], count: groupedTasks.value[id].length })),
   { id: '全部' as const, label: '全部', count: allTasks.value.length },
+  ...taskTypes.map(id => ({ id, label: typeLabels[id], count: groupedTasks.value[id].length })),
 ])
 const overview = computed(() => ({
   ongoing: filteredTasks.value.filter(task => task.status === 'published' || task.status === 'ending').length,
@@ -828,7 +815,7 @@ const openPublishDialog = () => {
     taskForm.classIds=[]
     showTeacherToast?.('链接中的教学班不可用，请重新选择目标班级')
   }
-  if (!route.query.action && selectedType.value && selectedType.value !== '全部') taskForm.type = selectedType.value
+  if (!route.query.action) taskForm.type = selectedType.value === '全部' ? 'homework' : selectedType.value
   publishDialogVisible.value = true
 }
 
@@ -961,11 +948,9 @@ const resolveTaskResourceIds = async (classId: number, uploaderId: number) => {
   return taskForm.resourceIds.map(Number).filter(Number.isFinite)
 }
 
-const smallTasks = ref(window.innerWidth < 850)
-const resizeTasks = () => { smallTasks.value = window.innerWidth < 850 }
-onMounted(() => window.addEventListener('resize', resizeTasks))
-onUnmounted(() => window.removeEventListener('resize', resizeTasks))
 
+const effectiveTitle = computed(() => taskForm.title.trim() ||
+  (taskForm.type === 'exam' && selectedPaper.value?.title) || getDefaultTitle())
 const validateTaskForm = () => {
   if (!validKnowledge(taskForm.knowledgeNodeIds).length) {
     showTeacherToast?.('请至少关联一个已确认的知识点')
@@ -1024,7 +1009,7 @@ const publishTask = async () => {
   const userId = userStore.state.user?.id
   if (!userId || savingTask.value || !validateTaskForm()) return
   const scope=pendingClasses.value.join('、')
-  const summary=[taskForm.title.trim()||getDefaultTitle(),scope, '截止 '+(getTaskDeadlineAt()?.replace('T',' ')||'未设置'),
+  const summary=[effectiveTitle.value,scope, '截止 '+(getTaskDeadlineAt()?.replace('T',' ')||'未设置'),
     taskForm.scoreEnabled?'计入 '+taskForm.scoreComponent+' · 满分 '+getTaskTotalScore():'不计入总评',
     taskForm.type==='homework'?selectedMethod()+(allowLateHomework.value?' · 允许迟交':' · 截止后不可提交'):''].filter(Boolean).join('\n')
   if(!await ElMessageBox.confirm(summary,'确认发布到 '+pendingClasses.value.length+' 个班？',{
@@ -1045,7 +1030,7 @@ const publishTask = async () => {
     if (taskForm.type === 'exam' && selectedPaper.value) {
       await publishExam(selectedPaper.value.id, {
         requestId: examRequestId || (examRequestId = publicationId()), revision: selectedPaper.value.revision,
-        taskTitle: taskForm.title || selectedPaper.value.title, description:taskForm.description,
+        taskTitle: effectiveTitle.value, description:taskForm.description,
         durationMinutes: Number(taskForm.examLimitMinutes), counted: taskForm.scoreEnabled,
         scoreComponent: taskForm.scoreComponent, catalogNodeId: selectedCatalogNodeId.value,
         knowledgeNodeIds: manualKnowledge.value ? getTaskKnowledgeIds() : undefined,
@@ -1065,7 +1050,7 @@ const publishTask = async () => {
         classId,
         catalogNodeId: selectedCatalogNodeId.value,
         creatorId: userId,
-        taskTitle: taskForm.title || getDefaultTitle(),
+        taskTitle: effectiveTitle.value,
         taskType: typeMap[taskForm.type] || 'HOMEWORK',
         description: buildTaskDescription(),
         resourceIds,
@@ -1113,7 +1098,7 @@ const saveTaskEdit = async () => {
     await apiUpdateTask(current.id, {
       gradingRubric: taskForm.type==='homework'?gradingRubric.value:undefined,
       catalogNodeId: selectedCatalogNodeId.value,
-      taskTitle: taskForm.title || getDefaultTitle(),
+      taskTitle: effectiveTitle.value,
       taskType: typeMap[taskForm.type],
       description: buildTaskDescription(),
       resourceIds: await resolveTaskResourceIds(current.classId, userId),
@@ -1179,6 +1164,14 @@ const batchDeleteTasks = async () => {
 
 <template>
   <div class="sc-page list-page task-page">
+    <section v-if="loading || loadError" class="sc-panel" :aria-busy="loading">
+      <h1 class="page-title">任务中心</h1>
+      <el-skeleton v-if="loading" :rows="7" animated aria-label="正在加载任务" />
+      <el-result v-else icon="warning" title="任务加载失败" sub-title="无法获取当前教学范围的任务，请重试。" role="alert">
+        <template #extra><el-button type="primary" @click="loadInitialTasks">重新加载</el-button></template>
+      </el-result>
+    </section>
+    <template v-else>
     <ListOverview compact title="任务中心" inline :stats="[
       { label: '即将截止', value: overview.ending, icon: Timer, tone: 'warning' },
       { label: '进行中', value: overview.ongoing, icon: Clock, tone: 'primary' },
@@ -1195,7 +1188,7 @@ const batchDeleteTasks = async () => {
     <section class="sc-panel list-stack list-records">
       <RecordToolbar label="筛选任务" :active="selectedKnowledge.length + (selectedStatus === '全部' ? 0 : 1)">
         <el-button type="primary" :icon="Plus" @click="openPublishDialog">发布任务</el-button>
-        <el-button v-if="selectedTasks.length" plain :icon="Promotion" @click="gradeTargets=selectedTasks.map(row=>row.id)">批量发布成绩</el-button>
+        <el-button v-if="selectedTasks.length" plain :icon="Promotion" :disabled="!selectedTasks.every(canPublish)" @click="gradeTargets=selectedTasks.map(row=>row.id)">批量发布成绩</el-button>
         <el-button v-if="selectedTasks.length" plain type="danger" :icon="Delete" @click="confirmDanger(
           `确认删除选中的 ${selectedTasks.length} 项任务吗？删除后无法恢复。`,
           batchDeleteTasks,
@@ -1209,7 +1202,7 @@ const batchDeleteTasks = async () => {
             <el-option v-for="option in statusOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
           <div class="filter-actions">
-            <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+            <el-button :icon="Search" @click="handleSearch">搜索</el-button>
             <el-button :icon="Refresh" @click="handleReset">重置</el-button>
           </div>
         </template>
@@ -1228,10 +1221,12 @@ const batchDeleteTasks = async () => {
         <el-table-column type="selection" width="40" align="center" />
         <el-table-column label="任务名称" min-width="134">
           <template #default="{ row }">
-            <div class="task-title-cell">
+            <div class="task-title-cell" :class="{condensed:tableWidth < 720}">
               <strong>{{ row.title }}</strong>
-              <span v-if="!teaching.classId && tableWidth < 960" :title="row.className">{{ row.className }}</span>
-              <span v-if="selectedType === '全部'">{{ typeLabel(row.type) }}</span>
+              <span v-if="!teaching.classId && tableWidth < 960" :title="row.className">{{row.className.replace(/^Python\s*数据分析\s*·\s*/, '')}}</span>
+              <span v-if="tableWidth < 720">{{ getStatusMeta(row.status).label }} · {{ row.statsUnavailable ? '统计暂不可用' : '已交 ' + row.completed + '/' + row.total }}</span>
+              <span v-else-if="selectedType === '全部'">{{ typeLabel(row.type) }}</span>
+              <span v-if="tableWidth < 720" :title="row.deadline">{{typeLabel(row.type)}} · {{row.deadline ? row.deadline.slice(5,16)+' 截止' : '无截止时间'}}</span>
               <span v-if="row.related && row.related !== row.title" :title="row.related">{{ row.related }}</span>
               <el-popover v-if="associatedKnowledge(row).length" trigger="click" width="245" :content="knowledgeNames(associatedKnowledge(row)).join('、')">
                 <template #reference><el-button link type="primary">{{ associatedKnowledge(row).length }} 个知识点</el-button></template>
@@ -1240,6 +1235,7 @@ const batchDeleteTasks = async () => {
           </template>
         </el-table-column>
         <el-table-column v-if="!teaching.classId && tableWidth >= 960" prop="className" label="教学班 · 学期" min-width="142" show-overflow-tooltip />
+        <template v-if="tableWidth >= 720">
         <el-table-column label="起止时间" width="170">
           <template #default="{ row }">
             <div class="task-time">{{ row.startTime || '待设置' }}</div>
@@ -1261,24 +1257,32 @@ const batchDeleteTasks = async () => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="226" align="center" :fixed="smallTasks ? false : 'right'">
+        </template>
+        <el-table-column label="操作" :width="tableWidth < 720 ? 88 : 226" align="center" fixed="right">
           <template #default="{ row }">
-            <div class="table-actions">
+            <div v-if="tableWidth < 720" class="mobile-actions">
+              <el-button link type="primary" @click="viewTask(row)">查看提交</el-button>
+              <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+              <el-dropdown trigger="click" v-if="canPublish(row) || row.type !== 'exam'">
+                <el-button link aria-label="更多任务操作">更多</el-button>
+                <template #dropdown><el-dropdown-menu>
+                  <el-dropdown-item v-if="canPublish(row)" @click="gradeTargets=[row.id]">发布成绩</el-dropdown-item>
+                  <el-dropdown-item v-if="row.type !== 'exam'" @click="confirmRemove(row)">删除任务</el-dropdown-item>
+                </el-dropdown-menu></template>
+              </el-dropdown>
+            </div>
+            <div v-else class="table-actions">
               <el-button link type="primary" size="small" @click="viewTask(row)">查看</el-button>
               <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button
-                v-if="row.status !== 'draft' && !row.gradePublished"
+                v-if="canPublish(row)"
                 link type="primary" size="small" :icon="Promotion" @click="gradeTargets = [row.id]"
               >
                 发布成绩
               </el-button>
               <el-button v-else-if="row.gradePublished" link type="primary" size="small" :icon="Promotion" disabled>已发布</el-button>
-              <el-button v-else link type="primary" size="small" :icon="Promotion" disabled title="完成批改后可发布">发布成绩</el-button>
-              <el-button v-if="row.type !== 'exam'" link type="danger" size="small" @click="confirmDanger(
-                `确认删除任务“${row.title}”吗？删除后无法恢复。`,
-                () => deleteTask(row),
-                '删除任务',
-              )">删除</el-button>
+              <el-button v-else link type="primary" size="small" :icon="Promotion" disabled :title="row.statsUnavailable ? '统计暂不可用，请刷新' : '任务结束并完成批改后可发布'">发布成绩</el-button>
+              <el-button v-if="row.type !== 'exam'" link type="danger" size="small" @click="confirmRemove(row)">删除</el-button>
             </div>
           </template>
         </el-table-column>
@@ -1291,7 +1295,7 @@ const batchDeleteTasks = async () => {
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
             :pager-count="5"
-            :layout="filteredTasks.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
+            :layout="tableWidth < 470 ? 'sizes, prev, next' : filteredTasks.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
             :total="filteredTasks.length"
             :page-sizes="[5, 10, 20, 50]"
           />
@@ -1299,6 +1303,7 @@ const batchDeleteTasks = async () => {
       </div>
     </section>
 
+    </template>
     <el-dialog v-model="publishDialogVisible" :title="composeDialogTitle" :width="isTaskReadOnly?'700px':'820px'" class="editor-dialog task-compose-dialog" :class="{ 'multi-view-editor': !isTaskReadOnly }" :close-on-click-modal="isTaskReadOnly" :close-on-press-escape="!savingTask" :show-close="!savingTask">
       <article class="task-summary" v-if="isTaskReadOnly && activeTask">
         <div class="summary-top"><span>{{typeLabel(activeTask.type)}} · #{{activeTask.id}}</span><el-tag>{{statusMeta[activeTask.status].label}}</el-tag></div>
@@ -1324,7 +1329,7 @@ const batchDeleteTasks = async () => {
         <SegmentedControl label="任务类型" variant="panel" :options="composeTypes" v-model="taskForm.type" />
         <div class="editor-grid">
           <el-form-item label="任务名称" class="editor-wide">
-            <el-input v-model="taskForm.title" placeholder="请输入任务名称" />
+            <el-input v-model="taskForm.title" :placeholder="'默认使用' + (taskForm.type === 'exam' && selectedPaper?.title || getDefaultTitle())" />
           </el-form-item>
           <el-form-item label="开始时间">
             <el-date-picker popper-class="editor-calendar" v-model="taskStartDateTime" type="datetime" format="YYYY-MM-DD HH:mm:ss"
@@ -1483,12 +1488,17 @@ const batchDeleteTasks = async () => {
 </template>
 
 <style scoped>
+.mobile-actions { display:grid; justify-items:center; gap:4px }
+.mobile-actions .el-button { margin:0; font-size:13px; padding:4px 0 }
 .task-title-cell {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 
+.task-title-cell.condensed{gap:2px;line-height:1.5}
+.task-title-cell.condensed strong{font-size:14px;overflow-wrap:anywhere}
+.task-title-cell.condensed span{white-space:normal;font-size:12px}
 .task-title-cell .el-button { align-self: flex-start }
 .task-title-cell strong {
   color: #20363e;

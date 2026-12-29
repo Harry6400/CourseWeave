@@ -69,11 +69,10 @@ const groups = computed(() => {
 })
 const all = computed(() => [...groups.value.values()].flat())
 const typeOptions = computed(() => [
-  ...Array.from(groups.value, ([id, rows]) => ({ id, label: typeLabels[id], count: rows.length })),
   { id: 'all' as const, label: '全部', count: all.value.length },
+  ...Array.from(groups.value, ([id, rows]) => ({ id, label: typeLabels[id], count: rows.length })),
 ])
-const current = computed(() => type.value ?? (query.value.trim() || nodes.value.length
-  ? 'all' : typeKeys.find(key => groups.value.get(key)?.length) ?? 'all'))
+const current = computed(() => type.value ?? 'all')
 const filtered = computed(() => {
   if (reviewing.value) return selected.value
   return current.value === 'all' ? all.value : groups.value.get(current.value)!
@@ -86,6 +85,7 @@ function choose(key: Kind | 'all') {
 const slice = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
 const table = useListTable(page, size, filtered)
 const tableWidth = useTableWidth(table)
+const condensed = computed(() => tableWidth.value < (props.compose ? 530 : 750))
 const mergeChapter = computed(() => !props.compose && tableWidth.value < 890)
 function reset() {
   chapter.value = undefined
@@ -159,17 +159,19 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
         <template v-else>{{ questions.length ? '没有符合条件的题目' : '题库暂无题目' }}</template>
       </template>
       <el-table-column type="selection" width="38" reserve-selection />
-      <el-table-column label="题干" :min-width="compose ? 165 : 215">
+      <el-table-column label="题干" :min-width="condensed ? 105 : compose ? 135 : 215">
         <template #default="{row}">
           <button class="stem-link" :title="(row.bankCode || '个人题库') + ' · #' + row.id" :data-question-id="row.id" @click="active = row">
             <span v-if="row.status === 'DISABLED'" class="muted">已停用</span>{{ stemText(row.stem) }}
           </button>
+          <span v-if="condensed" class="sc-secondary">{{typeName(displayType(row))}} · {{difficultyName(row.difficulty)}} · {{row.score}} 分</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="reviewing || current === 'all'" label="题型" width="74">
+      <template v-if="!condensed">
+      <el-table-column v-if="reviewing || current === 'all'" label="题型" :width="compose ? 64 : 74">
         <template #default="{row}">{{ typeName(displayType(row)) }}</template>
       </el-table-column>
-      <el-table-column label="难度" width="62" align="center">
+      <el-table-column label="难度" :width="compose ? 54 : 62" align="center">
         <template #default="{row}">{{ difficultyName(row.difficulty) }}</template>
       </el-table-column>
       <el-table-column v-if="!compose && !mergeChapter" label="章节" min-width="112" show-overflow-tooltip>
@@ -181,12 +183,13 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
           <span v-if="!validKnowledge(row.knowledgeNodeIds || []).length" class="muted">待补充知识点</span>
           <span :title="names(row)" class="tag-names">{{ names(row) }}</span></template>
       </el-table-column>
-      <el-table-column prop="score" label="建议分" align="center" width="74" />
-      <el-table-column fixed="right" label="操作" :width="compose ? 82 : 146" align="center">
+      <el-table-column prop="score" :label="compose ? '分值' : '建议分'" align="center" :width="compose ? 54 : 74" />
+      </template>
+      <el-table-column fixed="right" label="操作" :width="compose ? 82 : condensed ? 92 : 146" align="center">
         <template #default="{row}">
           <el-button v-if="compose && row.id" size="small" plain type="primary" :disabled="isPicked(row)" @click="emit('picked', row)">{{ isPicked(row) ? '已加入' : '加入' }}</el-button>
           <template v-else-if="!compose && row.id">
-            <el-button link type="primary" @click="active = row">预览</el-button>
+            <el-button v-if="!condensed" link type="primary" @click="active = row">预览</el-button>
             <el-button v-if="!row.bankCode" link type="primary" @click="emit('edit', row)">编辑</el-button>
             <el-button v-else link type="primary" @click="emit('copy', row)">复制</el-button>
             <el-dropdown v-if="!row.bankCode" trigger="click">
@@ -203,7 +206,7 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
       </el-table-column>
     </el-table>
     <el-pagination v-model:current-page="page" v-model:page-size="size" :page-sizes="[10,20,50]" :pager-count="5"
-      :total="filtered.length" layout="total, sizes, prev, pager, next" />
+      :total="filtered.length" :layout="tableWidth < 480 ? 'total, sizes, prev, next' : 'total, sizes, prev, pager, next'" />
     <el-dialog append-to-body v-if="active" :model-value="true" title="题目详情" class="editor-dialog" width="790px" align-center style="margin-block:auto" @close="active = undefined">
       <div class="meta-line">{{ typeName(displayType(active)) }}　{{ difficultyName(active.difficulty) }}　{{ chapterTitle(active.catalogNodeId) }}</div>
       <QuestionRead :question="active" :points="active.score" answers tags />
@@ -258,6 +261,13 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
   .filters .sc-tools { grid-area:auto; }
 }
 .all-count { display:none }
+@media (max-height:800px) {
+  .compact .filters:not(.expanded) .scope-choice, .compact .advanced-count { display:none }
+  .compact .all-count { display:inline }
+  .compact .filters:not(.expanded) { grid-template-columns:minmax(0,1fr) auto; gap:6px }
+  .compact .filters:not(.expanded) > :first-child, .compact .filters:not(.expanded) .sc-tools { grid-area:auto }
+  .compact :deep(td.el-table__cell) { padding-block:5px }
+}
 @media (max-height:600px), (max-width:760px) {
   .filters:not(.expanded) .scope-choice, .advanced-count { display:none }
   .all-count { display:inline }
@@ -268,6 +278,8 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
   .question-list .bank-table { flex-basis:185px }
 }
 @media (max-height:600px) and (min-width:761px) {
+  .question-list .stem-link,.question-list .tag-names { -webkit-line-clamp:1 }
+  .question-list :deep(td.el-table__cell){padding-block:3px}
   .compact .type-row { display:flex; flex-direction:row-reverse; align-items:center; gap:12px }
   .compact .question-groups { flex:1; min-width:0 }
   .question-list .bank-table { flex-basis:108px }

@@ -86,6 +86,7 @@ function initial(){
   filter.sort=q.sort==='asc'||q.sort==='desc'?q.sort:undefined
   const requested=String(q.tab)
   tab.value=Object.hasOwn(tabs,requested)?requested as Tab:'student'
+  if(tab.value==='analysis')filter.keyword=undefined
   if (num('studentId')) studentId.value=num('studentId')!
   draft.value={...filter}
   current.value=filter
@@ -141,11 +142,21 @@ function reset(){
   expanded.value=false
   apply({page:1,pageSize:current.value.pageSize})
 }
+function publicationHint(t: BookTask) {
+  if (t.published) return '成绩已发布'
+  if (t.pending) return '还有 ' + t.pending + ' 份待批改'
+  if (t.startAt && Date.parse(t.startAt.replace(' ','T')) > Date.now()) return '任务尚未开始'
+  if (t.submitted < t.expected && (!t.deadlineAt || Date.parse(t.deadlineAt.replace(' ','T')) > Date.now())) return '仍有学生未提交，请等待截止'
+  return ''
+}
+const hasFinal=computed(()=>book.value?.students.some(s=>s.finalScore!=null))
+const scoreText=(n?:number|null)=>n==null?'—':n.toFixed(2)
 function switchTab(name:Tab){
   if(tab.value===name)return
   expanded.value=false
   tab.value=name
   const old=current.value
+  if (name==='analysis' && old.keyword) {apply({...old,keyword:undefined,page:1});return}
   if (name==='analysis' || name==='student') {draft.value={...old};syncUrl();return}
   if (name==='mastery') {syncUrl();return}
   if(old.taskId||old.status||old.keyword||old.minScore!=null||old.maxScore!=null||old.taskType||old.sort||old.page!==1) reset()
@@ -195,7 +206,7 @@ const secondaryCount = computed(() => [
 const narrow = computed(() => panelWidth.value < 660)
 const foldTask = computed(() => panelWidth.value < 1020)
 const concise = computed(() => panelWidth.value < 1175)
-const foldWeights = computed(() => concise.value && panelWidth.value < 460 + 112*(book.value?.weights.length || 0))
+const foldWeights = computed(() => concise.value && panelWidth.value < 362 + (hasFinal.value ? 102 : 0) + 112*(book.value?.weights.length || 0))
 const compact = computed(() => panelWidth.value < 1300)
 const pinColumns = computed(() => panelWidth.value >= 810)
 watch(panel, (element, _, cleanup) => {
@@ -216,10 +227,10 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
   <div class="sc-page grades list-page">
     <ListOverview v-if="classId && !error && book && stats" title="成绩分析" analytics class="totals" :stats="[
       { label:'有效成绩 / 班级人数', value:stats.count, unit:'/ ' + stats.size + ' 人', icon:User, tone:'blue' },
-      { label:task ? '任务平均分' : '阶段平均分', value:fmt(stats.average), icon:DataLine, tone:'primary' },
+      { label:task ? '任务平均分' : '阶段平均分', value:scoreText(stats.average), icon:DataLine, tone:'primary' },
       { label:'及格率', value:pct(stats.passRate), icon:CircleCheck, tone:'success' },
       { label:'优秀率', value:pct(stats.excellentRate), icon:Medal, tone:'warning' },
-      { label:'待批改 / 待发布', value:stats.pending, unit:'/ ' + stats.ready + ' 份', icon:EditPen, tone:'warning' },
+      { label:'待批改', value:stats.pending, second:{label:'待发布',value:stats.ready}, icon:EditPen, tone:'warning' },
     ]" />
     <WorkspaceHeading v-else title="成绩分析" />
     <section v-if="!classId" class="sc-panel list-stack">
@@ -254,8 +265,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
           </div>
         </el-popover>
         <el-button v-if="book && canExport" :icon="Download" :loading="downloading" :disabled="!!error || pending" @click="download">{{ task?'导出任务成绩':'导出成绩' }}</el-button>
-        <el-button v-if="book && tab==='tasks' && task && !task.published" type="primary" :icon="Promotion" @click="targets=[task.taskId]">发布成绩</el-button>
-        <el-button v-else-if="book && tab==='student'" type="primary" @click="switchTab('tasks')">管理任务成绩</el-button>
+        <el-button v-if="book && tab==='tasks' && task && !task.published" type="primary" :icon="Promotion" :disabled="!!publicationHint(task)" :title="publicationHint(task)" @click="targets=[task.taskId]">发布成绩</el-button>
       </div>
       </div>
       <section ref="panel" class="sc-panel grid-panel list-stack">
@@ -275,13 +285,13 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
           </div>
           <form class="filters" @submit.prevent="search">
             <div class="primary-fields">
-              <el-input v-if="tab!=='tasks' || task" v-model="draft.keyword" clearable placeholder="姓名或学号" aria-label="姓名或学号" :prefix-icon="Search" @clear="search"/>
+              <el-input v-if="tab==='student' || (tab==='tasks' && task)" v-model="draft.keyword" clearable placeholder="姓名或学号" aria-label="姓名或学号" :prefix-icon="Search" @clear="search"/>
               <el-select v-model="draft.taskId" filterable clearable placeholder="教学任务" aria-label="教学任务" class="task-choice">
                 <el-option v-for="item in tasks" :key="item.taskId" :label="item.taskTitle" :value="item.taskId">{{item.taskTitle}} · #{{item.taskId}}</el-option>
               </el-select>
               <div class="sc-tools">
                 <el-button :icon="Filter" :aria-expanded="expanded" @click="expanded=!expanded">{{expanded?'收起筛选':'更多筛选'}}{{secondaryCount?' ('+secondaryCount+')':''}}</el-button>
-                <el-button type="primary" native-type="submit" :disabled="!rangeValid">查询</el-button>
+                <el-button native-type="submit" :disabled="!rangeValid">查询</el-button>
                 <el-button :icon="Refresh" @click="reset">重置</el-button>
               </div>
             </div>
@@ -309,7 +319,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-button plain type="primary" :disabled="!selected.length" @click="targets=selected.map(t=>t.taskId)">批量发布成绩{{selected.length?'（'+selected.length+'）':''}}</el-button>
             </div>
             <el-table ref="listTable" class="list-table task-results" height="100%" scrollbar-always-on :data="taskRows.slice((taskPage-1)*10,taskPage*10)" row-key="taskId" empty-text="暂无符合条件的教学任务" @selection-change="selected=$event">
-              <el-table-column type="selection" width="42" :selectable="(r:BookTask)=>!r.published" />
+              <el-table-column type="selection" width="42" :selectable="(r:BookTask)=>!publicationHint(r)" />
               <el-table-column v-if="narrow" label="任务与成绩" min-width="160">
                 <template #default="{row}">
                   <button class="text-button" type="button" @click="showTask(row.taskId)">{{row.taskTitle}}</button>
@@ -317,12 +327,12 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                   <span class="sc-secondary">截止 {{dateTime(row.deadlineAt)}}</span>
                   <div class="mobile-counts">
                     <span>已交 {{row.submitted}} / {{row.expected}}</span><span>待批 {{row.pending}} · 已批 {{row.graded}}</span>
-                    <span>均分 {{fmt(row.average)}}</span><span>高 {{fmt(row.highest)}} · 低 {{fmt(row.lowest)}}</span>
+                    <span>均分 {{scoreText(row.average)}}</span><span>高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
                   </div>
                   <span class="sc-secondary">{{row.published?'已发布':'未发布'}} · {{row.released}} 人</span>
                   <el-button link type="primary" @click="showTask(row.taskId)">详情</el-button>
                   <el-button link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
-                  <el-button v-if="!row.published" link type="primary" @click="targets=[row.taskId]">发布成绩</el-button>
+                  <el-button v-if="!row.published" link type="primary" :title="publicationHint(row)" :disabled="!!publicationHint(row)" @click="targets=[row.taskId]">发布成绩</el-button>
                 </template>
               </el-table-column>
               <template v-else>
@@ -337,7 +347,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                 <el-table-column label="已交/应交" width="92" align="right"><template #default="{row}">{{row.submitted}} / {{row.expected}}</template></el-table-column>
                 <el-table-column label="待批/已批" width="92" align="right"><template #default="{row}">{{row.pending}} / {{row.graded}}</template></el-table-column>
                 <el-table-column label="均分" width="126" align="right"><template #default="{row}">
-                  {{fmt(row.average)}}<span class="sc-secondary extremes">高 {{fmt(row.highest)}} · 低 {{fmt(row.lowest)}}</span>
+                  {{scoreText(row.average)}}<span class="sc-secondary extremes">高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
                 </template></el-table-column>
                 <el-table-column label="成绩发布" width="84" align="right"><template #default="{row}">
                   {{row.released}} 人<span class="sc-secondary">{{row.published?'已发布':'未发布'}}</span>
@@ -349,8 +359,8 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-table-column label="待批改" prop="pending" align="right" width="78"/>
               <el-table-column label="已批改" prop="graded" align="right" width="78"/>
               <el-table-column label="已发布" prop="released" align="right" width="78"/>
-              <el-table-column label="平均分" width="80" align="right"><template #default="{row}">{{fmt(row.average)}}</template></el-table-column>
-              <el-table-column label="最高 / 最低" width="134" align="right"><template #default="{row}">{{fmt(row.highest)}} / {{fmt(row.lowest)}}</template></el-table-column>
+              <el-table-column label="平均分" width="80" align="right"><template #default="{row}">{{scoreText(row.average)}}</template></el-table-column>
+              <el-table-column label="最高 / 最低" width="134" align="right"><template #default="{row}">{{scoreText(row.highest)}} / {{scoreText(row.lowest)}}</template></el-table-column>
               <el-table-column label="发布状态" width="98"><template #default="{row}">{{row.published?'已发布':'未发布'}}</template></el-table-column>
               <el-table-column label="截止时间" width="152"><template #default="{row}">{{dateTime(row.deadlineAt)}}</template></el-table-column>
               </template>
@@ -359,7 +369,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                   <div class="table-actions">
                     <el-button link type="primary" @click="showTask(row.taskId)">详情</el-button>
                     <el-button link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
-                    <el-button v-if="!row.published" link type="primary" @click="targets=[row.taskId]">发布成绩</el-button>
+                    <el-button v-if="!row.published" link type="primary" :title="publicationHint(row)" :disabled="!!publicationHint(row)" @click="targets=[row.taskId]">发布成绩</el-button>
                   </div>
                 </template>
               </el-table-column>
@@ -375,7 +385,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                   <button type="button" class="text-button" @click="studentId=row.studentId">{{row.name}}</button>
                   <span class="sc-secondary">{{row.studentNo}}</span>
                   <template v-if="!task && foldWeights">
-                    <span v-for="(w,i) in book.weights" :key="w.label" class="sc-secondary">{{w.label}} {{w.value}}% · {{fmt(row.components[i]?.percent)}}</span>
+                    <span v-for="(w,i) in book.weights" :key="w.label" class="sc-secondary">{{w.label}} {{w.value}}% · {{scoreText(row.components[i]?.percent)}}</span>
                   </template>
                 </template>
               </el-table-column>
@@ -388,11 +398,11 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <template v-if="task">
                 <el-table-column prop="metric" label="百分制" sortable="custom" align="right" :width="foldTask?128:112">
                   <template #default="{row}">
-                    <b>{{fmt(row.record?.percent)}}</b>
-                    <span v-if="foldTask" class="sc-secondary">{{fmt(row.record?.score)}} / {{task.totalScore}} 分</span>
+                    <b>{{scoreText(row.record?.percent)}}</b>
+                    <span v-if="foldTask" class="sc-secondary">{{scoreText(row.record?.score)}} / {{task.totalScore}} 分</span>
                   </template>
                 </el-table-column>
-                <el-table-column v-if="!foldTask" label="得分 / 满分" align="right" width="130"><template #default="{row}">{{fmt(row.record?.score)}} / {{task.totalScore}}</template></el-table-column>
+                <el-table-column v-if="!foldTask" label="得分 / 满分" align="right" width="130"><template #default="{row}">{{scoreText(row.record?.score)}} / {{task.totalScore}}</template></el-table-column>
                 <el-table-column :label="foldTask?'成绩状态 / 提交时间':'提交时间'" width="154">
                   <template #default="{row}">
                     <template v-if="foldTask">{{states[row.record?.status as GradeRecord['status']] || '—'}}</template>
@@ -405,24 +415,24 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <template v-else>
                 <template v-if="!foldWeights">
                 <el-table-column v-for="(w,i) in book.weights" :key="w.label" :label="w.label+' · '+w.value+'%'" :min-width="concise?112:120" align="right" show-overflow-tooltip>
-                  <template #default="{row}">{{fmt(row.components[i]?.percent)}}</template>
+                  <template #default="{row}">{{scoreText(row.components[i]?.percent)}}</template>
                 </el-table-column>
                 </template>
                 <el-table-column prop="metric" label="阶段成绩" sortable="custom" align="right" :min-width="concise?126:124">
-                  <template #default="{row}"><b :class="{invalid:row.stageScore!=null && row.stageScore<60}">{{fmt(row.stageScore)}}</b>
+                  <template #default="{row}"><b :class="{invalid:row.stageScore!=null && row.stageScore<60}">{{scoreText(row.stageScore)}}</b>
                     <span v-if="concise" class="sc-secondary">完成权重 {{pct(row.completedWeight)}}</span>
                     <template v-if="narrow">
-                      <span class="sc-secondary">最终 {{fmt(row.finalScore)}}</span>
+                      <span v-if="hasFinal" class="sc-secondary">最终 {{scoreText(row.finalScore)}}</span>
                       <span class="sc-secondary">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</span>
                       <el-button link type="primary" @click="studentId=row.studentId">个人详情</el-button>
                     </template>
                   </template>
                 </el-table-column>
                 <el-table-column v-if="!concise" label="已完成权重" align="right" width="118"><template #default="{row}">{{pct(row.completedWeight)}}</template></el-table-column>
-                <el-table-column v-if="!narrow" label="最终成绩" width="102" align="right">
-                  <template #default="{row}">{{fmt(row.finalScore)}}<span v-if="concise" class="sc-secondary">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</span></template>
+                <el-table-column v-if="!narrow && hasFinal" label="最终成绩" width="102" align="right">
+                  <template #default="{row}">{{scoreText(row.finalScore)}}<span v-if="concise" class="sc-secondary">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</span></template>
                 </el-table-column>
-                <el-table-column v-if="!concise" label="核算状态" width="112"><template #default="{row}">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</template></el-table-column>
+                <el-table-column v-if="!concise && hasFinal" label="核算状态" width="112"><template #default="{row}">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</template></el-table-column>
               </template>
               <el-table-column v-if="task || !narrow" :fixed="pinColumns?'right':false" label="操作" align="center" :width="task ? 190 : 96">
                 <template #default="{row}">
@@ -511,6 +521,10 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
   .results :deep(.el-table.list-table) { flex-basis:105px }
   .grid-panel :deep(.el-table td.el-table__cell) { padding-block:4px }
   .grid-panel :deep(.el-table th.el-table__cell) { padding-block:3px }
+  .grades.list-page .grid-panel :deep(.el-table .cell){line-height:17px}
+  .grades.list-page .grid-panel .sc-secondary{margin-top:0;line-height:16px}
+  .grades.list-page .grid-panel .text-button{line-height:17px}
+  .grades.list-page .grid-panel .el-pagination{margin-block:2px}
   .grades .grid-panel .scope { margin-bottom:4px }
   .grade-tools :deep(.segment-btn) { padding-inline:8px }
   .grades.list-page .grid-panel { min-height:0 }

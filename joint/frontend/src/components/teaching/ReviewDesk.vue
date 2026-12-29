@@ -14,12 +14,12 @@ import { assistant,get,post } from '../../api/teaching'
 interface Item{estimatedMinutes?:number;type:string;stem:string;answer:string;options:string[];analysis:string;points:number;source:string;selected:boolean;knowledgeNodeIds:number[]}
 interface Proposal{knowledgeNodeIds?:number[];taskType?:string;title:string;classId:number;graphVersion:number;kind:string;minutes?:number;questions:Item[];description?:string;probe:string;aiPolicy:string;sources?:{source:string;location:string;text:string}[]}
 interface Plan{id?:number;requestId:string;proposal:Proposal}
-const props=defineProps<{room:number;}>()
+const props=defineProps<{room?:number;}>()
 const route=useRoute()
-const batch=ref(typeof route.query.batch==='string'&&/^[0-9a-f]{64}$/.test(route.query.batch)?route.query.batch:'')
+const batch=ref(!props.room && typeof route.query.batch==='string'&&/^[0-9a-f]{64}$/.test(route.query.batch)?route.query.batch:'')
 const {confirmed,knowledgeNames}=useCourseKnowledge()
-const title=ref('随堂小测'),topic=ref<number>(),count=ref(2),minutes=ref(15),total=ref(10)
-const targets=ref([props.room]),answers=ref(false),plan=ref<Plan[]>([]),history=ref<Plan[]>([]),receipt=ref<number[]>([])
+const title=ref(''),topic=ref<number>(),count=ref(2),minutes=ref(15),total=ref(10)
+const targets=ref<number[]>(props.room ? [props.room] : []),answers=ref(false),plan=ref<Plan[]>([]),history=ref<Plan[]>([]),receipt=ref<number[]>([])
 const preview=ref<HTMLElement>()
 const busy=ref(false),message=ref(''),tab=ref(0)
 const rooms=computed(()=>semesterClasses.value.filter(c=>c.status==='OPEN'))
@@ -75,8 +75,14 @@ async function generate(){
     show(result)
   }finally{busy.value=false}
 }
+const historyState = ref<'loading'|'failed'|'ready'>('loading')
 async function refresh(){
-  history.value=await get<Plan[]>(assistant+'/reviews')
+  if (props.room) return
+  historyState.value = 'loading'
+  try {
+    history.value=await get<Plan[]>(assistant+'/reviews')
+    historyState.value = 'ready'
+  } catch { historyState.value = 'failed' }
 }
 async function approve(){
   busy.value=true
@@ -101,7 +107,8 @@ async function toBank(row:Plan,index:number){
 }
 watch([title,count,total,minutes,topic,targets],()=>{if(!batch.value&&plan.value.length&&!receipt.value.length)show([])},{deep:true})
 onMounted(async()=>{
-  await refresh()
+  if(props.room)return
+  void refresh()
   if(batch.value){
     try{show(await get<Plan[]>(assistant+'/previews/'+batch.value),[],batch.value)}
     catch{message.value='预览不可用，请核对登录账号、授权和图谱版本。'}
@@ -111,9 +118,12 @@ onMounted(async()=>{
 <template>
   <section class="desk">
     <section class="sheet">
-      <header><h2><el-icon><Tickets/></el-icon>{{batch?'外部助手送来的备课方案':'分班组卷'}}</h2><el-button v-if="batch" @click="show([]);$router.replace({path:$route.path,query:{tab:'review'}})">返回自主组卷</el-button><el-button link type="primary" @click="$router.push('/teacher/api-keys')">管理 API 密钥</el-button></header>
-      <el-form v-if="!batch" label-position="top" :disabled="busy" class="fields">
-        <el-form-item label="测验名称"><el-input v-model="title" maxlength="105"/></el-form-item>
+      <header><h2><el-icon><Tickets/></el-icon>{{room?'分班组卷':batch?'外部助手送来的备课方案':'备课审阅'}}</h2><el-button v-if="batch" @click="show([]);$router.replace({path:$route.path,query:{tab:'review'}})">返回审阅列表</el-button><el-button v-if="!room" link type="primary" @click="$router.push('/teacher/api-keys')">管理 API 密钥</el-button></header>
+      <ContextNote v-if="!room && !batch">从外部助手提供的预览链接核对方案，确认送审后可在下方查看记录。
+        <template #action><el-button @click="$router.push('/teacher/exams?tab=classes')">分班组卷</el-button></template>
+      </ContextNote>
+      <el-form v-if="room"  label-position="top" :disabled="busy" class="fields">
+        <el-form-item label="测验名称"><el-input v-model="title" placeholder="例如，随堂小测" maxlength="105"/></el-form-item>
         <el-form-item label="教学班"><el-select v-model="targets" multiple collapse-tags collapse-tags-tooltip><el-option v-for="r in rooms" :key="r.id" :value="r.id" :label="r.className"/></el-select></el-form-item>
         <el-form-item label="知识点"><el-select v-model="topic" filterable clearable placeholder="全部知识点"><el-option v-for="n in confirmed" :key="n.id" :value="n.id" :label="n.nodeName"/></el-select></el-form-item>
         <el-form-item label="题数"><el-input-number v-model="count" :min="1" :max="30" :precision="0"/></el-form-item>
@@ -158,13 +168,15 @@ onMounted(async()=>{
         <template v-else>本次送审 {{plan.length}} 份方案，教师发布后学生才能查看。</template>
         <template #action>
           <el-button v-if="!receipt.length" :loading="busy" type="primary" @click="approve">确认整批送审</el-button>
-          <el-button v-else-if="plan.some(p=>p.proposal.kind==='PAPER')" @click="$router.push('/teacher/exams')">前往题库组卷</el-button>
+          <el-button v-else-if="plan.some(p=>p.proposal.kind==='PAPER')" @click="$router.push('/teacher/exams?tab=papers')">查看试卷库</el-button>
         </template>
       </ContextNote>
     </section>
-    <section class="sheet recent">
-      <header><h2><el-icon><Clock/></el-icon>最近送审</h2><small>{{history.length}} 条记录</small></header>
-      <div v-if="!history.length" class="blank"><el-icon><Document/></el-icon>暂无送审记录</div>
+    <section v-if="!room" class="sheet recent">
+      <header><h2><el-icon><Clock/></el-icon>最近送审</h2><small v-if="historyState==='ready'">{{history.length}} 条记录</small></header>
+      <el-skeleton v-if="historyState==='loading'" :rows="1" />
+      <div v-else-if="historyState==='failed'" role="alert">送审记录加载失败。<el-button link type="primary" @click="refresh">重试</el-button></div>
+      <div v-else-if="!history.length"  class="blank"><el-icon><Document/></el-icon>确认送审后，可在这里查看各班的备课方案</div>
       <button v-for="row in history" :key="row.id" class="history" @click="show([row],[row.id!])"><el-icon><Document/></el-icon>{{row.proposal.title}}<small>{{roomName(row.proposal.classId)}} · #{{row.id}}</small><el-icon><ArrowRight/></el-icon></button>
     </section>
   </section>

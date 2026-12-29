@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
         </label>
         <label>教学班
           <el-select v-model="reportClass" aria-label="掌握情况教学班" placeholder="选择教学班" clearable>
-            <el-option v-for="c in reportClasses" :key="c.id" :label="c.className" :value="c.id" />
+            <el-option v-for="c in reportClasses" :key="c.id" :label="c.className.replace(/^Python\s*数据分析\s*·\s*/, '') || c.className" :value="c.id" />
           </el-select>
         </label>
       </div>
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
         <el-button v-if="course.knowledgeVersion == null" :disabled="busy || loading || !!error" @click="initialize">初始化知识体系</el-button>
         <GraphDraft v-if="!nodes.length" /><GraphImport />
         <el-button :disabled="!nodes.length || busy || loading || !!error" @click="manage = true">关系管理</el-button>
-        <el-button type="primary" :icon="Plus" :disabled="!!error || loading || busy" @click="editor = {}">新增知识点</el-button>
+        <el-button :icon="Plus" :disabled="!!error || loading || busy" @click="editor = {}">新增知识点</el-button>
       </div>
       <GraphImport v-else-if="course" />
     </WorkspaceHeading>

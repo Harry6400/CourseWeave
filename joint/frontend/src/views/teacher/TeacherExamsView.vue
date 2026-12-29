@@ -9,7 +9,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { confirmDanger, confirmPrimary } from '../../utils/confirm'
 import { appendQuestionKnowledge, batchQuestions, copyQuestion, deleteQuestion, getQuestionBank,
   initializeQuestions, questionWorkbook, type QuestionDto } from '../../api/questions'
-import { teaching } from '../../stores/teaching'
+import ReviewDesk from '../../components/teaching/ReviewDesk.vue'
+import { sceneStatus } from '../../stores/portable'
+import { scopedClasses, teaching } from '../../stores/teaching'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { diffLabels } from '../../components/teacher/questionData'
 import QuestionList from '../../components/teacher/QuestionList.vue'
@@ -22,6 +24,8 @@ import PaperLibrary from '../../components/teacher/PaperLibrary.vue'
 const router = useRouter()
 const route = useRoute()
 const { loadKnowledge, validKnowledge } = useCourseKnowledge()
+const classTab = computed(() => route.query.tab === 'classes')
+const room = computed(() => scopedClasses.value.find(c => c.status === 'OPEN')?.id)
 const paperTab = computed(() => route.query.tab === 'papers')
 const loading = ref(false)
 const failure = ref(false)
@@ -44,14 +48,14 @@ async function reload() {
   loading.value = true
   try {
     await loadKnowledge()
-    if (!paperTab.value) questions.value = await getQuestionBank()
+    if (!paperTab.value && !classTab.value) questions.value = await getQuestionBank()
   } catch { failure.value = true }
   finally { loading.value = false }
 }
 onMounted(reload)
-watch(paperTab, () => { selection.value = []; void reload() })
-function navigate(tab: 'questions' | 'papers') {
-  return router.push({ path: '/teacher/exams', query: tab === 'papers' ? { tab } : {} })
+watch([paperTab, classTab], () => { selection.value = []; void reload() })
+function navigate(tab: 'questions' | 'papers' | 'classes') {
+  return router.push({ path: '/teacher/exams', query: tab !== 'questions' ? { tab } : {} })
 }
 async function generated() {
   showAi.value = false
@@ -117,19 +121,24 @@ async function download(scope: string) {
 <template>
   <div class="sc-page list-page">
     <WorkspaceHeading title="题库组卷" class="bank-heading">
-      <SegmentedControl label="管理内容" :model-value="paperTab ? 'papers' : 'questions'"
-        :options="[{id:'questions', label:'题库管理'}, {id:'papers', label:'试卷管理'}]"
+      <SegmentedControl label="管理内容" :model-value="classTab ? 'classes' : paperTab ? 'papers' : 'questions'"
+        :options="[{id:'questions', label:'题库管理'}, {id:'papers', label:'试卷管理'}, {id:'classes', label:'分班组卷'}]"
         @update:model-value="navigate" />
       <div class="sc-tools">
         <el-button @click="router.push('/teacher/exams/compose')">手动组卷</el-button>
-        <el-button :type="paperTab ? 'primary' : 'default'" @click="router.push('/teacher/exams/compose/auto')">自动组卷</el-button>
-        <el-button @click="showAi = true">AI 组卷</el-button>
+        <el-button @click="router.push('/teacher/exams/compose/auto')">自动组卷</el-button>
+        <el-button v-if="sceneStatus && !sceneStatus.PAPER" disabled>AI 组卷暂不可用</el-button>
+        <el-button v-else @click="showAi = true">AI 组卷</el-button>
       </div>
     </WorkspaceHeading>
     <el-alert v-if="failure" title="加载失败，请重新获取题库及知识点。" type="error" :closable="false">
       <el-button link @click="reload">重试</el-button>
     </el-alert>
-    <PaperLibrary v-if="paperTab" ref="library" />
+    <div v-if="classTab" class="class-papers">
+      <ReviewDesk v-if="room && !loading && !failure" :key="room" :room="room" />
+      <el-empty v-else-if="!room" description="请先选择开放的教学班" />
+    </div>
+    <PaperLibrary v-else-if="paperTab"  ref="library" />
     <section v-else v-loading="loading || working" class="sc-panel list-stack">
       <div class="sc-head">
         <div class="sc-tools">
@@ -178,7 +187,13 @@ async function download(scope: string) {
 </template>
 
 <style scoped>
+.class-papers { min-height:0; overflow:auto }
 .bank-heading .sc-tools { margin-left:auto }
+@media (max-width:1320px) {
+  .bank-heading :deep(.segment-btn) { padding-inline:12px }
+  .bank-heading .sc-tools { gap:6px }
+  .bank-heading .el-button { padding-inline:9px }
+}
 .bank-heading .el-button { margin:0 }
 @media (max-width: 900px), (max-height: 600px) {
   .bank-heading { padding:10px 14px; gap:8px }
@@ -186,6 +201,8 @@ async function download(scope: string) {
   .bank-heading .el-button { padding-inline:9px }
 }
 @media (max-width:760px) {
+  .sc-panel > .sc-head .sc-tools{gap:6px}
+  .sc-panel > .sc-head .el-button{padding-inline:8px;margin:0}
   .bank-heading .sc-tools { margin-left:0; gap:6px }
   .bank-heading :deep(.segment-btn) { flex:1 }
 }

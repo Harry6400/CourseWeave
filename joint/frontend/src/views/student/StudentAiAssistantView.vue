@@ -143,9 +143,10 @@ async function streamTextToMessage(message: ChatMessage, content: string) {
 const activeRequest = shallowRef<AbortController>()
 onBeforeUnmount(() => activeRequest.value?.abort())
 
+const unavailable = ref(false)
 async function handleSend(message?: string, context?: string) {
   const text = message || chatInput.value.trim()
-  if (!text || isTyping.value) return
+  if (!text || isTyping.value || unavailable.value) return
 
   const recent = chatMessages.value.slice(-4).filter(m => !m.typing)
     .map(m => (m.role === 'user' ? '学生' : '助教') + ' ' + m.content.slice(-360)).join('\n')
@@ -185,6 +186,7 @@ async function handleSend(message?: string, context?: string) {
     const reason = controller.signal.aborted
       ? controller.signal.reason === 'timeout' ? '请求超时，请稍后再试。' : '已停止生成。'
       : error instanceof Error && !(error instanceof TypeError) ? error.message : '暂时无法回答，请稍后再试。'
+    if (/暂未启用|服务暂不可用|未配置/.test(reason)) unavailable.value = true
     typingMsg.content += (typingMsg.content ? '\n' : '') + reason
   } finally {
     window.clearTimeout(timer)
@@ -303,7 +305,7 @@ onMounted(() => {
           :key="q.label"
           class="quick-card"
           type="button"
-          :disabled="isTyping || (q.contextKey==='report' && (loadingReport || !reportFacts))"
+          :disabled="unavailable || isTyping || (q.contextKey==='report' && (loadingReport || !reportFacts))"
           @click="handleQuickQuestion(q.prompt, q.contextKey)"
         >
           <div class="quick-icon" :style="{ background: q.color + '15', color: q.color }">
@@ -333,7 +335,7 @@ onMounted(() => {
       <div class="chat-workspace">
         <div class="report-strip" aria-live="polite">
           <div><b>本班学习报告</b><span>{{ reportFacts || (loadingReport ? '读取中…' : '报告暂不可用，你仍可以提问。') }}</span></div>
-          <el-button v-if="reportFacts" type="primary" plain :disabled="isTyping"
+          <el-button v-if="reportFacts" type="primary" plain :disabled="unavailable || isTyping"
             @click="handleQuickQuestion(quickQuestions[0]!.prompt,'report')">用 AI 分析</el-button>
           <el-button v-else :loading="loadingReport" @click="fetchContextData">重试</el-button>
         </div>
@@ -371,7 +373,10 @@ onMounted(() => {
         </div>
 
         <div class="input-area">
-          <p class="verify-hint">问题和相关学习摘要将发送至教学服务。AI 可能出错，请自行验证示例代码。</p>
+          <p v-if="unavailable" class="verify-hint" role="status">AI 暂不可用，可前往 <RouterLink to="/student/qa">互动答疑</RouterLink>。
+            <el-button link type="primary" @click="unavailable = false">恢复手动提问</el-button>
+          </p>
+          <p v-else class="verify-hint">问题和相关学习摘要将发送至教学服务。AI 可能出错，请自行验证示例代码。</p>
           <div class="input-wrapper">
             <el-input
               v-model="chatInput"
@@ -388,7 +393,7 @@ onMounted(() => {
               type="primary" aria-label="发送问题"
               :icon="Promotion"
               :loading="isTyping"
-              :disabled="!chatInput.trim() || isTyping"
+              :disabled="unavailable || !chatInput.trim() || isTyping"
               @click="handleSend()"
             />
           </div>

@@ -36,6 +36,17 @@ describe('useUserStore', () => {
     window.history.pushState({}, '', '/')
   })
 
+  it('keeps the existing session when a student signs in at the teacher entry', async () => {
+    sessionStorage.setItem('token', 'existing')
+    sessionStorage.setItem('user', JSON.stringify(user))
+    const store = (await loadStore()).useUserStore()
+    authMock.login.mockResolvedValue({data: {token:'other', user}})
+    await expect(store.login({username:'alice', password:'pw'}, true, true)).rejects.toThrow('教师工号')
+    expect(sessionStorage.getItem('token')).toBe('existing')
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(store.state.token).toBe('existing')
+  })
+
   it('initializes auth state from persistent storage', async () => {
     localStorage.setItem('token', 'local-token')
     localStorage.setItem('user', JSON.stringify(user))

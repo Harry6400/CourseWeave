@@ -4,6 +4,7 @@ import ContextNote from '../shared/ContextNote.vue'
 import { computed,ref,onMounted,watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { sceneStatus } from '../../stores/portable'
 import { aiChat } from '../../api/ai'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { editPractice } from '../../stores/practiceDraft'
@@ -14,19 +15,21 @@ const topics=computed(()=>validKnowledge(props.ids).map(id=>byId.value.get(id)!)
 const selected=ref<number>()
 const point=computed(()=>topics.value.find(n=>n.id===selected.value)??topics.value[0])
 const pending=ref(false),draft=ref(''),error=ref(''),manual=ref(false)
+const editing=ref(false)
+const unavailable=computed(()=>sceneStatus.value && !sceneStatus.value.CHAT)
 const goals=['辨析易错概念','补做边界测试','换情境迁移']
 const goal=ref(goals[0])
 const request=computed(()=>point.value?
   '请使用 wenshu 的 preview_practice，为班级 '+props.room+'、知识点 '+point.value.nodeName+'（nodeId='+point.value.id+'）设计一道五分钟 Python 补练。目标是'+goal.value+'。给出题干和独立复测要求，不含答案，只返回教师预览链接。':'')
-watch([point,goal],()=>{draft.value='';error.value='';manual.value=false})
+watch([point,goal],()=>{draft.value='';error.value='';manual.value=false;editing.value=false})
 onMounted(()=>{void loadKnowledge().catch(()=>{error.value='知识点加载失败，请稍后再试'})})
 async function generate(){
-  if(!point.value||pending.value)return
+  if(!point.value||pending.value||unavailable.value)return
   const key=request.value
   pending.value=true;error.value=''
   try{
     const r=await aiChat('为 Python 本科生出一道五分钟练习，知识点为「'+point.value.nodeName+'」，目标为「'+goal.value+'」。只写给学生看的编程题干，不出选择题。包含具体输入、作答要求和改变边界条件的第二组独立复测输入。限 180 字，不给答案、代码解法、评分或提示语。')
-    if(key===request.value)draft.value=r.data.reply.trim()
+    if(key===request.value){draft.value=r.data.reply.trim();editing.value=true}
   }catch{error.value='暂未生成练习。请稍后再试，或手动编辑。'}
   finally{pending.value=false}
 }
@@ -39,7 +42,7 @@ async function copy(){
 <template>
   <section v-if="point" class="practice">
     <h3>课后补练</h3>
-    <p>沿用本次任务的知识点。不会发送学生姓名、作答或分数。</p>
+    <p>生成补练只使用知识点和目标，不发送学生姓名、作答或分数。</p>
     <div class="controls">
       <el-select v-model="selected" :placeholder="point.nodeName" :disabled="pending" aria-label="补练知识点">
         <el-option v-for="n in topics" :key="n.id" :label="n.nodeName" :value="n.id"/>
@@ -49,14 +52,16 @@ async function copy(){
       </fieldset>
     </div>
     <p v-if="weak[point.nodeName]">已确认的报告中有 {{weak[point.nodeName]}} 份需要复习这个知识点。</p>
+    <p v-if="unavailable">AI 暂不可用，可手动编写补练。</p>
     <div class="actions">
-      <el-button type="primary" :loading="pending" @click="generate">{{pending?'正在出题…':draft?'重新出题':'AI 生成补练'}}</el-button>
+      <el-button type="primary" :loading="pending" :disabled="unavailable" @click="generate">{{pending?'正在出题…':draft?'重新出题':'AI 生成补练'}}</el-button>
+      <el-button v-if="!editing&&!unavailable" :disabled="pending" @click="editing=true">手动编写</el-button>
       <el-button @click="copy">复制给 Agent</el-button>
     </div>
     <p v-if="manual">{{request}}</p>
     <p v-if="error" role="alert">{{error}}</p>
-    <template v-if="draft">
-      <el-input v-model="draft" type="textarea" :rows="5" :disabled="pending" aria-label="补练题干" maxlength="1500"/>
+    <template v-if="editing||unavailable">
+      <el-input v-model="draft" type="textarea" :rows="5" :disabled="pending" aria-label="补练题干" placeholder="输入题干和独立复测要求" maxlength="1500"/>
       <ContextNote class="check">请先核对题意和答案泄露风险
         <template #action>
         <el-button :disabled="pending||!draft.trim()||draft.length>1500" @click="editPractice(router,{classId:room,ids:[point.id],title:point.nodeName+' · 课后补练',description:draft})">带到任务编辑页</el-button>

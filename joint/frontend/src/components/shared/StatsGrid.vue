@@ -5,6 +5,7 @@ export interface OverviewStat {
   label: string
   value: number | string
   unit?: string
+  second?: { label: string; value: number }
   note?: string
   noteTitle?: string
   icon: Component
@@ -18,7 +19,11 @@ defineProps<{ stats: readonly OverviewStat[]; analytics?: boolean; compact?: boo
   <div class="stats-grid" :class="{ analytics, compact }">
     <div v-for="stat in stats" :key="stat.label" class="stat-card">
       <div class="stat-icon" :class="stat.tone" aria-hidden="true"><el-icon><component :is="stat.icon" /></el-icon></div>
-      <div class="stat-info">
+      <div v-if="stat.second" class="stat-info pair">
+        <span>{{stat.label}} <b>{{stat.value}} 份</b></span>
+        <span>{{stat.second.label}} <b>{{stat.second.value}} 份</b></span>
+      </div>
+      <div v-else class="stat-info">
         <span class="stat-val">{{ stat.value }}<small v-if="stat.unit">{{ stat.unit }}</small></span>
         <span class="stat-lbl">{{ stat.label }}<span v-if="stat.note" class="note" :title="stat.noteTitle"> · {{ stat.note }}</span></span>
       </div>
@@ -43,6 +48,8 @@ defineProps<{ stats: readonly OverviewStat[]; analytics?: boolean; compact?: boo
 .success { background: #dcfaef; color: #078661 }
 .danger { background: #ffe7e8; color: #f53f3f }
 .stat-info { font-variant-numeric:tabular-nums; display: flex; flex-direction: column; gap: 3px }
+.pair span {display:flex;gap:10px;justify-content:space-between;font-size:12px;color:#637083}
+.pair b {color:#1d333c;font-size:13px}
 .stat-val { color: #1d2129; font-size: 22px; font-weight: 700; line-height: 1.1 }
 .stat-val small { margin-left: 3px; font-size: 13px; font-weight: 500; color: #637083 }
 .note { white-space: nowrap }

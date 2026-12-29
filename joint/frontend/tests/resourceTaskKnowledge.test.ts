@@ -133,6 +133,8 @@ it('shows one task type at a time, groups all tasks before paging and counts sea
   await flushPromises()
   const titles = () => page.findAll('.task-title-cell strong').map(item => item.text())
   const tab = (type: string) => page.get('.task-groups [data-value="' + type + '"]')
+  expect(titles()).toEqual(['无关联的任务', '循环作业', '试卷关联的任务', '视频课'])
+  await tab('homework').trigger('click')
   expect(titles()).toEqual(['无关联的任务', '循环作业'])
   expect(tab('homework').get('em').text()).toBe('2')
   await tab('exam').trigger('click')
@@ -176,4 +178,26 @@ it('keeps one shared set of fields while changing the task type and score option
   expect(fields()).toContain('满分')
   expect(request.post).not.toHaveBeenCalled()
   expect(request.put).not.toHaveBeenCalled()
+})
+
+it('distinguishes pending and failed task requests from an empty result and retries', async () => {
+  route.query = {}
+  const api = request.get.getMockImplementation()!
+  let reject!: (error: Error) => void
+  const pending = new Promise((_, fail) => { reject = fail })
+  request.get.mockImplementation((url: string) => url === '/api/tasks' ? pending : api(url))
+  const page = mount(TeacherTasksView, { global })
+  await flushPromises()
+  expect(page.find('[aria-busy="true"]').exists()).toBe(true)
+  expect(page.find('.stat-card').exists()).toBe(false)
+  reject(new Error('500'))
+  await flushPromises()
+  expect(page.text()).toContain('任务加载失败')
+  expect(page.text()).not.toContain('暂无匹配')
+  expect(page.find('.stat-card').exists()).toBe(false)
+  request.get.mockImplementation(api)
+  await page.findAll('button').find(b => b.text() === '重新加载')!.trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('循环作业')
+  expect(page.text()).not.toContain('任务加载失败')
 })

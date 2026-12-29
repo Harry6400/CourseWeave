@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import ContextNote from '../shared/ContextNote.vue'
 import StatsGrid from '../shared/StatsGrid.vue'
-import { DataAnalysis, Document, MagicStick, Select, Clock, Download } from '@element-plus/icons-vue'
+import { Document, MagicStick, Select, Clock, Download } from '@element-plus/icons-vue'
 import PracticeNext from './PracticeNext.vue'
+import {sceneStatus} from '../../stores/portable'
 import {ref,onUnmounted} from 'vue'
 import {ElMessage} from 'element-plus'
 import {read,send,path,problem,states,axes,codes,type Scale} from '../../api/grading'
@@ -14,7 +15,8 @@ interface Plan{calls:number;errors:number;reused:number;selected:number;token:st
 const props=defineProps<{tid:number;editable:boolean;room?:number;topics?:number[]}>()
 const emit=defineEmits<{pick:[id:number]}>()
 const root=path(props.tid)
-const open=ref(false),busy=ref(false)
+const open=ref(false),busy=ref(false),practice=ref(false)
+const failed=ref(false)
 const stats=ref<Stats>(),plan=ref<Plan>()
 const batch=ref<{state?:string;items?:Line[]}>({})
 const ids=ref<number[]>([])
@@ -24,13 +26,15 @@ onUnmounted(()=>clearTimeout(timer))
 async function refresh(){
   clearTimeout(timer)
   if(!open.value)return
+  failed.value=false
   try{
     batch.value=await read(root+'/batch')
     if(batch.value.state==='RUNNING')timer=window.setTimeout(refresh,1600)
     if(!stats.value||batch.value.state!=='RUNNING')stats.value=await read(root+'/stats')
-  }catch(e){ElMessage.error(problem(e))}
+  }catch{failed.value=true}
 }
 async function action(act:string){
+  if(act!=='cancel' && sceneStatus.value && !sceneStatus.value.HOMEWORK)return
   busy.value=true
   try{
     if(act==='preview')plan.value=await send(root+'/batch/preview',{ids:ids.value})
@@ -50,9 +54,17 @@ async function download(){
 }
 </script>
 <template>
-  <el-button link type="primary" :icon="DataAnalysis" @click="open=true;stats=undefined;plan=undefined;ids=[];refresh()">批量批改与统计 · 补练</el-button>
+  <el-button link type="primary" @click="open=true;stats=undefined;plan=undefined;ids=[];refresh()">批改统计</el-button>
+  <el-button v-if="room && topics?.length" link type="primary" @click="practice=true">课后补练</el-button>
+  <el-drawer v-model="practice" class="review-drawer" title="课后补练" size="min(520px,96vw)" append-to-body>
+    <PracticeNext v-if="room && topics?.length" :room="room" :ids="topics" :weak="stats?.weak ?? {}"/>
+  </el-drawer>
   <el-drawer class="review-drawer" v-model="open" title="批改进度与班级统计" size="min(670px,96vw)" append-to-body>
-    <section v-if="stats">
+    <el-result v-if="failed" title="批改统计加载失败" icon="warning">
+      <template #extra><el-button @click="refresh">重新加载</el-button></template>
+    </el-result>
+    <el-skeleton v-else-if="!stats" animated :rows="5" />
+    <section v-else>
       <StatsGrid class="counts" :stats="[
         {label:'已提交', value:stats.submitted, icon:Document, tone:'blue'},
         {label:'已生成', value:stats.suggested, icon:MagicStick, tone:'primary'},
@@ -65,7 +77,7 @@ async function download(){
       </article>
       <header><h3>学生提交</h3><el-button link type="primary" :icon="Download" :disabled="!stats.confirmed" @click="download">导出已确认结果</el-button></header>
       <el-table :data="stats.items" max-height="360" @selection-change="(rows:Row[])=>{ids=rows.map(r=>r.id);plan=undefined}">
-        <el-table-column v-if="editable" type="selection" width="40" :selectable="(r:Row)=>!r.confirmed&&batch.state!=='RUNNING'"/>
+        <el-table-column v-if="editable && (!sceneStatus || sceneStatus.HOMEWORK)" type="selection" width="40" :selectable="(r:Row)=>!r.confirmed&&batch.state!=='RUNNING'"/>
         <el-table-column label="学生" min-width="104"><template #default="{row}"><strong>{{row.name}}</strong><br><small>{{row.number}}</small></template></el-table-column>
         <el-table-column label="状态" min-width="75"><template #default="{row}">{{states[row.status]}}</template></el-table-column>
         <el-table-column v-if="plan || batch.items?.length" label="本批次" min-width="95"><template #default="{row}">{{states[(plan?.items??batch.items)?.find(l=>l.id===row.id)?.state||'']||'—'}}</template></el-table-column>
@@ -83,6 +95,7 @@ async function download(){
         </div>
       </section>
       <el-button v-if="batch.state==='RUNNING'" :loading="busy" @click="action('cancel')">取消未开始的任务</el-button>
+      <p v-else-if="editable && sceneStatus && !sceneStatus.HOMEWORK">AI 初评暂不可用，可在学生目录中逐份批改。</p>
       <template v-else-if="editable">
         <ContextNote v-if="plan">
           选中 {{plan.selected}} 份，可复用 {{plan.reused}} 份，解析异常 {{plan.errors}} 份。预计需要 AI 初评 {{plan.calls}} 次，结果需逐份确认。
@@ -90,7 +103,6 @@ async function download(){
         </ContextNote>
         <el-button v-else type="primary" :loading="busy" :disabled="!ids.length" @click="action('preview')">预估请求次数（{{ids.length}}）</el-button>
       </template>
-      <PracticeNext v-if="room && topics?.length" :room="room" :ids="topics" :weak="stats.weak"/>
     </section>
   </el-drawer>
 </template>

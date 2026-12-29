@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { qaReplies } from '../../components/shared/qaReplies'
 import QaHeading from '../../components/shared/QaHeading.vue'
 import { studentScope } from '../../stores/studentClass'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -27,6 +28,7 @@ const submitting = ref(false)
 const classes = ref<TeachingClass[]>([])
 const questions = ref<QaQuestion[]>([])
 const selectedDetail = ref<QaDetail | null>(null)
+const replies = computed(() => qaReplies(selectedDetail.value))
 const liveMeetings = ref<QaMeeting[]>([])
 
 const form = reactive({
@@ -175,7 +177,7 @@ onMounted(loadData)
             <!-- 讲师头像区 -->
             <div class="live-avatar-box">
               <el-avatar :size="42">{{ (meeting.teacherName || '教师').slice(0, 1) }}</el-avatar>
-              <div class="teacher-name">{{ meeting.teacherName || `教师 ${meeting.teacherId}` }}</div>
+              <div class="teacher-name">{{ meeting.teacherName || '授课教师' }}</div>
             </div>
             
             <!-- 会议信息区 -->
@@ -237,7 +239,7 @@ onMounted(loadData)
         <div class="panel-body">
           <div class="form-group">
             <div class="teacher-hint">
-              <el-icon><InfoFilled /></el-icon> 授课教师：{{ selectedClass?.teacherName || (selectedClass?.teacherId ? `教师 ${selectedClass.teacherId}` : '-') }}
+              <el-icon><InfoFilled /></el-icon> 授课教师：{{ selectedClass?.teacherName || '待确认' }}
             </div>
           </div>
 
@@ -313,7 +315,7 @@ onMounted(loadData)
                 {{ statusText[selectedDetail.question.status] }}
               </span>
             </div>
-            <span class="detail-meta">教师 ID：{{ selectedDetail.question.teacherId }}</span>
+            <span class="detail-meta">{{ selectedDetail.question.teacherName || '授课教师' }} · {{ formatTime(selectedDetail.question.createdAt) }}</span>
             <div class="question-bubble mine">
               <p>{{ selectedDetail.question.content }}</p>
             </div>
@@ -322,7 +324,7 @@ onMounted(loadData)
           <!-- 回复列表 -->
           <div class="messages-area">
             <div
-              v-for="message in selectedDetail.messages"
+              v-for="message in replies"
               :key="message.id"
               class="msg-bubble"
               :class="message.senderType === 'TEACHER' ? 'teacher' : 'mine-reply'"

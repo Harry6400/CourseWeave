@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTeacherEntry } from '../../router/entry'
 import AuthFrame from './AuthFrame.vue'
 import KnowledgeSky from './KnowledgeSky.vue'
 import { computed, ref } from 'vue'
@@ -8,6 +9,8 @@ import { useUserStore } from '../../stores/user'
 const router = useRouter()
 const userStore = useUserStore()
 
+const studentSession = computed(() => userStore.state.user?.userType === 'STUDENT' && !!userStore.state.token)
+const teacherEntry = computed(() => isTeacherEntry(router.currentRoute.value.query.next) || studentSession.value)
 const account = ref('')
 const password = ref('')
 const remember = ref(true)
@@ -30,12 +33,20 @@ const handleSubmit = async () => {
     const user = await userStore.login({
       username: account.value.trim(),
       password: password.value,
-    }, remember.value)
+    }, remember.value, teacherEntry.value)
 
     if (user.userType === 'TEACHER') {
       const {next,batch,tab,classId,view,action,node,taskId,studentId}=router.currentRoute.value.query
       const id=(value:unknown)=>typeof value==='string' && /^[1-9][0-9]{0,14}$/.test(value)?value:undefined
-      if(next==='grading' && id(taskId)){
+      const page = router.currentRoute.value.query.page
+      if (next === 'teacher' && typeof page === 'string' && page.startsWith('/teacher/') &&
+          router.resolve(page).matched.some(record => record.path === '/teacher')) {
+        const status = router.currentRoute.value.query.status
+        router.replace({path: page, query: {
+          tab: page === '/teacher/exams' && (tab === 'classes' || tab === 'papers') ? tab : undefined,
+          status: page === '/teacher/qa' && status === 'OPEN' ? status : undefined,
+        }})
+      } else if(next==='grading' && id(taskId)){
         router.replace({name:'teacher-task-submissions',params:{taskId:id(taskId)},query:{classId:id(classId),studentId:id(studentId)}})
       } else if(next==='knowledge'){
         router.replace({path:'/teacher/knowledge-graph',query:{
@@ -70,9 +81,13 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <AuthFrame title="登录文枢">
+  <AuthFrame :title="teacherEntry ? '教师登录' : '登录文枢'">
     <template #illustration><KnowledgeSky /></template>
     <p class="course-name">Python 编程与数据分析基础</p>
+    <p v-if="studentSession" class="switch-account">
+      当前为学生账号，登录后将切换到教师端。
+      <RouterLink to="/student/home">继续使用学生端</RouterLink>
+    </p>
     <form class="login-form" @submit.prevent="handleSubmit">
       <div class="input-wrapper">
         <input
@@ -80,7 +95,8 @@ const handleSubmit = async () => {
           type="text"
           name="account"
           autocomplete="username"
-          aria-label="工号或学号" placeholder="工号或学号"
+          :aria-label="teacherEntry ? '教师工号' : '工号或学号'"
+          :placeholder="teacherEntry ? '教师工号' : '工号或学号'"
         />
       </div>
 
@@ -118,6 +134,8 @@ const handleSubmit = async () => {
   </AuthFrame>
 </template>
 <style scoped>
+.switch-account{margin:0 0 16px;color:#40565f;font-size:14px;line-height:1.7}
+.switch-account a{color:var(--el-color-primary);white-space:nowrap}
 .course-name{color:#4a666a;margin:-16px 0 26px}
 .action-links{display:flex;gap:16px}
 .error-msg{color:#ad3d2e;font-size:14px}

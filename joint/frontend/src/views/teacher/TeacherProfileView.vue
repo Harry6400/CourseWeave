@@ -5,7 +5,7 @@ import AccountSettings from '../../components/shared/AccountSettings.vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../../stores/user'
 import { updateProfile, changePassword, sendVerificationCode } from '../../api/auth'
-import { teaching, scopedClasses as classes } from '../../stores/teaching'
+import { teaching } from '../../stores/teaching'
 import { uploadFile } from '../../api/resources'
 
 const userStore = useUserStore()
@@ -197,7 +197,7 @@ onMounted(() => {
 
 <template>
   <AccountSettings teacher :course="teaching.course?.courseName"
-    :user="user" :profile="profile" :classes="classes" :saving="saving" :avatar-uploading="avatarUploading"
+    :user="user" :profile="profile" :classes="teaching.classes" :saving="saving" :avatar-uploading="avatarUploading"
     @save="handleSaveProfile" @avatar="handleAvatarChange"
     @password="passwordDialogVisible = true" @email="openEmailDialog">
     <AccountDialogs v-model:password-visible="passwordDialogVisible" v-model:email-visible="emailDialogVisible"

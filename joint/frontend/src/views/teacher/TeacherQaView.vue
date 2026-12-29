@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { qaReplies } from '../../components/shared/qaReplies'
 import QaHeading from '../../components/shared/QaHeading.vue'
 import { scopedClasses } from '../../stores/teaching'
 const classLabel = (id: number) => {
@@ -31,7 +32,7 @@ const router = useRouter()
 const loading = ref(false)
 const replying = ref(false)
 const scheduling = ref(false)
-const statusFilter = ref<QaQuestionStatus | ''>('')
+const statusFilter = ref<QaQuestionStatus | ''>(router.currentRoute.value.query.status === 'OPEN' ? 'OPEN' : '')
 const allQuestions = ref<QaQuestion[]>([])
 const questions = computed(() => allQuestions.value.filter(q => !statusFilter.value || q.status === statusFilter.value))
 const action = ref<'reply' | 'meeting'>('reply')
@@ -46,6 +47,7 @@ function backToList() {
   nextTick(() => list.value?.querySelector<HTMLButtonElement>('.is-active')?.focus())
 }
 const selectedDetail = ref<QaDetail | null>(null)
+const replies = computed(() => qaReplies(selectedDetail.value))
 const replyContent = ref('')
 
 const liveMeetings = ref<QaMeeting[]>([])
@@ -355,7 +357,7 @@ onMounted(loadData)
               <el-icon><ChatLineRound /></el-icon> 消息记录
             </div>
             <div
-              v-for="message in selectedDetail.messages"
+              v-for="message in replies"
               :key="message.id"
               class="msg-bubble"
               :class="message.senderType === 'TEACHER' ? 'teacher' : 'student'"
@@ -365,7 +367,7 @@ onMounted(loadData)
               </div>
               <div class="msg-content"><p>{{ message.content }}</p></div>
             </div>
-            <div v-if="!selectedDetail.messages.length" class="empty-msg-hint">
+            <div v-if="!replies.length" class="empty-msg-hint">
               暂无回复
             </div>
           </div>

@@ -11,6 +11,7 @@ import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { getMastery,getMasteryDetail,type MasteryDashboard,type MasteryDetail,type MasteryMetric } from '../../api/mastery'
 import { getResources,type CourseResource } from '../../api/resources'
 import request from '../../api/request'
+import PracticeNext from '../../components/teacher/PracticeNext.vue'
 import ActivityNotes from '../../components/teaching/ActivityNotes.vue'
 import {focus,recentEvidence,type CheckSummary} from '../../components/teaching/checkEvidence'
 import ClassroomChecks from '../../components/teaching/ClassroomChecks.vue'
@@ -42,7 +43,7 @@ function chooseNote(index:number){
 }
 const tools=[
   {label:'教学日程',short:'日程',icon:Calendar,id:'today'},
-  {label:'教学便签',short:'便签',icon:Document,id:'notes'},
+  {label:'备课工具',short:'工具',icon:Document,id:'notes'},
   {label:'课堂反馈',short:'反馈',icon:ChatDotRound,id:'checks'},
   {label:'学情与补讲',short:'学情',icon:Reading,id:'evidence'},
   {label:'备课审阅',short:'审阅',icon:Document,id:'review'}
@@ -51,7 +52,7 @@ type Tab = typeof tools[number]['id']
 const tab=computed<Tab>(()=>route.query.batch?'review':tools.find(t=>t.id===route.query.tab)?.id??'today')
 function go(id:Tab, lesson?:string) {
   if (id===tab.value && !lesson && !route.query.batch) return
-  void router.push({path:route.path,query:{tab:id,classId:room.value,lesson}})
+  void router.push({path:route.path,query:{tab:id,classId:route.query.classId,lesson}})
 }
 function openGraph(node:number) {
   void router.push({path:'/teacher/knowledge-graph',query:{knowledgeNodeId:node,from:'lesson',classId:room.value}})
@@ -121,18 +122,25 @@ const upcoming=computed(()=>byTime.value.filter(x=>x.lesson.end>=stamp(new Date(
 const history=computed(()=>byTime.value.filter(x=>!upcoming.value.includes(x)).reverse())
 const pivot=ref(false)
 const fmt=(n:number|null)=>n==null?'暂无数据':Number(n.toFixed(1))+'%'
+const loadedRoom=ref<number>()
+const practice=ref(false)
+const weakStudents=computed(()=>detail.value?.students.flatMap(row=>{
+  const cell=row.cells[detail.value!.node.id]
+  return cell?.level==='WEAK'?[{...row.student,rate:cell.mastery}]:[]
+})??[])
 let epoch=0, seq=0
 watch([()=>teaching.classId,rooms],()=>{
   room.value=rooms.value.find(c=>c.id===teaching.classId)?.id??rooms.value[0]?.id
 },{immediate:true})
 watch(room,async id=>{
+  loadedRoom.value=undefined
   const token=++epoch
   task.value=undefined;selected.value=undefined;reports.value=undefined;choices.value=[];detail.value=undefined;popup.value=false
   resources.value=[];lessons.value=[];dialog.value=false;problem.value=false;pivot.value=false
   if(!id)return
   try{
     const [list,materials]=await Promise.all([get<Row[]>(studio+'/lessons?classId='+id),getResources({classId:id,page:1,pageSize:500}),loadKnowledge()])
-    if(token===epoch){lessons.value=list;resources.value=materials.data.records.filter(z=>z.classId===id)}
+    if(token===epoch){lessons.value=list;resources.value=materials.data.records.filter(z=>z.classId===id);loadedRoom.value=id}
   }catch{if(token===epoch)problem.value=true}
 },{immediate:true})
 watch([room,task],async([id,tid])=>{
@@ -152,14 +160,25 @@ function jump(id:number,node:number){
   const time=cue?Number(cue[1]||0)*3600+Number(cue[2])*60+Number(cue[3])+Number(cue[4])/1000:undefined
   void router.push({path:'/teacher/resources',query:{classId:room.value,resourceId:id,knowledgeNodeId:node,page,time}})
 }
-async function inspect(n:MasteryMetric){
+// 由成绩分析进入时保留同一班级和考试范围，只打开草稿。
+watch([loadedRoom,reports,()=>route.query.reteach],([id,data,node])=>{
+  if(!node||!id||!data||id!==Number(route.query.classId)||id!==data.classId||tab.value!=='evidence')return
+  const tid=Number(route.query.taskId)
+  if(tid && tid!==task.value && choices.value.some(t=>t.id===tid)){task.value=tid;return}
+  const target=data.nodes.find(n=>n.id===Number(node))
+  void router.replace({path:route.path,query:{tab:'evidence',classId:id}})
+  if(!target||(tid&&tid!==task.value)){ElMessage.warning('找不到对应的考试或知识点，请重新选择。');return}
+  void inspect(target,true)
+})
+async function inspect(n:MasteryMetric,schedule=false){
+  practice.value=false
   if(!room.value)return
   const ticket=seq
   selected.value=n.id;detail.value=undefined
   try{
     const [r,marks]=await Promise.all([getMasteryDetail(n.id,{classId:room.value,taskId:task.value}),
       get<Record<number,Evidence>>(studio+'/locations?classId='+room.value+'&nodeId='+n.id).catch(()=>({}))])
-    if(ticket===seq&&selected.value===n.id){detail.value=r.data;positions.value=marks;popup.value=true}
+    if(ticket===seq&&selected.value===n.id){detail.value=r.data;positions.value=marks;if(schedule===true)edit(undefined,r.data.node);else popup.value=true}
   }catch{ElMessage.error('未能读取题目证据')}
 }
 async function save(){
@@ -188,9 +207,9 @@ async function remove(r:Row){
     <el-alert v-if="problem" type="warning" title="部分班级数据未能读取，请刷新重试"/>
     <div class="prep-body" :key="tab" :class="{ schedule: tab==='today' && room }">
     <el-empty v-if="!room" description="当前学期没有开放的教学班"/>
-    <ActivityNotes v-else-if="tab==='notes'" title="课堂活动便签" :hints="hints" @choose="chooseNote"/>
+    <ActivityNotes v-else-if="tab==='notes'" title="快捷入口" :hints="hints" @choose="chooseNote"/>
     <ClassroomChecks v-else-if="tab==='checks'" :key="room" :room="room" @reteach="reteach" :rows="byTime" :initial-report="typeof route.query.report==='string'?route.query.report:undefined" :initial-lesson="typeof route.query.lesson==='string'?route.query.lesson:undefined"/>
-    <ReviewDesk v-else-if="tab==='review'" :key="room" :room="room"/>
+    <ReviewDesk v-else-if="tab==='review'" :key="String(route.query.batch || room)"/>
     <div class="grid" v-else-if="tab==='today'">
       <section class="card surface-card">
         <div class="line"><SegmentedControl label="课次时间" :model-value="pivot ? 'past' : 'upcoming'"
@@ -238,7 +257,7 @@ async function remove(r:Row){
     <section v-else class="card surface-card evidence">
       <div class="line"><h2>知识点得分率</h2><el-select v-model="task" clearable placeholder="全部计分考试" style="width:260px" aria-label="考试范围"><el-option v-for="c in choices" :key="c.id" :label="c.title" :value="c.id"/></el-select></div>
       <el-alert v-if="reports&&(reports.omitted||reports.unlinked)" :title="'有 '+reports.omitted+' 条证据未计入，'+reports.unlinked+' 条未关联'" type="warning"/>
-      <el-table :key="task" height="100%" :data="metrics" empty-text="尚无已公布的逐题成绩" @row-click="inspect" style="cursor:pointer">
+      <el-table :key="task" height="100%" :data="metrics" empty-text="尚无已公布的逐题成绩" @row-click="(row:MasteryMetric)=>inspect(row)" style="cursor:pointer">
         <el-table-column prop="name" label="知识点" min-width="136"/><el-table-column prop="chapter" label="章节" min-width="150"/>
         <el-table-column label="得分率" min-width="80"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
         <el-table-column prop="stats.valid" label="有效人数" width="88"/><el-table-column prop="stats.noData" label="无数据" width="76"/>
@@ -252,6 +271,17 @@ async function remove(r:Row){
       <div v-if="detail" class="proof">
         <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
         <el-alert v-if="detail.node.stats.valid" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
+        <div class="next-actions">
+          <el-button type="primary" @click="popup=false;edit(undefined,detail.node)">安排 10 分钟补讲</el-button>
+          <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
+        </div>
+        <PracticeNext v-if="practice && room" :room="room" :ids="[detail.node.id]" :weak="{}" />
+        <details v-if="weakStudents.length">
+          <summary>掌握度薄弱的学生 · {{weakStudents.length}} 人</summary>
+          <div v-for="student in weakStudents" :key="student.number" class="line">
+            <span>{{student.name}} · {{student.number}}</span><b>{{fmt(student.rate)}}</b>
+          </div>
+        </details>
         <article v-for="r in [...latest.values()].filter(c=>c.preview.nodeId===detail?.node.id)" :key="r.preview.stamp">
           <h3>课堂复测依据 · 不计分，不随考试筛选</h3>
           <p>{{r.preview.title}} · {{r.opened.slice(0,10)}} · 在班 {{r.enrolled}} 人</p>
@@ -268,7 +298,6 @@ async function remove(r:Row){
           <el-button link type="primary" @click="jump(r.id,detail.node.id)">{{r.title}}　{{positions[r.id]?.location}}</el-button>
           <p>{{positions[r.id]?.text}}</p>
         </article><p v-if="!detail.resources.length">还没有关联资料</p>
-        <el-button type="primary" @click="popup=false;edit(undefined,detail.node)">安排 10 分钟补讲</el-button>
         <el-button @click="router.push('/teacher/resources?knowledgeNodeId='+detail.node.id)">查看资源</el-button>
       </div>
     </el-drawer>
@@ -288,6 +317,10 @@ async function remove(r:Row){
 </template>
 <style scoped src="./teaching-surface.css"></style>
 <style scoped>
+.next-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.next-actions :deep(.el-button){margin:0}
+.proof summary{cursor:pointer;color:var(--el-color-primary);font-weight:600}
+.proof details .line{padding:6px 0;font-size:13px}
 .prep {
   display:flex; flex-direction:column; min-height:0; flex:1;
 }

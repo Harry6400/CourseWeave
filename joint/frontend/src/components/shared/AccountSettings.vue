@@ -5,7 +5,7 @@ import { Check, Connection, EditPen, Key, Message, User, Lock } from '@element-p
 defineProps<{
   teacher?: boolean
   course?: string
-  user?: { username?: string; realName?: string; avatarUrl?: string; email?: string } | null
+  user?: { profile?: Record<string, unknown>; username?: string; realName?: string; avatarUrl?: string; email?: string } | null
   profile: { realName: string; school: string; email: string; department: string; title: string }
   classes: readonly { id: number; className: string; semester?: string; status?: string; inviteCode?: string }[]
   saving: boolean
@@ -66,7 +66,7 @@ const avatarInputRef = ref<HTMLInputElement | null>(null)
             </div>
             <div class="form-group">
               <label class="form-label">{{ teacher ? '工号' : '学号' }} (不可修改)</label>
-              <el-input :model-value="user?.username || ''" disabled class="modern-input" />
+              <el-input :model-value="String(teacher ? user?.profile?.teacherNo || user?.username || '' : user?.profile?.studentNo || '未绑定学号')" disabled class="modern-input" />
             </div>
             <div class="form-group">
               <label class="form-label">学校</label>

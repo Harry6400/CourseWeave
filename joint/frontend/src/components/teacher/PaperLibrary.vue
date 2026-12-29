@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useListTable } from '../../composables/useListTable'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -97,7 +97,7 @@ function exportPapers() {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
-useListTable(slice)
+const tableWidth = useTableWidth(useListTable(slice))
 </script>
 
 <template>
@@ -123,13 +123,21 @@ useListTable(slice)
     <el-alert v-if="error" type="error" :closable="false" title="试卷列表加载失败"><el-button link @click="load">重试</el-button></el-alert>
     <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on :data="slice" row-key="id" empty-text="暂无符合条件的试卷" @selection-change="selected = $event">
       <el-table-column type="selection" width="38" />
-      <el-table-column label="试卷名称" min-width="185">
+      <el-table-column label="试卷名称" :min-width="tableWidth < 640 ? 140 : 185">
         <template #default="{row}">
           <button class="title" @click="preview = row">{{ row.paperTitle }}</button>
           <span class="sc-secondary">#{{ row.id }} · {{ methods[row.generateType] || row.generateType }} · {{ row.durationMinutes }} 分钟</span>
+          <span v-if="tableWidth >= 640 && tableWidth < 915" class="sc-secondary">{{ row.questions?.length }} 题 · {{ row.totalScore }} 分</span>
+          <span v-if="tableWidth >= 640 && tableWidth < 1030" class="sc-secondary">{{formatClock(row.updatedAt)}}</span>
+          <template v-if="tableWidth < 640">
+            <span class="sc-secondary">{{ states[state(row)] || '旧版试卷' }} · {{ row.questions?.length }} 题 · {{ row.totalScore }} 分</span>
+            <span class="sc-secondary" :title="chapters(row)">{{ row.knowledgeNodeIds?.length || 0 }} 个知识点 · 发布 {{ row.publicationCount || 0 }} 次</span>
+            <span class="sc-secondary">{{ formatClock(row.updatedAt) }}</span>
+          </template>
         </template>
       </el-table-column>
-      <el-table-column label="题量 / 总分" width="134" align="center">
+      <template v-if="tableWidth >= 640">
+      <el-table-column v-if="tableWidth >= 915" label="题量 / 总分" width="134" align="center">
         <template #default="{row}">{{ row.questions?.length }} 题 / {{ row.totalScore }} 分</template>
       </el-table-column>
       <el-table-column label="知识点覆盖" min-width="130">
@@ -145,12 +153,26 @@ useListTable(slice)
         <template #default="{row}"><el-button link type="primary" @click="publication(row,true)">发布记录</el-button>
           <span class="sc-secondary">{{ row.publicationCount ? row.publicationCount+' 次发布' : '尚未发布' }}</span></template>
       </el-table-column>
-      <el-table-column label="最近修改" width="116">
+      <el-table-column v-if="tableWidth >= 1030" label="最近修改" width="116">
         <template #default="{row}"><span :title="'创建于 ' + formatClock(row.createdAt)">{{ formatClock(row.updatedAt) }}</span></template>
       </el-table-column>
-      <el-table-column label="操作" fixed="right" width="232" align="center">
+      </template>
+      <el-table-column label="操作" fixed="right" :width="tableWidth < 800 ? 88 : 232" align="center">
         <template #default="{row}">
-          <div class="table-actions">
+          <div v-if="tableWidth < 800" class="compact-actions">
+            <el-button link type="primary" @click="preview = row">预览</el-button>
+            <el-dropdown trigger="click">
+              <el-button link aria-label="更多试卷操作">更多</el-button>
+              <template #dropdown><el-dropdown-menu>
+                <el-dropdown-item v-if="row.status === 'DRAFT'" @click="edit(row)">编辑草稿</el-dropdown-item>
+                <el-dropdown-item v-else :disabled="!eligible(row)" @click="publication(row)">发布考试</el-dropdown-item>
+                <el-dropdown-item v-if="tableWidth < 640" @click="publication(row,true)">发布记录</el-dropdown-item>
+                <el-dropdown-item @click="copy(row)">复制</el-dropdown-item>
+                <el-dropdown-item divided :disabled="!!row.publicationCount" @click="remove([row])">删除</el-dropdown-item>
+              </el-dropdown-menu></template>
+            </el-dropdown>
+          </div>
+          <div v-else class="table-actions">
             <el-button link type="primary" @click="preview = row">预览</el-button>
             <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="edit(row)">编辑草稿</el-button>
             <el-button v-else link type="primary" :disabled="!eligible(row)" @click="publication(row)">发布考试</el-button>
@@ -160,7 +182,7 @@ useListTable(slice)
         </template>
       </el-table-column>
     </el-table>
-    <el-pagination v-model:current-page="page" v-model:page-size="size" layout="total,sizes,prev,pager,next" :total="filtered.length" />
+    <el-pagination v-model:current-page="page" v-model:page-size="size" :layout="tableWidth < 480 ? 'total,sizes,prev,next' : 'total,sizes,prev,pager,next'" :total="filtered.length" />
     <ExamPreview v-if="preview" :rows="preview.questions.map(q => paperRow(q,q.questionScore))" :title="preview.paperTitle"
       :paper-id="preview.id" :minutes="preview.durationMinutes" :instructions="preview.instructions"
       :publishable="eligible(preview)" @close="preview = undefined" @publish="publication(preview)" />
@@ -169,11 +191,23 @@ useListTable(slice)
 </template>
 
 <style scoped>
+.compact-actions{display:grid;justify-items:center;gap:10px}
 .paper-filter { display:grid; grid-template-columns:1.4fr 1.2fr 1fr 1fr auto; align-items:end; gap:14px; margin-bottom:22px; }
 .paper-filter label { display:grid; gap:7px; font-size:13px; color:#526870; min-width:0; }
 .title { padding:0; border:none; text-align:left; cursor:pointer; font:inherit; font-weight:600; color:#1c3438; background:none; }
 .title:hover,.status { color:#06766b; }
 small { color:#60737d; font-size:13px; margin-left:8px; font-weight:400; }
 .chapters { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-@media (max-width:1050px) { .paper-filter { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container (max-width:700px) {
+  .paper-filter{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  .paper-filter .el-button{justify-self:start}
+}
+@media(max-height:600px) {
+  .paper-filter{gap:8px;margin-bottom:6px}
+  .paper-filter label{gap:3px}
+  .sc-head{margin-bottom:6px}
+  .title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .list-table :deep(.cell){line-height:17px}
+  .list-table :deep(td.el-table__cell){padding-block:4px}
+}
 </style>

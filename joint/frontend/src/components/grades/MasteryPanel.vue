@@ -30,7 +30,7 @@ const tabs:Record<Tab,string>={overview:'知识点',heatmap:'热力图',chapters
 const chapter=ref<number>()
 const assessment=ref<number>()
 const name=ref('')
-const status=ref<'low'|'high'|'missing'|'small'|'all'|'below'>('low')
+const status=ref<'low'|'high'|'missing'|'small'|'all'|'below'|'measured'>(props.personal?'low':'measured')
 const page=ref(1)
 const matrix=shallowRef<MasteryMatrix>()
 const matrixPage=ref(1)
@@ -58,6 +58,7 @@ const sorted=computed(()=>{
   const query=name.value.trim().toLowerCase()
   const filtered=summary.value.filter(n=>{
     if(query && !(n.name+' '+n.code).toLowerCase().includes(query)) return false
+    if(mode==='measured') return n.stats.valid>0
     if(mode==='missing') return !n.stats.valid
     if(mode==='small') return n.stats.small
     if(mode==='below') return n.stats.level==='WEAK'
@@ -98,7 +99,7 @@ function clear() {
   showClass()
   assessment.value=undefined
   name.value=''
-  status.value='low'
+  status.value=props.personal?'low':'measured'
   searched.value=keyword.value=''
   matrixPage.value=page.value=1
   drill.value=undefined
@@ -154,7 +155,7 @@ function show(id:number,learner?:number) {
 function inside(id:number) {
   chapter.value=id
   name.value=''
-  status.value='low'
+  status.value=props.personal?'low':'measured'
   tab.value='overview'
 }
 useListTable(page, sorted)
@@ -242,6 +243,7 @@ useListTable(page, sorted)
             </el-popover>
             <el-input v-model="name" clearable placeholder="搜索知识点或编码" />
             <el-select v-if="tab!=='weak'" v-model="status" aria-label="知识点排序" style="width:164px">
+              <el-option label="仅看已考查" value="measured" />
               <el-option label="掌握度从低到高" value="low" /><el-option label="掌握度从高到低" value="high" />
               <el-option label="按课程顺序" value="all" /><el-option label="有待加强" value="below" />
               <el-option label="样本较少" value="small" /><el-option label="尚未考查" value="missing" />
@@ -251,7 +253,7 @@ useListTable(page, sorted)
           <el-table ref="listTable" :class="{ 'list-table':fitList }" scrollbar-always-on
             :height="fitList ? '100%' : undefined" :max-height="fitList === undefined ? '58vh' : undefined"
             :data="sorted.slice((page-1)*10,page*10)" row-key="id"
-            :empty-text="tab==='weak'?'暂无满足样本要求的薄弱知识点':'暂无符合条件的知识点'">
+            :empty-text="tab==='weak'?'暂无满足样本要求的薄弱知识点':status==='measured'&&!measured.length?'尚无考查数据，可切换到按课程顺序查看全部知识点':'暂无符合条件的知识点'">
             <el-table-column label="知识点 / 章节" min-width="160">
               <template #default="{row}">
                 <button class="topic-name" @click="show(row.id)">{{ row.name }}</button>

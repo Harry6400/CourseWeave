@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, nextTick, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onMounted, ref } from 'vue'
 import { getConversations, getConversation, sendMessage, markConversationAsRead } from '../../api/messages'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { Conversation, Message } from '../../api/messages'
@@ -18,6 +18,14 @@ const props = defineProps<{
 
 const conversations = ref<Conversation[]>([])
 const contacts = ref<Contact[]>([])
+const search = ref('')
+const matches = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  return term ? contacts.value.filter(c => [c.name, c.detail].some(s => s?.toLowerCase().includes(term))) : contacts.value
+})
+function initials(name: string) {
+  return name?.match(/^学生(\d+)号?$/)?.[1] || name?.charAt(0) || '?'
+}
 const loading = ref(false)
 const selectedUserId = ref<number | null>(null)
 const selectedUserName = ref('')
@@ -175,6 +183,9 @@ onMounted(() => {
         </button>
       </div>
 
+      <div v-if="activeTab === 'contacts' && contacts.length" class="contact-search">
+        <el-input v-model="search" clearable placeholder="搜索姓名或班级" aria-label="搜索联系人" />
+      </div>
       <div class="sidebar-list">
         <template v-if="activeTab !== 'contacts'">
           <div v-if="loading" class="loading-state">加载中...</div>
@@ -189,7 +200,7 @@ onMounted(() => {
             :class="{ active: selectedUserId === conv.userId }"
             @click="openConversation(conv.userId, conv.userName)"
           >
-            <div class="item-avatar">{{ conv.userName?.charAt(0) || '?' }}</div>
+            <div class="item-avatar">{{ initials(conv.userName) }}</div>
             <div class="item-info">
               <div class="item-name" :title="conv.userName">{{ conv.userName }}</div>
               <div class="item-last">{{ conv.lastMessage }}</div>
@@ -211,8 +222,9 @@ onMounted(() => {
 
         <template v-else>
           <div v-if="contacts.length === 0" class="empty-state">暂无联系人</div>
+          <div v-else-if="!matches.length" class="empty-state">没有匹配的联系人</div>
           <div
-            v-for="contact in contacts"
+            v-for="contact in matches"
             :key="contact.id + '-' + contact.detail"
             class="list-item"
             role="button" tabindex="0"
@@ -222,7 +234,7 @@ onMounted(() => {
             @click="openConversation(contact.id, contact.name)"
           >
             <div class="item-avatar">
-              {{ contact.name?.charAt(0) || '?' }}
+              {{ initials(contact.name) }}
             </div>
             <div class="item-info">
               <div class="item-name" :title="contact.name">{{ contact.name }}</div>
@@ -301,6 +313,7 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.contact-search { padding:10px 12px 0 }
 .sidebar-tabs {
   display: flex;
   border-bottom: 1px solid #ebeef5;

@@ -189,7 +189,7 @@ onUnmounted(()=>{observer?.disconnect();cancelAnimationFrame(frame)})
       @keydown.enter.prevent="preview()"
       @wheel.ctrl.prevent="adjust($event.deltaY>0?-.12:.12)" />
     <header>
-      <b>知识球 · {{nodes.length}} 个点</b><button @click="emit('flat')">切至平面</button>
+      <b>课堂展示 · {{nodes.length}} 个知识点</b><button v-if="wide" @click="emit('flat')">切至平面</button>
       <div class="zoom" role="group" aria-label="球面缩放">
         <button :disabled="zoom<=.65" aria-label="缩小球面" @click="adjust(-.2)">−</button><button aria-label="复位球面" title="复位球面" @click="reset">{{Math.round(zoom*100)}}%</button><button :disabled="zoom>=2" aria-label="放大球面" @click="adjust(.2)">＋</button>
       </div>

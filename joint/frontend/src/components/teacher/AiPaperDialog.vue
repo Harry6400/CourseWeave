@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, reactive, ref } from 'vue'
+import { sceneStatus } from '../../stores/portable'
 import { generateAiPaper } from '../../api/papers'
 import { authState } from '../../stores/authStorage'
 import KnowledgeTagInput from './KnowledgeTagInput.vue'
@@ -22,7 +23,9 @@ const aiPaperDifficultyTotal = computed(() => aiPaperForm.easyRatio + aiPaperFor
 function useShortQuiz(){
   Object.assign(aiPaperForm,shortQuiz)
 }
+const unavailable = computed(() => sceneStatus.value && !sceneStatus.value.PAPER)
 const submitAiPaper = async () => {
+  if (unavailable.value) return
   const createdBy = authState.user?.id
   if (!createdBy || aiPaperGenerating.value) return
   if (!Number.isInteger(aiPaperQuestionTotal.value) || aiPaperQuestionTotal.value <= 0 || aiPaperQuestionTotal.value > 100) {
@@ -74,8 +77,9 @@ const submitAiPaper = async () => {
 <template>
     <el-dialog append-to-body :model-value="true" title="AI 组卷" :show-close="!aiPaperGenerating" :close-on-click-modal="false" :close-on-press-escape="!aiPaperGenerating" @close="emit('close')" style="margin-block:auto" align-center width="min(920px,96vw)" class="editor-dialog exam-dialog ai-paper-dialog">
       <el-form class="ai-paper-form" label-position="top" :disabled="aiPaperGenerating">
+        <el-alert v-if="unavailable" title="AI 组卷暂不可用，可返回题库使用自动组卷或手动选题。" type="info" :closable="false" />
         <div class="starter"><span>从个人题库选题，生成后可核对修改。</span>
-          <el-button type="primary" plain size="small" @click="useShortQuiz">重置为小测 · 2 道中等单选</el-button></div>
+          <el-button type="primary" plain size="small" @click="useShortQuiz">使用小测预设 · 2 道中等单选</el-button></div>
         <el-checkbox v-model="aiPaperForm.includePublic">同时使用本课程公共题库（只读）</el-checkbox>
         <div class="ai-paper-grid">
           <el-form-item label="试卷名称">
@@ -127,7 +131,7 @@ const submitAiPaper = async () => {
       </el-form>
       <template #footer>
         <el-button :disabled="aiPaperGenerating" @click="emit('close')">取消</el-button>
-        <el-button type="primary" :loading="aiPaperGenerating" :disabled="aiPaperQuestionTotal <= 0 || aiPaperDifficultyTotal !== 100" @click="submitAiPaper">生成试卷</el-button>
+        <el-button type="primary" :loading="aiPaperGenerating" :disabled="unavailable || aiPaperQuestionTotal <= 0 || aiPaperDifficultyTotal !== 100" @click="submitAiPaper">生成试卷</el-button>
       </template>
     </el-dialog>
 </template>

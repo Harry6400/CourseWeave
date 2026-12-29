@@ -1015,8 +1015,8 @@ const resetFilters = () => {
 <template>
   <div class="sc-page list-page resource-page">
     <ListOverview compact title="教学资源" :stats="[
-      { label: '全部资料', value: resources.length, icon: FolderOpened, tone: 'folder' },
-      { label: '课件总量', value: slides, icon: Reading, tone: 'blue' },
+      { label: '全部资料', value: loading || loadFailed ? '—' : resources.length, icon: FolderOpened, tone: 'folder' },
+      { label: '课件总量', value: loading || loadFailed ? '—' : slides, icon: Reading, tone: 'blue' },
     ]" />
     <KnowledgeScopeHint v-if="route.query.knowledgeNodeId && selectedKnowledge.length" />
     <ListToolbar v-model="keyword" placeholder="搜索资源名称 / 文件名 / 上传者" search-label="资源信息">
@@ -1049,7 +1049,7 @@ const resetFilters = () => {
           </el-select>
           <KnowledgeTagInput title="匹配任一知识点" v-model="selectedKnowledge" compact :chapter-id="typeof selectedCatalogId === 'number' ? selectedCatalogId : null" />
           <div class="filter-actions">
-            <el-button type="primary" :loading="loading" @click="loadResources">刷新</el-button>
+            <el-button :loading="loading" @click="loadResources">刷新</el-button>
             <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
           </div>
         </template>

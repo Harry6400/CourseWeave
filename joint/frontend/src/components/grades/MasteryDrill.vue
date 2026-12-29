@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PracticeNext from '../teacher/PracticeNext.vue'
+import { teaching } from '../../stores/teaching'
 import InfoPanel from '../shared/InfoPanel.vue'
 import MyVideos from '../video/MyVideos.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -14,6 +16,8 @@ const learner=ref(props.learner)
 const detail=shallowRef<MasteryDetail>()
 const stats=computed(()=>detail.value?.node.stats)
 const individual=computed(()=>props.data.individual || learner.value!=null)
+const canPlan=computed(()=>!props.personal && !individual.value && teaching.classes.some(c=>c.id===props.scope.classId && c.status==='OPEN'))
+const practice=ref(false)
 const tab=ref('')
 const wrong=ref(false)
 const error=ref('')
@@ -40,6 +44,7 @@ async function load() {
   detail.value=undefined
   loading.value=true
   error.value=''
+  practice.value=false
   search.value=''
   wrong.value=false
   tab.value=individual.value?'answers':'students'
@@ -93,6 +98,11 @@ function url(raw?:string) {
           <div v-if="!individual"><span>有效 / 全班</span><b>{{ stats.valid }} / {{ stats.total }}</b></div>
         </section>
         <div class="advice">{{ detail.node.advice }}</div>
+        <div v-if="canPlan" class="next-actions">
+          <el-button type="primary" @click="$router.push({path:'/teacher/assistant',query:{tab:'evidence',classId:scope.classId,taskId:scope.taskId,reteach:nodeId}})">安排 10 分钟补讲</el-button>
+          <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
+        </div>
+        <PracticeNext v-if="canPlan && practice" :room="scope.classId" :ids="[nodeId]" :weak="{}" />
         <div class="distribution" v-if="!individual">
           <span v-for="(v,k) in levels" :key="k"><i :style="{background:v.color}"/>{{ v.title }}
             {{ ({ FLUENT:stats.fluent, GOOD:stats.good, BASIC:stats.basic, WEAK:stats.weakCount, NONE:stats.noData })[k] }} 人</span>
@@ -173,6 +183,8 @@ function url(raw?:string) {
 .readings>div { flex:1; display:grid; gap:4px; color:#5e7481; font-size:13px; }
 .readings b { color:#193846; font-size:21px; }
 .readings>div:first-child b,a { color:#087b6b; }
+.next-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.next-actions :deep(.el-button){margin:0}
 .advice { padding:10px 14px; background:#f1f7f6; border-radius:6px; }
 .distribution { display:flex; gap:14px; flex-wrap:wrap; margin:16px 0 10px; font-size:13px; }
 .distribution i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }

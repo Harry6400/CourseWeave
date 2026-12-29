@@ -72,12 +72,12 @@ function scopeName(c: {className:string;semester:string}){
 }
 const preparing = computed(() => route.path === '/teacher/assistant')
 const availableClasses = computed(() => preparing.value ? semesterClasses.value.filter(c=>c.status==='OPEN') : semesterClasses.value)
-watch([preparing,availableClasses,()=>teaching.classId,ready],()=>{
-  if(!ready.value || !preparing.value || !userStore.state.user || availableClasses.value.some(c=>c.id===teaching.classId))return
-  const first=availableClasses.value[0]
-  if(first)selectScope(userStore.state.user.id,teaching.semester,first.id)
-},{flush:'pre'})
-const coursePage = computed(() => route.path==='/teacher/api-keys' || route.path.startsWith('/teacher/courses') || route.path === '/teacher/knowledge-graph')
+// 备课页只显示可用班级。默认第一班不写入全局筛选。
+const displayedClass = computed(() => preparing.value
+  ? availableClasses.value.find(c=>c.id===teaching.classId)?.id ?? availableClasses.value[0]?.id
+  : teaching.classId ?? 0)
+const coursePage = computed(() => route.path.startsWith('/teacher/courses') ||
+  ['api-keys','knowledge-graph','classes','profile','messages'].includes(route.path.split('/')[2] ?? ''))
 async function setupScope() {
   failed.value = false
   try {
@@ -152,7 +152,7 @@ const flush = computed(() => route.name === 'teacher-qa-meeting')
             <el-option label="全部学期" value="" />
             <el-option v-for="s in semesters" :key="s" :label="s" :value="s"/>
           </el-select>
-          <el-select aria-label="当前教学班" :model-value="teaching.classId ?? (preparing ? undefined : 0)" class="room" @change="switchScope(teaching.semester,$event)">
+          <el-select aria-label="当前教学班" :model-value="displayedClass" class="room" @change="switchScope(teaching.semester,$event)">
             <el-option v-if="!preparing" label="全部教学班" :value="0"/>
             <el-option v-for="c in availableClasses" :key="c.id" :label="scopeName(c)" :value="c.id"/>
           </el-select>
@@ -162,8 +162,11 @@ const flush = computed(() => route.name === 'teacher-qa-meeting')
     <template #account>
       <!-- Keep AI status mounted independently of the dropdown's visibility. -->
       <TeachingAi v-slot="{ label, open }">
+        <RouterLink to="/teacher/messages" class="inbox-link" :aria-label="unreadMessageCount ? '私信，未读 ' + unreadMessageCount + ' 条' : '私信'" title="私信">
+          <el-badge :hidden="!unreadMessageCount" is-dot><el-icon :size="19"><Bell /></el-icon></el-badge>
+        </RouterLink>
         <ProfileMenu :display-name="displayName" :avatar-src="avatarUrl" identity="教师端账号"
-          :info="profileInfo" settings-label="个人中心" :unread="unreadMessageCount"
+          :info="profileInfo" settings-label="个人中心"
           @command="handleUserCommand($event, open)">
           <el-dropdown-item command="messages" class="message-action">
             <el-icon><Bell /></el-icon>消息
@@ -196,6 +199,9 @@ const flush = computed(() => route.name === 'teacher-qa-meeting')
 </template>
 
 <style scoped>
+.inbox-link { display:grid; place-items:center; width:34px; height:34px; color:#526273; border-radius:8px }
+.inbox-link:hover,.inbox-link.router-link-active { background:#eaf7f4; color:#077466 }
+.inbox-link .el-badge { display:flex }
 .scope-bar { min-width:0; display:flex; align-items:center; gap:12px; flex:1; color:#526273; font-size:14px }
 .course-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-right:6px }
 .scope-bar .el-select { width:auto; max-width:240px; flex-shrink:0 }

@@ -52,6 +52,17 @@ async function submit() {
     <div class="checks">
       <el-skeleton v-if="loading" :rows="4" animated />
       <template v-else-if="rows.length">
+        <div class="check-summary">
+          <article v-for="r in rows" :key="r.taskId">
+            <strong>{{r.taskTitle}}</strong>
+            <div>{{className(r.classId)}}</div>
+            <div class="counts">
+              <span>应参加 {{r.expected}}</span><span>已提交 {{r.submitted}}</span>
+              <span>已批改 {{r.graded}}</span><span :class="{warn:r.pending}">待批改 {{r.pending}}</span>
+              <span>缺考 / 缺交 {{r.missing}}</span><b>{{r.published?'已发布':'可发布 '+r.publishable}}</b>
+            </div>
+          </article>
+        </div>
         <el-table :data="rows" max-height="315">
           <el-table-column label="教学班 / 任务" min-width="176">
             <template #default="{row}"><strong>{{ row.taskTitle }}</strong><div>{{ className(row.classId) }}</div></template>
@@ -67,7 +78,11 @@ async function submit() {
           <p v-if="r.problems.length" class="warn">{{ r.taskTitle }}　{{ r.problems.join('。') }}</p>
           <InfoPanel v-if="!r.published && r.missingStudents.length">
             <template #title>{{ r.taskTitle }} · {{ r.missingStudents.length }} 名未参加学生</template>
-            <p>{{ r.missingStudents.map(s=>s.name+'（'+s.studentNo+'）'+(s.assignedScore!=null?'已录入 '+s.assignedScore+' 分':'')).join('、') }}</p>
+            <ul class="missing-list">
+              <li v-for="student in r.missingStudents" :key="student.studentNo">{{student.name}} · {{student.studentNo}}
+                <b v-if="student.assignedScore!=null">已录入 {{student.assignedScore}} 分</b>
+              </li>
+            </ul>
           </InfoPanel>
         </template>
         <el-alert v-if="blocked" type="warning" :closable="false" show-icon title="请先处理上述问题，再重新检查。"/>
@@ -92,6 +107,14 @@ async function submit() {
 </template>
 <style scoped>
 .checks{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;line-height:1.65;color:#54676f}
+.check-summary{display:none}
+.missing-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));list-style:none;gap:6px;margin:0;padding:0;overflow-wrap:anywhere}
+@media(max-width:800px){
+  .checks>.el-table{display:none}
+  .check-summary{display:grid;gap:10px;overflow-wrap:anywhere}
+  .check-summary article{border-radius:12px;background:#f5f8f9;padding:12px}
+  .counts{margin-top:8px;display:grid;gap:4px;grid-template-columns:1fr 1fr;font-size:13px}
+}
 .checks .warn{color:#ad472e;margin:0}
 .choice :deep(.el-radio__label){white-space:normal;line-height:1.5}
 .choice .el-radio{height:auto;min-height:32px;margin:0 10px 0 0}

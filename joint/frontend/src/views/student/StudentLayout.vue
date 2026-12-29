@@ -43,7 +43,7 @@ const profile = computed(() => (user.value?.profile || {}) as Record<string, unk
 const profileInfo = computed(() => {
   const grade = profile.value.grade || profile.value.title
   return [
-    { label: '学号', value: String(profile.value.studentNo || user.value?.username || '未绑定学号') },
+    { label: '学号', value: String(profile.value.studentNo || '未绑定学号') },
     { label: '学校', value: String(profile.value.school || '未填写学院') },
     ...(grade ? [{ label: '年级', value: String(grade) }] : []),
   ]

@@ -17,10 +17,13 @@ function setUser(user: UserInfo, remember = true) {
   authStorage(remember).setItem('user', JSON.stringify(user))
 }
 
-async function login(params: LoginParams, remember = true) {
+async function login(params: LoginParams, remember = true, teacherOnly = false) {
   state.loading = true
   try {
     const res = await loginApi(params)
+    if (teacherOnly && res.data.user.userType !== 'TEACHER') {
+      throw new Error('这是学生账号，请使用教师工号登录。')
+    }
     clearAuth()
     setToken(res.data.token, remember)
     setUser(res.data.user, remember)

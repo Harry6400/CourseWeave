@@ -16,8 +16,8 @@ function render() {
   const lines = props.individual ? [
     {name:'个人成绩',key:'score',color:'#067d70'},{name:'班级平均',key:'average',color:'#748ea7'},
   ] as const : [
-    {name:'平均分',key:'average',color:'#067d70'},{name:'及格率',key:'passRate',color:'#4f7ea9'},
-    {name:'优秀率',key:'excellentRate',color:'#c6882a'},
+    {name:'平均分（分）',key:'average',color:'#067d70'},{name:'及格率（%）',key:'passRate',color:'#4f7ea9'},
+    {name:'优秀率（%）',key:'excellentRate',color:'#c6882a'},
   ] as const
   const crowded=rows.length>7
   instance.setOption({

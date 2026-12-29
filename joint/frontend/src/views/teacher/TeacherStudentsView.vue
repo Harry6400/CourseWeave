@@ -44,7 +44,8 @@ const searchKeyword = ref('')
 const selectedMajor = ref('全部')
 const currentPage = ref(1)
 const pageSize = ref(10)
-const isLoading = ref(false)
+const isLoading = ref(true)
+const loadFailed = ref(false)
 const detailDialogVisible = ref(false)
 const editDialogVisible = ref(false)
 const addDialogVisible = ref(false)
@@ -86,6 +87,7 @@ const selectedStudentDetailPanels = computed(() => selectedStudent.value && sele
 async function fetchStudents() {
   const version = ++queryVersion
   isLoading.value = true
+  loadFailed.value = false
   try {
     const records = await getTeachingRoster({ classId: teaching.classId ?? undefined, semester: teaching.semester || undefined })
     if (version !== queryVersion) return
@@ -98,7 +100,8 @@ async function fetchStudents() {
   } catch {
     if (version === queryVersion) {
       studentList.value = []
-      showTeacherToast?.('学生名单加载失败，请重试')
+      loadFailed.value = true
+      selectedStudents.value = []
     }
   } finally {
     if (version === queryVersion) isLoading.value = false
@@ -341,15 +344,15 @@ onMounted(fetchStudents)
 <template>
   <div class="sc-page list-page student-page">
     <ListOverview compact title="学生管理" :stats="[
-      { label: '学生人数', value: studentCount, icon: User, tone: 'primary' },
-      { label: '选课记录', value: filteredStudents.length, icon: Notebook, tone: 'blue' },
+      { label: '学生人数', value: isLoading || loadFailed ? '—' : studentCount, icon: User, tone: 'primary' },
+      { label: '选课记录', value: isLoading || loadFailed ? '—' : filteredStudents.length, icon: Notebook, tone: 'blue' },
     ]" />
     <ListToolbar search-first v-model="searchKeyword" search-label="学生信息" placeholder="搜索姓名 / 学号 / 邮箱" @submit="handleSearch">
       <div class="roster-filters" role="search" aria-label="筛选学生">
         <el-select aria-label="专业" v-model="selectedMajor" class="student-filter">
           <el-option v-for="option in majorOptions" :key="option" :label="option === '全部' ? '全部专业' : option" :value="option" />
         </el-select>
-        <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+        <el-button :icon="Search" @click="handleSearch">搜索</el-button>
         <el-button :icon="Refresh" @click="handleReset">重置</el-button>
       </div>
     </ListToolbar>
@@ -374,7 +377,10 @@ onMounted(fetchStudents)
         </el-button>
       </div>
 
-      <el-table
+      <el-result v-if="loadFailed" icon="warning" title="学生名单加载失败" role="alert">
+        <template #extra><el-button @click="fetchStudents">重新加载</el-button></template>
+      </el-result>
+      <el-table v-else
         ref="listTable" height="100%" scrollbar-always-on
         class="list-table student-table"
         :data="pagedStudents"
@@ -385,19 +391,21 @@ onMounted(fetchStudents)
       >
         <el-table-column type="selection" width="44" align="center" />
         <el-table-column :label="tableWidth < 830 ? '姓名 / 学号' : '姓名'" min-width="118" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.name }}<span v-if="tableWidth < 830" class="sc-secondary">{{ row.studentNo }}</span></template>
+          <template #default="{ row }">{{ row.name }}<span v-if="tableWidth < 830" class="sc-secondary">{{ row.studentNo }}</span>
+            <span v-if="tableWidth < 640" class="sc-secondary">{{ classLabel(row.classId) }}</span>
+          </template>
         </el-table-column>
         <el-table-column v-if="tableWidth >= 830" prop="studentNo" label="学号" min-width="115" show-overflow-tooltip />
-        <el-table-column label="教学班 · 学期" min-width="151" show-overflow-tooltip>
+        <el-table-column v-if="tableWidth >= 640" label="教学班 · 学期" min-width="162">
           <template #default="{ row }">{{ classLabel(row.classId) }}</template>
         </el-table-column>
-        <el-table-column prop="major" label="专业" min-width="106" show-overflow-tooltip />
-        <el-table-column v-if="studentList.some(student => student.email)" prop="email" label="邮箱" min-width="140" show-overflow-tooltip>
+        <el-table-column v-if="tableWidth >= 640" prop="major" label="专业" min-width="106" show-overflow-tooltip />
+        <el-table-column v-if="tableWidth >= 720 && studentList.some(student => student.email)" prop="email" label="邮箱" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ row.email || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="146" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth < 460 ? 80 : 146" align="center" fixed="right">
           <template #default="{ row }">
-            <div class="table-actions">
+            <div :class="tableWidth < 460 ? 'mobile-actions' : 'table-actions'">
               <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
               <el-button link type="danger" size="small" @click="confirmDanger(
@@ -410,14 +418,14 @@ onMounted(fetchStudents)
         </el-table-column>
       </el-table>
 
-      <div class="list-footer student-pagination">
+      <div v-if="!isLoading && !loadFailed" class="list-footer student-pagination">
         <span class="total-text">共 {{ filteredStudents.length }} 条</span>
         <el-config-provider :locale="zhCn">
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
             :pager-count="5"
-            :layout="filteredStudents.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
+            :layout="tableWidth < 470 ? 'sizes, prev, next' : filteredStudents.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
             :total="filteredStudents.length"
             :page-sizes="[5, 10, 20, 50]"
           />
@@ -570,6 +578,8 @@ onMounted(fetchStudents)
 </template>
 
 <style scoped>
+.mobile-actions{display:grid;gap:8px;justify-items:center}
+.mobile-actions .el-button{margin:0}
 .roster-filters { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 390px }
 .roster-filters .el-button { margin:0 }
 .student-filter { flex: 1 1 205px; min-width: 0 }

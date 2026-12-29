@@ -12,14 +12,12 @@ import {
   archiveClass, createClass, deleteClass, removeClassStudent, updateClass, type TeachingClass,
 } from '../../api/classes'
 import { getTeachingRoster, type TeacherStudent } from '../../api/teacherStudents'
-import { refreshTeaching, scopedClasses, selectScope, semesters, teaching } from '../../stores/teaching'
-import { useUserStore } from '../../stores/user'
+import { refreshTeaching, semesters, teaching } from '../../stores/teaching'
 import { confirmDanger, confirmPrimary } from '../../utils/confirm'
 import TeacherCourseClassesView from './TeacherCourseClassesView.vue'
 
 const route = useRoute()
 const router = useRouter()
-const userStore = useUserStore()
 const toast = inject<(text: string) => void>('showTeacherToast')
 const busy = ref(false)
 const keyword = ref('')
@@ -32,8 +30,8 @@ const classFilters = [
   { id: '', label: '全部状态' },
   ...Object.entries(statuses).map(([id, label]) => ({ id, label })),
 ]
-const openCount = computed(() => scopedClasses.value.filter(item => item.status === 'OPEN').length)
-const filtered = computed(() => scopedClasses.value.filter(item =>
+const openCount = computed(() => teaching.classes.filter(item => item.status === 'OPEN').length)
+const filtered = computed(() => teaching.classes.filter(item =>
   (!status.value || item.status === status.value)
   && item.className.toLowerCase().includes(keyword.value.trim().toLowerCase())
 ).sort((a, b) => b.id - a.id))
@@ -86,15 +84,11 @@ async function saveClass() {
   busy.value = true
   try {
     const data = { className, semester, startDate: startDate || undefined, endDate: endDate || undefined }
-    const saved = editId.value ? await updateClass(editId.value, data) : await createClass(data)
+    editId.value ? await updateClass(editId.value, data) : await createClass(data)
     editing.value = false
     resetFilters()
     toast?.(editId.value ? '教学班已更新' : '教学班已创建')
     await refresh()
-    const userId = userStore.state.user?.id
-    if (userId && !scopedClasses.value.some(c => c.id === saved.data.id) && teaching.classes.some(c => c.id === saved.data.id)) {
-      selectScope(userId, saved.data.semester, saved.data.id)
-    }
   } catch (error) {
     toast?.(error instanceof Error ? error.message : '教学班保存失败，请重试')
   } finally {
@@ -281,7 +275,7 @@ const tableWidth = useTableWidth(useListTable(rows))
 <template>
   <div class="sc-page list-page classes-page">
     <ListOverview compact title="班级管理" :stats="[
-      { label: '全部教学班', value: scopedClasses.length, icon: OfficeBuilding, tone: 'blue' },
+      { label: '全部教学班', value: teaching.classes.length, icon: OfficeBuilding, tone: 'blue' },
       { label: '开放中', value: openCount, icon: CircleCheck, tone: 'success' },
     ]" />
     <ListToolbar v-model="keyword" placeholder="搜索教学班名称">
@@ -299,23 +293,38 @@ const tableWidth = useTableWidth(useListTable(rows))
       </div>
       <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on v-loading="busy" :data="rows" row-key="id" empty-text="当前范围暂无教学班" @selection-change="selected = $event">
         <el-table-column type="selection" width="42" />
-        <el-table-column :label="tableWidth < 900 ? '教学班 / 学期' : '教学班'" prop="className" min-width="138" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.className }}<span v-if="tableWidth < 900" class="sc-secondary">{{ row.semester }}</span></template>
+        <el-table-column :label="tableWidth < 900 ? '教学班 / 学期' : '教学班'" prop="className" min-width="162">
+          <template #default="{ row }">{{ row.className }}<span v-if="tableWidth < 900" class="sc-secondary">{{ row.semester }}</span>
+            <span v-if="tableWidth < 735" class="sc-secondary">{{statuses[row.status] ?? row.status}} · {{row.studentCount}} 人</span>
+            <span v-if="tableWidth < 735 && row.inviteCode" class="sc-secondary">邀请码 {{row.inviteCode}}
+              <el-button link :icon="CopyDocument" aria-label="复制邀请码" @click="copyInvite(row)" /></span></template>
         </el-table-column>
         <el-table-column v-if="tableWidth >= 900" label="学期" prop="semester" min-width="140" show-overflow-tooltip />
-        <el-table-column label="人数" prop="studentCount" width="68" align="center" />
-        <el-table-column label="邀请码" width="122">
+        <el-table-column v-if="tableWidth >= 735" label="人数" prop="studentCount" width="68" align="center" />
+        <el-table-column v-if="tableWidth >= 735" label="邀请码" width="122">
           <template #default="{row}">
             <span>{{ row.inviteCode || '—' }}</span>
             <el-button v-if="row.inviteCode" link :icon="CopyDocument" aria-label="复制邀请码" title="复制邀请码" @click="copyInvite(row)" />
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="80">
+        <el-table-column v-if="tableWidth >= 735" label="状态" width="80">
           <template #default="{row}"><el-tag :type="row.status === 'OPEN' ? 'success' : 'info'">{{ statuses[row.status] ?? row.status }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="操作" width="251" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth < 735 ? 106 : 251" align="center" fixed="right">
           <template #default="{row}">
-            <div class="table-actions">
+            <div v-if="tableWidth < 735" class="class-actions">
+              <el-button link type="primary" @click="openDetails(row)">详情</el-button>
+              <el-dropdown trigger="click">
+                <el-button link aria-label="更多班级操作">更多</el-button>
+                <template #dropdown><el-dropdown-menu>
+                  <el-dropdown-item @click="openForm(row)">编辑</el-dropdown-item>
+                  <el-dropdown-item :disabled="row.status !== 'OPEN'" @click="addingTo=row">添加学生</el-dropdown-item>
+                  <el-dropdown-item :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-dropdown-item>
+                  <el-dropdown-item @click="remove([row])">删除</el-dropdown-item>
+                </el-dropdown-menu></template>
+              </el-dropdown>
+            </div>
+            <div v-else class="table-actions">
               <el-button link type="primary" @click="openDetails(row)">详情</el-button>
               <el-button link type="primary" @click="openForm(row)">编辑</el-button>
               <el-button link type="primary" :disabled="row.status !== 'OPEN'" @click="addingTo = row">添加学生</el-button>
@@ -402,6 +411,7 @@ const tableWidth = useTableWidth(useListTable(rows))
 </template>
 
 <style scoped>
+.class-actions { display:grid; justify-items:center; gap:8px }
 .classes-page { min-width: 0; }
 .class-count { margin-left: auto; color: #64748b; font-size: 14px; }
 .member-head { margin: 22px 0 12px; }

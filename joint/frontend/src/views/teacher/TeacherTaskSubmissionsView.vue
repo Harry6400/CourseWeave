@@ -24,11 +24,13 @@ import { getTeachingRoster, type TeacherStudent } from '../../api/teacherStudent
 import { getTaskDetail, gradeMissingSubmission, gradeSubmission, listTaskSubmissions, type LearningTask, type TaskSubmission } from '../../api/tasks'
 import { gradeExamAttempt, getExamAttemptsByTask, getExamPaperByTask, type ExamAttempt, type ExamPaperDetail, type ExamQuestion as ApiExamQuestion } from '../../api/exams'
 
+import { taskStatus } from '../../components/teacher/taskProgress'
+import PublishGrades from '../../components/grades/PublishGrades.vue'
+
 type TaskType = 'reading' | 'video' | 'checkin' | 'exam' | 'homework'
 type SubmissionStatus = 'submitted' | 'late' | 'missing'
 type QuestionType = 'single' | 'multiple' | 'fill' | 'judge' | 'short' | 'coding'
 type ReviewStatus = 'automatic' | 'ungraded' | 'graded'
-type TaskPhase = 'pending' | 'active' | 'grading' | 'ready' | 'published'
 type ObjectiveResult = 'correct' | 'incorrect'
 type GradingSource = 'system' | 'teacher' | 'ai'
 
@@ -49,7 +51,6 @@ interface TaskContext {
   total: number
   overdue: number
   scoreSetting: string
-  taskStatus: string
   statusCode: string
   startAt?: string | null
   deadlineAt?: string | null
@@ -127,6 +128,8 @@ const questionTypeLabels: Record<QuestionType, string> = {
 
 const userStore = useUserStore()
 
+const gradeTargets = ref<number[]>([])
+const loadFailure = ref(false)
 const loading = ref(false)
 const taskContext = ref<TaskContext | null>(null)
 const taskPaper = ref<ExamPaperDetail | null>(null)
@@ -193,29 +196,16 @@ function savedReport(score:number,comment:string){
 }
 
 const task = computed(() => taskContext.value!)
-const parseTaskTime = (value?: string | null) => {
-  if (!value) return Number.NaN
-  return new Date(value.replace(' ', 'T')).getTime()
-}
-const getTaskPhase = (currentTask: Pick<TaskContext, 'statusCode' | 'startAt' | 'deadlineAt'>): TaskPhase => {
-  if (currentTask.statusCode === 'GRADED') return 'published'
-  if (currentTask.statusCode === 'READY_TO_PUBLISH') return 'ready'
-  const now = Date.now()
-  const start = parseTaskTime(currentTask.startAt)
-  const deadline = parseTaskTime(currentTask.deadlineAt)
-  if (Number.isFinite(start) && now < start) return 'pending'
-  if (Number.isFinite(deadline) && now > deadline) return 'grading'
-  return 'active'
-}
-const taskPhase = computed(() => taskContext.value ? getTaskPhase(taskContext.value) : 'pending')
-const deriveTaskStatusLabel = (apiTask: LearningTask) => {
-  const phase = getTaskPhase({ statusCode: apiTask.status, startAt: apiTask.startAt, deadlineAt: apiTask.deadlineAt })
-  if (phase === 'pending') return '待进行'
-  if (phase === 'active') return '进行中'
-  if (phase === 'grading') return '待批改'
-  if (phase === 'ready') return '待发布'
-  return '已完成'
-}
+const pendingCount = computed(() => submissions.value.filter(s => s.status !== 'missing' && s.reviewStatus === 'ungraded').length)
+const taskPhase = computed(() => {
+  const t = taskContext.value
+  if (!t) return 'pending'
+  const state = taskStatus(t.statusCode, t.startAt, t.deadlineAt, {
+    type:t.type, total:t.total, completed:t.completed, pendingReview:pendingCount.value,
+  })
+  return ({ draft:'pending', published:'active', ending:'active', grading:'grading', reviewed:'ready', ended:'published' } as const)[state]
+})
+const phaseLabels = { pending:'待进行', active:'进行中', grading:'待批改', ready:'待发布', published:'已完成' }
 const canGrade = computed(() => (['exam','homework'].includes(taskContext.value?.type??'') && taskPhase.value === 'active') || taskPhase.value === 'grading' || taskPhase.value === 'ready')
 const isCompletionTask = computed(() => taskContext.value?.gradingMode === 'completion')
 const canEditSelectedScore = computed(() => {
@@ -262,9 +252,12 @@ const filteredSubmissions = computed(() => {
     const matchesKeyword = !keyword || [student.name, student.studentNo].some((value) => value.toLowerCase().includes(keyword))
     const matchesStatus = selectedStatus.value === '全部' || getDirectoryStatus(student).value === selectedStatus.value
     return matchesKeyword && matchesStatus
-  })
+  }).sort((a,b) => directoryRank(a) - directoryRank(b))
 })
-
+function directoryRank(student: StudentSubmission) {
+  if (student.status === 'missing') return 2
+  return student.reviewStatus === 'ungraded' ? 0 : 1
+}
 
 const taskTypeMap: Record<string, TaskType> = {
   HOMEWORK: 'homework',
@@ -417,7 +410,7 @@ const mapTaskSubmission = (item: TaskSubmission, currentTask: TaskContext): Stud
     attachmentUrl: item.submitFileUrl || '',
     attachmentContent: item.submitText ? [item.submitText] : [],
     examQuestions: [],
-    reviewStatus: item.status === 'GRADED' || item.score !== undefined && item.score !== null ? 'graded' : currentTask.gradingMode === 'manual' ? 'ungraded' : 'automatic',
+    reviewStatus: item.status === 'GRADED' || (currentTask.gradingMode === 'completion' && item.score != null) ? 'graded' : currentTask.gradingMode === 'manual' ? 'ungraded' : 'automatic',
     aiReviewed: false,
   }
 }
@@ -523,7 +516,6 @@ const buildTaskContext = (apiTask: LearningTask, cls: TeachingClass | null, pape
     total,
     overdue: 0,
     scoreSetting: apiTask.scoreComponent ? `${apiTask.scoreComponent} · 满分 ${Number(apiTask.totalScore)} 分` : '不计入总评',
-    taskStatus: deriveTaskStatusLabel(apiTask),
     statusCode: apiTask.status || 'PUBLISHED',
     startAt: apiTask.startAt,
     deadlineAt: apiTask.deadlineAt,
@@ -531,6 +523,7 @@ const buildTaskContext = (apiTask: LearningTask, cls: TeachingClass | null, pape
 }
 
 const loadTaskPage = async () => {
+  loadFailure.value = false
   const taskId = Number(route.params.taskId)
   taskContext.value = null
   selectedSubmission.value = null
@@ -579,14 +572,14 @@ const loadTaskPage = async () => {
     selectedSubmission.value = submissions.value.find(s => s.id === Number(route.query.studentId))
       ?? submissions.value.find(s => s.reviewStatus === 'ungraded' && s.status !== 'missing'
         && (s.attemptId || (nextTask.type === 'homework' && canGrade.value && s.submissionId)))
-      ?? submissions.value[0] ?? null
+      ?? filteredSubmissions.value[0] ?? null
     inReview.value = !!selectedSubmission.value && selectedSubmission.value.id === Number(route.query.studentId)
   } catch {
     if (taskId !== Number(route.params.taskId)) return
     taskContext.value = null
     submissions.value = []
     selectedSubmission.value = null
-    showTeacherToast?.('任务详情加载失败，请稍后重试')
+    loadFailure.value = true
   } finally {
     if (taskId === Number(route.params.taskId)) loading.value = false
   }
@@ -633,6 +626,8 @@ const examDialogue=ref<HTMLElement>()
 const subjective=computed(()=>selectedSubmission.value?.examQuestions.filter(q=>!isObjectiveQuestion(q.type))??[])
 const examLocked=computed(()=>selectedSubmission.value?.reviewStatus==='graded'||examDesk.value?.state==='CONFIRMED'||!!examDesk.value?.confirmed)
 const examEditable=computed(()=>canGrade.value&&examDesk.value?.state!=='PUBLISHED')
+const manualExam = computed(() => sceneStatus.value && !sceneStatus.value.EXAM &&
+  !examDesk.value?.suggestion.suggestionId && !examDesk.value?.rounds?.length)
 const examReason=computed(()=>{
   if(!examEditable.value)return examDesk.value?.state==='PUBLISHED'?'成绩已发布，当前答卷仅供查看。':'当前答卷仅供查看。'
   if(examLocked.value)return '评分已确认，发布前仍可手动修改。'
@@ -644,6 +639,14 @@ const examReason=computed(()=>{
     return '主观题均未作答，已按空答规则建议 0 分，未调用 AI。'
   return examDesk.value.warning||''
 })
+function focusQuestion(index:number){
+  const item=examPaper.value?.querySelectorAll<HTMLElement>('.exam-question')[index]
+  if(!item)return
+  item.scrollIntoView({block:'nearest'})
+  const field=item.querySelector<HTMLInputElement>('.plain-score-input input:enabled')
+  if(field)field.focus()
+  else item.focus({preventScroll:true})
+}
 function showQuestions(onlySubjective:boolean){
   subjectiveOnly.value=onlySubjective
   if(examPaper.value)examPaper.value.scrollTop=0
@@ -754,7 +757,7 @@ const saveExam = async (finish: boolean) => {
         examRevision:submission.saveRevision,share:shareExam.value,
         answers:submission.examQuestions.filter(q=>!isObjectiveQuestion(q.type)).map(q=>({questionId:q.id,score:q.score,comment:q.comment})),
       })
-      showTeacherToast?.('已完成批改，返回任务中心发布成绩')
+      showTeacherToast?.('已完成批改')
       await loadTaskPage()
       selectedSubmission.value=submissions.value.find(s=>s.id===submission.id)??selectedSubmission.value
       return
@@ -769,7 +772,7 @@ const saveExam = async (finish: boolean) => {
     submission.score = data.totalScore == null ? undefined : Number(data.totalScore)
     submission.reviewStatus = data.status === 'GRADED' ? 'graded' : 'ungraded'
     if(selectedSubmission.value===submission)await loadSuggestion()
-    showTeacherToast?.(finish ? '已完成批改，返回任务中心发布成绩' : '评分已暂存')
+    showTeacherToast?.(finish ? '已完成批改' : '评分已暂存')
   } catch (e) { showTeacherToast?.(getErrorMessage(e,'评分保存失败，请重试')) }
   finally { savingExam.value = false }
 }
@@ -801,7 +804,7 @@ const saveSubmissionScore = async () => {
 <template>
   <div v-if="taskContext" class="submission-page task-detail-page">
     <TaskDetailHeader compact class="submission-topbar" :back-label="returnLabel" @back="goBack"
-      :title="task.title" :kind="task.type" :status="task.taskStatus"
+      :title="task.title" :kind="task.type" :status="phaseLabels[taskPhase]"
       :tone="taskPhase === 'published' ? 'success' : taskPhase === 'active' ? 'primary' : 'warning'"
       :deadline="task.deadlineAt?.replace('T',' ').slice(0,16) || '无截止日期'" :score="task.maxScore">
       <template #context>
@@ -809,8 +812,13 @@ const saveSubmissionScore = async () => {
       </template>
       <template #actions>
         <ReviewBatch v-if="['homework','exam'].includes(task.type)" :key="task.id" :tid="task.id" :room="task.classId" :topics="task.knowledgeIds" :editable="canGrade" @pick="pickWork"/>
+        <el-button v-if="taskPhase === 'ready' || taskPhase === 'grading'" type="primary" size="small"
+          :disabled="!!pendingCount || !!pendingReviews.size || savingSubmission || loading"
+          :title="pendingCount ? '还有 ' + pendingCount + ' 份待批改' : pendingReviews.size ? '请先保存评分和评语' : '核对成绩后发布'"
+          @click="gradeTargets=[task.id]">发布成绩</el-button>
       </template>
     </TaskDetailHeader>
+    <PublishGrades v-model="gradeTargets" @published="loadTaskPage" />
 
     <section class="submission-master-detail" :class="{reviewing:inReview && selectedSubmission,'report-layout':task.type==='homework'||task.type==='exam'}">
       <aside ref="directory" class="detail-card submission-student-panel">
@@ -881,7 +889,7 @@ const saveSubmissionScore = async () => {
         </template>
 
         <template v-else-if="task.type === 'exam'">
-          <div class="exam-work" :class="{'has-subjective':subjective.length}">
+          <div class="exam-work" :class="{'has-subjective':subjective.length, 'manual-exam':manualExam && subjective.length}">
           <article ref="examPaper" class="exam-paper-sheet">
             <header class="exam-paper-head">
               <div><h3>{{task.related}}</h3>
@@ -894,7 +902,7 @@ const saveSubmissionScore = async () => {
               <strong v-else-if="!subjective.length">总分 {{getExamTotalScore(selectedSubmission)}}</strong>
             </header>
             <section v-for="(question, index) in selectedSubmission.examQuestions" :key="question.id"
-              v-show="!subjectiveOnly||!subjective.length||!isObjectiveQuestion(question.type)" class="exam-question">
+              v-show="!subjectiveOnly||!subjective.length||!isObjectiveQuestion(question.type)" class="exam-question" tabindex="-1">
               <div class="exam-question-head"><span>第 {{ index + 1 }} 题 · {{ questionTypeLabels[question.type] }}</span><strong>{{ question.maxScore }} 分</strong></div>
               <QuestionPreview :stem="question.stem" :options="question.options"
                 :selected="option => isStudentOption(question,option)" :correct="option => isReferenceOption(question,option)"
@@ -920,11 +928,18 @@ const saveSubmissionScore = async () => {
           </article>
           <aside class="exam-review" v-if="subjective.length" aria-label="主观题评分">
             <header class="exam-tools">
-              <b>{{subjective.every(q=>q.type==='short')?'简答题':'主观题'}}智能批改</b>
+              <b>{{subjective.every(q=>q.type==='short')?'简答题':'主观题'}}{{sceneStatus && !sceneStatus.EXAM?'人工批改':'智能批改'}}</b>
               <ReviewTools v-if="examDesk && selectedSubmission.attemptId && !generatingExam" :desk="examDesk"
                 :tid="task.id" :id="selectedSubmission.attemptId" :questions="subjective" @refresh="loadSuggestion()"/>
             </header>
-            <ReviewScores class="exam-scores" :suggested="examDesk?.suggestion.score" label="教师主观题评分"
+            <nav v-if="subjective.length>1" aria-label="定位主观题" class="question-jumps">
+              <template v-for="(q,index) in selectedSubmission.examQuestions" :key="q.id">
+                <button v-if="!isObjectiveQuestion(q.type)" type="button" @click="focusQuestion(index)">
+                  第 {{index+1}} 题 · {{q.score==null?'待评':q.score+' 分'}}
+                </button>
+              </template>
+            </nav>
+            <ReviewScores v-if="examDesk?.suggestion.score!=null || (subjective.length>1 && !examReason)" class="exam-scores" :suggested="examDesk?.suggestion.score" label="教师主观题评分"
               :final="getPendingSubjectiveCount(selectedSubmission) ? undefined : sumMarks(subjective)" :max="sumMarks(subjective,'maxScore')" />
             <div ref="examDialogue" class="exam-discussion">
               <p v-if="suggestionNotice" role="alert">{{suggestionNotice}} <el-button link type="primary" :disabled="aiExamGradingLoading" @click="loadSuggestion()">重新读取</el-button></p>
@@ -971,7 +986,7 @@ const saveSubmissionScore = async () => {
     </section>
   </div>
   <section v-else v-loading="loading" class="submission-empty">
-    <el-empty v-if="!loading" description="任务不可用或不在当前教学班范围内">
+    <el-empty v-if="!loading" :description="loadFailure ? '任务详情加载失败，请重试' : '任务不可用或不在当前教学班范围内'">
       <el-button @click="goBack">{{ returnLabel }}</el-button>
       <el-button type="primary" @click="loadTaskPage">重新加载</el-button>
     </el-empty>
@@ -1178,6 +1193,10 @@ const saveSubmissionScore = async () => {
 .exam-review>* { flex-shrink:0; }
 .exam-tools,.exam-sharing { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 0; }
 .exam-tools b { flex:1; }
+.question-jumps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.question-jumps button{border:0;border-radius:9px;padding:6px 9px;background:#eff6f5;color:#176a61;cursor:pointer;font:inherit;font-size:13px}
+.question-jumps button:hover{background:#dff2ed}
+.exam-review:not(:has(.exam-scores)) .exam-discussion{min-height:auto;flex:0 1 auto}
 .exam-sharing { justify-content:space-between; }
 .exam-review .exam-discussion { min-height:138px; flex:1 1 auto; margin:12px 0; padding-right:8px; }
 .exam-discussion p[role=alert] { color:#88470d; margin:0 0 8px; }
@@ -1195,6 +1214,16 @@ const saveSubmissionScore = async () => {
   .exam-work.has-subjective { grid-template-columns:minmax(0,1fr); }
   .exam-paper-sheet { max-height:380px; }
   .exam-review,.exam-review .exam-discussion { overflow:visible; }
+}
+/* 无智能建议时，留出完整宽度阅读答卷，评分工具跟随答卷放在底部。 */
+@media(min-width:1151px){
+  .exam-work.manual-exam{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(205px,1fr) auto;gap:8px}
+  .manual-exam .exam-review{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center}
+  .manual-exam .exam-tools{padding:0}
+  .manual-exam .exam-discussion,.manual-exam .question-jumps{margin:0;grid-column:1/-1}
+  .manual-exam .exam-paper-footer{grid-area:1/2;border:0;padding:0}
+  .manual-exam .exam-paper-footer>div{flex:none}
+  .manual-exam .exam-discussion :deep(.reason){padding:4px 0;background:none;color:var(--text-secondary);font-size:13px}
 }
 .exam-question-head span { color: #52637a; font-size: 13px; font-weight: 700; }
 .exam-question-head strong { color: #14213d; font-size: 14px; }
@@ -1274,7 +1303,7 @@ const saveSubmissionScore = async () => {
   .submission-master-detail,
   .record-metric-grid,
   .tracking-metrics,
-  .tracking-detail-grid,
+  .tracking-detail-grid { grid-template-columns:minmax(0,1fr) }
   .submission-master-detail:not(.reviewing) .submission-content-panel,
   .submission-master-detail.reviewing .submission-student-panel { display:none }
   .submission-master-detail { flex-basis:350px }
