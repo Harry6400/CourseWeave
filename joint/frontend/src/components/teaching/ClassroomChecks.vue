@@ -8,14 +8,15 @@ import {Refresh,Plus} from '@element-plus/icons-vue'
 import {get,post,studio,type Row} from '../../api/teaching'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
-import {paths,describe,focus,contrast,type Learner} from './checkEvidence'
+import {paths,describe,focus,contrast,followUp,seenInputs,type CheckSummary,type Learner} from './checkEvidence'
 type Type='JOIN'|'SUM'|'UNIQUE'|'POSITIVE'
 interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
 interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
 interface Preview {nodeId:number;stamp:string;draft:Draft;node:string;title:string;sourceTask:string;first:Exercise;retest:Exercise;distinguishable:boolean}
 interface Count {submitted:number;correct:number;unsure:number}
 interface Report {learners:Learner[];preview:Preview;opened:string;closed?:string;enrolled:number;first:Count;support:Count;retest:Count;recovered:number;missedAgain:number;alternativeAnswers:number;examples:number;unanswered:number;feedback?:string}
-const props=defineProps<{room:number;rows:Row[];initialLesson?:string}>()
+const props=defineProps<{room:number;rows:Row[];initialLesson?:string;initialReport?:string}>()
+const emit=defineEmits<{reteach:[report:CheckSummary]}>()
 const api=studio+'/checks'
 const templates={
  JOIN:{title:'左连接行数',first:'1, 0, 2',retest:'0, 3, 0, 1',label:'右表匹配次数'},
@@ -28,33 +29,51 @@ const reports=ref<Report[]>([]),tasks=ref<LearningTask[]>([]),busy=ref(false),fa
 const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>()
 const first=ref(''),retest=ref(''),preview=ref<Preview>()
 const lessons=computed(()=>props.rows.filter(r=>r.lesson.nodeId))
+const selectedReport=ref(props.initialReport)
+const visibleReports=computed(()=>selectedReport.value?reports.value.filter(r=>r.preview.stamp===selectedReport.value):reports.value)
+const comparisons=computed(()=>new Map(visibleReports.value.map(r=>[r.preview.stamp,followUp(r,reports.value)])))
 const lesson=computed(()=>lessons.value.find(r=>r.key===key.value)?.lesson)
 const sources=computed(()=>tasks.value.filter(t=>{
   try{return t.classId===props.room && t.status!=='DRAFT' && JSON.parse(t.knowledgeNodeIdsJson).includes(lesson.value?.nodeId)}
   catch{return false}
 }))
 const stages={first:'首次作答',support:'提示后作答',retest:'独立复测'} as const
+const variants:Record<Type,string[][]>={
+  JOIN:[['0, 2, 1, 0','3, 0, 2, 0'],['2, 0, 3','0, 1, 0, 4, 1']],
+  SUM:[['5, -2, 3, 1','-2, 4, 1'],['2, 4, -3','1, -3, 4, 3']],
+  UNIQUE:[['3, 3, 2, 4','5, 1, 5, 1'],['2, 3, 2','1, 4, 1, 3, 2']],
+  POSITIVE:[['0, 1, -3','2, -1, 0, 1'],['3, -1, 0, 2, 1','-1, 0, 2']]
+}
+const used=computed(()=>seenInputs(reports.value,type.value??''))
+const repeated=computed(()=>used.value.has(numbers(retest.value).join(',')))
+const review=computed(()=>used.value.has(numbers(first.value).join(',')))
 function resetNumbers(){
   const preset=type.value && templates[type.value]
-  first.value=preset?.first??''
-  retest.value=preset?.retest??''
+  const options=preset && type.value?[[preset.first,preset.retest],...variants[type.value]]:[]
+  const pair=options.find(pair=>pair.every(v=>!used.value.has(numbers(v).join(','))))
+  first.value=pair?.[0]??''
+  retest.value=pair?.[1]??''
 }
 function resetExercise(){
   taskId.value=undefined
   preview.value=undefined
   const title=lesson.value?.title??''
+  const prior=reports.value.find(r=>r.preview.nodeId===lesson.value?.nodeId && r.retest.submitted)?.preview.draft.type
+  if(title.startsWith('补讲 · ') && prior){type.value=prior;resetNumbers();return}
   type.value=/左连接|表合并|连接键|left join/i.test(title)?'JOIN'
     :/正数计数|统计正数/.test(title)?'POSITIVE':/求和|累加/.test(title)?'SUM':/去重/.test(title)?'UNIQUE':undefined
   resetNumbers()
 }
 function start(){
   const selected=lessons.value.find(r=>r.key===props.initialLesson)
-  key.value=selected?.key||lessons.value[0]?.key||''
+  key.value=selected?.key||lessons.value.find(r=>new Date(r.lesson.end).getTime()>Date.now())?.key||''
   resetExercise()
   editing.value=true
 }
 // Only open an editor for a lesson actually loaded in this class. No exercise is published here.
-watch([()=>props.initialLesson,lessons],([id,list])=>{
+const ready=ref(false)
+watch([()=>props.initialLesson,lessons,ready],([id,list,loaded])=>{
+  if(!loaded || editing.value)return
   if(id && list.some(r=>r.key===id)) start()
 },{immediate:true})
 watch(key,resetExercise)
@@ -63,8 +82,8 @@ watch([key,type,first,retest,taskId],()=>{preview.value=undefined},{flush:'sync'
 async function load(){
   busy.value=true
   try{
-    reports.value=await get<Report[]>(api+'?classId='+props.room)
-    failed.value=false
+    reports.value=(await get<Report[]>(api+'?classId='+props.room)).sort((a,b)=>b.opened.localeCompare(a.opened))
+    failed.value=false;ready.value=true
   }catch{failed.value=true}finally{busy.value=false}
 }
 onMounted(()=>{
@@ -86,7 +105,7 @@ async function verify(){
   }finally{busy.value=false}
 }
 async function publish(){
-  if(!preview.value?.distinguishable || busy.value)return
+  if(!preview.value?.distinguishable || busy.value || repeated.value)return
   busy.value=true
   try{
     const {stamp,draft}=preview.value
@@ -95,6 +114,7 @@ async function publish(){
     const saved=reports.value.find(r=>r.preview.stamp===id)
     if(failed.value||!saved)return ElMessage.warning('已收到回执，请刷新核对练习状态')
     if(saved.closed)return ElMessage.warning('这组练习已结束，请更换数据后重新验题')
+    selectedReport.value=undefined
     editing.value=false
     ElMessage.success('课堂练习已开放，学生可从本班任务中心进入')
   }finally{busy.value=false}
@@ -123,17 +143,21 @@ async function close(r:Report){
     <header>
       <div><h2>课堂反馈</h2><p>先独立作答，答错后给一次提示，再换一组数据复测。结果不计入成绩。</p></div>
       <div class="tools"><el-button :icon="Refresh" :disabled="busy" @click="load">刷新</el-button>
-        <el-button type="primary" :icon="Plus" @click="start" :disabled="!lessons.length || busy">发起练习</el-button></div>
+        <el-button type="primary" :icon="Plus" @click="start" :disabled="!lessons.length || busy || failed">发起练习</el-button></div>
     </header>
     <el-alert v-if="failed" title="未能获取最新反馈，请刷新" type="warning" :closable="false"/>
     <el-empty v-if="!reports.length && !busy && !failed" :image-size="84" :description="lessons.length?'暂无练习。发起前可先用反例检查题目。':'请先在教学日程安排带有知识点的课次'"/>
-    <article v-for="r in reports" :key="r.preview.stamp">
+    <ContextNote v-if="selectedReport && ready">
+      {{visibleReports.length?'当前仅显示所选练习':'未找到所选练习'}} <el-button link type="primary" @click="selectedReport=undefined">查看全部练习</el-button>
+    </ContextNote>
+    <article v-for="r in visibleReports" :key="r.preview.stamp">
       <header>
         <div><small>{{r.opened.slice(0,16).replace('T',' ')}} · {{r.closed?'已结束':'作答中'}} · {{r.preview.node}}</small>
           <h3>{{r.preview.title}} · {{templates[r.preview.draft.type].title}}</h3>
           <p v-if="r.preview.sourceTask">关联任务　{{r.preview.sourceTask}} · #{{r.preview.draft.taskId}}</p>
         </div>
         <div class="tools">
+          <el-button v-if="r.retest.submitted" :disabled="busy||failed" @click="emit('reteach',r)">按本次复测补讲</el-button>
           <el-button type="primary" plain :disabled="busy" @click="reply(r)">{{r.feedback?'修改讲评':'发布讲评'}}</el-button>
           <el-button v-if="!r.closed" :disabled="busy" @click="close(r)">结束练习</el-button>
         </div>
@@ -148,6 +172,15 @@ async function close(r:Report){
       <p>在班 {{r.enrolled}} 人　·　未回应 {{r.unanswered}} 人　·　想再看例子 {{r.examples}} 人</p>
       <p v-for="line in contrast(r.learners,r.preview.draft.type)" :key="line"><b>{{line}}</b></p>
       <p v-if="r.first.submitted">{{focus(r)}}</p>
+      <template v-for="c in [comparisons.get(r.preview.stamp)]" :key="r.preview.stamp">
+        <InfoPanel v-if="c">
+          <template #title>上次复测 → 本次首答 · 同一批 {{c.count}} 人</template>
+          <p>对照「{{c.title}}」{{c.date}}。上次复测错误 {{c.missed}} 人，其中本次首答正确 {{c.improved}} 人。</p>
+          <p v-if="c.still">两次均错 · {{c.still}}</p>
+          <p v-if="c.slipped">由对转错 · {{c.slipped}}</p>
+          <small>仅比较本次开放前完成上次复测、且本次已首答的学生。题目难度可能不同，不能据此认定补讲效果。</small>
+        </InfoPanel>
+      </template>
       <small>首答 → 提示后 → 独立复测 · 仅反映本次表现</small>
       <InfoPanel v-for="[path,people] in paths(r.learners)" :key="path">
         <template #title>{{path}}　{{people.length}} 人</template>
@@ -177,6 +210,10 @@ async function close(r:Report){
           <el-form-item :label="'独立复测 · '+templates[type].label"><el-input v-model="retest" maxlength="60" aria-label="复测数据"/></el-form-item>
           </template>
         </el-form>
+        <el-alert v-if="repeated" type="warning" :closable="false" title="本班已用过这组复测数据，学生可能看过解析。请换一组复测数据。"/>
+        <el-alert v-if="review" type="warning" :closable="false" title="首题已用过，可用于回顾，本轮不做跨次首答对照。"/>
+        <ContextNote v-if="type&&!first&&!retest">预设数据已用完，请自拟两组新数据。</ContextNote>
+        <ContextNote v-if="lesson && new Date(lesson.end).getTime()<=Date.now()">所选课次已结束，开放后学生仍可立即作答。</ContextNote>
         <ContextNote v-if="!type">请选择适合本课的验题类型。验题后仍需手动开放练习。</ContextNote>
         <ContextNote v-else-if="!preview">每组填入 2 至 8 个整数，以逗号分隔。验题后可核对正确答案和常见误答。</ContextNote>
         <template v-else>
@@ -200,8 +237,8 @@ async function close(r:Report){
       </div>
       <template #footer>
         <el-button :disabled="busy" @click="editing=false">取消</el-button>
-        <el-button v-if="!preview" type="primary" :disabled="!type" :loading="busy" @click="verify">反例验题</el-button>
-        <el-button v-else type="primary" :loading="busy" :disabled="!preview.distinguishable || reports.some(r=>r.preview.stamp===preview?.stamp)" @click="publish">
+        <el-button v-if="!preview" type="primary" :disabled="!type||repeated" :loading="busy" @click="verify">反例验题</el-button>
+        <el-button v-else type="primary" :loading="busy" :disabled="repeated || !preview.distinguishable || reports.some(r=>r.preview.stamp===preview?.stamp)" @click="publish">
           {{reports.some(r=>r.preview.stamp===preview?.stamp)?'该练习已发起':'向本班开放练习'}}
         </el-button>
       </template>

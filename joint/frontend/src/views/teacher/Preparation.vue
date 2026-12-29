@@ -12,7 +12,7 @@ import { getMastery,getMasteryDetail,type MasteryDashboard,type MasteryDetail,ty
 import { getResources,type CourseResource } from '../../api/resources'
 import request from '../../api/request'
 import ActivityNotes from '../../components/teaching/ActivityNotes.vue'
-import {focus,type CheckSummary} from '../../components/teaching/checkEvidence'
+import {focus,recentEvidence,type CheckSummary} from '../../components/teaching/checkEvidence'
 import ClassroomChecks from '../../components/teaching/ClassroomChecks.vue'
 import LessonPlanner from '../../components/teaching/LessonPlanner.vue'
 import { get,post,studio,type Evidence,type Lesson,type Row } from '../../api/teaching'
@@ -37,6 +37,7 @@ function chooseNote(index:number){
     return
   }
   const path=['','knowledge-graph?action=import','knowledge-graph?view=globe','','exams?tab=papers&action=ai','','grades?tab=student&classId='+room.value][index]
+  if(index===1)return void router.push({path:'/teacher/knowledge-graph',query:{action:'import',from:'lesson',classId:room.value}})
   if(path)void router.push('/teacher/'+path)
 }
 const tools=[
@@ -57,22 +58,24 @@ function openGraph(node:number) {
 }
 const draft=ref<Lesson>({} as Lesson),editKey=ref('')
 function stamp(d:Date){return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-function edit(row?:Row,n?:MasteryMetric){
+function edit(row?:Row,n?:Pick<MasteryMetric,'id'|'name'>,source?:CheckSummary){
   if(!room.value)return
   const start=new Date();start.setDate(start.getDate()+1);start.setHours(8,0,0,0)
   const minutes=n?10:90
   for(const {lesson} of byTime.value){
     if(stamp(start)<lesson.end && stamp(new Date(+start+minutes*60000))>lesson.start)start.setTime(+new Date(lesson.end))
   }
-  const evidence=n&&detail.value?.node.id===n.id?detail.value:undefined
+  const evidence=!source&&n&&detail.value?.node.id===n.id?detail.value:undefined
   const material=evidence?.resources.find(r=>positions.value[r.id]&&resources.value.some(m=>m.id===r.id))
-  const plan=evidence?[
+  const report=source??(n?latest.value.get(n.id):undefined)
+  const plan=evidence||report?[
+    report?'依据 · '+report.preview.title+' · '+report.opened.slice(0,10)+' · 复测正确 '+report.retest.correct+' / '+report.retest.submitted+' 人（在班 '+report.enrolled+' 人）':undefined,
     '2 分钟 · 请学生先独立预测，说明判断依据。',
-    latest.value.get(evidence.node.id)?focus(latest.value.get(evidence.node.id)!):undefined,
-    evidence.node.sharedQuestions?'同题涉及多个知识点，先分开提问。':undefined,
-    evidence.questions[0]?.stem?.slice(0,220),
+    report?focus(report):undefined,
+    evidence?.node.sharedQuestions?'同题涉及多个知识点，先分开提问。':undefined,
+    evidence?.questions[0]?.stem?.slice(0,220),
     '4 分钟 · '+(material?material.title+' '+positions.value[material.id]?.location+'，':'')+'逐步展示解法，对照最初的预测。',
-    '3 分钟 · 改变一个条件，让学生独立重做。',
+    '3 分钟 · 换未用过的数据，让学生独立重做，再核对上次复测出错者的本次首答。',
     '1 分钟 · 收集结论和仍有疑问的步骤。',
   ].filter(Boolean).join('\n'):''
   editKey.value=row?.key||''
@@ -81,11 +84,15 @@ function edit(row?:Row,n?:MasteryMetric){
 }
 function when(s:string){return s.slice(5,10).replace('-',' / ')}
 const classroom=ref<CheckSummary[]>([])
-const latest=computed(()=>{
-  const found=new Map<number,CheckSummary>()
-  for(const r of classroom.value)if(!found.has(r.preview.nodeId))found.set(r.preview.nodeId,r)
-  return found
-})
+const latest=computed(()=>recentEvidence(classroom.value))
+function showReport(r:CheckSummary){
+  void router.push({path:route.path,query:{tab:'checks',classId:room.value,report:r.preview.stamp}})
+}
+function reteach(r:CheckSummary){
+  const node=confirmed.value.find(n=>n.id===r.preview.nodeId)
+  if(!node)return ElMessage.warning('原知识点已变更，请先在图谱核对。')
+  edit(undefined,{id:node.id,name:node.nodeName},r)
+}
 let checkRequest=0
 watch([room,tab],async([id,page])=>{
   const current=++checkRequest
@@ -101,6 +108,7 @@ function repeatAlert(n:MasteryMetric){
   return n.distinctQuestions===1 && s.taskCount>1 && s.valid>=3 && s.valid*2>=s.total && (s.rate??100)<60
 }
 function judgment(n:MasteryMetric){
+  if(!n.stats.valid)return '暂无考试依据'
   if(repeatAlert(n))return '同题失分待复核'
   if(n.singleTaskAlert)return '单次失分'
   if((n.distinctQuestions??2)<n.stats.questionCount)return '重复题号'
@@ -142,7 +150,7 @@ function jump(id:number,node:number){
   const page=mark.match(/^第([0-9]+)页$/)?.[1]
   const cue=mark.match(/^(?:(\d+):)?(\d+):(\d+)[.,](\d+)\s+-->/)
   const time=cue?Number(cue[1]||0)*3600+Number(cue[2])*60+Number(cue[3])+Number(cue[4])/1000:undefined
-  void router.push({path:'/teacher/resources',query:{resourceId:id,knowledgeNodeId:node,page,time}})
+  void router.push({path:'/teacher/resources',query:{classId:room.value,resourceId:id,knowledgeNodeId:node,page,time}})
 }
 async function inspect(n:MasteryMetric){
   if(!room.value)return
@@ -181,7 +189,7 @@ async function remove(r:Row){
     <div class="prep-body" :key="tab" :class="{ schedule: tab==='today' && room }">
     <el-empty v-if="!room" description="当前学期没有开放的教学班"/>
     <ActivityNotes v-else-if="tab==='notes'" title="课堂活动便签" :hints="hints" @choose="chooseNote"/>
-    <ClassroomChecks v-else-if="tab==='checks'" :key="room" :room="room" :rows="byTime" :initial-lesson="typeof route.query.lesson==='string'?route.query.lesson:undefined"/>
+    <ClassroomChecks v-else-if="tab==='checks'" :key="room" :room="room" @reteach="reteach" :rows="byTime" :initial-report="typeof route.query.report==='string'?route.query.report:undefined" :initial-lesson="typeof route.query.lesson==='string'?route.query.lesson:undefined"/>
     <ReviewDesk v-else-if="tab==='review'" :key="room" :room="room"/>
     <div class="grid" v-else-if="tab==='today'">
       <section class="card surface-card">
@@ -213,9 +221,9 @@ async function remove(r:Row){
       <aside class="card surface-card"><div class="line"><h2>建议补讲</h2><el-button link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
         <small>课堂练习单列 · 考试按已公布计分题统计</small>
         <div class="pane-items" tabindex="0" aria-label="建议补讲知识点">
-        <button v-for="r in [...latest.values()].slice(0,3)" :key="r.preview.stamp" class="metric" @click="go('checks')">
-          <strong>{{r.preview.node}} · 最近课堂练习</strong>
-          <small>复测答对 {{r.retest.correct}} / {{r.retest.submitted}} 人 · 在班 {{r.enrolled}} 人 · 不计分</small>
+        <button v-for="r in [...latest.values()].slice(0,3)" :key="r.preview.stamp" class="metric" @click="showReport(r)">
+          <strong>{{r.preview.node}} · 课堂复测依据</strong>
+          <small>{{r.opened.slice(0,10)}} · 复测答对 {{r.retest.correct}} / {{r.retest.submitted}} 人 · 在班 {{r.enrolled}} 人 · 不计分</small>
         </button>
         <el-skeleton v-if="!reports&&!problem" :rows="4" animated />
         <el-empty v-else-if="!weak.length" :image-size="68" :description="metrics.some(n=>n.stats.valid)?'考试暂无补讲提醒':'还没有逐题成绩'"/>
@@ -235,7 +243,7 @@ async function remove(r:Row){
         <el-table-column label="得分率" min-width="80"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
         <el-table-column prop="stats.valid" label="有效人数" width="88"/><el-table-column prop="stats.noData" label="无数据" width="76"/>
         <el-table-column label="考试依据" min-width="130"><template #default="{row}">{{judgment(row)}}{{row.sharedQuestions?' · 多标签题':''}}</template></el-table-column>
-        <el-table-column label="最近课堂复测（对/答）" min-width="166"><template #default="{row}">{{latest.has(row.id)?latest.get(row.id)?.retest.correct+' / '+latest.get(row.id)?.retest.submitted:'—'}}</template></el-table-column>
+        <el-table-column label="课堂复测（对/答）" min-width="166"><template #default="{row}">{{latest.has(row.id)?latest.get(row.id)?.retest.correct+' / '+latest.get(row.id)?.retest.submitted:'—'}}</template></el-table-column>
         <el-table-column width="96"><template #default="{row}"><el-button link type="primary" @click.stop="inspect(row)">查看依据</el-button></template></el-table-column>
       </el-table>
     </section>
@@ -244,12 +252,13 @@ async function remove(r:Row){
       <div v-if="detail" class="proof">
         <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
         <el-alert v-if="detail.node.stats.valid" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
-        <article v-for="r in classroom.filter(c=>c.preview.nodeId===detail?.node.id).slice(0,1)" :key="r.preview.stamp">
-          <h3>最近课堂练习 · 不计分，不随考试筛选</h3>
+        <article v-for="r in [...latest.values()].filter(c=>c.preview.nodeId===detail?.node.id)" :key="r.preview.stamp">
+          <h3>课堂复测依据 · 不计分，不随考试筛选</h3>
           <p>{{r.preview.title}} · {{r.opened.slice(0,10)}} · 在班 {{r.enrolled}} 人</p>
           <p>首答正确 {{r.first.correct}} / {{r.first.submitted}} 人 · 复测正确 {{r.retest.correct}} / {{r.retest.submitted}} 人</p>
           <p>{{focus(r)}}</p>
-          <el-button link type="primary" @click="popup=false;go('checks')">查看分组与讲评</el-button>
+          <p v-if="classroom.some(c=>c.preview.nodeId===r.preview.nodeId && c.opened>r.opened)">较新的练习尚无复测提交，保留上次依据。</p>
+          <el-button link type="primary" @click="popup=false;showReport(r)">查看分组与讲评</el-button>
         </article>
         <p>{{detail.description}}</p><h3>考核依据</h3>
         <article v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId"><small>{{q.task}} · {{fmt(q.stats.rate)}}</small><QuestionPreview :stem="q.stem" /></article>

@@ -1,12 +1,12 @@
 export interface Mark {
-  value:number; correct:boolean; confidence:string; example:boolean
+  time?:string; value:number; correct:boolean; confidence:string; example:boolean
   steps?:number[]; outputRows?:number[]; evidence?:string
 }
 export interface Learner {
   studentId:number; name:string; first?:Mark; support?:Mark; retest?:Mark
 }
 export interface CheckSummary {
-  preview:{nodeId:number;node:string;title:string;stamp:string;draft:{type:string}}
+  preview:{nodeId:number;node:string;title:string;stamp:string;draft:{type:string;first?:number[];retest?:number[]}}
   opened:string; enrolled:number; first:{submitted:number;correct:number}; retest:{submitted:number;correct:number}
   learners:Learner[]
 }
@@ -57,4 +57,48 @@ export function focus(r:CheckSummary){
   return '复测错误 '+marks.length+' 人中，漏留 '+missing+' 人，漏展开 '+repeats+' 人（可重叠），另有 '+pending+' 人待核对。'+
     (missing?'用零次匹配演示空值占位。':'')+(repeats?'用一对多逐行展开。':'')+
     '请对照逐行结果追问，单凭合计无法判断原因。'
+}
+
+// A new activity with no retests must not displace the last observed retest.
+export function recentEvidence(rows:CheckSummary[]){
+  const found=new Map<number,CheckSummary>()
+  for(const row of [...rows].sort((a,b)=>b.opened.localeCompare(a.opened))){
+    const old=found.get(row.preview.nodeId)
+    if(!old || (!old.retest.submitted && row.retest.submitted))found.set(row.preview.nodeId,row)
+  }
+  return found
+}
+
+export function seenInputs(rows:CheckSummary[],type:string){
+  const used=new Set<string>()
+  for(const row of rows){
+    const d=row.preview.draft
+    if(d.type!==type)continue
+    for(const inputs of [d.first,d.retest])if(inputs)used.add(inputs.join(','))
+  }
+  return used
+}
+
+// Compare only the same learners on fresh inputs, before any hint on the new activity.
+export function followUp(row:CheckSummary,rows:CheckSummary[]){
+  const {nodeId,draft}=row.preview
+  if(!draft.first)return
+  const earlier=rows.filter(r=>r.opened<row.opened && r.preview.draft.type===draft.type)
+  if(seenInputs(earlier,draft.type).has(draft.first.join(',')))return
+  const prior=earlier.filter(r=>r.preview.nodeId===nodeId && r.retest.submitted)
+    .sort((a,b)=>b.opened.localeCompare(a.opened))[0]
+  if(!prior)return
+  const previous=new Map(prior.learners.map(l=>[l.studentId,l.retest]))
+  const paired=row.learners.filter(l=>{
+    const mark=previous.get(l.studentId)
+    return mark && l.first && mark.time && l.first.time && mark.time<row.opened && mark.time<l.first.time
+  })
+  if(!paired.length)return
+  const missed=paired.filter(l=>!previous.get(l.studentId)?.correct)
+  const improved=missed.filter(l=>l.first?.correct)
+  const names=(people:Learner[])=>people.map(l=>l.name+' #'+l.studentId).join('、')
+  return {title:prior.preview.title,date:prior.opened.slice(0,16).replace('T',' '),count:paired.length,
+    missed:missed.length,improved:improved.length,
+    still:names(missed.filter(l=>!l.first?.correct)),
+    slipped:names(paired.filter(l=>previous.get(l.studentId)?.correct&&!l.first?.correct))}
 }
