@@ -1,6 +1,6 @@
 export interface Mark {
   value:number; correct:boolean; confidence:string; example:boolean
-  outputRows?:number[]; evidence?:string
+  steps?:number[]; outputRows?:number[]; evidence?:string
 }
 export interface Learner {
   studentId:number; name:string; first?:Mark; support?:Mark; retest?:Mark
@@ -26,10 +26,10 @@ export function paths(learners:Learner[]){
 }
 export function describe(m?:Mark){
   if(!m)return '—'
-  return [m.correct?'对':'错',m.value,m.outputRows?'['+m.outputRows.join(', ')+'] '+m.evidence:'仅数值',
+  return [m.correct?'对':'错',m.value,m.outputRows?'['+m.outputRows.join(', ')+'] '+m.evidence:m.steps?'['+m.steps.join(', ')+'] '+m.evidence:'仅数值',
     m.confidence==='SURE'?'有把握':'不确定',m.example?'想看例子':''].filter(v=>v!=='').join(' · ')
 }
-export function contrast(learners:Learner[]){
+export function contrast(learners:Learner[],type:string){
   const groups=new Map<number,Map<string,number>>()
   for(const {first} of learners){
     if(!first||first.correct||!first.evidence)continue
@@ -38,12 +38,19 @@ export function contrast(learners:Learner[]){
     groups.set(first.value,counts)
   }
   return [...groups].filter(([,counts])=>counts.size>1).map(([total,counts])=>
-    '首答同填 '+total+' 行 · '+[...counts].map(([reason,n])=>reason+' '+n+' 人').join('，'))
+    '首答同填 '+total+(type==='JOIN'?' 行 · ':' · ')+[...counts].map(([reason,n])=>reason+' '+n+' 人').join('，'))
 }
 export function focus(r:CheckSummary){
   const marks=r.learners.map(l=>l.retest).filter(m=>m&&!m.correct)
   if(!marks.length)return r.retest.submitted?'换一组数据，请学生解释判断依据。':'先收集独立复测。'
-  if(r.preview.draft.type!=='JOIN')return '请学生逐步写出中间结果，核对与预期第一次不同的位置。'
+  if(r.preview.draft.type!=='JOIN'){
+    const points=marks.map(m=>m?.evidence?.match(/^第 (\d+) 步/)?.[1]).filter(Boolean)
+    const groups=[...new Set(points)].sort().map(i=>'第 '+i+' 步 '+points.filter(p=>p===i).length+' 人')
+    const prompt={SUM:'对比 s += n 和 s = n，核对上一轮结果能否保留。',UNIQUE:'在两个相同元素之间插入新值，核对集合大小。',POSITIVE:'分别代入 0 和负数，比较 > 0、>= 0 与 != 0。'}
+    return (groups.length?'复测首次不符 · '+groups.join('，')+'。':'')+
+      (points.length<marks.length?'另有 '+(marks.length-points.length)+' 人缺少过程记录。':'')+
+      (prompt[r.preview.draft.type as keyof typeof prompt]??'请学生解释每一步。')
+  }
   const missing=marks.filter(m=>m?.evidence?.includes('漏留')).length
   const repeats=marks.filter(m=>m?.evidence?.includes('漏展开')).length
   const pending=marks.filter(m=>!m?.evidence?.includes('漏')).length

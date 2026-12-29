@@ -5,18 +5,24 @@ import {Refresh} from '@element-plus/icons-vue'
 import {get,post} from '../../api/teaching'
 interface Card {
   id:string;classId:number;title:string;node:string;stage:'FIRST'|'SUPPORT'|'RETEST'|'DONE'
-  matches?:number[];question?:string;hint?:string;review?:string;feedback?:string;firstCorrect?:boolean;supportCorrect?:boolean;retestCorrect?:boolean
+  type:'JOIN'|'POSITIVE'|'SUM'|'UNIQUE';inputs?:number[];matches?:number[];question?:string;hint?:string;review?:string;feedback?:string;firstCorrect?:boolean;supportCorrect?:boolean;retestCorrect?:boolean
 }
 const props=defineProps<{room:number}>()
 const labels={FIRST:'首次作答',SUPPORT:'提示后再试',RETEST:'独立复测',DONE:'已完成'}
 const api='/api/student/checks'
 const cards=ref<Card[]>([]),current=ref<Card>(),busy=ref(false),failed=ref(false)
+const instructions={
+  JOIN:'按左表顺序填写每行产生的输出行数，再填合计。',
+  SUM:'按顺序填写每轮结束时 s 的值，最后一格就是最终答案。',
+  POSITIVE:'按顺序填写每轮结束时 count 的值，最后一格就是最终答案。',
+  UNIQUE:'从空集合开始逐个加入元素，填写每次加入后的集合大小，最后一格就是最终答案。'
+}
 const rows=ref<string[]>([])
 const example=ref(false),value=ref(''),confidence=ref(''),visible=ref(false)
 const answers=computed(()=>[ ['首次作答',current.value?.firstCorrect], ['提示后再试',current.value?.supportCorrect], ['独立复测',current.value?.retestCorrect] ] as const)
 const remaining=computed(()=>cards.value.filter(c=>c.stage!=='DONE').length)
 function show(c:Card){
-  rows.value=c.matches?.map(()=>'')??[]
+  rows.value=(c.matches??c.inputs)?.map(()=>'')??[]
   example.value=false;value.value='';confidence.value='';current.value=c;visible.value=true
 }
 async function load(){
@@ -35,11 +41,15 @@ defineExpose({refresh:async()=>{
 async function send(){
   const c=current.value
   if(!c||busy.value)return
+  if(c.inputs){
+    if(rows.value.some(n=>!/^-?\d{1,3}$/.test(n.trim())))return ElMessage.warning('每一步请填写 -999 至 999 的整数')
+    value.value=rows.value[rows.value.length-1]!
+  }
   if(!/^-?\d{1,6}$/.test(value.value.trim())||Math.abs(Number(value.value))>100000||!confidence.value)return ElMessage.warning('请填写 -100000 到 100000 之间的整数，并选择把握程度')
   if(c.matches&&rows.value.some(n=>!/^\d{1,2}$/.test(n.trim())))return ElMessage.warning('请逐行填写 0 至 99 的整数')
   busy.value=true
   try{
-    const next=await post<Card>(api+'/'+c.id+'/answers',{classId:props.room,stage:c.stage,outputRows:c.matches?rows.value.map(Number):undefined,value:Number(value.value),confidence:confidence.value,example:example.value})
+    const next=await post<Card>(api+'/'+c.id+'/answers',{classId:props.room,stage:c.stage,steps:c.inputs?rows.value.map(Number):undefined,outputRows:c.matches?rows.value.map(Number):undefined,value:Number(value.value),confidence:confidence.value,example:example.value})
     cards.value=cards.value.map(r=>r.id===c.id?next:r)
     show(next)
   }catch{visible.value=false;await load()}finally{busy.value=false}
@@ -70,16 +80,17 @@ async function send(){
           <p v-if="current.hint" class="explain">再想一想。{{current.hint}}</p>
           <p v-else-if="current.stage==='RETEST'">上一轮已记录。请独立完成新题，本轮不提供提示。</p>
           <h3>{{current.question}}</h3>
-          <template v-if="current.matches">
-            <p>按左表顺序填写每行产生的输出行数，再填合计。</p>
+          <template v-if="current.matches||current.inputs">
+            <p>{{instructions[current.type]}}</p>
             <div class="outputs">
-              <label v-for="(n,i) in current.matches" :key="i">第 {{i+1}} 行 · 匹配 {{n}} 次
-                <el-input v-model="rows[i]" inputmode="numeric" maxlength="2" :aria-label="'第'+(i+1)+'行输出'" :disabled="busy"/>
+              <label v-for="(n,i) in (current.matches??current.inputs)" :key="i">
+                {{current.matches?'第 '+(i+1)+' 行 · 匹配 '+n+' 次':'第 '+(i+1)+' 步 · 输入 '+n}}
+                <el-input v-model="rows[i]" :inputmode="current.matches?'numeric':'text'" :maxlength="current.matches?2:4" :aria-label="'第'+(i+1)+(current.matches?'行输出':'步结果')" :disabled="busy"/>
               </label>
             </div>
           </template>
           <b v-if="current.matches">合计输出行数</b>
-          <el-input v-model="value" maxlength="7" aria-label="整数答案" :placeholder="current.matches?'合计输出行数':'输入整数答案'" :disabled="busy"/>
+          <el-input v-if="!current.inputs" v-model="value" maxlength="7" aria-label="整数答案" :placeholder="current.matches?'合计输出行数':'输入整数答案'" :disabled="busy"/>
           <el-radio-group v-model="confidence" aria-label="把握程度" :disabled="busy">
             <el-radio value="SURE">有把握</el-radio><el-radio value="UNSURE">还不确定</el-radio>
           </el-radio-group>

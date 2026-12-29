@@ -9,7 +9,7 @@ import {get,post,studio,type Row} from '../../api/teaching'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
 import {paths,describe,focus,contrast,type Learner} from './checkEvidence'
-type Type='JOIN'|'SUM'|'UNIQUE'
+type Type='JOIN'|'SUM'|'UNIQUE'|'POSITIVE'
 interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
 interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
 interface Preview {nodeId:number;stamp:string;draft:Draft;node:string;title:string;sourceTask:string;first:Exercise;retest:Exercise;distinguishable:boolean}
@@ -20,6 +20,7 @@ const api=studio+'/checks'
 const templates={
  JOIN:{title:'左连接行数',first:'1, 0, 2',retest:'0, 3, 0, 1',label:'右表匹配次数'},
  SUM:{title:'循环累加',first:'3, 2, 1',retest:'4, -1, 5',label:'循环输入'},
+ POSITIVE:{title:'正数计数',first:'2, 0, -1, 3',retest:'0, -2, 1, 4, 2',label:'循环输入'},
  UNIQUE:{title:'集合去重',first:'1, 2, 1',retest:'4, 4, 1, 3',label:'列表元素'}
 }
 const templateOptions = (Object.keys(templates) as Type[]).map(id => ({ id, label:templates[id].title }))
@@ -43,7 +44,7 @@ function resetExercise(){
   preview.value=undefined
   const title=lesson.value?.title??''
   type.value=/左连接|表合并|连接键|left join/i.test(title)?'JOIN'
-    :/求和|累加/.test(title)?'SUM':/去重/.test(title)?'UNIQUE':undefined
+    :/正数计数|统计正数/.test(title)?'POSITIVE':/求和|累加/.test(title)?'SUM':/去重/.test(title)?'UNIQUE':undefined
   resetNumbers()
 }
 function start(){
@@ -145,7 +146,7 @@ async function close(r:Report){
         </section>
       </div>
       <p>在班 {{r.enrolled}} 人　·　未回应 {{r.unanswered}} 人　·　想再看例子 {{r.examples}} 人</p>
-      <p v-for="line in contrast(r.learners)" :key="line"><b>{{line}}</b></p>
+      <p v-for="line in contrast(r.learners,r.preview.draft.type)" :key="line"><b>{{line}}</b></p>
       <p v-if="r.first.submitted">{{focus(r)}}</p>
       <small>首答 → 提示后 → 独立复测 · 仅反映本次表现</small>
       <InfoPanel v-for="[path,people] in paths(r.learners)" :key="path">
@@ -187,6 +188,7 @@ async function close(r:Report){
               <h3>{{q.question}}</h3>
               <b>正确 {{q.expected}}</b>　<span>常见误答 {{q.alternative}}</span>
               <p>{{q.reasoning}}</p>
+              <p v-if="preview.draft.type==='POSITIVE'">每题均需正数、负数和零，才能检验边界。</p>
               <p v-if="preview.draft.type==='JOIN'">漏留未匹配行得 {{q.alternative}} 行，忽略重复匹配得 {{(i?preview.draft.retest:preview.draft.first).length}} 行。请同时包含 0 和大于 1 的次数。</p>
             </div>
           </div>

@@ -38,10 +38,47 @@ public class ClassroomChecks {
                           Exercise first,Exercise retest,boolean distinguishable) {}
     record Activity(Preview preview,String opened,String closed,String feedback) {}
     public record Feedback(Long classId,String text) {}
-    public record Answer(Long classId,String stage,Integer value,String confidence,boolean example,List<Integer> outputRows) {}
+    public record Answer(Long classId,String stage,Integer value,String confidence,boolean example,List<Integer> outputRows,List<Integer> steps) {
+        public Answer(Long classId,String stage,Integer value,String confidence,boolean example,List<Integer> outputRows){
+            this(classId,stage,value,confidence,example,outputRows,null);
+        }
+    }
     public record Mark(int value,boolean correct,String confidence,String time,boolean example,
-                       List<Integer> outputRows,String evidence) {}
+                       List<Integer> outputRows,String evidence,List<Integer> steps) {}
     public record Learner(Long studentId,String name,Mark first,Mark support,Mark retest) {}
+
+    static List<Integer> states(String type,List<Integer> input){
+        var result=new ArrayList<Integer>();
+        int state=0;
+        var seen=new HashSet<Integer>();
+        for(int n:input){
+            switch(type){
+                case "SUM" -> state+=n;
+                case "UNIQUE" -> {seen.add(n);state=seen.size();}
+                case "POSITIVE" -> {if(n>0)state++;}
+                default -> throw new BusinessException(400,"不支持该推演类型");
+            }
+            result.add(state);
+        }
+        return result;
+    }
+
+    static String explainSteps(String type,List<Integer> input,List<Integer> steps){
+        var target=states(type,input);
+        int i=0;
+        while(i<input.size() && steps.get(i).equals(target.get(i)))i++;
+        if(i==input.size())return "各步正确";
+        String why="待追问";
+        if("SUM".equals(type)&&steps.equals(input))why="每轮覆盖累加值";
+        if("UNIQUE".equals(type)&&steps.equals(java.util.stream.IntStream.rangeClosed(1,input.size()).boxed().toList()))
+            why="重复值也计数";
+        if("POSITIVE".equals(type)){
+            var includingZero=states(type,input.stream().map(n->n==0?1:n).toList());
+            if(steps.equals(includingZero))why="零也计为正数";
+            else if(steps.equals(states(type,input.stream().map(Math::abs).toList())))why="非零都计数";
+        }
+        return "第 "+(i+1)+" 步起不符，"+why;
+    }
 
     static Mark evaluate(Answer a,Preview p){
         boolean retest="RETEST".equals(a.stage());
@@ -49,8 +86,17 @@ public class ClassroomChecks {
         boolean correct=expected==a.value();
         var out=a.outputRows();
         String evidence=null;
+        var input=retest?p.draft().retest():p.draft().first();
+        var type=p.draft().type();
+        var steps=a.steps();
+        if(steps!=null){
+            check(!"JOIN".equals(type) && out==null && steps.size()==input.size()
+                && steps.stream().allMatch(v->v!=null && v>=-999 && v<=999),"每一步请填写 -999 至 999 的整数");
+            check(steps.get(steps.size()-1).equals(a.value()),"末步应与最终答案一致");
+            evidence=explainSteps(type,input,steps);
+            correct=correct && steps.equals(states(type,input));
+        }
         if(out!=null){
-            var input=retest?p.draft().retest():p.draft().first();
             check("JOIN".equals(p.draft().type()) && out.size()==input.size()
                 && out.stream().allMatch(n->n!=null && n>=0 && n<=99),"每个左表行请填写 0 至 99 的输出行数");
             var target=input.stream().map(n->Math.max(n,1)).toList();
@@ -62,7 +108,7 @@ public class ClassroomChecks {
             else evidence="其他配对，待核对";
             correct=correct && out.equals(target);
         }
-        return new Mark(a.value(),correct,a.confidence(),LocalDateTime.now().toString(),a.example(),out,evidence);
+        return new Mark(a.value(),correct,a.confidence(),LocalDateTime.now().toString(),a.example(),out,evidence,steps);
     }
     record Attempt(Mark first,Mark support,Mark retest) {
         String stage(){
@@ -85,7 +131,7 @@ public class ClassroomChecks {
     }
     public record StudentCard(String id,Long classId,Long taskId,String title,Long nodeId,String node,String stage,
                               String question,String hint,Boolean firstCorrect,Boolean supportCorrect,
-                              Boolean retestCorrect,String review,String feedback,List<Integer> matches) {}
+                              Boolean retestCorrect,String review,String feedback,List<Integer> matches,String type,List<Integer> inputs) {}
     public record Counts(long submitted,long correct,long unsure) {}
     public record Report(Preview preview,String opened,String closed,int enrolled,Counts first,Counts support,
                          Counts retest,long recovered,long missedAgain,long alternativeAnswers,int unanswered,long examples,String feedback,List<Learner> learners) {}
@@ -107,6 +153,13 @@ public class ClassroomChecks {
             return new Exercise("初始 s = 0，依次遍历 "+text+"，每轮执行 s += n。结束时 s 是多少？",
                 sum,last,"把 s += n 误写成 s = +n，仅留下最后一个数。","把 += 展开为 s = s + n，记录每一轮的 s。",
                 "各项相加为 "+sum+"，直接覆盖才会得到末项 "+last+"。");
+        }
+        if("POSITIVE".equals(type)){
+            int count=(int)numbers.stream().filter(n->n>0).count();
+            return new Exercise("初始 count = 0，依次遍历 "+text+"，只在 n > 0 时执行 count += 1。结束时 count 是多少？",
+                count,count+Collections.frequency(numbers,0),"把 n > 0 看成 n >= 0，或把所有非零值都计入。","逐项代入条件，特别检查 0 和负数。",
+                "逐步计数 "+states(type,numbers)+"。含零计数为 "+(count+Collections.frequency(numbers,0))+
+                "，非零计数为 "+(numbers.size()-Collections.frequency(numbers,0))+"。");
         }
         check("UNIQUE".equals(type),"请选择可验算的题型");
         int count=new HashSet<>(numbers).size();
@@ -137,6 +190,8 @@ public class ClassroomChecks {
         var b=exercise(draft.type(),draft.retest());
         boolean valid=a.expected()!=a.alternative() && b.expected()!=b.alternative() && a.expected()!=b.expected()
             && (!"JOIN".equals(draft.type()) || (a.expected()!=draft.first().size() && b.expected()!=draft.retest().size()));
+        if("POSITIVE".equals(draft.type()))valid=valid && Stream.of(draft.first(),draft.retest())
+            .allMatch(ns->Collections.min(ns)<0 && Collections.max(ns)>0);
         var stamp=digest(encode(List.of(teacher,draft,lesson.nodeId(),node,task,a,b)));
         return new Preview(stamp,draft,lesson.title(),lesson.nodeId(),node,task,a,b,valid);
     }
@@ -249,7 +304,15 @@ public class ClassroomChecks {
 
     private static String trace(Mark m){
         if(m==null)return "";
+        if(m.steps()!=null)return " 你的记录 "+m.steps()+"（"+m.evidence()+"）。";
         return " 你填了 "+m.value()+(m.outputRows()==null?"":"，逐行 "+m.outputRows()+"（"+m.evidence()+"）")+"。";
+    }
+
+    private static String solution(String type,List<Integer> input){
+        return switch(type){
+            case "SUM","UNIQUE" -> " 各步结果 "+states(type,input)+"。";
+            default -> "";
+        };
     }
 
     private StudentCard card(Activity activity,Attempt result){
@@ -263,9 +326,10 @@ public class ClassroomChecks {
             result.first()==null?null:result.first().correct(),
             result.support()==null?null:result.support().correct(),
             done?result.retest().correct():null,
-            done?"首题"+p.first().question()+" "+p.first().reasoning()+trace(result.first())+trace(result.support())
-                +"\n复测"+p.retest().question()+" "+p.retest().reasoning()+trace(result.retest()):null,done?activity.feedback():null,
-            done || !"JOIN".equals(d.type())?null:stage.equals("RETEST")?d.retest():d.first());
+            done?"首题"+p.first().question()+" "+p.first().reasoning()+solution(d.type(),d.first())+trace(result.first())+(result.support()==null?"":" 提示后"+trace(result.support()))
+                +"\n复测"+p.retest().question()+" "+p.retest().reasoning()+solution(d.type(),d.retest())+trace(result.retest()):null,done?activity.feedback():null,
+            done || !"JOIN".equals(d.type())?null:stage.equals("RETEST")?d.retest():d.first(),
+            d.type(),done || "JOIN".equals(d.type())?null:stage.equals("RETEST")?d.retest():d.first());
     }
     @GetMapping("/student/checks")
     @Transactional(readOnly=true)

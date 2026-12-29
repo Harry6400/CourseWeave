@@ -1,4 +1,4 @@
-// 仅用于全新 portable 合成库，会开放练习、写入五份记录并发布讲评。口令从 stdin 读取。
+// 仅用于全新 portable 合成库，会开放练习、写入五人左连接与三次逐步练习记录并发布讲评。口令从 stdin 读取。
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const password=require('node:fs').readFileSync(0,'utf8').trim()
@@ -21,6 +21,8 @@ async function login(browser,user,path){
   return p
 }
 async function run(browser){
+  const ready=await fetch(origin+'/portable-ready',{redirect:'error'})
+  assert.equal(await ready.text(),'course-ready')
   const teacher=await login(browser,'demoTeacher','/teacher/assistant?tab=today&classId=701')
   const lesson=teacher.locator('.lesson').filter({hasText:'用订单数据理解左连接'})
   await click(lesson,'课堂练习')
@@ -114,6 +116,49 @@ async function run(browser){
   assert.equal((await response.json()).code,200)
   assert.equal(response.request().postDataJSON()[0].evidence.location,'第2段')
   console.log('resource choice OK')
+  await checkSteps(teacher,student)
+}
+
+// Only create synthetic lessons in the local portable fixture. The exercise itself is opened in the UI.
+async function checkSteps(teacher,student){
+  const scenarios=[
+    [131,'循环累加',[3,2,6],[3,5,6],[4,3,8],'第 2 步起不符'],
+    [7,'集合去重',[1,2,3],[1,2,2],[1,1,2,3],'重复值也计数'],
+    [27,'正数计数',[1,2,2,3],[1,1,1,2],[0,0,1,2,3],'零也计为正数']
+  ]
+  const {data}=await (await teacher.request.post(origin+'/api/auth/login',{data:{username:'demoTeacher',password}})).json()
+  const headers={Authorization:'Bearer '+data.token}
+  for(const [i,[nodeId,title,first,support,retest,reason]] of scenarios.entries()){
+    const date=new Date(Date.now()+(40+i)*86400000).toISOString().slice(0,10)
+    const lessonTitle='逐步核对 · '+title
+    const result=await teacher.request.post(origin+'/api/teacher/teaching/lessons',{headers,data:{
+      title:lessonTitle,classId:701,nodeId,start:date+'T14:00',end:date+'T14:30',note:''
+    }})
+    assert.equal((await result.json()).code,200)
+    await teacher.goto(origin+'/teacher/assistant?tab=today&classId=701')
+    await click(teacher.locator('.lesson').filter({hasText:lessonTitle}),'课堂练习')
+    await click(teacher,'反例验题')
+    await click(teacher,'向本班开放练习')
+    const report=teacher.locator('.checks article').filter({hasText:lessonTitle})
+    await see(report,'未首答')
+    await student.goto(origin+'/student/tasks')
+    await click(student.locator('.practice .item').filter({hasText:lessonTitle}),'开始练习')
+    for(const [round,values] of [first,support,retest].entries()){
+      const dialog=student.locator('.el-dialog:visible')
+      await see(dialog,['首次作答','再想一想','本轮不提供提示'][round])
+      assert.equal(await dialog.getByLabel('第1步结果').inputValue(),'')
+      for(const [j,value] of values.entries())await dialog.getByLabel('第'+(j+1)+'步结果').fill(String(value))
+      await click(dialog,'有把握')
+      await click(dialog,'提交本轮')
+    }
+    await see(student,reason)
+    await click(student.locator('.el-dialog:visible'),'关闭')
+    await click(teacher.locator('.checks'),'刷新')
+    await click(report,'错 → 对 → 对 1 人')
+    await see(report,reason)
+    console.log(title,'OK')
+  }
+
 }
 ;(async()=>{
   const browser=await chromium.launch()
