@@ -35,6 +35,7 @@ router.beforeEach((to) => {
   }
 
   if (!token || !user) {
+    if(to.path==='/teacher/api-keys')return {path:'/login',query:{next:'keys'}}
     if(to.name==='teacher-task-submissions'){
       return {path:'/login',query:{next:'grading',taskId:to.params.taskId,studentId:to.query.studentId,classId:to.query.classId}}
     }

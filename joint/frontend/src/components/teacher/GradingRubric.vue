@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import { computed, onMounted, ref } from 'vue'
 import { axes,codes,read,type Scale,type Rubric } from '../../api/grading'
 import KnowledgeTagInput from './KnowledgeTagInput.vue'
@@ -36,16 +37,16 @@ function remove(id:number,i:number){
       <small>不设置时按题目参考答案提出建议，各点满分之和须等于本题满分。</small>
       <div v-for="(pt,i) in model.points[q.id]" :key="i" class="point"><el-input v-model="pt.name" maxlength="80" placeholder="得分点名称"/><el-input-number v-model="pt.maxScore" :controls="false" :min="0.01" :max="q.maxScore" :precision="2"/><el-button text @click="remove(q.id,i)">删除</el-button></div>
     </article>
-    <details><summary>评分要求、参考内容与扣分说明</summary>
+    <InfoPanel><template #title>评分要求、参考内容与扣分说明</template>
       <label>评分要求<el-input type="textarea" v-model="model.requirements" maxlength="2500" placeholder="例如，解释清洗步骤与结果的关系"/></label>
       <label>参考内容<el-input type="textarea" v-model="model.reference" maxlength="2500" placeholder="仅供评阅时对照"/></label>
       <label>扣分说明<el-input type="textarea" v-model="model.deductions" maxlength="2500"/></label>
-    </details>
+    </InfoPanel>
   </section>
 </template>
 <style scoped>
 .rubric-form{padding:16px;border:1px solid #dae4e9;border-radius:10px;color:#344759;background:#f8fbfc;font-size:14px;line-height:1.6}
 header,.preset,.point{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .preset{margin:12px 0}.preset .el-select{max-width:64%}.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px;margin-bottom:12px}
-.weights .el-input-number{width:100%}.point .el-input-number{width:95px}label,.point{display:block;margin-top:7px}.point{display:flex}summary{cursor:pointer;color:#176368}.warn{color:#a5380e}article{padding:10px 0}details{margin-top:12px}
+.weights .el-input-number{width:100%}.point .el-input-number{width:95px}label,.point{display:block;margin-top:7px}.point{display:flex}.warn{color:#a5380e}article{padding:10px 0}
 </style>

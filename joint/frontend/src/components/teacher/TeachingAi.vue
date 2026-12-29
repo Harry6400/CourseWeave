@@ -37,12 +37,12 @@ async function save(){
   <el-dialog v-model="showConnection" :title="connected?'AI 已连接':'连接 AI'" width="408px" append-to-body align-center
     :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy" @closed="key='';warning=''">
     <div class="connect">
-      <p v-if="connected">本次运行可使用 AI 批改、补练和答疑。关闭文枢后连接自动结束。</p>
+      <p v-if="connected">本次运行可使用 AI 批改、补练和答疑。教师核对后再采用建议。关闭文枢后连接自动结束。</p>
       <template v-else>
-        <label for="dify-key">Dify 应用密钥</label>
+        <label for="dify-key">课程 AI 服务 · Dify 应用密钥</label>
         <el-input id="dify-key" v-model="key" type="password" autocomplete="off" placeholder="粘贴课程负责人提供的 API Key"
          :disabled="busy" @keyup.enter="key.trim()&&save()"/>
-        <p>关闭文枢后需重新填写。使用 AI 时，作答和材料会发往 {{host}}，请使用演示数据。</p>
+        <p>请向课程负责人获取密钥，无需登录 Dify 或安装 WorkBuddy。仅本次运行有效。使用 AI 时，相关作答和材料会发往 {{host}}，请使用演示数据。</p>
       </template>
       <p v-if="warning" role="alert">{{warning}}</p>
     </div>

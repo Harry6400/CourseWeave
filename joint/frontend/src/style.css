@@ -167,10 +167,14 @@ button {
 .sc-secondary{display:block;color:#62767f;font-size:12px}
 .sc-page .el-table,.workspace-body .el-table {--el-table-header-bg-color:#f3f7f7;--el-table-header-text-color:#435b61;--el-table-border-color:#e8eeee;--el-table-row-hover-bg-color:#f3faf8}
 .sc-page .el-pagination{margin-top:18px;justify-content:flex-end}
-.el-dialog{max-width:calc(100vw - 48px);max-height:calc(100dvh - 64px);display:flex;flex-direction:column;--el-dialog-margin-top: min(8vh, 36px);--el-dialog-border-radius:10px}
+.el-dialog{max-width:calc(100vw - 48px);max-height:calc(100dvh - 64px);display:flex;flex-direction:column;--el-dialog-border-radius:10px}
 .el-dialog__body{overflow:auto;min-height:0}
 .el-dialog__footer,.el-dialog__header{flex-shrink:0}
-.el-overlay-dialog .el-dialog{margin-block:32px}
+/* Size the modal against the viewport, even when its content changes after opening. */
+.el-overlay-dialog{display:flex;align-items:center;justify-content:center}
+.el-overlay-dialog .el-dialog{margin:auto}
+.el-overlay-dialog .el-dialog.is-fullscreen{max-height:100%;max-width:100%}
+.el-overlay.is-message-box .el-message-box{max-height:calc(100dvh - 24px);overflow:auto}
 .el-button,.el-table .el-button{white-space:nowrap}
 @media (max-width:1400px){.sc-panel{padding:17px}.sc-head h1{font-size:20px}}
 
@@ -255,7 +259,7 @@ button {
 }
 
 /* Keep actions accessible while long forms and previews scroll. */
-.el-overlay-dialog .el-dialog:not(.is-fullscreen){margin:clamp(12px,4vh,32px) auto;max-height:calc(100dvh - clamp(24px,8vh,64px))}
+.el-overlay-dialog .el-dialog:not(.is-fullscreen){margin:auto;max-height:calc(100dvh - clamp(24px,8vh,64px))}
 .el-dialog .el-dialog__body,.el-drawer .el-drawer__body{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bdcfcc transparent}
 .el-overlay .el-dialog__headerbtn:focus-visible,.el-overlay button:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:-2px}
 .el-overlay-dialog .el-dialog__title,.el-drawer__title{line-height:1.45;overflow-wrap:anywhere}
@@ -265,7 +269,7 @@ button {
 .el-dialog .el-form-item__content,.el-dialog .el-form-item{min-width:0}
 .el-dialog .el-form-item__error{position:static;line-height:1.5;width:100%}
 @media(max-width:760px){
- .el-overlay-dialog .el-dialog:not(.is-fullscreen){margin-block:12px;max-height:calc(100dvh - 24px)}
+ .el-overlay-dialog .el-dialog:not(.is-fullscreen){max-height:calc(100dvh - 24px)}
  .el-dialog.task-compose-dialog .el-dialog__body,.el-dialog.catalog-form-dialog .el-dialog__body,.el-dialog.resource-dialog .el-dialog__body{padding:10px 2px}
  .el-dialog.task-compose-dialog .el-dialog__header,.el-dialog.catalog-form-dialog .el-dialog__header,.el-dialog.resource-dialog .el-dialog__header{padding:0 32px 12px 0}
  .el-dialog.task-compose-dialog .el-dialog__footer,.el-dialog.catalog-form-dialog .el-dialog__footer,.el-dialog.resource-dialog .el-dialog__footer{padding:12px 0 0}

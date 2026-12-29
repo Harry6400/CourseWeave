@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import {computed,onMounted,ref,watch} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
 import {Refresh,Plus} from '@element-plus/icons-vue'
@@ -143,11 +144,11 @@ async function close(r:Report){
       <p v-if="r.first.submitted">首答有 {{r.alternativeAnswers}} 人填了 {{r.preview.first.alternative}}。首次答错后，{{r.recovered}} 人复测答对，{{r.missedAgain}} 人仍答错。</p>
       <p v-if="r.feedback" class="reply"><b>课堂讲评</b>　{{r.feedback}}</p>
       <p v-if="r.retest.submitted<5" class="note">独立复测样本不足 5 人，仅展示实际作答人数。</p>
-      <details><summary>查看题目与反例</summary>
+      <InfoPanel><template #title>题目与反例</template>
         <p v-for="q in [r.preview.first,r.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}</p>
-      </details>
+      </InfoPanel>
     </article>
-    <el-dialog v-model="editing" append-to-body title="发起课堂练习" width="min(800px,95vw)" top="5vh" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
+    <el-dialog v-model="editing" append-to-body title="发起课堂练习" width="min(800px,95vw)" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
       <div class="builder">
         <el-form label-position="top" :disabled="busy">
           <el-form-item label="本班课次"><el-select v-model="key" aria-label="本班课次">
@@ -194,14 +195,14 @@ async function close(r:Report){
 header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tools .el-button{margin:0}
 h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:16px;line-height:1.6;margin:4px 0 8px;color:#193c40}
-small,p,.metric,summary{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
+small,p,.metric{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
 .reply{background:#eff8f5;padding:12px 14px;border-radius:7px;color:#184c46;white-space:pre-line;overflow-wrap:anywhere}.note{font-size:13px;color:#81592a}
 article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
 .stages,.examples,.el-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
 .stages section,.examples>div{padding:15px;background:#f4f8f8;border-radius:8px}
 .metric{margin:10px 0}.metric strong{font-size:22px;color:#123b36}
-summary,.examples b{color:#007569;cursor:pointer}summary{margin-top:10px}.examples span{color:#985620}
-.builder{max-height:65vh;overflow:auto;padding-inline:2px 10px}
+.examples b{color:#007569;cursor:pointer}.examples span{color:#985620}
+.builder{padding-inline:2px 10px}
 .examples,.el-form{grid-template-columns:repeat(2,minmax(0,1fr))}
 .el-form{margin-top:0}.el-form-item{margin:0}.full{grid-column:1/-1}
 @media(max-width:900px){.stages{grid-template-columns:1fr}.checks{padding:14px}}

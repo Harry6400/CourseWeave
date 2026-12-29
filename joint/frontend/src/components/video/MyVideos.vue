@@ -59,7 +59,7 @@ function play(v:Video){active.value=v;open.value=true}
       <el-pagination v-if="list.length>6" v-model:current-page="page" :page-size="6" :total="list.length" layout="prev,pager,next"/>
     </template>
   </template>
-  <el-dialog v-model="open" append-to-body destroy-on-close width="min(890px,92vw)" top="4vh" :title="active?.asset.title" @closed="reload++">
+  <el-dialog v-model="open" append-to-body destroy-on-close width="min(890px,92vw)" :title="active?.asset.title" @closed="reload++">
     <div style="max-height:75vh;overflow:auto"><StudyPlayer v-if="active&&open" :class-id="classId" :asset="active.asset.key"/></div>
   </el-dialog>
 </section>

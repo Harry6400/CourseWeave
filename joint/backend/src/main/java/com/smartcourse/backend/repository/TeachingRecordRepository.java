@@ -9,6 +9,10 @@ public interface TeachingRecordRepository extends JpaRepository<TeachingRecord,L
     Optional<TeachingRecord> findLockedByTeacherAndCourseAndKindAndRecordKey(Long teacher,Long course,String kind,String key);
     List<TeachingRecord> findByTeacherAndCourseAndKindAndRecordKeyStartingWithAndDeletedFalse(Long teacher,Long course,String kind,String prefix);
     Optional<TeachingRecord> findByTeacherAndCourseAndKindAndRecordKey(Long teacher,Long course,String kind,String key);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<TeachingRecord> findLockedByKindAndRecordKey(String kind,String recordKey);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<TeachingRecord> findLockedByIdAndTeacherAndCourseAndKindAndDeletedFalse(Long id,Long teacher,Long course,String kind);
     Optional<TeachingRecord> findByKindAndRecordKey(String kind,String key);
     List<TeachingRecord> findByTeacherAndCourseAndKindAndDeletedFalseOrderByIdDesc(Long teacher,Long course,String kind);
 }

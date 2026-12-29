@@ -14328,6 +14328,68 @@
           }
         ]
       }
+    },
+    "/api/knowledge/v1/assistant/grants/{id}/state": {
+      "post": {
+        "tags": [
+          "preparation-controller"
+        ],
+        "operationId": "joint_changeKeyState",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/com.smartcourse.backend.service.PreparationController.KeyState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "启用或停用本人的文枢 API 密钥"
+      }
     }
   },
   "components": {
@@ -21470,7 +21532,14 @@
           },
           "hours": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "enum": [
+              0,
+              1,
+              24,
+              168
+            ],
+            "description": "0 为长期密钥，正数为有效小时数"
           },
           "drafts": {
             "type": "boolean"
@@ -21595,6 +21664,14 @@
             "items": {
               "$ref": "#/components/schemas/com.smartcourse.backend.service.ClassroomChecks.StudentCard"
             }
+          }
+        }
+      },
+      "com.smartcourse.backend.service.PreparationController.KeyState": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       }

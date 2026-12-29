@@ -1107,11 +1107,12 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 
 | 方法 | 请求路径 | 入口 | 查询 / 请求体 |
 |---|---|---|---|
-| GET | /api/knowledge/v1/assistant/agent/context | 单课授权 | — |
-| GET | /api/knowledge/v1/assistant/agent/drafts/{id} | 单课授权 | — |
-| POST | /api/knowledge/v1/assistant/agent/previews | 单课授权 | B CreateDraft[] |
+| GET | /api/knowledge/v1/assistant/agent/context | 单课 API 密钥 | — |
+| GET | /api/knowledge/v1/assistant/agent/drafts/{id} | 单课 API 密钥 | — |
+| POST | /api/knowledge/v1/assistant/agent/previews | 单课 API 密钥 | B CreateDraft[] |
 | GET | /api/knowledge/v1/assistant/grants | 教师 | — |
 | POST | /api/knowledge/v1/assistant/grants | 教师 | B GrantRequest |
+| POST | /api/knowledge/v1/assistant/grants/{id}/state | 教师 | B KeyState，enabled 指示启用或停用 |
 | DELETE | /api/knowledge/v1/assistant/grants/{id} | 教师 | — |
 | GET | /api/knowledge/v1/assistant/previews/{ticket} | 教师 | — |
 | POST | /api/knowledge/v1/assistant/previews/{ticket}/confirm | 教师 | — |

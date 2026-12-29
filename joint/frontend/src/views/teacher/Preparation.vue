@@ -22,14 +22,14 @@ const rooms=computed(()=>semesterClasses.value.filter(r=>r.status==='OPEN'))
 const hints=computed(()=>[
   upcoming.value.length?'接下来有 '+upcoming.value.length+' 个课次':'添加本班教学安排',
   '提取知识点，核对原文',confirmed.value.length+' 个已确认知识点',
-  '先验题，再开放独立复测','从自有题库选题成卷','分班出卷，教师核对',
+  '先验题，再开放独立复测','从自有题库选题成卷','管理密钥与安装 CLI',
   '选学生，打开学习建议'
 ])
 function chooseNote(index:number){
   if(index===0)return edit()
-  if(index===3 || index===5){
-    const next=index===3?'checks':'review'
-    void router.push({path:route.path,query:{tab:next,classId:room.value,action:index===5?'connect':undefined}})
+  if(index===5)return void router.push('/teacher/api-keys')
+  if(index===3){
+    go('checks')
     return
   }
   const path=['','knowledge-graph?action=import','knowledge-graph?view=globe','','exams?tab=papers&action=ai','','grades?tab=student&classId='+room.value][index]
@@ -149,7 +149,7 @@ async function remove(r:Row){
     <el-empty v-if="!room" description="当前学期没有开放的教学班"/>
     <ActivityNotes v-else-if="tab==='notes'" title="课堂活动便签" :hints="hints" @choose="chooseNote"/>
     <ClassroomChecks v-else-if="tab==='checks'" :key="room" :room="room" :rows="byTime" :initial-lesson="typeof route.query.lesson==='string'?route.query.lesson:undefined"/>
-    <ReviewDesk v-else-if="tab==='review'" :key="room" :room="room" :show-connection="route.query.action==='connect'"/>
+    <ReviewDesk v-else-if="tab==='review'" :key="room" :room="room"/>
     <div class="grid" v-else-if="tab==='today'">
       <section class="card">
         <div class="line"><div class="tabs"><button :class="{active:!pivot}" @click="pivot=false">即将上课 · {{upcoming.length}}</button><button :class="{active:pivot}" @click="pivot=true">已结束</button></div>

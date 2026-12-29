@@ -32,6 +32,8 @@ def parser():
     def policy(group):
         group.add_argument("--policy", default=DEFAULT_POLICY, help="AI 协作边界")
         group.add_argument("--probe", default=DEFAULT_PROBE, help="独立检验方式")
+    command("login", "验证文枢 API 密钥并保存在当前系统用户下", False)
+    command("logout", "移除本机保存的密钥", False)
     g = command("scan", "本机盘点、指纹去重及版本差异")
     g.add_argument("root")
     g.add_argument("--previous", help="上轮清单，标出新增、改名、变化与缺失")
@@ -79,7 +81,7 @@ def parser():
     g = command("memo", "给教师留一条待核的教学偏好，默认私有")
     where(g)
     g.add_argument("--expires", default="", help="可选 YYYY-MM-DD")
-    g = command("context", "只读教师授权的当前课程摘要。授权码从 WENSHU_TOKEN 读取")
+    g = command("context", "只读教师授权的当前课程摘要。使用本机已配置的 API 密钥")
     g = command("diff", "本地比较两次课程摘要，列出两端独有的记录")
     g.add_argument("old"); g.add_argument("new")
     g = command("batch", "逐份核对预览，显式送审时按回执续传。不发布。", False)
@@ -98,8 +100,8 @@ def parser():
     g = command("submit", "回读课程检查草稿。只有显式 --send 才写入教学端")
     g.add_argument("preview")
     g.add_argument("--send", action="store_true", help="送入教师审阅，绝不发布")
-    g = command("status", "按草稿 ID 只读核对送审结果")
-    g.add_argument("id", type=int)
+    g = command("status", "核对密钥连接状态，提供草稿 ID 时核对送审结果")
+    g.add_argument("id", type=int, nargs="?")
     g = command("mcp", "作为 stdio 工具运行。默认只读，不允许按模型给出的路径读取本机文件", False)
     g.add_argument("--plan", action="append", default=[], help="启动时指定教师已预览的文件，可重复")
     g.add_argument("--question-file", help="教师预选的单份脱敏题源，只用于本机筛题")
@@ -110,6 +112,26 @@ def parser():
 
 def execute(args):
     op = args.command
+    if op in ("login", "logout") or (op == "status" and args.id is None):
+        import getpass
+        import os
+        from urllib.parse import urlsplit
+        from . import credentials
+        from .transport import DEFAULT_BASE
+        if op == "logout":
+            port = urlsplit(os.environ.get("WENSHU_BASE_URL") or DEFAULT_BASE).port
+            credentials.path(port).unlink(missing_ok=True)
+            return {"message":"已移除本机密钥。如需终止所有设备访问，请在教师端撤销。"}
+        token = None
+        if op == "login":
+            token = (getpass.getpass("粘贴文枢 API 密钥（不回显）：") if sys.stdin.isatty()
+                     else sys.stdin.readline(100)).strip()
+        api = Client(token=token)
+        course = api.context()
+        if op == "login":
+            credentials.save(api.port, api.token)
+        return {"connected":True, "course":course.get("courseName"),"canPreview":course.get("canPreview",False)}
+
     if op == "scan":
         return scan(args.root, load_json(args.previous) if args.previous else None, args.inspect)
     if op == "audit-sources":

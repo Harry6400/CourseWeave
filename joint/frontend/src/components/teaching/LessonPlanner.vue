@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {Document,Right,Clock,Calendar,Warning,Select} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
@@ -105,7 +106,7 @@ async function run(){
 
 <template>
   <el-button @click="open">调课与换版</el-button>
-  <el-dialog v-model="visible" append-to-body title="调课与换版" class="lesson-editor" width="min(824px,95vw)" top="5vh"
+  <el-dialog v-model="visible" append-to-body title="调课与换版" class="lesson-editor" width="min(824px,95vw)"
     :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" destroy-on-close>
     <div class="planner">
       <nav aria-label="调整类型">
@@ -180,10 +181,10 @@ async function run(){
               </div>
             </div>
           </article>
-          <details v-if="edition.notice && edition.notice.startsWith('各页') && !edition.notice.includes('12 项')">
-            <summary>各页开头也有统一变化，查看原文</summary>
+          <InfoPanel v-if="edition.notice && edition.notice.startsWith('各页') && !edition.notice.includes('12 项')">
+            <template #title>各页开头的统一变化</template>
             <p>{{edition.notice}}</p>
-          </details>
+          </InfoPanel>
           <el-alert v-else-if="edition.notice" :title="edition.notice" type="warning" :closable="false"/>
         </template>
         <h3 v-if="plan.tasks.length">关联任务 · {{plan.tasks.length}} 项</h3>
@@ -245,7 +246,7 @@ nav button[aria-pressed=true]{border-color:#087f70;font-weight:650}
 .diff .pair>div+div small{color:#006e5e}
 .marked{background:#ffeedc;color:#833e13;box-decoration-break:clone}
 .pair>div+div .marked{background:#cef2e5;color:#005547}
-summary{color:#46626a;font-size:13px;cursor:pointer}
+
 .scope-note{gap:7px;color:#456066;margin:15px 0 12px}.scope-note .el-icon{color:#087767;flex:none}
 @media(max-width:600px){
  .pair{grid-template-columns:1fr}.el-checkbox span{display:block}

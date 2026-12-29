@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../../components/shared/InfoPanel.vue'
 import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { Clock, Flag, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
@@ -247,7 +248,7 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="unfinished && done === questions.length">所有题目已作答</p>
           <div class="key"><i></i>已答<i></i>未答<i></i>已标记</div>
-          <details v-if="session.instructions"><summary>考试说明</summary><p class="notes">{{ session.instructions }}</p></details>
+          <InfoPanel v-if="session.instructions"><template #title>考试说明</template><p class="notes">{{ session.instructions }}</p></InfoPanel>
           <el-button link @click="router.push('/student/tasks')">暂时离开（计时继续）</el-button>
         </aside>
       </main>
@@ -285,7 +286,7 @@ header { position:sticky; top:0; background:#fff; border-bottom:1px solid #dfe6e
 .top { padding:16px 0; flex-wrap:wrap; }
 .top strong { margin-right:auto; font-size:18px; overflow-wrap:anywhere; }
 .time { gap:6px; font-variant-numeric:tabular-nums; font-size:20px; font-weight:600; }
-.saved, .line span, .key, details { color:#556a7d; }
+.saved, .line span, .key { color:#556a7d; }
 .layout { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:22px; align-items:start; margin-block:28px; }
 .line { justify-content:space-between; }
 .line strong { font-size:16px; }
@@ -307,7 +308,6 @@ aside { padding:21px; display:grid; gap:16px; }
 .key { gap:6px; font-size:13px; }
 .key i { width:12px; height:12px; border-radius:3px; border:1px solid #cfd9e3; }
 .key i:last-child { border-radius:50%; background:#e89229; border:0; }
-details { line-height:1.7; }
-summary { cursor:pointer; }
+
 @media (max-width:840px) { .layout { grid-template-columns:1fr; margin-top:14px; } .top strong { width:100%; } .top { gap:10px; padding:10px 0; } .time { margin-right:auto; } article { padding:16px; } }
 </style>

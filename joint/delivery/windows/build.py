@@ -1,5 +1,6 @@
 """Build reproducible-input Windows demo archives without a local config or account."""
 import hashlib
+import subprocess
 import json
 from pathlib import Path
 from shutil import copyfile, copytree, ignore_patterns
@@ -38,6 +39,10 @@ def assemble(root, files):
     copyfile(files['h2.jar'],root/'h2.jar')
     copytree(PROJECT/'frontend/dist',root/'web',ignore=ignore_patterns('*.map','.DS_Store','.env*'))
     copytree(PROJECT/'cli/wenshu_cli',root/'cli/wenshu_cli',ignore=ignore_patterns('__pycache__','*.pyc','.DS_Store'))
+    (root/'cli/portable.flag').touch()
+    copyfile(PROJECT/'cli/wenshu.py',root/'cli/wenshu.py')
+    (root/'web/wenshu-cli.zip').write_bytes(subprocess.check_output(
+        [sys.executable,'-B',str(PROJECT/'cli/package_cli.py'),'--portable']))
     copyfile(PROJECT/'cli/workbuddy.py',root/'cli/workbuddy.py')
     copyfile(PROJECT/'cli/示例/课前两问.csv',root/'cli/practice.csv')
     (root/'course-data.json').write_text(json.dumps(fixtures(),ensure_ascii=False),encoding='utf8')
@@ -62,8 +67,8 @@ def assemble(root, files):
     (root/'python/python311._pth').write_text('python311.zip\n.\n..\n..\\cli\nimport site\n',encoding='ascii')
     py = r'"python\python.exe" -X utf8 -B '
     command(root/'START.cmd',[py+'start.py'])
-    command(root/'WORKBUDDY.cmd',['set WENSHU_TOKEN=','set WENSHU_BASE_URL=http://127.0.0.1:18438',
-            'set WENSHU_WEB_PORT=18438',py+r'cli\workbuddy.py config',py+r'cli\workbuddy.py connect --questions cli\practice.csv'])
+    command(root/'WORKBUDDY.cmd',[py+r'cli\wenshu.py login','if errorlevel 1 (pause & exit /b 1)',
+            py+r'cli\workbuddy.py config','pause'])
     for exe in ('java/bin/java.exe','python/python.exe','web/index.html'):
         if not (root/exe).is_file():
             raise ValueError(exe)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import { portable, connected, showConnection } from '../../stores/portable'
 import {computed,nextTick,onMounted,ref,watch} from 'vue'
 import {ElMessage} from 'element-plus'
@@ -196,11 +197,11 @@ function split(text:string){
             <div class="line"><b>{{axes[k]}}</b><span>{{desk.rubric.weights[k]}}%</span><span>{{suggestion?.dimensions?.find(d=>d.dimensionCode===k)?.score??'—'}}</span>
               <el-input-number v-model="dims[k]" :aria-label="axes[k]+'教师分'" :min="0" :max="100" :precision="2" :controls="false" :disabled="!editable" placeholder="—" @change="recalc"/>
             </div>
-            <details v-for="d in suggestion?.dimensions?.filter(x=>x.dimensionCode===k)" :key="k">
-              <summary>评分依据 · 折合 {{d.contribution}} 分</summary>
+            <InfoPanel v-for="d in suggestion?.dimensions?.filter(x=>x.dimensionCode===k)" :key="k+':'+suggestion?.suggestionId">
+              <template #title>评分依据 · 折合 {{d.contribution}} 分</template>
               <p>{{d.reason}}</p><button class="evidence" @click="jump(d.location,d.evidence)">{{d.location}}　“{{d.evidence}}”</button>
               <p>优点　{{d.strengths}}</p><p>不足　{{d.issues}}</p><p>改进　{{d.improvement}}</p>
-            </details>
+            </InfoPanel>
           </div>
           <div class="weighted">教师加权得分　<b>{{amount??'—'}} / {{max}}</b></div>
           <div v-if="editable" class="buttons">
@@ -250,7 +251,7 @@ function split(text:string){
 .review .review-body{flex:1 1 auto;min-height:155px;padding-right:8px}
 .review-head{margin-bottom:8px}
 header,nav,.buttons,.summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header b{flex:1;overflow-wrap:anywhere}header{margin-bottom:12px}
-nav button,.evidence,summary,a{cursor:pointer;color:#10686b;font:inherit}nav button,.evidence{background:none;border:0;padding:6px 0}button:focus-visible,summary:focus-visible{outline:2px solid #157873;outline-offset:2px}
+nav button,.evidence,a{cursor:pointer;color:#10686b;font:inherit}nav button,.evidence{background:none;border:0;padding:6px 0}button:focus-visible{outline:2px solid #157873;outline-offset:2px}
 nav{border-bottom:1px solid #d7e3e8;gap:18px;margin-bottom:10px}nav button{color:#4e6276;border-bottom:2px solid transparent}nav button:hover,nav button[aria-pressed=true]{color:#076460;border-color:#14837d;font-weight:600}
 small,.legend{color:#526677;font-size:12px}.paper{padding:20px;background:white;border:1px solid #dce5eb;min-height:300px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 14px;line-height:1.85;font-family:Consolas,"Microsoft YaHei",sans-serif}
@@ -267,7 +268,7 @@ iframe{border:0;width:100%;height:clamp(325px,calc(100vh - 514px),835px)}img{max
 .feedback label{font-weight:600}
 .feedback p{white-space:pre-wrap}
 .line{display:grid;grid-template-columns:1fr 45px 48px 78px;gap:3px;align-items:center}.section,article{padding:10px 0;border-bottom:1px solid #e0e9ed}
-.line .el-input-number{width:78px}details{margin-top:3px;font-size:13px}p{margin:6px 0;overflow-wrap:anywhere}.evidence{background:#edf6f6;text-align:left;padding:8px;width:100%}
+.line .el-input-number{width:78px}p{margin:6px 0;overflow-wrap:anywhere}.evidence{background:#edf6f6;text-align:left;padding:8px;width:100%}
 .buttons{margin-top:10px;justify-content:flex-end;gap:5px}.buttons :deep(.el-button){margin:0}
 footer{border-top:1px solid #dfe7ed;padding-top:9px;margin-top:8px}footer .buttons:only-child{margin:0}.notice{color:#88470d;background:#fff5e5;padding:9px}.work ::selection{background:#bee9df}
 @media(min-width:1151px) and (max-height:850px){

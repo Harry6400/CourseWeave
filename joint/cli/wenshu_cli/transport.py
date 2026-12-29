@@ -1,7 +1,9 @@
-"""Course-scoped requests only. No cookies, proxies, redirects, credential files or privileged endpoints."""
+"""Course-scoped requests only. No cookies, proxies, redirects or privileged endpoints."""
 import http.client
 import json
 import os
+from pathlib import Path
+from . import credentials
 import re
 from urllib.parse import urlsplit
 
@@ -9,7 +11,8 @@ from .common import Problem, encoded, require, sensitive, sha
 
 SCHEMA = "wenshu.preview.v1"
 TYPES = ("HOMEWORK", "READING", "VIDEO", "EXAM", "CHECKIN")
-DEFAULT_BASE = "http://127.0.0.1:18138"
+PORTABLE = (Path(__file__).resolve().parents[1]/"portable.flag").is_file()
+DEFAULT_BASE = "http://127.0.0.1:18438" if PORTABLE else "http://127.0.0.1:18138"
 DEFAULT_POLICY = "先独立预测，再用工具核对。标出工具建议和自己的修正。"
 DEFAULT_PROBE = "独立完成一个条件改变的例子，解释选择并给出反例。"
 PUBLIC = {"kind", "title", "classId", "graphVersion", "description", "taskType", "knowledgeNodeIds",
@@ -102,8 +105,9 @@ class Client:
                 and parts.path in ("", "/") and not parts.query and not parts.fragment, "本机版只连接明确的回环地址与端口")
         self.host = "::1" if parts.hostname == "::1" else "127.0.0.1"
         self.port = parts.port
-        self.token = token or os.environ.get("WENSHU_TOKEN", "")
-        require(re.fullmatch(r"cw_[a-zA-Z0-9_-]{43}", self.token), "请在当前进程设置 WENSHU_TOKEN，使用课程授权码")
+        self.token = (token if token is not None else os.environ.get("WENSHU_API_KEY")
+                      or os.environ.get("WENSHU_TOKEN") or credentials.load(self.port))
+        require(re.fullmatch(r"cw_[a-zA-Z0-9_-]{43}", self.token), "请先运行 wenshu.py login，输入教师端创建的文枢 API 密钥")
 
     def _call(self, path, body=None):
         require(re.fullmatch(r"/(?:context|previews|drafts(?:/[1-9][0-9]*)?)", path), "未允许的接口")
@@ -125,7 +129,7 @@ class Client:
             connection.close()
         require(isinstance(reply, dict), "教学服务响应格式错误")
         if reply.get("code") != 200:
-            errors = {400: "草稿字段无效或含疑似敏感内容", 401: "课程授权无效、过期或被撤销",
+            errors = {400: "草稿字段无效或含疑似敏感内容", 401: "文枢 API 密钥无效、停用或已撤销",
                       403: "没有当前操作权限", 404: "未找到本连接的记录", 409: "班级、图谱或请求内容已变化，先核对差异",
                       422: "引用不属于本课或已失效"}
             raise Problem(errors.get(reply.get("code"), "教学服务没有确认成功，请保留原请求并在教师端核对"))
@@ -152,7 +156,7 @@ class Client:
         receipt = self.status(created["id"])
         require(receipt["revision"] >= created["revision"], "回读版本异常，请核实记录")
         result = {"sent": True, "published": False, "replayed": bool(created.get("replayed")), "receipt": receipt}
-        port = os.environ.get("WENSHU_WEB_PORT", {18121:"15221",18138:"15438"}.get(self.port, ""))
+        port = os.environ.get("WENSHU_WEB_PORT", {18121:"15221",18138:"15438",18438:"18438"}.get(self.port, ""))
         if re.fullmatch(r"[1-9][0-9]{0,4}", port) and int(port) < 65536:
             result["reviewUrl"] = ("http://127.0.0.1:" + port + "/teacher/assistant?courseId=" +
                                    str(latest["courseId"]) + "&classId=" + str(body["proposal"]["classId"]) +
@@ -163,7 +167,7 @@ class Client:
         ctx = self.context()
         require(ctx.get("canPreview") is True, "请使用支持教师确认的新版本教学服务和预览授权")
         require(1 <= len(drafts) <= 10, "每批 1 至 10 份")
-        port = os.environ.get("WENSHU_WEB_PORT", {18121:"15221",18138:"15438"}.get(self.port, ""))
+        port = os.environ.get("WENSHU_WEB_PORT", {18121:"15221",18138:"15438",18438:"18438"}.get(self.port, ""))
         require(re.fullmatch(r"[1-9][0-9]{0,4}", port) and int(port) < 65536, "请配置教师网页端口")
         ticket = self._call("/previews", [preflight(d, ctx) for d in drafts])
         require(isinstance(ticket, dict) and re.fullmatch("[a-f0-9]{64}", ticket.get("batchId", ""))

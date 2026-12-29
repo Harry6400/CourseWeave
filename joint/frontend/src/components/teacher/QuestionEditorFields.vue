@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import { computed, inject } from 'vue'
 import QuestionStem from '../shared/QuestionStem.vue'
 import KnowledgeTagInput from './KnowledgeTagInput.vue'
@@ -103,7 +104,7 @@ const answerSummary = computed(() => {
     <el-form-item label="题目内容" required>
       <el-input v-model="stem" class="code-entry" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }"
         placeholder="请输入题目内容。可直接粘贴多行 Python，使用 ~~~ 包围独立代码段。" />
-      <details class="stem-preview"><summary>预览题干</summary><QuestionStem :stem="stem" /></details>
+      <InfoPanel class="stem-preview"><template #title>题干预览</template><QuestionStem :stem="stem" /></InfoPanel>
     </el-form-item>
 
     <el-form-item v-if="isChoiceQuestion" label="选项与正确答案" required>
@@ -199,7 +200,7 @@ const answerSummary = computed(() => {
 
 .code-entry :deep(textarea) { font: 14px/1.65 Consolas, monospace; tab-size: 4; }
 .stem-preview { width: 100%; min-width: 0; }
-.stem-preview summary { cursor: pointer; font-size: 13px; color: #087a6b; }
+
 .alternatives { display: grid; gap: 6px; justify-items: start; }
 .alternatives > div { width: 100%; display: flex; gap: 8px; }
 .choice-editor-list,

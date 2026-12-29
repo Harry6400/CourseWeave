@@ -66,7 +66,7 @@ async function save(){
 </script>
 <template>
   <el-button :icon="MagicStick" type="primary" @click="open=true">{{ticket?'继续核对':'从课件构图'}}</el-button>
-  <el-dialog v-model="open" class="cw-import" width="min(920px,95vw)" top="5vh" :title="ticket?'核对知识点与关系':'从课件构图'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy" append-to-body>
+  <el-dialog v-model="open" class="cw-import" width="min(920px,95vw)" :title="ticket?'核对知识点与关系':'从课件构图'" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy" append-to-body>
     <div class="import-body" v-loading="busy" :element-loading-text="ai&&report?'正在提取知识点和关系…':'正在处理材料…'">
       <template v-if="!ticket">
         <el-upload drag :auto-upload="false" :show-file-list="false" :on-change="choose" accept=".pdf,.pptx,.docx,.txt,.md,.py,.csv,.srt,.vtt">

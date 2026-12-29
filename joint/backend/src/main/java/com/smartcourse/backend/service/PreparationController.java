@@ -30,36 +30,62 @@ public class PreparationController {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
     private TeachingRecord grant(String auth){
-        if(auth==null||!auth.matches("Bearer cw_[A-Za-z0-9_-]{43}")) throw new BusinessException(401,"请使用备课授权码");
-        return active(digest(auth.substring(7)));
+        if(auth==null||!auth.matches("Bearer cw_[A-Za-z0-9_-]{43}")) throw new BusinessException(401,"请使用文枢 API 密钥");
+        var row=active(digest(auth.substring(7)));
+        var meta=(com.fasterxml.jackson.databind.node.ObjectNode)data(row);
+        meta.put("lastUsedAt",LocalDateTime.now().toString());
+        row.payload=encode(meta);
+        return row;
     }
     private TeachingRecord active(String key){
-        var g=ws.records.findByKindAndRecordKey("GRANT",key)
-            .filter(v->!v.getDeleted() && v.expires.isAfter(LocalDateTime.now()) && ws.course.courseId().equals(v.course))
-            .orElseThrow(()->new BusinessException(401,"授权已撤销或已过期"));
+        var g=ws.records.findLockedByKindAndRecordKey("GRANT",key)
+            .filter(v->!v.getDeleted() && (v.expires==null || v.expires.isAfter(LocalDateTime.now())) && !data(v).path("disabled").asBoolean() && ws.course.courseId().equals(v.course))
+            .orElseThrow(()->new BusinessException(401,"API 密钥已停用、撤销或过期"));
         users.findByIdAndDeletedFalse(g.teacher).filter(u->"TEACHER".equals(u.getUserType())&&"ENABLED".equals(u.getStatus()))
             .orElseThrow(ClassAccess::denied);
         return g;
     }
     @PostMapping("/grants")
     public ApiResponse<?> connect(@RequestBody GrantRequest r){
-        check(r.hours()!=null && Set.of(1,24,168).contains(r.hours()),"请选择授权时长");
+        // An explicit zero selects a persistent key. Existing short-lived clients keep their expiry.
+        check(r.hours()!=null && Set.of(0,1,24,168).contains(r.hours()),"请选择有效期");
         var token="cw_"+nonce();
         var row=ws.save(ws.access.teacherId(),"GRANT",digest(token),
-            Map.of("label",ProposalRules.text(r.label(),60,true),"preview",Boolean.TRUE.equals(r.previewOnly())),
-            LocalDateTime.now().plusHours(r.hours()));
-        return ApiResponse.success(Map.of("token",token,"id",row.getId(),"expiresAt",row.expires.toString()));
+            Map.of("label",ProposalRules.text(r.label(),60,true),"preview",Boolean.TRUE.equals(r.previewOnly()),
+                   "suffix",token.substring(token.length()-4),"disabled",false),
+            r.hours()==0?null:LocalDateTime.now().plusHours(r.hours()));
+        var result=new LinkedHashMap<String,Object>();
+        result.put("token",token); result.put("id",row.getId()); result.put("expiresAt",row.expires);
+        return ApiResponse.success(result);
     }
     @GetMapping("/grants")
     public ApiResponse<?> grants(){
-        return ApiResponse.success(ws.mine(ws.access.teacherId(),"GRANT").stream().filter(g->g.expires.isAfter(LocalDateTime.now()))
-            .map(g->Map.of("id",g.getId(),"expiresAt",g.expires.toString(),"grant",body(g))).toList());
+        return ApiResponse.success(ws.mine(ws.access.teacherId(),"GRANT").stream()
+            .filter(g->g.expires==null || g.expires.isAfter(LocalDateTime.now()))
+            .map(g->{
+                var item=new LinkedHashMap<String,Object>();
+                item.put("id",g.getId()); item.put("createdAt",g.getCreatedAt());
+                item.put("expiresAt",g.expires); item.put("grant",body(g));
+                return item;
+            }).toList());
+    }
+    private TeachingRecord owned(Long id){
+        return ws.records.findLockedByIdAndTeacherAndCourseAndKindAndDeletedFalse(id,ws.access.teacherId(),ws.course.courseId(),"GRANT")
+            .orElseThrow(ClassAccess::denied);
+    }
+    public record KeyState(Boolean enabled) {}
+    @PostMapping("/grants/{id}/state")
+    public ApiResponse<?> changeState(@PathVariable Long id,@RequestBody KeyState state){
+        check(state.enabled()!=null,"请指定密钥状态");
+        var row=owned(id);
+        var meta=(com.fasterxml.jackson.databind.node.ObjectNode)data(row);
+        meta.put("disabled",!state.enabled());
+        row.payload=encode(meta);
+        return ApiResponse.success();
     }
     @DeleteMapping("/grants/{id}")
     public ApiResponse<?> revoke(@PathVariable Long id){
-        ws.binding.lock();
-        ws.mine(ws.access.teacherId(),"GRANT").stream().filter(g->g.getId().equals(id)).findFirst()
-            .orElseThrow(ClassAccess::denied).setDeleted(true);
+        owned(id).setDeleted(true);
         return ApiResponse.success();
     }
     @GetMapping("/agent/context")
@@ -69,7 +95,7 @@ public class PreparationController {
         result.put("schema","wenshu.context.v1");result.put("courseId",g.course);
         result.put("courseName",PythonCourseService.NAME);result.put("graphVersion",snap.version());
         result.put("topicInput","names");result.put("canDraft",false);result.put("canPreview",data(g).path("preview").asBoolean());
-        result.put("expiresAt",g.expires.atZone(ZoneId.systemDefault()).toInstant().toString());
+        result.put("expiresAt",g.expires==null?null:g.expires.atZone(ZoneId.systemDefault()).toInstant().toString());
         var rooms=ws.rooms(g.teacher).stream().filter(r->"OPEN".equals(r.getStatus())).toList();
         result.put("classes",rooms.stream().map(r->Map.of("id",r.getId(),"name",r.getClassName())).toList());
         result.put("nodes",snap.nodes().stream().map(n->Map.of("id",n.getId(),"name",n.getNodeName())).toList());
@@ -111,6 +137,7 @@ public class PreparationController {
         String key=digest(g.recordKey+encode(items));
         var batch=ws.records.findByTeacherAndCourseAndKindAndRecordKey(g.teacher,g.course,"BATCH",key)
             .orElseGet(()->ws.save(g.teacher,"BATCH",key,Map.of("grant",g.recordKey,"items",items),g.expires));
+        if(g.expires==null)batch.expires=LocalDateTime.now().plusDays(7);
         return ApiResponse.success(Map.of("size",items.size(),"batchId",key,"expiresAt",batch.expires.atZone(ZoneId.systemDefault()).toInstant().toString()));
     }
     private List<CreateDraft> batch(Long teacher,String ticket){

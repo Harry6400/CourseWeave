@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { teaching } from '../../stores/teaching'
@@ -63,10 +64,10 @@ async function submit() {
         </el-table>
         <template v-for="r in rows" :key="r.taskId">
           <p v-if="r.problems.length" class="warn">{{ r.taskTitle }}　{{ r.problems.join('。') }}</p>
-          <details v-if="!r.published && r.missingStudents.length">
-            <summary>{{ r.taskTitle }} · 查看 {{ r.missingStudents.length }} 名未参加学生</summary>
+          <InfoPanel v-if="!r.published && r.missingStudents.length">
+            <template #title>{{ r.taskTitle }} · {{ r.missingStudents.length }} 名未参加学生</template>
             <p>{{ r.missingStudents.map(s=>s.name+'（'+s.studentNo+'）'+(s.assignedScore!=null?'已录入 '+s.assignedScore+' 分':'')).join('、') }}</p>
-          </details>
+          </InfoPanel>
         </template>
         <p v-if="blocked">请先处理上述问题，再重新检查。</p>
         <div v-else-if="omitted" class="choice">
@@ -91,7 +92,6 @@ async function submit() {
 <style scoped>
 .checks{max-height:calc(100dvh - 186px);overflow:auto;line-height:1.65;color:#54676f}
 .checks .warn{color:#ad472e}
-details{margin:12px 0}
-summary{cursor:pointer;color:#047a6e}
+
 .choice{display:grid;gap:5px;background:#f4f8f8;padding:14px;border-radius:7px}
 </style>

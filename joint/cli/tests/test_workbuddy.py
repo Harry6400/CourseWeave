@@ -18,7 +18,9 @@ class DesktopTools(unittest.TestCase):
         self.assertEqual({t['name'] for t in Desktop().tools}, set(NAMES))
 
     def test_disconnected(self):
-        with patch('workbuddy.address', return_value='/not-a-session/absent.sock'):
+        with patch('workbuddy.address', return_value='/not-a-session/absent.sock'), \
+                patch.dict('os.environ', {'WENSHU_TOKEN':'','WENSHU_API_KEY':''}), \
+                patch('wenshu_cli.credentials.path',return_value=Path('/not-a-session/no.key')):
             with self.assertRaisesRegex(Problem, '教师终端'):
                 Desktop().invoke('lesson_agenda', {})
 

@@ -30,7 +30,13 @@ const teacherRoutes: RouteRecordRaw[] = [
     redirect: '/teacher/workbench',
     children: [
       {
+        path: 'api-keys',
+        name:'teacher-api-keys',
+        component:()=>import('../views/teacher/TeacherApiKeys.vue'),
+      },
+      {
         path: 'assistant',
+        beforeEnter:to=>to.query.action==='connect'?'/teacher/api-keys':true,
         name:'teacher-preparation',
         component:()=>import('../views/teacher/Preparation.vue'),
         meta:{section:'assistant'},

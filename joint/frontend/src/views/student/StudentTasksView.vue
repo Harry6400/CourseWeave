@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../../components/shared/InfoPanel.vue'
 import ClassroomPractice from '../../components/student/ClassroomPractice.vue'
 import { studentScope } from '../../stores/studentClass'
 import { computed, onMounted, ref } from 'vue'
@@ -306,10 +307,10 @@ onMounted(fetchTasks)
             <strong v-if="task.score !== undefined">{{ task.score }} / {{ task.totalScore || 0 }} 分</strong>
             <span v-else-if="task.status === 'submitted'">待发布成绩</span>
           </div>
-          <details v-if="task.description && task.description !== task.title" class="task-desc">
-            <summary>任务说明</summary>
+          <InfoPanel v-if="task.description && task.description !== task.title" class="task-desc">
+            <template #title>任务说明</template>
             {{ task.description }}
-          </details>
+          </InfoPanel>
         </div>
 
         <div class="task-action-area">
@@ -540,7 +541,7 @@ onMounted(fetchTasks)
 }
 .task-meta-row strong { color: #05665a }
 .task-desc { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--text-regular) }
-.task-desc summary { width: fit-content; cursor: pointer; color: var(--el-color-primary); white-space: normal }
+
 .task-desc summary:hover { text-decoration: underline }
 
 .exam-notice { margin: -6px 0; color: #8c501b; font-size: 13px; }

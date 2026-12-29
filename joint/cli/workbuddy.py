@@ -1,4 +1,4 @@
-"""WorkBuddy stdio facade. The grant stays in the teacher's foreground session."""
+"""WorkBuddy stdio facade. Use the local key store or a legacy foreground session."""
 import argparse
 import getpass
 import json
@@ -109,6 +109,22 @@ class Desktop(Bridge):
         self.tools.append(tool('preview_practice','按教师提供的班号和知识点编号生成一份课后补练预览。exercise 写题干，probe 写独立复测要求。禁止学生信息、成绩和答案，不发布。',fields,list(fields),True))
 
     def invoke(self,name,args):
+        from wenshu_cli.credentials import path
+        from wenshu_cli.transport import DEFAULT_BASE
+        from urllib.parse import urlsplit
+        port=urlsplit(os.environ.get("WENSHU_BASE_URL") or DEFAULT_BASE).port
+        if os.environ.get('WENSHU_API_KEY') or os.environ.get('WENSHU_TOKEN') or path(port).exists():
+            api=Client()
+            pool=None
+            if name in ('prepared_plans','preview_quizzes'):
+                ctx=api.context()
+                require(ctx.get('canPreview'),'该密钥仅允许读取课表和图谱')
+                root=Path(__file__).resolve().parent
+                source=root/'practice.csv'
+                if not source.exists():
+                    source=root/'示例/课前两问.csv'
+                pool=question_file(source,ctx)
+            return dispatch(Bridge(api,allow_drafts=bool(pool),pool=pool),name,args)
         try:
             if os.name=='nt':
                 port,secret=json.loads(channel_file().read_text(encoding='utf8'))
@@ -121,7 +137,7 @@ class Desktop(Bridge):
                 client.sendall((encoded(message)+'\n').encode())
                 data = receive(client)
         except OSError:
-            raise Problem('请教师在本机启动文枢 WorkBuddy 会话，授权码只在教师终端输入。') from None
+            raise Problem('请在教师终端运行 wenshu.py login 配置文枢 API 密钥。') from None
         if 'error' in data:
             raise Problem(data['error'])
         return data['result']
@@ -172,7 +188,7 @@ if __name__=='__main__':
         elif args.mode=='stdio':
             Desktop().run()
         else:
-            serve(Client(token=os.environ.get('WENSHU_TOKEN') or getpass.getpass('粘贴教师临时授权码（不回显）并回车：').strip()),args.questions)
+            serve(Client(token=os.environ.get('WENSHU_TOKEN') or getpass.getpass('粘贴文枢 API 密钥（不回显）并回车：').strip()),args.questions)
     except KeyboardInterrupt:
         print('已断开。可在文枢网页撤销本次授权。')
     except (Problem,OSError) as exc:

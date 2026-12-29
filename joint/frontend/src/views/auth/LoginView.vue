@@ -41,6 +41,8 @@ const handleSubmit = async () => {
           view:view==='globe'?'globe':undefined,action:action==='import'?'import':undefined,
           node:typeof node==='string'?node.slice(0,100):undefined
         }})
+      } else if(next==='keys'){
+        router.replace('/teacher/api-keys')
       } else if(next==='paper'){
         router.replace('/teacher/exams?tab=papers&action=ai')
       } else if (next==='grades') {

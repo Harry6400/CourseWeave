@@ -60,7 +60,7 @@ watch([preparing,availableClasses,()=>teaching.classId,ready],()=>{
   const first=availableClasses.value[0]
   if(first)selectScope(userStore.state.user.id,teaching.semester,first.id)
 },{flush:'pre'})
-const coursePage = computed(() => route.path.startsWith('/teacher/courses') || route.path === '/teacher/knowledge-graph')
+const coursePage = computed(() => route.path==='/teacher/api-keys' || route.path.startsWith('/teacher/courses') || route.path === '/teacher/knowledge-graph')
 async function setupScope() {
   failed.value = false
   try {
@@ -305,6 +305,7 @@ const toggleSidebar = () => {
             <Transition name="fade-down">
               <div v-if="isUserMenuOpen" class="user-dropdown">
                 <button type="button" @click="handleGoProfile">个人中心</button>
+                <button type="button" @click="isUserMenuOpen=false;router.push('/teacher/api-keys')">API 密钥</button>
                 <button type="button" @click="handleLogout">退出登录</button>
               </div>
             </Transition>

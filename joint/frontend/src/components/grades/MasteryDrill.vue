@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoPanel from '../shared/InfoPanel.vue'
 import MyVideos from '../video/MyVideos.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { getMasteryDetail, type MasteryDashboard, type MasteryDetail, type MasteryScope } from '../../api/mastery'
@@ -134,14 +135,14 @@ function url(raw?:string) {
           </el-tab-pane>
           <el-tab-pane v-if="!individual" :label="'实际考题（'+detail.questions.length+'）'" name="questions">
             <el-empty v-if="!detail.questions.length" description="暂无考核记录" :image-size="56" />
-            <el-collapse v-else>
-              <el-collapse-item v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId" :name="q.taskId+'-'+q.questionId">
+            <div v-else>
+              <InfoPanel v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId">
                 <template #title><strong>{{ q.task }} · #{{ q.questionId }}</strong>
                   <span class="question-rate">得分率 {{ percentage(q.stats.rate) }}</span></template>
                 <QuestionStem :stem="q.stem"/>
                 <p>有效作答 {{ q.stats.valid }} 人，其中 {{ q.stats.weakCount }} 人得分率低于 60%。合计得分 {{ q.stats.score }} / {{ q.stats.full }}。</p>
-              </el-collapse-item>
-            </el-collapse>
+              </InfoPanel>
+            </div>
           </el-tab-pane>
           <el-tab-pane label="关联知识与资源" name="links">
             <p v-if="!relations.length">暂无相关知识点</p>
