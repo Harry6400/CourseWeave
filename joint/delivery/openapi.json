@@ -13848,6 +13848,74 @@
         "description": "教师。可读本人最近 50 批已采用记录（含 ticket、mine、shared 标记）以及同课教师明确共享的最近 50 批出处。 成功响应 data 为批次数组，本人批次含 ids、filename、method、version、decision、ticket、mine、shared 和 sources[]（nodeId、name、source），同课共享批次含 filename、method 与 sources[]。"
       }
     },
+    "/api/teacher/teaching/shared-sources": {
+      "get": {
+        "tags": [
+          "teaching-controller"
+        ],
+        "operationId": "sharedSources",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseCom.smartcourse.backend.service.TeachingController.SharedPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "分页查询本人已共享批次",
+        "description": "按记录 id 倒序分页返回当前教师未删除的课程出处共享批次（每页最多 50 条），供界面定位并撤回历史共享。"
+      }
+    },
     "/api/teacher/teaching/sources/{ticket}/share": {
       "delete": {
         "tags": [
@@ -22180,6 +22248,57 @@
                 "type": "number"
               }
             }
+          }
+        }
+      },
+      "com.smartcourse.backend.service.TeachingController.SharedBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "com.smartcourse.backend.service.TeachingController.SharedPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.smartcourse.backend.service.TeachingController.SharedBatch"
+            }
+          },
+          "nextBefore": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "com.smartcourse.backend.common.ApiResponseCom.smartcourse.backend.service.TeachingController.SharedPage": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/com.smartcourse.backend.service.TeachingController.SharedPage"
           }
         }
       }

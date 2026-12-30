@@ -4,7 +4,7 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 ## 修订记录
 | 版本 | 日期 | 范围 | 核对依据 |
 |---|---|---|---|
-| 1.8 本地 | 2026-12-30 | 校对联合版 199 条路径、240 个操作，新增共享出处撤回，补充教学证据板人工已确认口径、构图疑似代码符号提示及过程题首偏步诊断 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
+| 1.8 本地 | 2026-12-30 | 校对联合版 200 条路径、241 个操作，新增共享出处分页查询与撤回，补充教学证据板人工已确认口径、构图疑似代码符号提示及过程题首偏步诊断 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.8 本地 | 2026-12-29 | 校对联合版 198 条路径、239 个操作，补齐构图、资源、课次、课堂反馈、助手与教学 AI 状态 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.4 本地 | 2026-12-28 | 课件引擎、作业提交方式、批改能力与助手送审 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.3 本地 | 2026-12-28 | 课堂反馈、反例验题、学生复测与教师讲评 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
@@ -15,9 +15,9 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 ## 第一章  项目与接口概述
 本系统对一门 Python 课程提供多教学班的考核和学习分析。教学班承载成员、任务、考试、成绩与视频记录，知识点按课程维护。子项目二可读取教师负责班级的聚合结果和单人在班成绩。跨系统开发先读第二至四章和第十七章。
 
-与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 32 条路径、35 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
+与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 33 条路径、36 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
 
-主应用运行时共有 199 条路径、240 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
+主应用运行时共有 200 条路径、241 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
 
 边界包括 3 个未启用的旧路由，详见附录 C。可选 Kingbase 兼容模块不属于本版主应用契约。AI 章节以真实文件解析、受控模拟返回和教师确认后的数据说明格式，不承诺在线供应商一定响应。
 
@@ -220,6 +220,16 @@ GET /api/teacher/teaching/sources
 | 权限 | 教师 |
 | 调用条件 | 返回本人最近 50 批已采用记录及同课教师明确共享的最近 50 批出处（shareSources 默认 false）。 |
 | 成功响应 | 批次数组，本人批次含 ids、filename、method、version、decision、ticket、mine、shared 和 sources[]（nodeId、name、source），同课共享批次含 filename、method 与 sources[] |
+
+### 分页查询本人已共享批次
+GET /api/teacher/teaching/shared-sources
+
+| 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
+| --- | --- |
+| 权限 | 教师 |
+| 查询参数 | before 整数（可选，上一页末条记录 id，用于向前翻页） |
+| 调用条件 | 按记录 id 倒序返回本人未删除的课程出处共享批次，每页最多 50 条。 |
+| 成功响应 | items（每项含 id、ticket、filename、nodes 最多 3 个节点名）与 nextBefore（有下一页时为末条 id，否则为 null） |
 
 ### 撤回出处共享
 DELETE /api/teacher/teaching/sources/{ticket}/share
@@ -1570,4 +1580,5 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 | POST | /api/teacher/teaching/locations/{resourceId} | 教师 | B Match[] |
 | POST | /api/teacher/teaching/preview | 教师 | Q batch、ai、focus、engine multipart file* |
 | GET | /api/teacher/teaching/sources | 教师 | — |
+| GET | /api/teacher/teaching/shared-sources | 教师 | Q before |
 | DELETE | /api/teacher/teaching/sources/{ticket}/share | 原导入教师 | — |

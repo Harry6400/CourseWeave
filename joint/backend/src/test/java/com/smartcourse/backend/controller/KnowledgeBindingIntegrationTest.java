@@ -335,6 +335,26 @@ class KnowledgeBindingIntegrationTest {
         assertThat(items.toString()).doesNotContain("batch-0.md");
     }
 
+    @Test void olderSharedBatchesRemainRevocableAndScoped(){
+        for(int i=0;i<51;i++){
+            var row=new TeachingRecord();
+            row.teacher=91L;row.course=course.courseId();row.kind="COURSE_SOURCE";
+            row.recordKey="share-"+i;
+            row.payload="{\"filename\":\"batch-"+i+".md\",\"sources\":[]}";
+            teachingRecords.save(row);
+        }
+        var first=teaching.sharedSources(null).getData();
+        assertThat(first.items()).hasSize(50);
+        var last=teaching.sharedSources(first.nextBefore()).getData();
+        assertThat(last.items()).extracting(TeachingController.SharedBatch::ticket).containsExactly("share-0");
+        assertThat(last.nextBefore()).isNull();
+        login(92L);
+        assertThat(teaching.sharedSources(null).getData().items()).isEmpty();
+        teacher();
+        teaching.unshare("share-0");
+        assertThat(teaching.sharedSources(first.nextBefore()).getData().items()).isEmpty();
+    }
+
     private void refresh() { em.flush(); em.clear(); }
 
     @Test

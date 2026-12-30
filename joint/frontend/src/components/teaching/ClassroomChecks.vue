@@ -9,7 +9,7 @@ import {get,post,studio,type Row} from '../../api/teaching'
 import {invalidateClassEvidence} from './classEvidence'
 import {getTasks,type LearningTask} from '../../api/tasks'
 
-import {timing,paths,describe,focus,confidenceGroups,contrast,followUp,inputKey,seenInputs,stepDiagnostics,type CheckSummary,type Learner} from './checkEvidence'
+import {repeatedTrace,timing,paths,describe,focus,confidenceGroups,contrast,followUp,inputKey,seenInputs,stepDiagnostics,type CheckSummary,type Learner} from './checkEvidence'
 type Type=keyof typeof templates
 interface Exercise {question:string;expected:number;alternative:number;mistake:string;hint:string;reasoning:string}
 interface Draft {classId:number;lessonKey:string;revision:number;taskId?:number;type:Type;first:number[];retest:number[]}
@@ -225,6 +225,7 @@ async function close(r:Report){
           <p v-if="c.improvedNames">上次错、本次首答对 · {{c.improvedNames}}</p>
           <p v-if="c.still">两次均错 · {{c.still}}</p>
           <p v-if="c.slipped">由对转错 · {{c.slipped}}</p>
+          <p v-for="line in repeatedTrace(sourceOf(r) ?? undefined,r)" :key="line">{{line}}</p>
           <p v-if="c.late">有 {{c.late}} 人在本次开放后才完成旧复测，该次记录未纳入对照。</p>
           <p v-if="sourceOf(r)">关联补讲前练习：{{sourceOf(r)!.preview.title}}（上次复测 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人答对） <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
           <small>仅比较本次开放前完成上次复测、且本次已首答的学生。题目难度可能不同，不能据此认定补讲效果。</small>

@@ -322,7 +322,11 @@ class LessonExtraction {
     static String symbolWarning(String name,Long reuse){
         if(reuse!=null||name==null)return null;
         String s=name.strip();
-        if(s.isEmpty()||CJK.matcher(s).find())return null;
+        if(s.isEmpty())return null;
+        if(CJK.matcher(s).find()){
+            var mixed=java.util.regex.Pattern.compile("(?:计数器|累加器|变量名?|下标|参数名?)\\s*[:：]?\\s*[`（(]?([a-z_][a-zA-Z0-9_]*)[`）)]?$").matcher(s);
+            return mixed.find()?symbolWarning(mixed.group(1),null):null;
+        }
         if(KNOWN_TERMS.contains(s.toLowerCase(Locale.ROOT)))return null;
         if(s.matches("^[a-z_][a-z0-9_]{0,15}$")
             || s.matches("^[a-z_][a-z0-9_]*_[a-z0-9_]+$")

@@ -21,7 +21,11 @@ const ai=computed(()=>engine.value!=='rules')
 const shareSources=ref(false)
 const ticket=ref(''),method=ref(''),omitted=ref(0),chapter=ref<number>()
 const picks=ref<(Candidate & {use:boolean;existingId?:number;chapterId?:number})[]>([])
-const links=ref<Link[]>([])
+const candidates=ref<Link[]>([])
+const links=computed(()=>{
+  const codes=new Set(chosen.value.map(n=>n.code))
+  return candidates.value.filter(e=>(!e.from||codes.has(e.from))&&(!e.to||codes.has(e.to)))
+})
 function existingLink(link:Link){
   const id=(code:string)=>picks.value.find(n=>n.code===code)?.existingId
   return edges.value.some(e=>e.sourceNodeId===id(link.from)&&e.targetNodeId===id(link.to)&&e.relationType===link.type)
@@ -30,7 +34,7 @@ const chosen=computed(()=>picks.value.filter(n=>n.use))
 const flaggedCount=computed(()=>picks.value.filter(n=>n.warning).length)
 const catalog=computed(()=>teaching.course?.catalogNodes||[])
 const names:Record<string,string>={PREREQUISITE:'先修于',RELATED:'相关',CONTAINS:'包含'}
-function reset(){shareSources.value=false;ticket.value='';picks.value=[];links.value=[]}
+function reset(){shareSources.value=false;ticket.value='';picks.value=[];candidates.value=[]}
 watch(ai,enabled=>{if(enabled&&batch.value<0)batch.value=0})
 watch(chapter,id=>picks.value.forEach(n=>n.chapterId=id))
 async function choose(f:{raw?:File}){
@@ -57,8 +61,7 @@ async function extract(){
     const chapters=new Set(confirmed.value.filter(n=>reused.has(n.id)).map(n=>n.catalogNodeId))
     chapter.value=chapters.size===1?[...chapters][0]??undefined:undefined
     picks.value=result.preview.nodes.map(n=>({...n,use:!n.warning,existingId:n.reuse,chapterId:chapter.value}))
-    const initialCodes=new Set(picks.value.filter(n=>n.use).map(n=>n.code))
-    links.value=result.preview.edges.filter(e=>initialCodes.has(e.from)&&initialCodes.has(e.to))
+    candidates.value=result.preview.edges
     document.querySelector('.cw-import .el-dialog__body')?.scrollTo(0,0)
   }finally{busy.value=false}
 }
@@ -142,14 +145,15 @@ async function save(){
           <SourceExcerpt :label="n.evidence.location" :text="n.evidence.text" />
         </article>
         <small v-if="!ai && file?.name.toLowerCase().endsWith('.md')">本地仅读取原文明确标注的「先修关系：甲 → 乙」，两端须对应唯一候选。箭头从先学指向后学，请逐条核对。</small>
-        <div class="spread"><b>知识关系 · {{links.length}}</b><el-button :icon="Plus" :disabled="chosen.length<2" @click="links.push({from:'',to:'',type:'PREREQUISITE'})">添加关系</el-button></div>
+        <div class="spread"><b>知识关系 · {{links.length}}</b><el-button :icon="Plus" :disabled="chosen.length<2" @click="candidates.push({from:'',to:'',type:'PREREQUISITE'})">添加关系</el-button></div>
+        <small v-if="candidates.length>links.length">另有 {{candidates.length-links.length}} 条关系涉及未选知识点，重新勾选后可核对。</small>
         <small v-if="links.length">其中 {{links.filter(existingLink).length}} 条与当前课程图谱一致。其他为候选，请核对方向。</small>
         <div class="edge" v-for="(e,i) in links" :key="i">
           <el-select v-model="e.from" aria-label="起点"><el-option v-for="n in chosen" :key="n.code" :value="n.code" :label="confirmed.find(x=>x.id===n.existingId)?.nodeName||n.name"/></el-select>
           <el-select v-model="e.type" aria-label="关系类型"><el-option v-for="(label,id) in names" :key="id" :value="id" :label="label"/></el-select>
           <el-icon><Right/></el-icon>
           <el-select v-model="e.to" aria-label="终点"><el-option v-for="n in chosen" :key="n.code" :value="n.code" :label="confirmed.find(x=>x.id===n.existingId)?.nodeName||n.name"/></el-select>
-          <el-button text :icon="Delete" aria-label="移除关系" @click="links.splice(i,1)"/>
+          <el-button text :icon="Delete" aria-label="移除关系" @click="candidates.splice(candidates.indexOf(e),1)"/>
         </div>
       </template>
     </div>

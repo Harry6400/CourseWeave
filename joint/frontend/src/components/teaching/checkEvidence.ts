@@ -153,6 +153,7 @@ export function stepDiagnostics(r:CheckSummary){
       const tail=ev.replace(/^第 \d+ 步起不符，?/,'').trim()
       if(tail&&!valMatch)parts.push(tail)
     }
+    if(reasons.length>1)parts.push('仅凭该步无法区分错因')
     if(!parts.length)continue
     const detail=parts.join(' · ')
     const key=step+'|'+detail
@@ -168,7 +169,25 @@ export function stepDiagnostics(r:CheckSummary){
 
 export function lessonChecks(lessonKey:string,sourceCheck:string|undefined,rows:CheckSummary[]){
   const before=sourceCheck?rows.find(c=>c.preview.stamp===sourceCheck):undefined
-  const after=rows.filter(c=>c.preview.draft.lessonKey===lessonKey||(!!sourceCheck&&c.sourceCheck===sourceCheck&&c.preview.stamp!==sourceCheck))
+  const after=rows.filter(c=>c.preview.draft.lessonKey===lessonKey && c.preview.stamp!==sourceCheck && (!sourceCheck || c.sourceCheck===sourceCheck))
     .sort((a,b)=>b.opened.localeCompare(a.opened))[0]
   return {before,after}
+}
+
+// Count repeat signatures only for matched learners and complete trajectories.
+export function repeatedTrace(before:CheckSummary|undefined,after:CheckSummary){
+  if(!before || before.preview.nodeId!==after.preview.nodeId || before.preview.draft.type!==after.preview.draft.type)return []
+  function signature(mark?:Mark){
+    if(!mark || mark.correct)return
+    return mark.evidence?.match(/轨迹符合「([^」]+)」，/)?.[1]
+  }
+  const prior=new Map(before.learners.map(l=>[l.studentId,l.retest]))
+  const counts=new Map<string,number>()
+  for(const l of after.learners){
+    const prev=prior.get(l.studentId)
+    const reason=signature(prev)
+    if(reason && prev?.time && prev.time<after.opened && reason===signature(l.first))
+      counts.set(reason,(counts.get(reason)??0)+1)
+  }
+  return [...counts].map(([reason,count])=>count+' 人两次作答均符合「'+reason+'」的轨迹。可追问：换一组输入，哪一步会改变，为什么？')
 }

@@ -68,7 +68,7 @@ it('uses the latest eligible round per learner, skipping absence and late answer
   expect(confidenceGroups(c.learners).map(g=>g.people.length)).toEqual([2,1])
 })
 
-import {lessonChecks,stepDiagnostics} from '../src/components/teaching/checkEvidence'
+import {repeatedTrace,lessonChecks,stepDiagnostics} from '../src/components/teaching/checkEvidence'
 it('aggregates first-divergence step diagnostics and links reteach lessons to before/after checks',()=>{
   const makeMark=(evidence:string):Mark=>({value:2,correct:false,confidence:'SURE',example:false,evidence})
   const report:CheckSummary={
@@ -92,5 +92,14 @@ it('aggregates first-divergence step diagnostics and links reteach lessons to be
   const before:CheckSummary={...report,opened:'2026-12-18T10:00',sourceCheck:undefined,
     preview:{...report.preview,title:'首轮 · 复合键',stamp:'before-1',draft:{type:'PAIR',lessonKey:'lesson-1'}}}
   expect(lessonChecks('lesson-reteach','before-1',[report,before])).toEqual({before,after:report})
+  const other={...report,opened:'2026-12-21T10:00',preview:{...report.preview,stamp:'other',draft:{type:'PAIR',lessonKey:'lesson-B'}}}
+  expect(lessonChecks('lesson-reteach','before-1',[report,before,other]).after).toBe(report)
+  expect(lessonChecks('lesson-reteach','before-1',[before,other]).after).toBeUndefined()
+  const mark={...makeMark('第 2 步起不符，轨迹符合「忽略门店」，请核对思路'),time:'2026-12-19T10:00'}
+  before.learners=[{studentId:1,name:'甲',retest:mark}]
+  report.learners[0].first={...mark,time:report.opened}
+  expect(repeatedTrace(before,report)[0]).toContain('1 人')
+  mark.time=report.opened
+  expect(repeatedTrace(before,report)).toEqual([])
   expect(lessonChecks('lesson-upcoming','before-1',[before])).toEqual({before,after:undefined})
 })

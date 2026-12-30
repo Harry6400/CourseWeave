@@ -126,6 +126,24 @@ public class TeachingController {
         }
         return ApiResponse.success(result);
     }
+    public record SharedBatch(long id,String ticket,String filename,List<String> nodes) {}
+    public record SharedPage(List<SharedBatch> items,Long nextBefore) {}
+    @GetMapping("/shared-sources")
+    public ApiResponse<SharedPage> sharedSources(@RequestParam(required=false) Long before){
+        var rows=ws.records.findByTeacherAndCourseAndKindAndDeletedFalseAndIdLessThanOrderByIdDesc(
+            ws.access.teacherId(),ws.course.courseId(),"COURSE_SOURCE",before==null?Long.MAX_VALUE:before,
+            PageRequest.of(0,MAX_SOURCES+1));
+        var items=rows.stream().limit(MAX_SOURCES).map(row->{
+            var payload=data(row);
+            var names=new ArrayList<String>();
+            for(var source:payload.path("sources")){
+                if(names.size()==3)break;
+                if(!source.path("name").isNull())names.add(source.path("name").asText());
+            }
+            return new SharedBatch(row.getId(),row.recordKey,payload.path("filename").asText(),names);
+        }).toList();
+        return ApiResponse.success(new SharedPage(items,rows.size()>MAX_SOURCES?items.get(MAX_SOURCES-1).id():null));
+    }
     @DeleteMapping("/sources/{ticket}/share")
     @Transactional
     public ApiResponse<Void> unshare(@PathVariable String ticket){

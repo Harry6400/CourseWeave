@@ -72,6 +72,9 @@ class TeachingEvidenceTest {
     }
 
     @Test void flagsSuspectedCodeSymbolsWithoutDroppingOrFalseAlarmingConcepts(){
+        assertThat(LessonExtraction.symbolWarning("计数器 count",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("变量（night_temp）",null)).contains("疑似代码符号");
+        assertThat(LessonExtraction.symbolWarning("计数器 count",9L)).isNull();
         assertThat(LessonExtraction.symbolWarning("count",null)).contains("疑似代码符号");
         assertThat(LessonExtraction.symbolWarning("night_temp",null)).contains("疑似代码符号");
         assertThat(LessonExtraction.symbolWarning("rowCount",null)).contains("疑似代码符号");

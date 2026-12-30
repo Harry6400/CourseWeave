@@ -33,11 +33,25 @@ watch(()=>props.node.id,async()=>{
   try {sources.value=await get<Import[]>(studio+'/sources')} catch { /* associations still work */ }
 },{immediate:true})
 const references=computed(()=>sources.value.flatMap(r=>r.sources.filter(s=>s.nodeId===props.node.id).map(s=>({...s,filename:r.filename,ticket:r.ticket,mine:r.mine,shared:r.shared}))))
+type SharedBatch={id:number;ticket:string;filename:string;nodes:string[]}
+const shared=ref<SharedBatch[]>([]),cursor=ref<number>(),listing=ref(false),sharesLoading=ref(false),sharesFailed=ref(false)
+async function loadShares(){
+  if(sharesLoading.value)return
+  listing.value=true
+  sharesLoading.value=true
+  sharesFailed.value=false
+  try{
+    const page=await get<{items:SharedBatch[];nextBefore?:number}>(studio+'/shared-sources'+(cursor.value?'?before='+cursor.value:''))
+    shared.value=cursor.value?[...shared.value,...page.items]:page.items
+    cursor.value=page.nextBefore
+  }catch{sharesFailed.value=true}finally{sharesLoading.value=false}
+}
 async function revokeShare(ticket?:string){
   if(!ticket)return
   if(!await ElMessageBox.confirm('撤回后，同课程其他教师将不再看到该批课件的出处摘录，本人记录保留。','撤回出处共享？').then(()=>true,()=>false))return
   await http.delete(studio+'/sources/'+encodeURIComponent(ticket)+'/share')
   sources.value=sources.value.map(r=>r.ticket===ticket?{...r,shared:false}:r)
+  shared.value=shared.value.filter(r=>r.ticket!==ticket)
   ElMessage.success('已撤回共享')
 }
 const tab = ref('relations')
@@ -84,6 +98,18 @@ watch(() => props.node, (node, previous) => {
         <SourceExcerpt :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
         <el-button v-if="item.mine && item.shared && item.ticket" link type="primary" size="small" @click="revokeShare(item.ticket)">撤回共享</el-button>
       </div>
+      <el-button v-if="!listing" link type="primary" @click="loadShares">管理本课程我共享的出处</el-button>
+      <section v-else aria-label="本课程我共享的出处">
+        <b>我共享的课件出处</b>
+        <el-button link :disabled="sharesLoading" @click="listing=false;cursor=undefined;shared=[]">关闭</el-button>
+        <div v-for="batch in shared" :key="batch.id" class="source-item">
+          <b>{{batch.filename}}</b> · 批次 {{batch.id}}
+          <p>{{batch.nodes.join('、')}}</p>
+          <el-button link type="primary" :disabled="sharesLoading" @click="revokeShare(batch.ticket)">撤回本批共享</el-button>
+        </div>
+        <p v-if="!shared.length&&!cursor&&!sharesFailed&&!sharesLoading">暂无共享记录</p>
+        <el-button v-if="cursor||sharesFailed||sharesLoading" link :loading="sharesLoading" @click="loadShares">{{sharesFailed?'加载失败，重试':'查看更早批次'}}</el-button>
+      </section>
       <EvidenceBoard v-if="teaching.classId && node.status==='CONFIRMED'" :room="teaching.classId" :node="node.id"/>
       <p v-else-if="!teaching.classId" class="meta">选择一个教学班可查看本班教学证据。</p>
       <section class="counts" aria-label="教学关联统计">

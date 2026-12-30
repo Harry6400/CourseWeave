@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.*;
 
 public interface TeachingRecordRepository extends JpaRepository<TeachingRecord,Long> {
+    List<TeachingRecord> findByTeacherAndCourseAndKindAndDeletedFalseAndIdLessThanOrderByIdDesc(Long teacher,Long course,String kind,Long before,Pageable page);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<TeachingRecord> findLockedByTeacherAndCourseAndKindAndRecordKey(Long teacher,Long course,String kind,String key);
     List<TeachingRecord> findByTeacherAndCourseAndKindAndRecordKeyStartingWithAndDeletedFalse(Long teacher,Long course,String kind,String prefix);

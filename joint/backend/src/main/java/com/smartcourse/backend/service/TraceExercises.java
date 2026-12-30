@@ -36,7 +36,7 @@ final class TraceExercises {
                 return "第 "+step+" 步起不符（填了 "+actual+"，预期 "+expected+"），轨迹符合「"+String.join("」或「",exact)+"」，请核对思路";
             var atStep=errors.entrySet().stream().filter(e->e.getValue().get(index).equals(actual)).map(Map.Entry::getKey).toList();
             if(!atStep.isEmpty())
-                return "第 "+step+" 步填了 "+actual+"，预期 "+expected+"，该步与「"+String.join("」或「",atStep)+"」一致，待追问";
+                return "第 "+step+" 步填了 "+actual+"，预期 "+expected+"，该步与「"+String.join("」或「",atStep)+"」一致"+(atStep.size()>1?"，仅凭该步无法区分错因":"")+"，待追问";
             return "第 "+step+" 步填了 "+actual+"，预期 "+expected+"，未命中预设误解，待追问";
         }
     }
