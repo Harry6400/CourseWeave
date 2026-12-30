@@ -19,6 +19,10 @@ data/
 *.mp4
 *.pem
 *.key
+*.mv.db
+*.jar
+course-access.json
+demo.json
 
 backend/target-assessment/
 frontend/dist-assessment/

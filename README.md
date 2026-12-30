@@ -1,118 +1,104 @@
-# 文枢 CourseWeave
+# 文枢 CourseWeave · 智慧课程平台联合版
+版本 1.8 本地联合版  |  2026 年 12 月 30 日  |  Python 编程与数据分析基础
 
-当前开发和演示只使用 [joint](joint/README.md)。请先读 [协作规则](AGENTS.md)。团队作业由队长按爱从游对应任务提交文件。Windows 包供本机演示使用。
+基于 [smart-course（ffa6841）](https://github.com/ideology-s/smart-course/tree/ffa68416a02cf5af1738dd8abd7bea199339efc1) 整合的第 21 组「课程大脑」教师端与单课联合版。**当前开发、联调、构建与演示唯一有效目录为 [`joint/`](joint/README.md)**，开始协作前请先阅读 [仓库规则](AGENTS.md) 与 [联合版维护规则](joint/AGENTS.md)。
 
-## Windows 教师版 · Python 编程与数据分析基础
+[完整部署与运行手册](joint/README.md) · [API 接口文档](joint/docs/API接口文档.md) · [课程大脑联调](joint/docs/课程大脑联调.md) · [OpenAPI](joint/delivery/openapi.json) · [教学 AI 部署与验收](joint/delivery/教学AI.md) · [Windows 教师包](joint/delivery/windows/README.md) · [CLI 与 MCP](joint/cli/README.md)
 
-使用课程负责人提供的 `Wenshu-Windows-x64.zip` 和配套说明。带课程授权的包请勿转发。
+## 1  仓库结构与边界
 
-1. 右键 ZIP，选择「全部解压」。打开 Wenshu 文件夹，双击 **START.cmd**。保持启动窗口开启，浏览器自动进入「边界测试 · 列表正数求和」。无需安装开发环境。
-2. 先看学生 01 号和 03 号的作业。两人对负数的处理有何不同？可直接人工评分、写评语，或按下方步骤试用 AI。
-3. 在「知识图谱 → 3D 知识球」搜索「左连接」，再到「题库组卷 → 试卷管理」查看「订单与退款 · 独立练习」。备课中心还安排了首次启动后四天的课次。
-4. 结束时在启动窗口按回车。再次启动会保留本机操作。若未自动进入课程，复制窗口中的本次地址，或用教师 `demoTeacher`、学生 `demo01` 和窗口中的本机密码登录。
+平台围绕一门《Python 编程与数据分析基础》课程组织多教学班：教师管理课程目录、备课日程、知识图谱、教学资源、题库组卷、课堂练习、作业与考试批改及学情证据；学生端与评估基线沿用原有契约。关闭 AI 后，规则组卷、客观题判分、人工批改、本地构图与统计均可用。
 
-### 教师端 AI 服务
+| 目录 | 说明 |
+|---|---|
+| [`joint/backend`](joint/backend) · [`joint/frontend`](joint/frontend) | 联合版 Spring Boot 后端与 Vue 3 Web 端（唯一维护目录） |
+| [`joint/delivery/database`](joint/delivery/database) | 建库脚本（`01`～`04`）、Python 题库与合成演示数据初始化工具 |
+| [`joint/delivery/windows`](joint/delivery/windows/README.md) | Windows 单机教师版构建器、启动器与离线自检 |
+| [`joint/delivery/openapi.json`](joint/delivery/openapi.json) | 可导入接口客户端的 OpenAPI 规范（主应用共 200 条路径、241 个操作） |
+| [`joint/cli`](joint/cli/README.md) | 可选外部 Agent CLI / MCP 桌面接入工具与测试 |
+| [`joint/docs`](joint/docs/API接口文档.md) | 接口文档、联调说明、子项目二对接说明、实测回归记录与批改样例 |
+| [`joint/frontend_honmors_second`](joint/frontend_honmors_second) | 继承自基线的独立鸿蒙工程，不参与本次 Web 构建 |
+| `backend/`、`frontend/`、`scripts/`（仓库根级） | 早期分组开发历史归档，**已停用，仅供回查**，请勿在根目录运行或开发 |
 
-- 文枢登录后自动检查教学 AI。右上角显示「AI 已连接」即可使用。若暂时不可用，点「重新检查」或联系课程负责人，仍可继续人工批改。
-- 点击 **一键评估**，核对建议分和理由。可追问「用 [-2, 0, 3] 举例，解释这个答案是否满足题意」。按需采用、修改并暂存。确认评分和发布成绩由教师操作，发布后用学生账号查看反馈。此练习不计入总评。
-- 在 **批量批改与统计 · 补练** 中点击 **AI 生成补练**，检查题目，再决定是否带到任务编辑页。Agent 组卷是可选功能，批改无需安装它。
-- 发起生成时，相关材料或作答会发送至教学服务。只使用获准发送的资料。
+| 依赖或路径 | 版本与要求 |
+|---|---|
+| 后端（`joint/backend`） | Spring Boot 4.1.0，Java 目标版本 17，建议使用 JDK 21；已附 Maven Wrapper |
+| 前端（`joint/frontend`） | Vue 3、TypeScript、Element Plus、Vite 8；建议 Node 22.16+ 与 npm 11 |
+| 数据库（`joint/delivery/database`） | MySQL 8.0 / 8.4（`utf8mb4`、`Asia/Shanghai`）；初始化需 Python 3.10+、PyMySQL、cryptography、bcrypt |
+| 测试样例 | 后端测试依赖 [`joint/docs/TASK-07/samples`](joint/docs/TASK-07/samples) 与 `joint/delivery/gateway/templates.json`，请保留相对路径 |
 
-课程负责人见[服务配置](joint/delivery/windows/README.md)。压缩包不含本机模型或 DeepSeek 密钥。
+## 2  快速演示：Windows 教师单机版
 
-[联合版开发说明](joint/README.md) · [演示数据与打包](joint/delivery/windows/README.md) · [Agent 组卷](joint/cli/README.md) · [接口](joint/delivery/openapi.json)
+教师演示使用课程负责人提供的 `Wenshu-Windows-x64.zip` 与配套说明（不含本机模型与原始模型密钥；带限时课程授权的包请勿转发）：
 
-联合版位于 `joint/`，以 smart-course 的 ffa6841 为基线，融合本组备课、图谱和分析能力。以下为原教师端分组开发说明。
+1. 右键 ZIP 选择「全部解压」，进入 `Wenshu` 目录双击 **`START.cmd`**，保持终端窗口开启，浏览器自动进入「边界测试 · 列表正数求和」。无需安装 Java、Node 或数据库。
+2. 先对比学生 01 号和 03 号对负数的处理，可直接人工评分写评语，或待右上角显示「AI 已连接」后点击 **一键评估**、追问复评并核对建议分（确认评分与发布成绩由教师手动操作，此练习不计入总评）。
+3. 在「知识图谱 → 3D 知识球」搜索「左连接」或试用课件构图；在「备课中心」查看课次日程、教学便签、课堂反馈与补讲对照；在「批量批改与统计 · 补练」体验 AI 生成补练。
+4. 结束时在启动窗口按回车退出，本机进度自动保留在 `data/` 中。若未自动跳转，可用窗口内的本次地址或教师 `demoTeacher`、学生 `demo01` 与窗口显示的本机口令登录。
 
-## 原教师端分组开发入口（历史记录，已停用）
+## 3  开发与学生端联调启动
 
-第 21 组 · 智慧课程 T6-1「课程大脑」教师端
+以下所有命令均以 **`joint/`** 为工作目录。详细参数、Docker MySQL 示例及存量库升级步骤见 [完整部署与运行手册](joint/README.md) 与 [迁移与回滚说明](joint/delivery/database/迁移与回滚.md)。
 
-实训讲解第 3 页指定《Python 编程与数据分析基础》。当前教师端按一门课、多个教学班组织，保留原有课程和教学班标识。任务书未要求数据库只能存一门课。
+### 3.1 初始化演示数据库
 
-以下旧目录、启动方式和配置只供历史对照。当前版本见[联合版规则](joint/AGENTS.md)。
-
-| 负责方 | 前端 | 后端 | 功能 |
-|---|---|---|---|
-| 课程大脑组 | [teaching](frontend/src/teaching/) | [teaching](backend/src/main/java/com/smartcourse/backend/teaching/) | 课程、班级、学生、资源、图谱、教学 AI |
-| 评估专家组 | [assessment](frontend/assessment/) | [assessment](backend/src/assessment/) | 任务中心旧实现、题库组卷、批改、成绩分析、互动答疑 |
-| 共同维护 | 教师外框、登录、个人中心、通用组件、路由装配 | 认证、基础档案、共享数据结构、构建配置 | 跨组变更单独集成，两版分别验证 |
-
-## 本地启动
-
-前端使用 Vue 3、TypeScript、Element Plus 和 ECharts，后端使用 Spring Boot 和 JPA。建议使用 Node.js 22.22、JDK 21 和 Maven 3.9。两个终端分别从仓库根目录执行。
-
-**后端**
+使用独立空库（`init.py` 会一并建立 `01-schema.sql`～`04-teaching.sql`；若已有旧版联合库，请先备份并仅增量执行 `04-teaching.sql`，切勿重跑初始化覆盖）：
 
 ```sh
-cd backend
-mvn package
-java -jar target/backend-0.0.1-SNAPSHOT.jar
+cd joint
+python3 delivery/database/init.py --port 3307 --database smart_course_demo --user root --demo
 ```
 
-**前端**
+### 3.2 启动后端与前端
+
+开发与联调可任选以下两种方式之一：
+
+- **双终端方式（推荐用于学生端联调）**
+  - 后端（`joint/backend`）：首次先复制 `config/application-defaults.properties.example` 为 `src/main/resources/application.properties`，设置 `SMART_COURSE_DB_URL`、`SMART_COURSE_DB_USERNAME`、`SMART_COURSE_DB_PASSWORD`、`SMART_COURSE_CATALOG_EDITORS=41001` 等环境变量后执行 `./mvnw package && java -jar target/backend-0.0.1-SNAPSHOT.jar`（Windows 用 `.\mvnw.cmd`）。启动后可访问 `http://127.0.0.1:8080/swagger-ui/index.html` 与 `/v3/api-docs`。
+  - 前端（`joint/frontend`）：执行 `npm ci --no-audit --no-fund && npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`，访问 `http://127.0.0.1:5173`（Vite 自动将 `/api` 与 `/uploads` 代理至本机 `8080`，可通过 `COURSE_PROXY` 指定后端地址）。
+- **单脚本本机预览**：数据库与前后端构建完成后，在 `joint/` 运行 `python3 delivery/teacher.py`（默认监听前端 `15438`、后端 `18138`）。
+
+## 4  教师端核心能力与跨组契约
+
+- **课程大脑与备课工作台**：单课多班教学日程、调课与资料换版影响预览、教学便签与备课审阅交接。
+- **人机协同课件构图**：支持 PPTX / PDF / DOCX / Markdown 本地提取与 DeepSeek Flash 增量构图，逐条核对原文出处，对疑似代码变量名自动初筛提示并默认取消勾选，支持课程出处共享与分页撤回。
+- **统一教学证据板与过程诊断题**：汇总本班已确认作业与考试掌握度证据（明确提示人工已确认但未关联知识点的作业份数），支持反例验题、课堂过程诊断与补讲前后对照。
+- **学生端契约冻结**：相对接收基线 `ffa6841` 完整保留原有 **167 条路径、205 个操作**（含全部 14 条 `/api/student/*` 接口与既有 DTO，无删除、无破坏性改动），教师端与课堂练习共新增 33 条路径、36 个操作，运行时主应用共计 **200 条路径、241 个操作**。
+
+## 5  教学 AI、隐私边界与验证
+
+Mac 与 Windows 统一复用服务端教学 AI 路由（`DeepSeek Flash`），师生端不收集模型凭证、不提供模型切换，所有 AI 输出须由教师人工核对，禁止默认发布或自动确认成绩。
+
+| 环境变量 | 说明 |
+|---|---|
+| `WENSHU_AI_PROVIDER` | `course`（默认）、`school` 或 `off`；不可用时不静默切换供应商 |
+| `WENSHU_DEEPSEEK_API_KEY` | 课程服务 DeepSeek 密钥，仅由受控后端运行时注入，禁止写入源码、前端包或日志 |
+| `WENSHU_SCHOOL_DIFY_KEY` / `WENSHU_DIFY_URL` | 可选学校 Dify 应用配置（仅 `WENSHU_AI_PROVIDER=school` 时使用） |
+| `SMART_COURSE_MAIL_ENABLED` / `SMART_COURSE_DDL` | 默认分别为 `false` 与 `validate` |
+
+**离线零费用回归命令（均在 `joint/` 下执行，不消耗模型额度）：**
 
 ```sh
-cd frontend
-npm ci
-npm run dev
+# 后端单测与打包（独立 H2）
+(cd joint/backend && ./mvnw test && ./mvnw package)
+
+# 前端单测与生产构建
+(cd joint/frontend && npm test -- --maxWorkers=3 && npm run build)
+
+# 课程网关模板校验与 Windows 打包器自检
+(cd joint/delivery/gateway && node --test)
+(cd joint/delivery/windows && python3 -B -m unittest test_delivery)
 ```
 
-打开 [教师端](http://127.0.0.1:5173)，点击「注册教师账号」。本地开发默认关闭邮件发送，使用示例邮箱，在后端终端查找本次注册的 `verification code`。用工号登录，从工作台开设课程，再进入教学班管理。首次开课会创建默认班级，可以改名。最早建立的教学班 ID 用作目录、图谱和课程资源的标识，当前保留该班，避免删除后关联失效。
+## 6  联调与验收资料
 
-默认使用本机 H2 文件库，数据和上传文件分别保存在 `backend/data/` 和 `backend/uploads/`，均不入库。后端监听 127.0.0.1:8080，Vite 转发 `/api` 和 `/uploads`。可通过 `COURSEWEAVE_BACKEND` 指定本地后端地址。原型沿用简化的用户标识和权限校验，仅限本机合成数据开发，不要公网部署或导入真实师生信息。
-
-## 代码与协作范围
-
-基础代码来自协作组提供的上学期工程，保留 Web 教师端和相应后端。学生端、鸿蒙端、原始配置、数据脚本、上传文件和编译产物未引入。
-
-| 模块 | 页面 | 主要接口 |
-|---|---|---|
-| [教学日程与调课](backend/src/main/java/com/smartcourse/backend/teaching/schedule/README.md) | `/teacher/workbench?view=schedule` | `/api/classes/v1/schedule` |
-| [备课审阅与交接](backend/src/main/java/com/smartcourse/backend/teaching/assistant/README.md) | `/teacher/assistant` | `/api/knowledge/v1/assistant` |
-| 课程管理与目录 | `/teacher/courses` | `/api/classes`、`/api/ai/course-catalog-draft` |
-| 班级管理 | `/teacher/classes` | `/api/classes/{classId}/students` |
-| 学生管理 | `/teacher/students` | `/api/teacher/students`、`/api/foundation` |
-| [教学资源与班级版本](backend/src/main/java/com/smartcourse/backend/teaching/MATERIALS.md) | `/teacher/resources`、`/teacher/compare` | `/api/resources`、`/api/resources/v1/editions` |
-| 知识图谱 | `/teacher/knowledge-graph` | `/api/knowledge/graph`、`/api/knowledge/nodes`、`/api/knowledge/edges` |
-
-教学日程随账号保存。旧课次需要在原浏览器按班打开「本机记录」，核对后手动导入。独立的文枢 CLI 默认连接演示端口 18121，连接本仓库时将 `WENSHU_BASE_URL` 设为教学版 `http://127.0.0.1:8080` 或联合版 `http://127.0.0.1:8081`。网页可独立使用。
-
-接口示例见 [课程侧接口说明](frontend/src/teaching/api/README.md)。运行后可查看 [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html) 和 [OpenAPI JSON](http://127.0.0.1:8080/v3/api-docs)。
-
-### 联合开发待办
-
-四个评估模块已从原工程按需提取。默认构建不注册这些页面和接口。任务中心拟联合开发，旧页面和提交代码在评估组目录，课程组负责知识点与资料来源。任务主记录和发布服务的最终归属待三组确认。按 T6-1 任务书及课件第 7 页，发布每个任务必须关联至少一个知识点。教师交接包和学习要求均为 `published=false`，下载不会发布任务。教师包可能包含答案和解析，仅供教师核对。
-
-**联合版任务中心仅限合成数据联调。** 查看列表、详情和提交记录不会改写任务状态或成绩。发布和修改已发布任务时，服务端按登录教师复核课程、开放班级、图谱版本及至少一个已确认知识点。草稿可以暂不选点。旧任务保留原状态，缺少课程或图谱版本时请重新选点。详见[任务保存与发布](frontend/assessment/README.md#任务保存与发布)。正式发题前还需核对历史任务，并联调学生端的身份、可见范围、提交和成绩回传。
-
-### 模型能力
-
-模型默认关闭，手工维护仍可使用。选择直连时，在启动后端的同一环境配置以下变量。密钥请由本机环境或密码管理器注入，勿放在前端、命令历史、截图和 Git 中。
-
-| 变量 | 用途 |
+| 文档 | 用途 |
 |---|---|
-| `AI_PROVIDER` | 默认 `disabled`。直连可选 `direct` 或 `responses`，使用 Dify 时选 `dify` |
-| `AI_BASE_URL` | 例如 `https://example.invalid/v1`。直连模式下后端分别追加 `/chat/completions` 或 `/responses` |
-| `AI_MODEL` | 提供商的模型标识，需与选定的接口协议匹配 |
-| `AI_API_KEY` | 后端用作 Bearer 凭据。发生错误时不自动切换服务或重试 |
-
-Dify 另配 `DIFY_BASE_URL` 和 `DIFY_API_KEY`，可分别用 `DIFY_KNOWLEDGE_GRAPH_WORKFLOW_KEY`、`DIFY_COURSE_CATALOG_WORKFLOW_KEY` 指定工作流。工作流需接收 `system_prompt` 以及 `course_context` 或 `catalog_context`，按提示词返回结构化文本。切换配置须重启后端。
-
-**本地试用**　在知识图谱点击「从材料构图」或「从材料增补」，选择「本地提取」，粘贴双表案例并生成预览。核对节点、原句和先修方向后再选取导入。材料解析支持 PPTX、可复制文字的 PDF（最多 150 页）、DOCX、UTF-8 TXT / MD。单文件上限 20 MB，解析正文含定位标记最多 240,000 字符。各功能另有单批限制。扫描件需另做 OCR。
-
-| 操作 | 本机教师端接口与行为 |
-|---|---|
-| 本地提取 | `POST /api/ai/knowledge-graph-draft/local` 以 multipart 提交 `courseId` 和 `file`，不调用外部模型。核对预览后向 `POST /api/ai/knowledge-graph-draft/{id}/confirm-selection?courseId=…` 提交节点编码与关系序号 |
-| 模型预检 | `POST /api/ai/knowledge-graph-draft/jobs` 先在本地预检。确认材料可外发和批次数后才调用 `POST /api/ai/knowledge-graph-draft/jobs/{id}/start`。可能产生费用 |
-| 同步模型接口 | 保留 `POST /api/ai/knowledge-graph-draft`。相应的 `/{id}/confirm` 可按节点编码确认追加，兼容旧版整批导入。预览失效后须重新生成 |
-| 读取图谱 | `GET /api/knowledge/graph?courseId=…` 需要课程 ID 和本机教师登录标识。节点的 `sourceLocation` 和 `sourceQuote` 用于核对初始来源。该接口尚未面向学生开放 |
-| 生成目录 | `POST /api/ai/course-catalog-draft` 同样用 multipart。核对章节后追加为未发布内容 |
-
-已保存资料可用 `POST /api/ai/knowledge-extract` 重新匹配知识点。正文命中、视频时间定位和模型生成的关系都需要教师核对。版本资料可按班沿用旧版或采用新版，草稿不改变原有班级的可见内容。外部模型的兼容性、效果、费用和 Dify 工作流需分别验证。
-
-## 验证
-
-- 在 `frontend/` 运行 `npm test` 和 `npm run build`，检查路由、请求处理、用户状态、类型和生产构建。
-- 在 `backend/` 运行 `mvn test`，检查接口范围、同课多班、文档解析、引用校验和导入。直连协议测试在回环地址启动临时 HTTP 服务，验证模型名、认证、禁用状态和限流处理，无需供应商凭据。
-- 联合版另在 `frontend/` 运行 `npm run test:assessment` 和 `npm run build:assessment`，在 `backend/` 运行 `mvn -Passessment package`。
+| [联合版部署与运行手册](joint/README.md) | PowerShell / Docker / MySQL 完整安装步骤、演示账号与常见问题排查 |
+| [API 接口文档](joint/docs/API接口文档.md) | 200 条路径、241 个操作的完整接口说明与附录 D 索引 |
+| [课程大脑联调说明](joint/docs/课程大脑联调.md) | 身份边界、错误码约定、新增教师/课堂练习接口与跨组核对方法 |
+| [OpenAPI 规范](joint/delivery/openapi.json) | 可直接导入 Postman / Apifox / Swagger 的接口定义 |
+| [子项目二数据对接说明](joint/docs/子项目二数据对接说明.md) | 评估与学情侧只读聚合接口契约 |
+| [教学 AI 部署与验收](joint/delivery/教学AI.md) | 九场景实测记录、用量限制与无代理 Windows 复测结论 |
+| [并发与 AI 实测回归](joint/docs/并发与AI实测回归.md) | 隔离合成库并发与 DeepSeek Flash 九场景回归记录 |
+| [TASK-08 最终验收报告](joint/docs/TASK-08/TASK-08-最终验收报告.md) | 基线阶段集成测试与验收留档 |
