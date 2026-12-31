@@ -24,7 +24,16 @@ const hints = {
 const options = computed(() => nodes.value.map(n => ({
   value: n.id, label: [n.nodeCode, n.nodeName].filter(Boolean).join(' · '),
 })))
-const rows = computed(() => edges.value.filter(e => !source.value || e.sourceNodeId === source.value || e.targetNodeId === source.value))
+const query = ref('')
+const rows = computed(() => {
+  const term = query.value.trim().toLowerCase()
+  return edges.value.filter(e => {
+    if (source.value && e.sourceNodeId !== source.value && e.targetNodeId !== source.value) return false
+    if (!term) return true
+    const fields = [label(e.sourceNodeId), label(e.targetNodeId), relationNames[e.relationType as Relation]]
+    return fields.some(field => field?.toLowerCase().includes(term))
+  })
+})
 function label(id: number) {
   const node = byId.value.get(id)
   return node ? [node.nodeName, node.nodeCode].filter(Boolean).join(' · ') : '待核对 #' + id
@@ -66,7 +75,7 @@ function remove(edge: Edge) {
 </script>
 
 <template>
-  <el-dialog class="editor-dialog" :model-value="true" title="关系管理" width="790px" align-center style="margin-block: auto" @close="emit('close')"
+  <el-dialog class="editor-dialog" :model-value="true" title="关系管理" width="min(880px,96vw)" align-center style="margin-block: auto" @close="emit('close')"
     :show-close="!busy" :close-on-press-escape="!busy" :close-on-click-modal="false">
     <el-form class="edge-form" label-position="top" :disabled="busy || !!error" @submit.prevent="save">
       <el-form-item label="起始知识点">
@@ -86,13 +95,15 @@ function remove(edge: Edge) {
     <p v-if="validation" role="alert">{{ validation }}</p>
     <div v-if="error" role="alert">{{ error }} <el-button link type="primary" @click="refreshKnowledge">重试</el-button></div>
     <template v-else>
-      <h3>{{ source ? '与起始知识点相关的关系' : '全部关系' }}（{{ rows.length }}）</h3>
-      <el-table :data="rows" max-height="340" empty-text="暂无知识关系">
+      <div class="edge-title"><h3>{{ source ? '相连关系' : '全部关系' }}（{{ rows.length }}）</h3>
+        <el-input v-model="query" placeholder="搜索知识点、编码或关系类型" aria-label="筛选已有关系" clearable/>
+      </div>
+      <el-table :data="rows" max-height="340" :empty-text="query.trim() ? '没有匹配的关系' : '暂无知识关系'">
         <el-table-column label="起始知识点" min-width="175" show-overflow-tooltip>
           <template #default="{row}">{{ label(row.sourceNodeId) }}</template>
         </el-table-column>
         <el-table-column label="关系" width="88">
-          <template #default="{row}">{{ relationNames[row.relationType as Relation] }}</template>
+          <template #default="{row}"><span class="kind" :data-kind="row.relationType">{{ relationNames[row.relationType as Relation] }} {{row.relationType==='RELATED'?'↔':'→'}}</span></template>
         </el-table-column>
         <el-table-column label="目标知识点" min-width="175" show-overflow-tooltip>
           <template #default="{row}">{{ label(row.targetNodeId) }}</template>
@@ -113,4 +124,10 @@ p { margin: 10px 0; font-size: 13px; color: #546e75 }
 [role="alert"] { color: #b63e38 }
 h3 { font-size: 15px; margin: 22px 0 12px }
 @media(max-width: 720px) { .edge-form { grid-template-columns: 1fr } }
+.edge-title{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:20px 0 12px}
+.edge-title h3{margin:0;color:#233e48}.edge-title .el-input{max-width:270px}
+.kind{color:#08776b;font-weight:500;white-space:nowrap}
+.kind[data-kind=CONTAINS]{color:#4368b9}.kind[data-kind=RELATED]{color:#5e7084}
+.context-note{padding:0;background:none}
+@media(max-height:650px){.edge-title{margin:10px 0}}
 </style>

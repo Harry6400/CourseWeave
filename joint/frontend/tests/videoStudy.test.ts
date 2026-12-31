@@ -115,3 +115,20 @@ it('切换学习视图时保留同一组统计和导航，无样本时只列出�
   expect(page.get('.record-filters').attributes('id')).toBe(toggle.attributes('aria-controls'))
   page.unmount()
 })
+
+it('groups coincident student points without moving them or changing the sample count', async () => {
+  api.analysis.mockResolvedValue({
+    exam:'函数测验', metric:'coverage', total:3, stats:{}, excluded:{}, groups:[], quadrants:[],
+    points:[1,2,3].map(id=>({person:{id,name:'学生'+id},x:id===3?75:50,score:80})),
+  })
+  const page=mount(Correlation,{props:{data:{classId:1,exams:[{id:1,title:'函数测验'}],videos:[],chapters:[]} as any},
+    global:{plugins:[ElementPlus],stubs:{ChartFrame:true}}})
+  await flushPromises()
+  const plot=page.getComponent({name:'ChartFrame'})
+  const options=plot.props('options') as any
+  expect(options.xAxis.max).toBe(100)
+  expect(options.series[0].data.map((d:any)=>d.value)).toEqual([[50,80],[75,80]])
+  expect(options.series[0].data[0].label.formatter).toBe('2')
+  expect(page.get('.summary').text()).toContain('3 / 3 人')
+  page.unmount()
+})

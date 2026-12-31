@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.transaction.annotation.*;
 import static com.smartcourse.backend.service.TeachingWorkspace.*;
 
-/** The external assistant can only see its teacher's teaching metadata and stage a preview. */
+/** All agent operations recheck a course grant. Only teacher sessions can adopt and publish. */
 @RestController
 @RequestMapping("/api/knowledge/v1/assistant")
 @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -21,19 +21,24 @@ public class PreparationController {
     private final UserRepository users;
     private final QuestionRepository bank;
     private final PaperEditingService papers;
+    private final AgentEvidence evidence;
     private final SecureRandom random=new SecureRandom();
-    PreparationController(TeachingWorkspace ws,UserRepository users,QuestionRepository bank,PaperEditingService papers){
+    PreparationController(TeachingWorkspace ws,UserRepository users,QuestionRepository bank,PaperEditingService papers,AgentEvidence evidence){
+        this.evidence=evidence;
         this.ws=ws;this.users=users;this.bank=bank;this.papers=papers;
     }
     private String nonce(){
         var bytes=new byte[32];random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
-    private TeachingRecord grant(String auth){
+    private TeachingRecord grant(String auth,String operation){
         if(auth==null||!auth.matches("Bearer cw_[A-Za-z0-9_-]{43}")) throw new BusinessException(401,"请使用文枢 API 密钥");
         var row=active(digest(auth.substring(7)));
         var meta=(com.fasterxml.jackson.databind.node.ObjectNode)data(row);
         meta.put("lastUsedAt",LocalDateTime.now().toString());
+        var log=meta.withArray("recent");
+        log.addObject().put("at",meta.path("lastUsedAt").asText()).put("operation",operation);
+        while(log.size()>20)log.remove(0);
         row.payload=encode(meta);
         return row;
     }
@@ -49,9 +54,15 @@ public class PreparationController {
     public ApiResponse<?> connect(@RequestBody GrantRequest r){
         // An explicit zero selects a persistent key. Existing short-lived clients keep their expiry.
         check(r.hours()!=null && Set.of(0,1,24,168).contains(r.hours()),"请选择有效期");
+        int level=r.level()==null?(Boolean.TRUE.equals(r.previewOnly())?2:1):r.level();
+        check(level>=1 && level<=4,"请选择权限等级");
+        var ids=r.classIds()==null?List.<Long>of():r.classIds();
+        check(level<3 || !ids.isEmpty(),"学情权限须指定教学班");
+        var allowed=ws.rooms(ws.access.teacherId()).stream().filter(c->"OPEN".equals(c.getStatus()) && !"IMPORTED".equals(c.getClassType())).map(c->c.getId()).toList();
+        check(ids.size()<=allowed.size() && allowed.containsAll(ids),"请核对授权班级");
         var token="cw_"+nonce();
         var row=ws.save(ws.access.teacherId(),"GRANT",digest(token),
-            Map.of("label",ProposalRules.text(r.label(),60,true),"preview",Boolean.TRUE.equals(r.previewOnly()),
+            Map.of("label",ProposalRules.text(r.label(),60,true),"preview",level>=2,"level",level,"classIds",ids,
                    "suffix",token.substring(token.length()-4),"disabled",false),
             r.hours()==0?null:LocalDateTime.now().plusHours(r.hours()));
         var result=new LinkedHashMap<String,Object>();
@@ -88,15 +99,34 @@ public class PreparationController {
         owned(id).setDeleted(true);
         return ApiResponse.success();
     }
+    static int level(TeachingRecord g){
+        var meta=data(g);
+        return meta.path("level").asInt(meta.path("preview").asBoolean()?2:1);
+    }
+    private static boolean allows(TeachingRecord g,long id){
+        var ids=data(g).path("classIds");
+        if(ids.isEmpty())return level(g)<3;
+        for(var v:ids)if(v.asLong()==id)return true;
+        return false;
+    }
+    @PostMapping("/agent/evidence")
+    public ApiResponse<?> evidence(@RequestHeader("Authorization") String auth,@RequestBody AgentEvidence.Query q){
+        check(q.classId()!=null && q.view()!=null && q.view().matches("[a-z]{1,16}"),"需要班级和查询类型");
+        var g=grant(auth,q.view()+" #"+q.classId());
+        if(!data(g).has("level") || !allows(g,q.classId()))throw ClassAccess.denied();
+        var room=ws.rooms(g.teacher).stream().filter(c->c.getId().equals(q.classId()) && "OPEN".equals(c.getStatus()) && !"IMPORTED".equals(c.getClassType())).findFirst().orElseThrow(ClassAccess::denied);
+        return ApiResponse.success(evidence.read(room,level(g),q));
+    }
     @GetMapping("/agent/context")
     public ApiResponse<?> context(@RequestHeader("Authorization") String auth){
-        var g=grant(auth);var snap=ws.snapshot();
+        var g=grant(auth,"context");var snap=ws.snapshot();
         var result=new LinkedHashMap<String,Object>();
         result.put("schema","wenshu.context.v1");result.put("courseId",g.course);
         result.put("courseName",PythonCourseService.NAME);result.put("graphVersion",snap.version());
         result.put("topicInput","names");result.put("canDraft",false);result.put("canPreview",data(g).path("preview").asBoolean());
         result.put("expiresAt",g.expires==null?null:g.expires.atZone(ZoneId.systemDefault()).toInstant().toString());
-        var rooms=ws.rooms(g.teacher).stream().filter(r->"OPEN".equals(r.getStatus())).toList();
+        result.put("level",level(g));
+        var rooms=ws.rooms(g.teacher).stream().filter(r->"OPEN".equals(r.getStatus()) && allows(g,r.getId()) && !"IMPORTED".equals(r.getClassType())).toList();
         result.put("classes",rooms.stream().map(r->Map.of("id",r.getId(),"name",r.getClassName())).toList());
         result.put("nodes",snap.nodes().stream().map(n->Map.of("id",n.getId(),"name",n.getNodeName())).toList());
         result.put("edges",snap.edges().stream().map(e->Map.of("source",e.getSourceNodeId(),"target",e.getTargetNodeId(),"type",e.getRelationType())).toList());
@@ -107,6 +137,8 @@ public class PreparationController {
             var start=LocalDateTime.parse(item.path("start").asText());
             var chapter=snap.nodes().stream().filter(n->n.getId()==item.path("nodeId").asLong()).map(KnowledgeNode::getCatalogNodeId).filter(Objects::nonNull).findFirst();
             var lesson=new LinkedHashMap<String,Object>();lesson.put("classId",room);lesson.put("chapterId",chapter.orElse(null));
+            lesson.put("title",item.path("title").asText());lesson.put("nodeId",item.path("nodeId").asLong());
+            lesson.put("end",item.path("end").asText());
             lesson.put("date",start.toLocalDate().toString());lesson.put("time",start.toLocalTime().toString());lessons.add(lesson);
             if(item.hasNonNull("resourceId"))materials.add(Map.of("id",item.get("resourceId").asLong(),"revision",item.get("revision").asLong(),"seriesId",rec.getId(),"audience",","+room+","));
         }
@@ -131,9 +163,13 @@ public class PreparationController {
     @PostMapping("/agent/previews")
     public ApiResponse<?> stage(@RequestHeader("Authorization") String auth,@RequestBody List<CreateDraft> drafts){
         ws.binding.lock();
-        var g=grant(auth);
+        var g=grant(auth,"preview");
         if(!data(g).path("preview").asBoolean())throw ClassAccess.denied();
         var items=validate(g.teacher,drafts);
+        for(var d:items){
+            if(!allows(g,d.proposal().classId()))throw ClassAccess.denied();
+            if(level(g)>=3 && "PAPER".equals(d.proposal().kind()))ProposalRules.approvable(d.proposal());
+        }
         String key=digest(g.recordKey+encode(items));
         var batch=ws.records.findByTeacherAndCourseAndKindAndRecordKey(g.teacher,g.course,"BATCH",key)
             .orElseGet(()->ws.save(g.teacher,"BATCH",key,Map.of("grant",g.recordKey,"items",items),g.expires));
@@ -144,6 +180,40 @@ public class PreparationController {
         JsonNode stored=data(ws.find(teacher,"BATCH",ticket));
         if(!active(stored.path("grant").asText()).teacher.equals(teacher))throw ClassAccess.denied();
         return List.of(JSON.convertValue(stored.get("items"),CreateDraft[].class));
+    }
+    /** A teacher may return to the inbox without copying a batch URL through chat. */
+    @GetMapping("/previews")
+    public ApiResponse<?> pending(){
+        var teacher=ws.access.teacherId();
+        var now=LocalDateTime.now();
+        var grants=new HashSet<String>();
+        for(var g:ws.mine(teacher,"GRANT"))
+            if((g.expires==null || g.expires.isAfter(now)) && !data(g).path("disabled").asBoolean())grants.add(g.recordKey);
+        var rooms=new HashSet<Long>();
+        for(var c:ws.rooms(teacher))if("OPEN".equals(c.getStatus()))rooms.add(c.getId());
+        var confirmed=new HashSet<String>();
+        for(var r:ws.mine(teacher,"RECEIPT"))confirmed.add(r.recordKey);
+        var reviews=new HashMap<String,Long>();
+        for(var r:ws.mine(teacher,"REVIEW"))reviews.put(r.recordKey,r.getId());
+        var result=new ArrayList<Object>();
+        for(var b:ws.mine(teacher,"BATCH")){
+            if(b.expires==null || !b.expires.isAfter(now))continue;
+            var payload=data(b);
+            var grant=payload.path("grant").asText();
+            var items=payload.path("items");
+            if(!grants.contains(grant) || items.isEmpty())continue;
+            boolean visible=true,allSent=true;
+            for(var d:items){
+                if(!rooms.contains(d.path("proposal").path("classId").asLong()))visible=false;
+                if(!confirmed.contains(grant+"-"+reviews.get(d.path("requestId").asText())))allSent=false;
+            }
+            if(!visible || allSent)continue;
+            var first=items.get(0).path("proposal");
+            result.add(Map.of("batchId",b.recordKey,"title",first.path("title").asText(),"classId",
+                first.path("classId").asLong(),"size",items.size(),"expiresAt",b.expires));
+            if(result.size()>=30)break;
+        }
+        return ApiResponse.success(result);
     }
     @GetMapping("/previews/{ticket}")
     public ApiResponse<?> review(@PathVariable String ticket){
@@ -167,7 +237,7 @@ public class PreparationController {
 
     @GetMapping("/agent/drafts/{id}")
     public ApiResponse<?> status(@RequestHeader("Authorization") String auth,@PathVariable Long id){
-        var g=grant(auth);
+        var g=grant(auth,"status");
         ws.find(g.teacher,"RECEIPT",g.recordKey+"-"+id);
         var review=ws.records.findById(id).filter(r->r.teacher.equals(g.teacher) && r.course.equals(g.course)
                 && "REVIEW".equals(r.kind) && !r.getDeleted()).orElseThrow(ClassAccess::denied);
@@ -230,7 +300,10 @@ public class PreparationController {
             }
             entries.add(new PaperEditingService.Entry(item.getId(),q.points(),null,null));
         }
-        var form=new PaperEditingService.Form(p.title(),p.minutes(),p.aiPolicy()+"\n"+p.probe(),"MANUAL","DRAFT",null,null,p.classId(),entries,null);
+        // An authored diagnostic can contain solutions in the follow-up plan. Keep it in teacher review only.
+        var instructions=p.questions().stream().anyMatch(q->"外部助手原创".equals(q.source()))
+                ?p.aiPolicy():p.aiPolicy()+"\n"+p.probe();
+        var form=new PaperEditingService.Form(p.title(),p.minutes(),instructions,"MANUAL","DRAFT",null,null,p.classId(),entries,null);
         var saved=papers.save(null,form);
         var result=Map.of("paperId",saved.getId(),"status",saved.getStatus());
         ws.save(teacher,"PAPER",review.recordKey,result,null);

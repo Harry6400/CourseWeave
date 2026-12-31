@@ -63,6 +63,7 @@ watch([() => route.path, collapsed], revealCurrent, { flush: 'post' })
         <RouterLink
           v-for="item in items"
           :key="item.path"
+          :data-section="item.path.split('/').pop()"
           class="nav-item"
           :to="route.path === item.path ? route.fullPath : item.path"
           :class="{ 'is-active': current(item.path) }"

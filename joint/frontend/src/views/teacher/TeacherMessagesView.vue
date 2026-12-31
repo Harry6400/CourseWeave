@@ -2,6 +2,18 @@
 import PrivateMessages from '../../components/shared/PrivateMessages.vue'
 import { getTeachingRoster } from '../../api/teacherStudents'
 
+import { inject, onMounted, onUnmounted, ref } from 'vue'
+import { fetchThread, inboxUpdate, readMessage } from './teacherInbox'
+
+const panel = ref<InstanceType<typeof PrivateMessages>>()
+const update = inject(inboxUpdate, null)
+onMounted(() => {
+  if (update) update.value = async items => panel.value?.syncInbox(items, fetchThread, readMessage)
+})
+onUnmounted(() => {
+  if (update) update.value = undefined
+})
+
 async function fetchContacts() {
   const students = await getTeachingRoster({})
   const people=new Map<number,{id:number;name:string;detail:string}>()
@@ -21,5 +33,5 @@ async function fetchContacts() {
 </script>
 
 <template>
-  <PrivateMessages title="教师私信" :fetch-contacts="fetchContacts" />
+  <PrivateMessages ref="panel" title="教师私信" :fetch-contacts="fetchContacts" />
 </template>

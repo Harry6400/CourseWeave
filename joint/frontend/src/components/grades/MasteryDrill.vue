@@ -113,8 +113,9 @@ function url(raw?:string) {
           <el-tab-pane v-if="!individual" label="学生表现" name="students">
             <el-input v-model="search" clearable placeholder="搜索姓名或学号" style="width:230px;margin-bottom:10px" />
             <el-table :data="rows" max-height="450" empty-text="暂无匹配的学生">
-              <el-table-column prop="name" label="姓名" min-width="88" />
-              <el-table-column prop="number" label="学号" min-width="120" show-overflow-tooltip />
+              <el-table-column label="姓名 / 学号" min-width="142" show-overflow-tooltip>
+                <template #default="{row}"><strong>{{row.name}}</strong><span class="sc-secondary">{{row.number}}</span></template>
+              </el-table-column>
               <el-table-column label="得分 / 满分" width="110" align="right">
                 <template #default="{row}">{{ row.cell?row.cell.score+' / '+row.cell.full:'—' }}</template>
               </el-table-column>
@@ -127,8 +128,8 @@ function url(raw?:string) {
                   <span v-else :class="{weak:row.cell.level==='WEAK'}">{{ levels[row.cell.level as keyof typeof levels].title }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="88" align="right">
-                <template #default="{row}"><el-button v-if="row.cell" link type="primary" @click="learner=row.id">查看答题</el-button></template>
+              <el-table-column label="操作" fixed="right" width="88" align="right">
+                <template #default="{row}"><el-button data-intent="view" v-if="row.cell" link type="primary" @click="learner=row.id">查看答题</el-button></template>
               </el-table-column>
             </el-table>
           </el-tab-pane>

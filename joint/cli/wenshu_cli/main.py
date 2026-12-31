@@ -32,6 +32,14 @@ def parser():
     def policy(group):
         group.add_argument("--policy", default=DEFAULT_POLICY, help="AI 协作边界")
         group.add_argument("--probe", default=DEFAULT_PROBE, help="独立检验方式")
+    from .teaching import VIEWS
+    g = command("evidence", "按密钥等级查询指定班级的教学证据，仅输出到终端", False)
+    g.add_argument("view", choices=list(VIEWS))
+    g.add_argument("--class-id", type=int, required=True)
+    for field in ("node-id","student-id","task-id","page"):
+        g.add_argument("--"+field, type=int)
+    g = command("preview-paper", "将符合 preview_paper 参数结构的新题 JSON 暂存给教师审核", False)
+    g.add_argument("file")
     command("login", "验证文枢 API 密钥并保存在当前系统用户下", False)
     command("logout", "移除本机保存的密钥", False)
     g = command("scan", "本机盘点、指纹去重及版本差异")
@@ -130,8 +138,15 @@ def execute(args):
         course = api.context()
         if op == "login":
             credentials.save(api.port, api.token)
-        return {"connected":True, "course":course.get("courseName"),"canPreview":course.get("canPreview",False)}
+        return {"connected":True, "level":course.get("level"), "course":course.get("courseName"),"canPreview":course.get("canPreview",False)}
 
+    if op in ("evidence","preview-paper"):
+        from .teaching import invoke
+        if op=="preview-paper":
+            return invoke(Client(),"preview_paper",load_json(args.file))
+        fields=dict(view=args.view,classId=args.class_id,studentId=args.student_id,nodeId=args.node_id,
+                    taskId=args.task_id,page=args.page)
+        return invoke(Client(),"learning_evidence",{k:v for k,v in fields.items() if v is not None})
     if op == "scan":
         return scan(args.root, load_json(args.previous) if args.previous else None, args.inspect)
     if op == "audit-sources":

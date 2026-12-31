@@ -50,7 +50,7 @@ const handleSubmit = async () => {
         router.replace({name:'teacher-task-submissions',params:{taskId:id(taskId)},query:{classId:id(classId),studentId:id(studentId)}})
       } else if(next==='knowledge'){
         router.replace({path:'/teacher/knowledge-graph',query:{
-          classId:id(classId),knowledgeNodeId:id(knowledgeNodeId)??id(node),view:view==='globe'||view==='list'||view==='mastery'?view:undefined,action:action==='import'?'import':undefined,
+          classId:id(classId),knowledgeNodeId:id(knowledgeNodeId)??id(node),chapter:id(router.currentRoute.value.query.chapter),view:view==='network'||view==='diagnosis'||view==='globe'||view==='list'||view==='mastery'?view:undefined,action:action==='import'?'import':undefined,
           node:typeof node==='string'?node.slice(0,100):undefined
         }})
       } else if(next==='keys'){

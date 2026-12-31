@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="teacher-meeting" v-loading="loading">
-    <header class="meeting-header">
+    <header class="meeting-header workspace-card">
       <button type="button" class="back-btn" @click="router.push('/teacher/qa')">
         <Back />
         返回
@@ -265,7 +265,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 视频控制栏 -->
-        <div class="video-controls">
+        <div class="video-controls workspace-card">
           <button
             type="button"
             class="control-btn"
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <aside class="side-card">
+      <aside class="side-card workspace-card">
         <h2><ChatDotRound /> 实时聊天</h2>
 
         <!-- 问题摘要 -->
@@ -355,15 +355,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   overflow: auto;
   box-sizing: border-box;
-  padding: 24px;
-  background: #f7f9fa;
-}
-
-.meeting-header,
-.side-card {
-  border: 1px solid #eef0f2;
-  border-radius: 10px;
-  background: #ffffff;
+  min-width: 0;
 }
 
 .meeting-header {
@@ -374,6 +366,8 @@ onBeforeUnmount(() => {
 }
 
 .meeting-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex: 1;
 }
 
@@ -430,7 +424,7 @@ onBeforeUnmount(() => {
 }
 
 .end-btn {
-  background: #dc2626;
+  background: var(--ws-red);
   color: #ffffff;
 }
 
@@ -528,9 +522,6 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 16px;
   padding: 12px;
-  background: #fff;
-  border-radius: 10px;
-  border: 1px solid #eef0f2;
 }
 
 .control-btn {
@@ -667,7 +658,7 @@ onBeforeUnmount(() => {
 }
 
 .teacher .message-bubble {
-  background: #0369a1;
+  background: var(--el-color-primary);
   color: #fff;
   border-bottom-right-radius: 4px;
 }
@@ -733,7 +724,7 @@ onBeforeUnmount(() => {
 
 .chat-input-area button {
   padding: 10px 20px;
-  background: #0369a1;
+  background: var(--el-color-primary);
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -743,7 +734,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-input-area button:hover {
-  background: #0284c7;
+  background: #076358;
 }
 
 .chat-input-area button:disabled {
@@ -752,12 +743,16 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1080px) {
-  .meeting-body {
-    grid-template-columns: 1fr;
-  }
-
-  .video-grid {
-    grid-template-columns: 1fr;
-  }
+  .meeting-body { grid-template-columns: minmax(0,1fr); flex:none }
+  .video-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .video-card { min-height:180px; aspect-ratio:4/3 }
+  .side-card { min-height:340px; max-height:70vh }
+}
+@media(max-width:680px) {
+  .meeting-header { flex-wrap:wrap; gap:10px; padding:12px }
+  .meeting-title h1 { font-size:17px }
+  .header-actions { width:100%; justify-content:space-between }
+  .video-grid { gap:6px }
+  .video-card { min-height:165px; aspect-ratio:auto }
 }
 </style>

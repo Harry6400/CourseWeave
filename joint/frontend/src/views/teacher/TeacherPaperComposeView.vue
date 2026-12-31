@@ -189,19 +189,19 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 
 <template>
   <div v-loading="loading" class="sc-page compose" :data-panel="auto ? undefined : manualPanel" :class="{ 'list-page': !completed && (!auto || !configuring) }">
-    <header ref="toolbar" class="sc-head">
+    <header ref="toolbar" class="sc-head workspace-card">
       <PaperComposeNav :active="auto ? 'auto' : 'manual'" />
       <div v-if="completed" class="sc-tools">
         <span class="saved">试卷已保存</span>
-        <el-button @click="preview = true">预览试卷</el-button>
+        <el-button data-intent="view" @click="preview = true">预览试卷</el-button>
         <el-button type="primary" @click="publish = true">发布考试</el-button>
       </div>
       <div v-else-if="!configuring" class="sc-tools actions">
         <span v-if="draftId" class="sc-secondary">草稿 #{{ draftId }}</span>
-        <el-button v-if="auto" :disabled="disabled" @click="configuring = true">修改规则</el-button>
+        <el-button data-intent="edit" v-if="auto" :disabled="disabled" @click="configuring = true">修改规则</el-button>
         <el-button v-if="auto" :disabled="disabled" :loading="busy" @click="generate()">重新组卷</el-button>
         <el-button :disabled="disabled || !rows.length" @click="persist('DRAFT')">保存草稿</el-button>
-        <el-button :disabled="disabled || !rows.length" @click="preview = true">预览试卷</el-button>
+        <el-button data-intent="view" :disabled="disabled || !rows.length" @click="preview = true">预览试卷</el-button>
         <el-button plain type="primary" :disabled="!canFinish || !rows.length" @click="persist('READY')">完成组卷</el-button>
         <el-button type="primary" :disabled="!canFinish || !rows.length" @click="persist('READY',true)">发布考试</el-button>
       </div>
@@ -213,7 +213,7 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
       <h2>{{ completed.paperTitle }}</h2>
       <p>共 {{ display.length }} 题　{{ completed.totalScore }} 分　{{ completed.durationMinutes }} 分钟</p>
       <p>试卷已保存，可按班发布。</p>
-      <el-button @click="router.push('/teacher/exams?tab=papers')">查看试卷管理</el-button>
+      <el-button data-intent="view" @click="router.push('/teacher/exams?tab=papers')">查看试卷管理</el-button>
     </section>
     <template v-else-if="loaded">
       <SegmentedControl v-if="!auto" v-model="manualPanel" class="manual-panels" label="组卷工作区"
@@ -274,7 +274,8 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 
 <style scoped>
 .compose { gap:14px; }
-.compose > header { padding:5px 0; }
+.compose > header { padding:14px 20px; }
+@media (max-width:760px), (max-height:600px) { .compose > header { padding:10px 14px } }
 .saved { color:#126657; }
 .basics { display:grid; grid-template-columns:minmax(220px,1.1fr) auto minmax(190px,1fr); padding:14px 20px; gap:18px; }
 .basics.auto { grid-template-columns:minmax(250px,1.3fr) auto auto minmax(180px,1fr); }
@@ -327,7 +328,7 @@ async function persist(status: 'DRAFT' | 'READY', openPublish=false) {
 .done { text-align:center; padding-block:52px; }
 .done p { color:#5a737d; margin-block:20px; }
 @media (max-height:800px) {
-  .compose.list-page > header { padding:0; }
+  .compose.list-page > header { padding:7px 14px; }
   .compose.list-page .basics { padding-block:8px; }
   .manual > .list-stack { padding-block:10px; }
   .manual .sc-head { margin-bottom:5px; }

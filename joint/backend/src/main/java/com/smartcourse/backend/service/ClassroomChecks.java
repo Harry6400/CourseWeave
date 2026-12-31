@@ -280,7 +280,9 @@ public class ClassroomChecks {
     @GetMapping("/teacher/teaching/checks")
     @Transactional(readOnly=true)
     public ApiResponse<List<Report>> reports(@RequestParam Long classId){
-        var teacher=ws.access.manage(classId).getTeacherId();
+        return ApiResponse.success(classReports(ws.access.manage(classId).getTeacherId(),classId));
+    }
+    List<Report> classReports(Long teacher,Long classId){
         var enrolled=members.findByClassIdAndDeletedFalse(classId).stream().filter(m->"ACTIVE".equals(m.getStatus())).toList();
         var names=new HashMap<Long,String>();
         users.findAllById(enrolled.stream().map(m->m.getStudentId()).toList())
@@ -321,7 +323,7 @@ public class ClassroomChecks {
                 rows.stream().filter(r->Stream.of(r.first(),r.support(),r.retest()).anyMatch(m->m!=null && m.example())).count(),
                 activity.feedback(),learners,activity.plannedStart(),activity.sourceCheck()));
         }
-        return ApiResponse.success(results);
+        return results;
     }
 
     private TeachingRecord locked(Long teacher,Long room,String id){

@@ -97,7 +97,7 @@ async function save() {
     <template #footer>
       <el-button :disabled="saving" @click="visible=false">关闭</el-button>
       <el-button v-if="error" @click="load" :disabled="saving">重新读取</el-button>
-      <el-button type="primary" :disabled="!review || busy" :loading="saving" @click="save">确认更正</el-button>
+      <el-button data-intent="edit" type="primary" :disabled="!review || busy" :loading="saving" @click="save">确认更正</el-button>
     </template>
   </el-dialog>
 </template>

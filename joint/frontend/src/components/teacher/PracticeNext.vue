@@ -73,9 +73,9 @@ async function copy(){
     <p v-if="duplicate" role="alert">题干与本班旧考试相同，请更换。</p>
     <p v-if="unavailable">AI 暂不可用，可手动编写补练。</p>
     <div class="actions">
-      <el-button type="primary" :loading="pending" :disabled="unavailable||checking" @click="generate">{{pending?'正在出题…':draft?'重新出题':'AI 生成补练'}}</el-button>
+      <el-button data-intent="ai" type="primary" :loading="pending" :disabled="unavailable||checking" @click="generate">{{pending?'正在出题…':draft?'重新出题':'AI 生成补练'}}</el-button>
       <el-button v-if="!editing&&!unavailable" :disabled="pending" @click="editing=true">手动编写</el-button>
-      <el-button @click="copy">复制给 Agent</el-button>
+      <el-button data-intent="copy" @click="copy">复制给 Agent</el-button>
     </div>
     <p v-if="manual">{{request}}</p>
     <p v-if="error" role="alert">{{error}}</p>

@@ -12,7 +12,7 @@
   min-width:0;
 }
 .surface-card {
-  min-width:0; background:white; border:1px solid var(--paper-edge); border-radius:10px;
+  min-width:0;
 }
 .page-band :deep(.el-button), .row-tools :deep(.el-button) {
   margin:0; height:36px; padding-inline:16px; border-radius:8px; font-weight:500;

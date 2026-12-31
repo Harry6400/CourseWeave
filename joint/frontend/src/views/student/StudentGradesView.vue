@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MetricProgress from '../../components/shared/MetricProgress.vue'
 import { useListTable } from '../../composables/useListTable'
 import { TrendCharts, StarFilled, DocumentChecked, DataAnalysis, MagicStick } from '@element-plus/icons-vue'
 import PublishedReview from '../../components/student/PublishedReview.vue'
@@ -129,7 +130,7 @@ useListTable(filtered)
 <template>
   <section class="results">
     <header><h1>成绩反馈</h1>
-      <el-button :disabled="!student?.publishedCount" @click="handleExportGrades">导出我的成绩</el-button>
+      <el-button data-intent="export" :disabled="!student?.publishedCount" @click="handleExportGrades">导出我的成绩</el-button>
     </header>
     <el-skeleton v-if="loading" :rows="8" animated />
     <el-empty v-else-if="failed" description="加载成绩失败"><el-button @click="fetchGrades">重试</el-button></el-empty>
@@ -181,7 +182,7 @@ useListTable(filtered)
           </article>
           <article class="advice" :class="{ empty: !aiRecommendation && !adviceError }">
             <header><h2><el-icon aria-hidden="true"><MagicStick /></el-icon>AI 学习建议</h2>
-              <el-button type="primary" plain :loading="aiLoading" @click="fetchLearningRecommendation">{{ aiRecommendation ? '重新生成' : '生成建议' }}</el-button>
+              <el-button data-intent="ai" type="primary" plain :loading="aiLoading" @click="fetchLearningRecommendation">{{ aiRecommendation ? '重新生成' : '生成建议' }}</el-button>
             </header>
             <p v-if="adviceError" role="status">{{ adviceError }}</p>
             <div v-if="aiRecommendation" class="advice-content">
@@ -196,14 +197,13 @@ useListTable(filtered)
         <article>
           <header><h2>成绩组成</h2><small>阶段成绩按已计分项目加权计算</small></header>
           <div class="composition">
-            <div v-for="part in student.components" :key="part.label">
-              <header><span>{{ part.label }} · {{ part.value }}%</span><strong>{{ gradeText(part.percent) }}</strong></header>
-              <el-progress :percentage="part.percent??0" :show-text="false" />
-              <small>已计 {{ part.completed }} / {{ part.taskCount }} 项　贡献 {{ gradeText(part.contribution,' 分') }}</small>
-            </div>
+            <MetricProgress v-for="part in student.components" :key="part.label"
+              :label="part.label + ' · ' + part.value + '%'" :value="gradeText(part.percent)" :percent="part.percent">
+              已计 {{ part.completed }} / {{ part.taskCount }} 项　贡献 {{ gradeText(part.contribution,' 分') }}
+            </MetricProgress>
           </div>
           <div v-if="recent" class="recent"><strong>近期评语</strong><span>{{ recent.taskTitle }}　{{ recent.comment }}</span>
-            <el-button link type="primary" @click="openRecord(recent.taskId)">查看详情</el-button></div>
+            <el-button data-intent="view" link type="primary" @click="openRecord(recent.taskId)">查看详情</el-button></div>
         </article>
         <article>
           <header><h2>任务成绩</h2><el-input v-model="keyword" clearable style="width:220px" placeholder="搜索任务名称"/></header>
@@ -216,7 +216,7 @@ useListTable(filtered)
             <el-table-column label="状态" width="130" align="center"><template #default="{row}">{{ labelFor(row.status) }}</template></el-table-column>
             <el-table-column label="发布时间" width="165"><template #default="{row}">{{ stamp(row.publishedAt) }}</template></el-table-column>
             <el-table-column label="操作" fixed="right" width="94"><template #default="{row}">
-              <el-button v-if="row.published" link type="primary" @click="openRecord(row.taskId)">查看详情</el-button>
+              <el-button data-intent="view" v-if="row.published" link type="primary" @click="openRecord(row.taskId)">查看详情</el-button>
               <span v-else>—</span>
             </template></el-table-column>
           </el-table>
@@ -241,7 +241,7 @@ useListTable(filtered)
         <template v-if="!detail.questions?.length">
           <section class="feedback-note"><h3>教师评语</h3><QuestionStem :stem="detail.comment || '暂无评语'" /></section>
           <h3>提交内容</h3><QuestionStem :stem="detail.text || '暂无可展示的答题明细'" />
-          <el-button v-if="detail.taskType==='HOMEWORK'" link type="primary" @click="$router.push('/student/tasks/'+detail.taskId)">查看作业与附件</el-button>
+          <el-button data-intent="view" v-if="detail.taskType==='HOMEWORK'" link type="primary" @click="$router.push('/student/tasks/'+detail.taskId)">查看作业与附件</el-button>
         </template>
         <template v-else>
           <header><h3>逐题反馈 · {{ detail.questions.length }} 题</h3><el-checkbox v-model="wrong">仅看失分题</el-checkbox></header>
@@ -322,7 +322,6 @@ dd { font-size: 19px; font-weight: 700; margin: 0; line-height: 1.25 }
 .advice-content { max-height: 240px; overflow-y: auto; padding-right: 8px }
 .advice-content ul { padding-left: 18px; margin-bottom: 0 }
 .composition { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 16px; margin-top: 18px }
-.composition .el-progress { margin: 10px 0 }
 .recent { margin-top: 18px; padding: 12px 14px; background: var(--el-color-primary-light-9); border-radius: 10px; justify-content: start }
 .recent span { flex: 1; min-width: 100px; overflow-wrap: anywhere; line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
 .results :deep(.el-tabs__header) { margin: 10px 0 16px }

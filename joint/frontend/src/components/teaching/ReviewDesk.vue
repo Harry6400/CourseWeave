@@ -26,6 +26,19 @@ const busy=ref(false),message=ref(''),tab=ref(0)
 const rooms=computed(()=>semesterClasses.value.filter(c=>c.status==='OPEN'))
 const roomName=(id:number)=>teaching.classes.find(c=>c.id===id)?.className||'教学班 '+id
 
+const pending=ref<{batchId:string;title:string;classId:number;size:number}[]>([])
+const pendingError=ref(false)
+async function inbox(){
+  try{pending.value=await get<typeof pending.value>(assistant+'/previews');pendingError.value=false}
+  catch{pendingError.value=true}
+}
+async function openPending(key:string){
+  if(busy.value)return
+  busy.value=true
+  try{show(await get<Plan[]>(assistant+'/previews/'+key),[],key)}
+  catch{message.value='预览不可用，请核对登录账号、授权和图谱版本。'}
+  finally{busy.value=false}
+}
 const saved=ref<Record<string,number>>({})
 const picked=(p:Proposal)=>p.questions?.filter(q=>q.selected)||[]
 function estimated(p:Proposal){
@@ -100,6 +113,7 @@ async function approve(){
     receipt.value=r.draftIds
     ElMessage.success('已送审，尚未发布给学生')
     await refresh()
+    if(!props.room)await inbox()
   }finally{busy.value=false}
 }
 async function toBank(row:Plan,index:number){
@@ -118,6 +132,7 @@ watch([title,count,total,minutes,topic,targets],()=>{if(!batch.value&&plan.value
 onMounted(async()=>{
   if(props.room)return
   void refresh()
+  void inbox()
   if(batch.value){
     try{show(await get<Plan[]>(assistant+'/previews/'+batch.value),[],batch.value)}
     catch{message.value='预览不可用，请核对登录账号、授权和图谱版本。'}
@@ -126,11 +141,19 @@ onMounted(async()=>{
 </script>
 <template>
   <section class="desk">
-    <section class="sheet">
-      <header><h2><el-icon><Tickets/></el-icon>{{room?'分班组卷':batch?'外部助手送来的备课方案':'备课审阅'}}</h2><el-button v-if="batch" @click="show([]);$router.replace({path:$route.path,query:{tab:'review'}})">返回审阅列表</el-button><el-button v-if="!room" link type="primary" @click="$router.push('/teacher/api-keys')">管理 API 密钥</el-button></header>
+    <section class="workspace-card sheet">
+      <header><h2><el-icon><Tickets/></el-icon>{{room?'分班组卷':batch?'外部助手送来的备课方案':'备课审阅'}}</h2><el-button v-if="batch" @click="show([]);$router.replace({path:$route.path,query:{tab:'review'}})">返回审阅列表</el-button><el-button data-intent="view" v-if="!room" link type="primary" @click="$router.push('/teacher/api-keys')">管理 API 密钥</el-button></header>
       <ContextNote v-if="!room && !batch">从外部助手提供的预览链接核对方案，确认送审后可在下方查看记录。
         <template #action><el-button @click="$router.push('/teacher/exams?tab=classes')">分班组卷</el-button></template>
       </ContextNote>
+      <template v-if="!room && !batch">
+        <div class="generate"><b>待审核的外部预览</b><el-button data-intent="view" link type="primary" :disabled="busy" @click="inbox">刷新预览</el-button></div>
+        <p v-if="pendingError" role="alert">暂时无法读取预览，请刷新。</p>
+        <small v-else-if="!pending.length">暂无待审核预览</small>
+        <button v-for="item in pending" :key="item.batchId" class="history" :disabled="busy" @click="openPending(item.batchId)">
+          <el-icon><Document/></el-icon><strong>{{item.title}}</strong><small>{{roomName(item.classId)}} · {{item.size}} 份</small><el-icon><ArrowRight/></el-icon>
+        </button>
+      </template>
       <p v-if="room">排除本班历史试卷中的题号及相同题干。优先选择本班作业和复测中需要核对的知识点。</p>
       <el-form v-if="room"  label-position="top" :disabled="busy" class="fields">
         <el-form-item label="测验名称"><el-input v-model="title" placeholder="例如，随堂小测" maxlength="105"/></el-form-item>
@@ -146,7 +169,7 @@ onMounted(async()=>{
       </el-form>
       <el-alert v-if="message" type="warning" :title="message"/>
     </section>
-    <section v-if="plan.length" ref="preview" class="sheet preview" tabindex="-1" aria-label="方案预览">
+    <section v-if="plan.length" ref="preview" class="workspace-card sheet preview" tabindex="-1" aria-label="方案预览">
       <header><h2><el-icon><Tickets/></el-icon>{{batch?'外部助手预览':'整卷核对'}} · {{plan.length}} 份<span v-if="plan.length>1"> · 重复 {{duplicates}} 题次</span></h2>
         <SegmentedControl v-model="answers" variant="inline" label="审阅模式" v-if="plan.some(p=>p.proposal.kind==='PAPER')" :options="[{id:false,label:'看题面'},{id:true,label:'核对答案'}]" />
       </header>
@@ -170,6 +193,7 @@ onMounted(async()=>{
             <template v-if="r.proposal.aiPolicy"><dt>工具使用</dt><dd>{{r.proposal.aiPolicy}}</dd></template>
           </dl>
           <el-button v-if="receipt.length&&r.proposal.kind==='TASK'&&r.proposal.taskType==='HOMEWORK'" @click="editPractice($router,{classId:r.proposal.classId,ids:r.proposal.knowledgeNodeIds||[],title:r.proposal.title,description:[r.proposal.description,r.proposal.probe,r.proposal.aiPolicy].filter(Boolean).join('\n')})">带到任务编辑页</el-button>
+          <el-button v-if="saved[r.requestId]" type="primary" @click="$router.push({path:'/teacher/exams/compose',query:{paperId:saved[r.requestId]}})">复核试卷草稿</el-button>
           <el-button v-if="receipt.length&&r.proposal.kind==='PAPER'" :disabled="!!saved[r.requestId]||busy" @click="toBank(r,i)">{{saved[r.requestId]?'已存为试卷 #'+saved[r.requestId]:'存为试卷草稿'}}</el-button>
         </article>
       </div>
@@ -182,18 +206,18 @@ onMounted(async()=>{
         </template>
       </ContextNote>
     </section>
-    <section v-if="!room" class="sheet recent">
+    <section v-if="!room" class="workspace-card sheet recent">
       <header><h2><el-icon><Clock/></el-icon>最近送审</h2><small v-if="historyState==='ready'">{{history.length}} 条记录</small></header>
       <el-skeleton v-if="historyState==='loading'" :rows="1" />
       <div v-else-if="historyState==='failed'" role="alert">送审记录加载失败。<el-button link type="primary" @click="refresh">重试</el-button></div>
       <div v-else-if="!history.length"  class="blank"><el-icon><Document/></el-icon>确认送审后，可在这里查看各班的备课方案</div>
-      <button v-for="row in history" :key="row.id" class="history" @click="show([row],[row.id!])"><el-icon><Document/></el-icon>{{row.proposal.title}}<small>{{roomName(row.proposal.classId)}} · #{{row.id}}</small><el-icon><ArrowRight/></el-icon></button>
+      <button v-for="row in history" :key="row.id" class="history" @click="show([row],[row.id!])"><el-icon><Document/></el-icon><strong>{{row.proposal.title}}</strong><small>{{roomName(row.proposal.classId)}} · #{{row.id}}</small><el-icon><ArrowRight/></el-icon></button>
     </section>
   </section>
 </template>
 <style scoped>
 .desk { display:grid; gap:14px; container-type:inline-size; color:#20363e; font-size:14px }
-.sheet { padding:18px 22px; background:white; border:1px solid #e2e9ed; border-radius:14px; min-width:0 }
+.sheet { padding:18px 22px; min-width:0 }
 header,.generate,.history,h2 { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
 header,.generate { justify-content:space-between }
 header { margin-bottom:16px }
@@ -216,7 +240,14 @@ dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:13px;
 dt { color:#637083 }
 dd { margin:0; white-space:pre-wrap }
 .history { background:none; border:none; cursor:pointer; padding:14px 0; border-top:1px solid #edf0f5; width:100%; color:#17675e; font:inherit; text-align:left; overflow-wrap:anywhere }
-.history small { margin-left:auto }
+.history strong { flex:1; min-width:0; font-size:14px; color:#20363e; line-height:1.6 }
+.history .el-icon { color:var(--ws-blue) }
+.history small { margin-left:auto; font-variant-numeric:tabular-nums }
+@media(max-width:850px) {
+  .history { display:grid; grid-template-columns:auto 1fr auto; gap:5px 10px }
+  .history small { grid-column:2; margin-left:0 }
+  .history .el-icon:last-child { grid-area:1/3/3/4 }
+}
 .history:hover { background:#f5faf9 }
 .blank { display:flex; align-items:center; justify-content:center; gap:8px; padding:18px; background:#f7f9fa; border-radius:9px }
 .switcher { display:none; margin:12px 0 }

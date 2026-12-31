@@ -55,6 +55,9 @@ const sources=computed(()=>tasks.value.filter(t=>{
   catch{return false}
 }))
 const stages={first:'首次作答',support:'提示后作答',retest:'独立复测'} as const
+function pathRows(learners:Learner[]){
+  return paths(learners).map(([path,people])=>({path,people,results:path.split(' → ')}))
+}
 const variants:Record<Type,string[][]>={
   PAIR:[['1123, -2123, -1123, -1123','2144, -1144, -2144, -2144, -2144']],
   LIST:[['8, 6, 0','2, 9, 7, 0']],
@@ -162,7 +165,7 @@ async function close(r:Report){
 }
 </script>
 <template>
-  <section class="checks">
+  <section class="checks workspace-card">
     <header>
       <div><h2>课堂反馈</h2><p>先独立作答，答错、没把握或请求示例时可获提示，再换数据复测。结果不计入成绩。</p></div>
       <div class="tools"><el-button :icon="Refresh" :disabled="busy" @click="load">刷新</el-button>
@@ -171,7 +174,7 @@ async function close(r:Report){
     <el-alert v-if="failed" title="未能获取最新反馈，请刷新" type="warning" :closable="false"/>
     <el-empty v-if="!reports.length && !busy && !failed" :image-size="84" :description="lessons.length?'暂无练习。发起前可先用反例检查题目。':'请先在教学日程安排带有知识点的课次'"/>
     <ContextNote v-if="selectedReport && ready">
-      {{visibleReports.length?'当前仅显示所选练习':'未找到所选练习'}} <el-button link type="primary" @click="selectedReport=undefined">查看全部练习</el-button>
+      {{visibleReports.length?'当前仅显示所选练习':'未找到所选练习'}} <el-button data-intent="view" link type="primary" @click="selectedReport=undefined">查看全部练习</el-button>
     </ContextNote>
     <div class="tools" v-if="reports.length&&!selectedReport">
       <el-select clearable v-model="filterNode" aria-label="按知识点筛选练习" placeholder="全部知识点" style="width:min(220px,100%)">
@@ -204,19 +207,10 @@ async function close(r:Report){
         </section>
       </div>
       <small v-if="r.learners.some(l=>[l.first,l.support,l.retest].some(m=>m&&!m.steps&&!m.outputRows))">含旧版仅数值记录，答对人数包含这些作答，不能据此验证过程。</small>
-      <p>在班 {{r.enrolled}} 人　·　未回应 {{r.unanswered}} 人　·　想再看例子 {{r.examples}} 人</p>
-      <InfoPanel v-for="group in confidenceGroups(r.learners)" :key="group.label">
-        <template #title>{{group.label}} · {{group.people.length}} 人</template>
-        {{group.people.map(l=>l.name+' #'+l.studentId).join('、')}}
-      </InfoPanel>
-      <p v-for="line in contrast(r.learners,r.preview.draft.type)" :key="line"><b>{{line}}</b></p>
-      <div v-if="r.first.submitted" class="review-ref">
-        <p><b>讲评参考</b>　{{focus(r)}}</p>
-        <template v-for="diag in [stepDiagnostics(r)]" :key="r.preview.stamp+'-diag'">
-          <ul v-if="diag.lines.length" class="diag-list" :aria-label="diag.stage+'首偏步诊断'">
-            <li v-for="line in diag.lines" :key="line">{{diag.stage}}首偏步 · {{line}}</li>
-          </ul>
-        </template>
+      <div class="attendance">
+        <span>在班 <b>{{r.enrolled}}</b> 人</span>
+        <span>未回应 <b>{{r.unanswered}}</b> 人</span>
+        <span>想再看例子 <b>{{r.examples}}</b> 人</span>
       </div>
       <template v-for="c in [comparisons.get(r.preview.stamp)]" :key="r.preview.stamp">
         <InfoPanel v-if="c" :default-open="!!selectedReport || !!r.sourceCheck">
@@ -227,23 +221,55 @@ async function close(r:Report){
           <p v-if="c.slipped">由对转错 · {{c.slipped}}</p>
           <p v-for="line in repeatedTrace(sourceOf(r) ?? undefined,r)" :key="line">{{line}}</p>
           <p v-if="c.late">有 {{c.late}} 人在本次开放后才完成旧复测，该次记录未纳入对照。</p>
-          <p v-if="sourceOf(r)">关联补讲前练习：{{sourceOf(r)!.preview.title}}（上次复测 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人答对） <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
+          <p v-if="sourceOf(r)">关联补讲前练习：{{sourceOf(r)!.preview.title}}（上次复测 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人答对） <el-button data-intent="view" link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
           <small>仅比较本次开放前完成上次复测、且本次已首答的学生。题目难度可能不同，不能据此认定补讲效果。</small>
         </InfoPanel>
         <InfoPanel v-else-if="sourceOf(r)" :default-open="!!selectedReport || !!r.sourceCheck">
           <template #title>补讲前练习关联 · {{sourceOf(r)!.preview.title}}</template>
-          <p>补讲前复测答对 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人。待学生完成本次首答后自动生成同人换题对照。 <el-button link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
+          <p>补讲前复测答对 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人。待学生完成本次首答后自动生成同人换题对照。 <el-button data-intent="view" link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
         </InfoPanel>
       </template>
-      <small>首答 → 提示后 → 独立复测 · 仅反映本次表现</small>
-      <InfoPanel v-for="[path,people] in paths(r.learners)" :key="path">
-        <template #title>{{path}}　{{people.length}} 人</template>
-        <section v-for="l in people" :key="l.studentId" class="learner">
-          <b>{{l.name}} #{{l.studentId}}</b>
-          <div v-for="(label,k) in stages" :key="k">{{label}}　{{describe(l[k])}}</div>
+      <div class="analysis" :class="{'paths-only':!r.first.submitted && !r.feedback}">
+        <section class="paths">
+          <div class="row"><h4>作答路径</h4><small>仅反映本次表现</small></div>
+          <div class="path-grid path-head" aria-hidden="true">
+            <span>首答</span><span>提示后</span><span>复测</span><span>人数</span>
+          </div>
+          <InfoPanel v-for="{path,people,results} in pathRows(r.learners)" :key="path" class="path-item">
+            <template #title>
+              <span class="path-grid">
+                <span v-for="(label,i) in ['首答','提示后','复测']" :key="label">
+                  <span class="sr-stage">{{label}}</span>
+                  <span class="result" :data-result="results[i]">{{results[i] ?? '—'}}</span>
+                </span>
+                <strong>{{people.length}}<span class="sr-stage">人</span></strong>
+              </span>
+            </template>
+            <section v-for="l in people" :key="l.studentId" class="learner">
+              <b>{{l.name}} #{{l.studentId}}</b>
+              <div v-for="(label,k) in stages" :key="k"><span>{{label}}</span>{{describe(l[k])}}</div>
+            </section>
+          </InfoPanel>
+          <p v-if="!r.learners.length">暂无学生记录</p>
         </section>
-      </InfoPanel>
-      <p v-if="r.feedback" class="reply"><b>课堂讲评</b>　{{r.feedback}}</p>
+        <section v-if="r.first.submitted || r.feedback" class="insights">
+          <div v-if="r.first.submitted" class="review-ref">
+            <h4>讲评参考</h4>
+            <p v-for="line in contrast(r.learners,r.preview.draft.type)" :key="line"><b>{{line}}</b></p>
+            <p>{{focus(r)}}</p>
+            <template v-for="diag in [stepDiagnostics(r)]" :key="r.preview.stamp+'-diag'">
+              <ul v-if="diag.lines.length" class="diag-list" :aria-label="diag.stage+'首偏步诊断'">
+                <li v-for="line in diag.lines" :key="line">{{diag.stage}}首偏步 · {{line}}</li>
+              </ul>
+            </template>
+          </div>
+          <InfoPanel v-for="group in confidenceGroups(r.learners)" :key="group.label" class="confidence">
+            <template #title>{{group.label}} <b>{{group.people.length}} 人</b></template>
+            {{group.people.map(l=>l.name+' #'+l.studentId).join('、')}}
+          </InfoPanel>
+          <div v-if="r.feedback" class="reply"><h4>课堂讲评</h4><p>{{r.feedback}}</p></div>
+        </section>
+      </div>
       <p v-if="r.retest.submitted<5" class="note">独立复测样本不足 5 人，仅展示实际作答人数。</p>
       <InfoPanel><template #title>题目与反例</template>
         <p v-for="(q,i) in [r.preview.first,r.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}<span v-if="r.preview.draft.type==='JOIN'">忽略重复匹配得 {{(i?r.preview.draft.retest:r.preview.draft.first).length}} 行。</span></p>
@@ -309,18 +335,51 @@ async function close(r:Report){
   </section>
 </template>
 <style scoped>
-.learner{padding:8px 0;border-bottom:1px solid #dfe9e8}
+article{container-type:inline-size;font-variant-numeric:tabular-nums}
+.attendance{display:flex;flex-wrap:wrap;gap:4px 20px;color:#516970;font-size:13px}
+.attendance b,.path-grid strong{color:#20363e;font-size:15px}
+.analysis{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:24px;margin:18px 0;align-items:start}
+.analysis.paths-only{grid-template-columns:1fr}
+.analysis h4{font-size:15px;color:#20363e;margin:0;line-height:24px}
+.paths{--action:64px;min-width:0}
+.path-grid{display:grid;grid-template-columns:1fr 1.35fr 1fr .85fr;text-align:center;align-items:center}
+.path-head{margin-top:10px;padding:7px var(--action) 7px 0;background:#f3f7f7;color:#40565f;font-size:13px;font-weight:600;border-radius:6px}
+.path-item{margin:0;border-bottom:1px solid #edf0f5}
+.path-item :deep(.info-toggle){gap:0;padding:0;min-height:40px;border-radius:5px}
+.path-item :deep(.info-toggle > span:first-child){flex:1}
+.path-item :deep(.action){width:var(--action);padding:0;background:none;text-align:center}
+.path-item :deep(.info-toggle:is(:hover,[aria-expanded=true])){background:#f3faf8}
+.path-item :deep(.info-content){max-height:clamp(160px,35vh,380px);overflow:auto;padding:0 12px;background:#f8fafb}
+.sr-stage{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.result{color:#586b73}
+.result:is([data-result="对"],[data-result="错"]){display:inline-block;min-width:36px;line-height:23px;font-weight:600;border-radius:6px;color:#116855;background:#e6f7f1}
+.result[data-result="错"]{background:#fff0ed;color:#a93e31}
+.learner{padding:10px 0;color:#34474f}
+.learner+.learner{border-top:1px solid #dfe9e8}
+.learner div{display:grid;grid-template-columns:76px 1fr;margin-top:4px}
+.learner span{color:#586b73}
+.insights{min-width:0;overflow-wrap:anywhere}
+.confidence{border-top:1px solid #e1ebe9;padding-top:6px}
+.confidence b{margin-left:6px;color:#20363e}
+@container(max-width:700px){.analysis{grid-template-columns:1fr;gap:16px}}
+@container(max-width:400px){
+  .paths{--action:40px}
+  .attendance{gap:4px 10px}
+  .path-item :deep(.info-toggle){min-height:44px}
+}
 .guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
 .guidance dt { color:#637388 }
 .guidance dd { margin:0; overflow-wrap:anywhere }
-.checks{background:white;border:1px solid #dce6e5;border-radius:10px;padding:20px 22px}
+.checks{padding:20px 22px}
 header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tools .el-button{margin:0}
 h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:16px;line-height:1.6;margin:4px 0 8px;color:#193c40}
 small,p,.metric{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
-.reply{background:#eff8f5;padding:12px 14px;border-radius:7px;color:#184c46;white-space:pre-line;overflow-wrap:anywhere}.note{font-size:13px;color:#81592a}
-.review-ref{background:#f4f9f8;border:1px solid #d9eae6;border-radius:8px;padding:10px 14px;margin:8px 0}
-.review-ref b{color:#096d62}
+.reply{white-space:pre-line;overflow-wrap:anywhere;margin-top:12px}
+.note{font-size:13px;color:#81592a}
+.review-ref{margin-bottom:12px}
+.review-ref p,.reply p{margin:8px 0;line-height:1.8}
+.analysis .reply h4{color:#096d62}
 .diag-list{margin:6px 0 0;padding-left:18px;color:#2c4d52;font-size:13px;line-height:1.65}
 article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
 .stages,.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
@@ -329,7 +388,13 @@ article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
 .examples b{color:#007569;cursor:pointer}.examples span{color:#985620}
 .builder .editor-grid{margin-bottom:var(--editor-gap)}
 .examples{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:900px){.stages{grid-template-columns:1fr}.guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
+@container(max-width:600px){
+  .stages{grid-template-columns:1fr;gap:8px}
+  .stages section{padding:10px 12px}
+  .metric{margin:4px 0}
+  .metric strong{font-size:18px}
+}
+@media(max-width:900px){.guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
 .guidance dt { color:#637388 }
 .guidance dd { margin:0; overflow-wrap:anywhere }
 .checks{padding:14px}}

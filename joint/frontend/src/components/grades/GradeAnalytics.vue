@@ -37,20 +37,32 @@ const series=computed(()=>{
       </section>
     </div>
     <h3>任务表现</h3>
-    <el-table :data="book.trend" max-height="310" empty-text="暂无可比较的任务成绩">
-      <el-table-column label="考核时间" width="157"><template #default="{row}">{{dateTime(row.date)}}</template></el-table-column>
-      <el-table-column label="任务名称" min-width="204"><template #default="{row}">
-        <el-button link type="primary" @click="emit('task',row.taskId)">{{row.taskTitle}}</el-button>
-      </template></el-table-column>
-      <el-table-column label="发布状态" width="115"><template #default="{row}">{{book.tasks.find(t=>t.taskId===row.taskId)?.published?'已发布':'未发布'}}</template></el-table-column>
-      <el-table-column label="平均分" width="105" align="right"><template #default="{row}">{{fmt(row.average)}}</template></el-table-column>
-      <el-table-column label="及格率" width="105" align="right"><template #default="{row}">{{pct(row.passRate)}}</template></el-table-column>
-      <el-table-column label="优秀率" width="105" align="right"><template #default="{row}">{{pct(row.excellentRate)}}</template></el-table-column>
-    </el-table>
+    <div v-if="book.trend.length" class="performance" tabindex="0" aria-label="任务表现">
+      <button v-for="row in book.trend" :key="row.taskId" type="button" @click="emit('task',row.taskId)">
+        <span><strong>{{row.taskTitle}}</strong>
+          <small>{{dateTime(row.date)}} · {{book.tasks.find(t=>t.taskId===row.taskId)?.published?'已发布':'未发布'}}</small>
+        </span>
+        <span>平均分<b>{{fmt(row.average)}}</b></span>
+        <span>及格率<b>{{pct(row.passRate)}}</b></span>
+        <span>优秀率<b>{{pct(row.excellentRate)}}</b></span>
+      </button>
+    </div>
+    <el-empty v-else description="暂无可比较的任务成绩" :image-size="56"/>
     <GradeComparison :book="book"/>
   </div>
 </template>
 <style scoped>
+.performance { max-height:315px; overflow:auto; margin-bottom:24px; container-type:inline-size }
+.performance button { width:100%; background:white; border:0; border-bottom:1px solid #edf0f5; text-align:left; font:inherit; color:#58687d; font-size:13px; display:grid; grid-template-columns:minmax(0,1fr) repeat(3,15%); gap:10px; padding:14px 8px }
+.performance button:hover { background:#f6fafa }
+.performance strong { color:var(--ws-blue); font-size:14px; overflow-wrap:anywhere }
+.performance small,.performance b { display:block; margin-top:5px }
+.performance small { font-size:12px }
+.performance b { color:#243b48; font-size:15px }
+@container(max-width:565px) {
+ .performance button { grid-template-columns:repeat(3,1fr) }
+ .performance span:first-child { grid-column:1/-1 }
+}
 .analysis-head{display:flex;gap:28px;align-items:center;padding:3px 0 16px;color:#486069;font-size:14px;flex-wrap:wrap;row-gap:8px}
 .analysis-head b{margin-left:12px;font-size:16px;color:#183a38}
 .charts{display:grid;grid-template-columns:minmax(330px,.85fr) minmax(410px,1.25fr);gap:28px;border-block:1px solid #e1ebe9;padding:19px 0 9px;margin-bottom:19px}
@@ -63,7 +75,7 @@ const series=computed(()=>{
 .bars button:not(:disabled):hover{background:#f1f8f6;color:#006354}
 .bars button:disabled{cursor:default}
 .bars button span:first-child{text-align:left}
-.track,.track i{display:block;border-radius:2px;background:#eaf0ef;height:15px}
+.track,.track i{display:block;border-radius:6px;background:#edf2f6;height:10px}
 .track i{background:#298877}
 .track i.low{background:#cb7454}
 @media(max-width:1100px){.charts{grid-template-columns:1fr}.charts section+section{border-left:0;padding-left:0}}

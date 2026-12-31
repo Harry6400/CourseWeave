@@ -8,11 +8,13 @@ const emit = defineEmits<{ refresh: [] }>()
 <template>
   <header class="qa-dashboard modern-card">
     <h1 class="page-title">互动答疑</h1>
+    <slot>
     <div class="summary-counts">
       <span>待回复 <strong>{{ stats.open }}</strong></span>
       <span>已回复 <strong>{{ stats.answered }}</strong></span>
       <span>预约会议 <strong>{{ stats.scheduled }}</strong></span>
     </div>
+    </slot>
     <button class="action-btn ghost" type="button" @click="emit('refresh')">
       <el-icon><Refresh /></el-icon> 刷新
     </button>

@@ -41,12 +41,12 @@ defineProps<{ stats: readonly OverviewStat[]; analytics?: boolean; compact?: boo
   display: grid; place-items: center; width: 38px; height: 38px;
   border-radius: 12px; font-size: 20px;
 }
-.folder { background: #edf2ff; color: var(--el-color-primary) }
+.folder { background: #eeeaff; color: var(--ws-purple) }
 .blue { background: #e5f3ff; color: #166ee9 }
 .primary { background: var(--el-color-primary-light-9); color: var(--el-color-primary) }
-.warning { background: #fff3dc; color: #d36d08 }
+.warning { background: #fff3dc; color: var(--ws-amber) }
 .success { background: #dcfaef; color: #078661 }
-.danger { background: #ffe7e8; color: #f53f3f }
+.danger { background: #ffe7e8; color: var(--ws-red) }
 .stat-info { font-variant-numeric:tabular-nums; display: flex; flex-direction: column; gap: 3px }
 .pair span {display:flex;gap:10px;justify-content:space-between;font-size:12px;color:#637083}
 .pair b {color:#1d333c;font-size:13px}

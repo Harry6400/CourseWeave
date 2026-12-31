@@ -175,7 +175,7 @@ async function submit() {
     <template v-else>
       <div class="sc-head library-tools">
         <span>上传 UTF-8 CSV。班级列可留空或填本班名称。</span>
-        <el-button type="primary" link :icon="Download" @click="template">下载模板</el-button>
+        <el-button data-intent="export" type="primary" link :icon="Download" @click="template">下载模板</el-button>
       </div>
       <el-upload v-model:file-list="files" :auto-upload="false" :limit="1" accept=".csv" drag :disabled="saving">
         拖拽或选择学生 CSV 文件

@@ -101,7 +101,7 @@ const tableWidth = useTableWidth(useListTable(slice))
 </script>
 
 <template>
-  <section v-loading="loading" class="sc-panel list-stack">
+  <section v-loading="loading" class="sc-panel list-stack paper-library">
     <div class="paper-filter">
       <label>试卷名称<el-input v-model="kw" clearable placeholder="搜索试卷名称" /></label>
       <label>知识点<KnowledgeTagInput v-model="nodes" compact /></label>
@@ -117,7 +117,7 @@ const tableWidth = useTableWidth(useListTable(slice))
       <h2>试卷列表 <small>共 {{ filtered.length }} 份</small></h2>
       <div class="sc-tools">
         <el-button v-if="selected.length" :disabled="selected.some(p => !!p.publicationCount)" @click="remove(selected)">批量删除</el-button>
-        <el-button :disabled="!filtered.length" @click="exportPapers">导出{{ selected.length ? '选中' : '试卷' }}</el-button>
+        <el-button data-intent="export" :disabled="!filtered.length" @click="exportPapers">导出{{ selected.length ? '选中' : '试卷' }}</el-button>
       </div>
     </header>
     <el-alert v-if="error" type="error" :closable="false" title="试卷列表加载失败"><el-button link @click="load">重试</el-button></el-alert>
@@ -150,33 +150,21 @@ const tableWidth = useTableWidth(useListTable(slice))
         <template #default="{row}"><span :class="{status:eligible(row)}" :title="row.status === 'READY' && !eligible(row) ? '缺少快照或题目不可用，请复制复核' : ''">{{ states[state(row)] || '旧版试卷' }}</span></template>
       </el-table-column>
       <el-table-column label="发布情况" width="106">
-        <template #default="{row}"><el-button link type="primary" @click="publication(row,true)">发布记录</el-button>
+        <template #default="{row}"><el-button data-intent="view" link type="primary" @click="publication(row,true)">发布记录</el-button>
           <span class="sc-secondary">{{ row.publicationCount ? row.publicationCount+' 次发布' : '尚未发布' }}</span></template>
       </el-table-column>
       <el-table-column v-if="tableWidth >= 1030" label="最近修改" width="116">
         <template #default="{row}"><span :title="'创建于 ' + formatClock(row.createdAt)">{{ formatClock(row.updatedAt) }}</span></template>
       </el-table-column>
       </template>
-      <el-table-column label="操作" fixed="right" :width="tableWidth < 800 ? 88 : 232" align="center">
+      <el-table-column label="操作" fixed="right" :width="tableWidth < 800 ? 100 : 232" align="center">
         <template #default="{row}">
-          <div v-if="tableWidth < 800" class="compact-actions">
-            <el-button link type="primary" @click="preview = row">预览</el-button>
-            <el-dropdown trigger="click">
-              <el-button link aria-label="更多试卷操作">更多</el-button>
-              <template #dropdown><el-dropdown-menu>
-                <el-dropdown-item v-if="row.status === 'DRAFT'" @click="edit(row)">编辑草稿</el-dropdown-item>
-                <el-dropdown-item v-else :disabled="!eligible(row)" @click="publication(row)">发布考试</el-dropdown-item>
-                <el-dropdown-item v-if="tableWidth < 640" @click="publication(row,true)">发布记录</el-dropdown-item>
-                <el-dropdown-item @click="copy(row)">复制</el-dropdown-item>
-                <el-dropdown-item divided :disabled="!!row.publicationCount" @click="remove([row])">删除</el-dropdown-item>
-              </el-dropdown-menu></template>
-            </el-dropdown>
-          </div>
-          <div v-else class="table-actions">
-            <el-button link type="primary" @click="preview = row">预览</el-button>
-            <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="edit(row)">编辑草稿</el-button>
+          <div :class="tableWidth < 800 ? 'compact-actions' : 'table-actions'">
+            <el-button data-intent="view" link type="primary" @click="preview = row">预览</el-button>
+            <el-button v-if="tableWidth < 640" data-intent="view" link @click="publication(row,true)">发布记录</el-button>
+            <el-button data-intent="edit" v-if="row.status === 'DRAFT'" link type="primary" @click="edit(row)">编辑草稿</el-button>
             <el-button v-else link type="primary" :disabled="!eligible(row)" @click="publication(row)">发布考试</el-button>
-            <el-button link type="primary" @click="copy(row)">复制</el-button>
+            <el-button data-intent="copy" link type="primary" @click="copy(row)">复制</el-button>
             <el-button link type="danger" :disabled="!!row.publicationCount" @click="remove([row])">删除</el-button>
           </div>
         </template>
@@ -191,13 +179,15 @@ const tableWidth = useTableWidth(useListTable(slice))
 </template>
 
 <style scoped>
-.compact-actions{display:grid;justify-items:center;gap:10px}
+.compact-actions{display:grid;justify-items:center;gap:2px}
+.compact-actions .el-button{margin:0;min-height:26px;font-size:13px}
+.paper-library { container-type:inline-size }
 .paper-filter { display:grid; grid-template-columns:1.4fr 1.2fr 1fr 1fr auto; align-items:end; gap:14px; margin-bottom:22px; }
 .paper-filter label { display:grid; gap:7px; font-size:13px; color:#526870; min-width:0; }
 .title { padding:0; border:none; text-align:left; cursor:pointer; font:inherit; font-weight:600; color:#1c3438; background:none; }
 .title:hover,.status { color:#06766b; }
 small { color:#60737d; font-size:13px; margin-left:8px; font-weight:400; }
-.chapters { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.chapters { white-space:normal; overflow-wrap:anywhere; line-height:1.55 }
 @container (max-width:700px) {
   .paper-filter{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
   .paper-filter .el-button{justify-self:start}

@@ -125,10 +125,10 @@ async function download(scope: string) {
         :options="[{id:'questions', label:'题库管理'}, {id:'papers', label:'试卷管理'}, {id:'classes', label:'分班组卷'}]"
         @update:model-value="navigate" />
       <div class="sc-tools">
-        <el-button @click="router.push('/teacher/exams/compose')">手动组卷</el-button>
-        <el-button @click="router.push('/teacher/exams/compose/auto')">自动组卷</el-button>
-        <el-button v-if="sceneStatus && !sceneStatus.PAPER" disabled>AI 组卷暂不可用</el-button>
-        <el-button v-else @click="showAi = true">AI 组卷</el-button>
+        <el-button data-intent="view" @click="router.push('/teacher/exams/compose')">手动组卷</el-button>
+        <el-button data-intent="copy" @click="router.push('/teacher/exams/compose/auto')">自动组卷</el-button>
+        <el-button data-intent="ai" v-if="sceneStatus && !sceneStatus.PAPER" disabled>AI 组卷暂不可用</el-button>
+        <el-button data-intent="ai" v-else @click="showAi = true">AI 组卷</el-button>
       </div>
     </WorkspaceHeading>
     <el-alert v-if="failure" title="加载失败，请重新获取题库及知识点。" type="error" :closable="false">
@@ -143,9 +143,9 @@ async function download(scope: string) {
       <div class="sc-head">
         <div class="sc-tools">
           <el-button type="primary" :icon="Plus" @click="editor = {}">新增题目</el-button>
-          <el-button @click="showImport = true">导入题目</el-button>
+          <el-button data-intent="view" @click="showImport = true">导入题目</el-button>
           <el-dropdown trigger="click" @command="download">
-            <el-button>导出<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+            <el-button data-intent="export">导出<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
             <template #dropdown><el-dropdown-menu>
               <el-dropdown-item command="selection" :disabled="!selection.length">已选题目（{{ selection.length }}）</el-dropdown-item>
               <el-dropdown-item command="filter" :disabled="!filtered.length">筛选结果（{{ filtered.length }}）</el-dropdown-item>
@@ -211,5 +211,10 @@ async function download(scope: string) {
   .sc-page.list-page { gap:6px }
   .sc-page.list-page > .sc-panel.list-stack { padding-block:6px }
   .list-page .list-stack > .sc-head { margin-bottom:4px }
+}
+@media(max-width:380px) {
+  .bank-heading :deep(.segment-btn) { padding-inline:3px; white-space:nowrap; font-size:12px }
+  .bank-heading .el-button,.sc-panel > .sc-head .el-button { padding-inline:5px; font-size:12px }
+  .bank-heading .sc-tools { gap:4px }
 }
 </style>

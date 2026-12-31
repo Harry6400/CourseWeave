@@ -32,11 +32,11 @@
 | 任务详情、作业与试卷批改 | [学生任务详情](frontend/src/views/student/StudentTaskDetailView.vue) · `/student/tasks/:id` | 两端共用 [TaskDetailHeader](frontend/src/components/shared/TaskDetailHeader.vue)、[详情卡片](frontend/src/components/shared/task-detail.css)和[提交正文与批语](frontend/src/components/shared/submission.css)。批改页的切换学生、评分和评阅历史保留在教师端。任务详情弹窗、批量统计与列表概览共用 [StatsGrid](frontend/src/components/shared/StatsGrid.vue) |
 | 章节目录 | [我的课程](frontend/src/views/student/StudentCourseDetailView.vue) | [DirectoryHeading](frontend/src/components/shared/DirectoryHeading.vue) 统一标题和数量样式。学生端按章计数，教师端按节点计数 |
 | 教学资源、文件列表 | [资源学习](frontend/src/views/student/StudentResourcesView.vue) · `/student/resources` | 共用 ListOverview、[ListToolbar](frontend/src/components/shared/ListToolbar.vue)、SegmentedControl 和 [ListEmpty](frontend/src/components/shared/ListEmpty.vue)。教师的目录与知识点筛选、批量操作留在列表内 |
-| 工作台表格、成绩、学情 | [成绩反馈](frontend/src/views/student/StudentGradesView.vue) · `/student/grades` 和 [学习报告](frontend/src/views/student/StudentReportsView.vue) · `/student/reports` | 表头与行看成绩页 `.el-table`，指标看报告 `.overview`。教师表格继续保留批量操作、分页和必要的固定列 |
+| 成绩表格、学情 | [成绩反馈](frontend/src/views/student/StudentGradesView.vue) · `/student/grades` 和 [学习报告](frontend/src/views/student/StudentReportsView.vue) · `/student/reports` | 表头与行看成绩页 `.el-table`，指标看报告 `.overview`。教师表格继续保留批量操作、分页和必要的固定列 |
 | 问答、表单、资料 | [互动答疑](frontend/src/views/student/StudentQaView.vue) · `/student/qa` 和 [个人设置](frontend/src/views/student/StudentSettingsView.vue) · `/student/settings` | 共用 [QaHeading](frontend/src/components/shared/QaHeading.vue) 和 [AccountSettings](frontend/src/components/shared/AccountSettings.vue)。教师按本班处理问题、安排答疑，学生保留提问入口。教师工号、职称、只读邮箱及邀请码按身份处理，各端自行调用资料和头像接口 |
 | 会话与 AI | [学生私信](frontend/src/views/student/StudentMessagesView.vue) · `/student/messages` 和 [AI 助理](frontend/src/views/student/StudentAiAssistantView.vue) · `/student/ai-assistant` | `.messages-sidebar`、`.prompt-panel`、`.quick-card`、`.chat-workspace`。仅用于会话场景 |
 
-**优先级。** 先遵循 [联合版约定](AGENTS.md) 和已确认的角色差异。视觉以同视口、同状态的学生参照组件计算样式为准。再查页面 scoped 样式、父布局深层覆盖、全局变量和组件库默认值。例子是课程页自身写了 20 圆角和阴影，布局末尾覆盖后实际为 **10、无阴影**。任务概览没有 `.modern-card`，所以仍为 **20、有阴影**。早期 [原型说明](docs/前端页面UI设计说明.md) 只供了解产品背景。
+**优先级。** 先遵循 [联合版约定](AGENTS.md) 和已确认的角色差异。视觉以同视口、同状态的学生参照组件计算样式为准。再查页面 scoped 样式、父布局深层覆盖、全局变量和组件库默认值。教师端的页头和一级白卡统一参照任务中心，具体规则见下文。早期 [原型说明](docs/前端页面UI设计说明.md) 只供了解产品背景。
 
 ## 2　外框和导航
 
@@ -119,6 +119,8 @@
 
 ### 教师工作区的切换、筛选与核对
 
+- 教师端页头和一级白卡统一采用任务中心的 20 px 圆角、1 px #EDF0F5 边线和下方浅阴影 `0 4px 18px rgb(25 40 74 / 4%)`。以上表格中的学生端原有半径只作对照。继续复用 WorkspaceHeading、ListOverview、QaHeading 和已有面板，新的独立白卡使用 `workspace-card`。样式由 [TeacherLayout](frontend/src/views/teacher/TeacherLayout.vue) 统一提供。窄屏可收紧内边距，保留圆角和阴影。
+- 页头分段轨道与选项使用 14 / 10 px 圆角。内部统计块、表格行、输入框、状态标签、弹窗和视频画面沿用各自尺寸，避免重复阴影。窗口较矮时核对页头左右留白和下方第一行操作是否完整可见。
 - 同一页的概览、视图切换和正文各自占据稳定位置。视频学习三个视图共用一份 ListOverview，日期或考试条件跟随正文，查询中保留原有导航。短标签选中时预留字重变化的空间。检查从有记录切换到无记录、打开和收起筛选、点回原视图后的按钮位置。
 - 姓名、考试、学习指标等常用条件直接显示。章节、视频、时间范围等次要条件用明确的筛选按钮展开，收起时显示已选条件数。题库难度、来源等少量互斥选项由 SegmentedControl 直接选择。大范围检索和多选条件保留下拉列表。
 - 题库、编辑预览、整卷、备课审阅、成绩和批改的只读题面复用 [QuestionPreview](frontend/src/components/shared/QuestionPreview.vue)。序号、题干、分值同排，选项按可用宽度排列，字母和内容分列。参考答案和解析用分隔线下的标签与正文，学生预览不传答案、解析或批改标记。编辑时题干和选项同列，章节、知识点、难度和直接输入的分值放右侧，窄屏移至下方。
@@ -160,7 +162,9 @@
 
 - 任务、资源、工作台、班级和学生管理通过 ListOverview 的 `compact` 在宽度大于 760 且高度不超过 600 时收紧概览，优先给记录留空间。成绩和视频学习分析用 `analytics` 容纳五项指标，窄屏分行，避免挤掉单位和分母。保留学生页面的默认尺寸。
 - 任务与资源使用 [RecordToolbar](frontend/src/components/teacher/RecordToolbar.vue)。宽度不超过 760 或高度不超过 600 时，次级条件收到「筛选」内，保留状态数和展开状态。手动组卷在宽度不超过 1140 或高度不超过 600 时切换试卷信息、选题和题篮。自动组卷在宽度不超过 1000 或高度不超过 600 时分栏切换组卷结果与试卷分析，其他窗口两栏并排、各自滚动。题目与试卷预览挂到 body，知识点明细按课程目录分组，离开确认框最大宽 440。
-- 教师端列表操作列复用学生端表格的右侧固定行为，多个操作使用同一行的 .table-actions。手机上优先保留名称、状态和主操作。工作台、任务、题库、试卷、班级和学生名单按表格可用宽度合并次列，低频操作可收入「更多」。核对首行最右按钮在屏内，不能依赖横向拖动才能进入批改。概览中的少量指标跟随标题按内容排布，宽屏限制每项的基础宽度，窄屏两列显示。
+- 教师工作台的任务按标题、截止时间、状态和提交进度排列。班级管理用可勾选的名单，保留本页全选、搜索、分页和批量操作。切换结果集清除选择。补讲依据、成绩构成、片段标注和个人观看记录用列表或表单呈现。备课学情、学生成绩和视频分析复用 [MetricProgress](frontend/src/components/shared/MetricProgress.vue)，缺数据时保留文字标记，避免把缺失当成零分。
+- 题库、成绩明细等需要跨行比较的表格保留表头。主要操作固定在右侧，窄屏可分行。姓名下显示完整学号，优先将章节、时间、状态等辅助字段放在主名称下面。检查最右按钮能否直接点到，以及横向滚动时是否仍可见。
+- 使用 [全局样式](frontend/src/style.css) 的 data-intent 区分动作。创建或确认用主色，查看和导入用蓝色，编辑用琥珀色，复制和导出用靛蓝色，AI 评估用紫色，删除用危险色。保留动作文字、状态文字和禁用条件，危险操作仍需确认。
 - 成绩分析在列表容器高度足够时固定表头、滚动表体。知识点分析在矮屏或窄屏下由内容区统一滚动，分页仍可到达。答疑宽度不超过 768 时列表、详情分开，提交与批改也要能从作答返回目录。检查返回后原问题或原学生能否继续定位。
 
 - 选择班级只影响对应范围。备课中心默认展示一个开放班，不把这个默认值写回全局。班级管理和个人中心按教师权限列出全部班级。私信不按班级过滤，教师端省去选班行。在 390 宽的合成库对照中，私信面板起点从学生端的 119 变为 77，高度从 649 变为 691，差值来自顶栏的 42 像素。
@@ -190,7 +194,7 @@ COURSE_PROXY=http://127.0.0.1:18638 npm run dev -- --host 127.0.0.1 --port 18658
 node scripts/compare-workspaces.cjs 18658 < ../../../.cw-joint/tour/demo-password
 ```
 
-输出 `state / key / student / teacher` 逐项列差异。外框比较四个视口、展开收起、悬停、个人菜单和减少动态效果。私信比较 1206、390 宽的联系人视图和四个视口的对话头、输入区、发送按钮。打开合成联系人时拦截已读写入。脚本同时校验侧栏、顶栏、导航行高和 1206 宽下的私信卡片坐标与尺寸。正文将备课中心与我的课程对照四个视口，工作台概览与任务中心、分段与我的课程、表格与成绩反馈在 1206 宽对照。1206 和 1440 宽另比较两端任务、资源页的标题、统计卡、分段与搜索框，以及教师班级管理、学生管理的概览。脚本另在四个窗口切换视频学习的三个视图，比较页头、每个按钮和正文区域的位置与尺寸。指定作业时，分别校验共享外观和教师紧凑页头的布局。退出 0 表示这些检查通过，1 表示外框或作业详情有未预期差异，2 表示采集失败或布局检查异常。**正文差异即使退出 0 也要看**，例如分段容纳的选项数不同、表格有批量操作。脚本只比较采样点，未覆盖的组件按前述流程核验。
+输出 `state / key / student / teacher` 逐项列差异。外框比较四个视口、展开收起、悬停、个人菜单和减少动态效果。私信比较 1206、390 宽的联系人视图和四个视口的对话头、输入区、发送按钮。打开合成联系人时拦截已读写入。脚本同时校验侧栏、顶栏、导航行高和 1206 宽下的私信卡片坐标与尺寸。正文将备课中心与我的课程对照四个视口，工作台概览与任务中心、分段与我的课程、教师学生成绩表与学生成绩反馈在 1206 宽对照。1206 和 1440 宽另比较两端任务、资源页的标题、统计卡、分段与搜索框，以及教师班级管理、学生管理的概览。脚本另在四个窗口切换视频学习的三个视图，比较页头、每个按钮和正文区域的位置与尺寸。指定作业时，分别校验共享外观和教师紧凑页头的布局。退出 0 表示这些检查通过，1 表示外框或作业详情有未预期差异，2 表示采集失败或布局检查异常。**正文差异即使退出 0 也要看**，例如分段容纳的选项数不同、表格有批量操作。脚本只比较采样点，未覆盖的组件按前述流程核验。
 
 本机图册位于课程工作区的 `.cw-joint/reference/学生端实测图册.html`，与同目录的 `output/playwright` 截图一同打开。点选组件可查当次计算值。页面变化后重新运行对比，若预览仍在使用旧模板，重启本次临时预览并确认加载的是当前组件。图册保留采样时的画面。
 

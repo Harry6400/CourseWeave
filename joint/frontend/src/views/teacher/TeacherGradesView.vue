@@ -203,11 +203,11 @@ const fitMastery = computed(() => tab.value === 'mastery' && panelHeight.value >
 const secondaryCount = computed(() => [
   draft.value.taskType, draft.value.status, draft.value.minScore!=null || draft.value.maxScore!=null,
 ].filter(Boolean).length)
-const narrow = computed(() => panelWidth.value < 660)
+const narrow = computed(() => panelWidth.value < 748)
 const foldTask = computed(() => panelWidth.value < 1020)
 const concise = computed(() => panelWidth.value < 1175)
 const foldWeights = computed(() => concise.value && panelWidth.value < 362 + (hasFinal.value ? 102 : 0) + 112*(book.value?.weights.length || 0))
-const compact = computed(() => panelWidth.value < 1300)
+const compact = computed(() => panelWidth.value < 1340)
 const pinColumns = computed(() => panelWidth.value >= 810)
 watch(panel, (element, _, cleanup) => {
   if (!element || typeof ResizeObserver === 'undefined') return
@@ -246,7 +246,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
         <el-table-column label="状态" width="110"><template #default="{row}">{{row.status==='OPEN'?'开放中':'已结课'}}</template></el-table-column>
         </template>
         <el-table-column width="100" align="right" label="操作"><template #default="{row}">
-          <el-button link type="primary" @click="changeClass(row.id)">查看成绩</el-button>
+          <el-button data-intent="view" link type="primary" @click="changeClass(row.id)">查看成绩</el-button>
         </template></el-table-column>
       </el-table>
     </section>
@@ -269,7 +269,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
             <p>待批改和待发布按提交份数统计。</p>
           </div>
         </el-popover>
-        <el-button v-if="book && canExport" :icon="Download" :loading="downloading" :disabled="!!error || pending" @click="download">{{ task?'导出任务成绩':'导出成绩' }}</el-button>
+        <el-button data-intent="export" v-if="book && canExport" :icon="Download" :loading="downloading" :disabled="!!error || pending" @click="download">{{ task?'导出任务成绩':'导出成绩' }}</el-button>
         <el-button v-if="book && tab==='tasks' && task && !task.published" type="primary" :icon="Promotion" :disabled="!!publicationHint(task)" :title="publicationHint(task)" @click="targets=[task.taskId]">发布成绩</el-button>
       </div>
       </div>
@@ -284,7 +284,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
             <h2>{{task.taskTitle}}</h2>
             <div class="sc-tools">
               <span>已交 {{task.submitted}} / {{task.expected}} 人　已批 {{task.graded}} 人</span>
-              <el-button type="primary" link @click="submissions(task.taskId)">查看提交与批改</el-button>
+              <el-button data-intent="view" type="primary" link @click="submissions(task.taskId)">查看提交与批改</el-button>
               <el-button @click="reset">返回任务列表</el-button>
             </div>
           </div>
@@ -335,8 +335,8 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                     <span>均分 {{scoreText(row.average)}}</span><span>高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
                   </div>
                   <span class="sc-secondary">{{row.published?'已发布':'未发布'}} · {{row.released}} 人</span>
-                  <el-button link type="primary" @click="showTask(row.taskId)">详情</el-button>
-                  <el-button link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
+                  <el-button data-intent="view" link type="primary" @click="showTask(row.taskId)">详情</el-button>
+                  <el-button :data-intent="row.published?'view':'edit'" link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
                   <el-button v-if="!row.published" link type="primary" :title="publicationHint(row)" :disabled="!!publicationHint(row)" @click="targets=[row.taskId]">发布成绩</el-button>
                 </template>
               </el-table-column>
@@ -349,8 +349,12 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                 </template>
               </el-table-column>
               <template v-if="compact">
-                <el-table-column label="已交/应交" width="92" align="right"><template #default="{row}">{{row.submitted}} / {{row.expected}}</template></el-table-column>
-                <el-table-column label="待批/已批" width="92" align="right"><template #default="{row}">{{row.pending}} / {{row.graded}}</template></el-table-column>
+                <el-table-column label="提交与批改" width="120">
+                  <template #default="{row}">
+                    <strong>已交 {{row.submitted}} / {{row.expected}}</strong>
+                    <span class="sc-secondary"><span :class="{pending:row.pending}">待批 {{row.pending}}</span> · 已批 {{row.graded}}</span>
+                  </template>
+                </el-table-column>
                 <el-table-column label="均分" width="126" align="right"><template #default="{row}">
                   {{scoreText(row.average)}}<span class="sc-secondary extremes">高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
                 </template></el-table-column>
@@ -369,11 +373,11 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-table-column label="发布状态" width="98"><template #default="{row}">{{row.published?'已发布':'未发布'}}</template></el-table-column>
               <el-table-column label="截止时间" width="152"><template #default="{row}">{{dateTime(row.deadlineAt)}}</template></el-table-column>
               </template>
-              <el-table-column label="操作" align="center" :fixed="pinColumns?'right':false" width="184">
+              <el-table-column label="操作" align="center" fixed="right" width="184">
                 <template #default="{row}">
                   <div class="table-actions">
-                    <el-button link type="primary" @click="showTask(row.taskId)">详情</el-button>
-                    <el-button link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
+                    <el-button data-intent="view" link type="primary" @click="showTask(row.taskId)">详情</el-button>
+                    <el-button :data-intent="row.published?'view':'edit'" link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
                     <el-button v-if="!row.published" link type="primary" :title="publicationHint(row)" :disabled="!!publicationHint(row)" @click="targets=[row.taskId]">发布成绩</el-button>
                   </div>
                 </template>
@@ -385,6 +389,20 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
           <template v-else>
             <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on :key="task?.taskId || 'student'" :data="book.students" row-key="studentId" empty-text="没有符合条件的学生"
               :default-sort="current.sort ? {prop:'metric',order:current.sort==='desc'?'descending':'ascending'} : undefined" @sort-change="sortColumn">
+              <el-table-column v-if="task && narrow" prop="metric" label="学生与成绩" sortable="custom" min-width="136">
+                <template #default="{row}">
+                  <button type="button" class="text-button" @click="studentId=row.studentId">{{row.name}}</button>
+                  <span class="sc-secondary">{{row.studentNo}}</span>
+                  <div class="record-summary">
+                    <b>{{scoreText(row.record?.score)}} / {{task.totalScore}} 分</b>
+                    <span>{{states[row.record?.status as GradeRecord['status']] || '—'}}</span>
+                  </div>
+                  <span v-if="row.record?.percent!=null" class="sc-secondary">百分制 {{scoreText(row.record.percent)}}</span>
+                  <span v-if="row.record?.submittedAt" class="sc-secondary">{{dateTime(row.record.submittedAt)}}</span>
+                  <span v-if="row.record?.comment" class="sc-secondary">评语 · {{row.record.comment}}</span>
+                </template>
+              </el-table-column>
+              <template v-else>
               <el-table-column v-if="concise" prop="name" label="姓名 / 学号" :fixed="pinColumns" width="136" show-overflow-tooltip>
                 <template #default="{row}">
                   <button type="button" class="text-button" @click="studentId=row.studentId">{{row.name}}</button>
@@ -429,7 +447,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                     <template v-if="narrow">
                       <span v-if="hasFinal" class="sc-secondary">最终 {{scoreText(row.finalScore)}}</span>
                       <span class="sc-secondary">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</span>
-                      <el-button link type="primary" @click="studentId=row.studentId">个人详情</el-button>
+                      <el-button data-intent="view" link type="primary" @click="studentId=row.studentId">个人详情</el-button>
                     </template>
                   </template>
                 </el-table-column>
@@ -439,15 +457,16 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                 </el-table-column>
                 <el-table-column v-if="!concise && hasFinal" label="核算状态" width="112"><template #default="{row}">{{row.finalScore!=null?'已核算':row.stageScore!=null?'阶段成绩':'暂无成绩'}}</template></el-table-column>
               </template>
-              <el-table-column v-if="task || !narrow" :fixed="pinColumns?'right':false" label="操作" align="center" :width="task ? 190 : 96">
+              </template>
+              <el-table-column v-if="task || !narrow" fixed="right" label="操作" align="center" :width="task && !narrow ? 190 : 96">
                 <template #default="{row}">
-                  <div class="table-actions">
+                  <div :class="narrow?'mobile-actions':'table-actions'">
                     <template v-if="task && row.record">
-                      <el-button link type="primary" @click="answer(row.record,row)">详情</el-button>
-                      <el-button link type="primary" @click="submissions(task.taskId,row.studentId)">{{task.published?'查看提交':'批改'}}</el-button>
-                      <el-button v-if="task.published && row.record.sourceId && row.record.score!=null" link type="primary" @click="correction(row.record,row)">更正</el-button>
+                      <el-button data-intent="view" link type="primary" @click="answer(row.record,row)">详情</el-button>
+                      <el-button :data-intent="task.published?'view':'edit'" link type="primary" @click="submissions(task.taskId,row.studentId)">{{task.published?'查看提交':'批改'}}</el-button>
+                      <el-button data-intent="edit" v-if="task.published && row.record.sourceId && row.record.score!=null" link type="primary" @click="correction(row.record,row)">更正</el-button>
                     </template>
-                    <el-button v-else link type="primary" @click="studentId=row.studentId">个人详情</el-button>
+                    <el-button data-intent="view" v-else link type="primary" @click="studentId=row.studentId">个人详情</el-button>
                   </div>
                 </template>
               </el-table-column>
@@ -467,6 +486,10 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 </template>
 
 <style scoped>
+.mobile-actions { display:grid; justify-items:center }
+.mobile-actions .el-button { margin:0; min-height:30px }
+.record-summary { display:flex; flex-wrap:wrap; gap:0 8px; margin-top:4px; font-size:13px }
+.record-summary b { color:var(--el-text-color-primary) }
 .mobile-counts{display:flex;gap:0 12px;flex-wrap:wrap;font-size:12px}
 .grid-panel :deep(.task-results th .cell){padding-inline:6px;white-space:nowrap}
 .grades{font-variant-numeric:tabular-nums;gap:15px}
@@ -523,7 +546,8 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 .table-pane > .list-stack { flex:1 0 auto }
 @media (max-height:600px) {
   .grades.list-page .grid-panel { flex-basis:190px; padding-block:8px }
-  .results :deep(.el-table.list-table) { flex-basis:105px }
+  .results :deep(.el-table.list-table) { flex-basis:128px }
+  .results :deep(.task-results.list-table) { flex-basis:172px }
   .grid-panel :deep(.el-table td.el-table__cell) { padding-block:4px }
   .grid-panel :deep(.el-table th.el-table__cell) { padding-block:3px }
   .grades.list-page .grid-panel :deep(.el-table .cell){line-height:17px}
@@ -537,6 +561,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
 }
 .grade-content>.results{min-width:0}
 .extremes{font-size:12px}
+.task-results .pending { color:var(--ws-amber); font-weight:600 }
 @container (max-width:665px) {
  .primary-fields,.secondary-fields { gap:6px }
  .primary-fields>.el-input,.primary-fields>.el-select,.secondary-fields>.el-select { max-width:none; flex-basis:45% }
@@ -544,5 +569,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
  .primary-fields .el-button { padding-inline:8px; flex:auto }
  .grades.list-page .grid-panel{padding-inline:10px;min-height:280px}
  .grades .scope{gap:5px}
+ .grades .grid-panel .list-table { flex-basis:240px }
+ .grades .grid-panel .el-pagination { flex-shrink:0 }
 }
 </style>

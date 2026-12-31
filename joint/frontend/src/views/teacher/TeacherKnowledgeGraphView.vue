@@ -15,6 +15,7 @@ import MasteryPanel from '../../components/grades/MasteryPanel.vue'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
 import { confirmDanger, confirmPrimary } from '../../utils/confirm'
 import LegacyKnowledgeReview from '../../components/teacher/LegacyKnowledgeReview.vue'
+import KnowledgeNetwork from '../../components/teacher/knowledge/KnowledgeNetwork.vue'
 import KnowledgeWorld from '../../components/teacher/knowledge/KnowledgeWorld.vue'
 import GraphCanvas from '../../components/teacher/knowledge/GraphCanvas.vue'
 import GraphImport from '../../components/teaching/GraphImport.vue'
@@ -43,8 +44,10 @@ const router = useRouter()
 const { nodes, edges, byId, loading, error, refreshKnowledge } = useCourseKnowledge()
 const course = computed(() => teaching.course)
 const catalog = computed(() => course.value?.catalogNodes ?? [])
-type Mode = 'graph' | 'list' | 'globe'
-const mode = ref<Mode>(route.query.view === 'globe' ? 'globe' : route.query.view === 'list' ? 'list' : 'graph')
+const networkRefresh = ref(0)
+const diagnosis = ref(route.query.view==='diagnosis')
+type Mode = 'network' | 'graph' | 'list' | 'globe'
+const mode = ref<Mode>(diagnosis.value || route.query.view==='network' ? 'network' : route.query.view === 'globe' ? 'globe' : route.query.view === 'list' ? 'list' : 'graph')
 const currentId = ref<number>()
 const selected = computed(() => byId.value.get(currentId.value ?? 0))
 const detailOpen = ref(false)
@@ -109,7 +112,7 @@ function select(node?: Node) {
   currentId.value = node?.id
   detailOpen.value = !!node && mode.value !== 'globe'
   if (!node) return
-  if (mode.value === 'globe' && !rows.value.some(n=>n.id===node.id)) chapterId.value=undefined
+  if (['network','globe'].includes(mode.value) && !rows.value.some(n=>n.id===node.id)) chapterId.value=undefined
   if (mode.value !== 'list') {
     if (difficulty.value && difficulty.value !== node.difficulty) difficulty.value = ''
     if (status.value && status.value !== node.status) status.value = node.status
@@ -137,6 +140,7 @@ function chooseView(view: Mode | 'mastery') {
 function switchMode(value: Mode) {
   if (mode.value === value) return
   mode.value = value
+  if(value==='network'&&selected.value&&!rows.value.includes(selected.value))chapterId.value=undefined
   if(value==='globe'){chapterId.value=undefined; search.value=selected.value?.nodeName||''}
   page.value = 1
   if (value === 'graph' && selected.value) select(selected.value)
@@ -265,14 +269,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="knowledge-page sc-page" :class="{ expanded }">
+  <div class="knowledge-page sc-page" :class="{ expanded, 'network-wide': expanded && mode==='network' && !error && rows.length }">
     <WorkspaceHeading class="graph-heading" title="知识图谱">
       <div class="sc-tools">
         <el-button v-if="route.query.from==='lesson'" link type="primary"
           @click="router.push({path:'/teacher/assistant',query:{tab:'today',classId:route.query.classId}})">← 返回教学日程</el-button>
         <SegmentedControl class="view-switch" label="知识图谱视图" variant="resource" :model-value="masteryMode ? 'mastery' : mode"
           :options="[
-            { id:'graph', label:'图谱', icon:Share }, { id:'globe', label:'3D 知识球' },
+            { id:'graph', label:'图谱', icon:Share }, { id:'network', label:'二维网络' }, { id:'globe', label:'3D 知识球' },
             { id:'list', label:'列表', icon:List }, { id:'mastery', label:'掌握情况' },
           ]" @update:model-value="chooseView" />
       </div>
@@ -292,19 +296,22 @@ onBeforeUnmount(() => {
         <LegacyKnowledgeReview :nodes="nodes" />
         <el-button v-if="course.knowledgeVersion == null" :disabled="busy || loading || !!error" @click="initialize">初始化知识体系</el-button>
         <GraphDraft v-if="!nodes.length" /><GraphImport />
-        <el-button :disabled="!nodes.length || busy || loading || !!error" @click="manage = true">关系管理</el-button>
+        <el-button data-intent="view" :disabled="!nodes.length || busy || loading || !!error" @click="manage = true">关系管理</el-button>
         <el-button :icon="Plus" :disabled="!!error || loading || busy" @click="editor = {}">新增知识点</el-button>
       </div>
       <GraphImport v-else-if="course" />
     </WorkspaceHeading>
     <section v-if="masteryMode" class="report">
-      <MasteryPanel v-if="reportClass" :class-id="reportClass" initial="graph" graph-only />
+      <MasteryPanel v-if="reportClass" class="workspace-card" :class-id="reportClass" initial="graph" graph-only />
       <el-empty v-else description="选择教学班，查看班级或学生掌握情况。" />
     </section>
-    <section v-if="course" v-show="!masteryMode" ref="workspace" class="workspace">
+    <section v-if="course" v-show="!masteryMode" ref="workspace" class="workspace workspace-card">
       <div class="sc-tools filters">
         <el-button :icon="collapsed ? Expand : Fold" :title="collapsed ? '展开章节目录' : '收起章节目录'"
-          class="fold" @click="collapsed = !collapsed">{{ collapsed ? '展开目录' : '章节目录' }}</el-button>
+          class="fold" :aria-expanded="!collapsed" @click="collapsed = !collapsed">
+          <span v-if="collapsed && chapter && mode==='network'" class="current-chapter" :title="chapter.title">{{chapter.title}}</span>
+          <span v-else>{{collapsed ? '展开目录' : '章节目录'}}</span>
+        </el-button>
         <div class="graph-search">
           <el-autocomplete v-if="mode !== 'list'" v-model="search" :prefix-icon="Search" placeholder="搜索知识点名称或编码" value-key="nodeName"
             clearable :debounce="60" :fetch-suggestions="suggestions" :trigger-on-focus="false"
@@ -323,7 +330,7 @@ onBeforeUnmount(() => {
           <el-option v-for="(name, key) in statusNames" :key="key" :value="key" :label="name" />
         </el-select>
         <el-button text @click="reset">重置筛选</el-button>
-        <el-button class="refresh" text :icon="Refresh" title="刷新图谱" :disabled="loading || busy" @click="refreshKnowledge">刷新</el-button>
+        <el-button class="refresh" text :icon="Refresh" title="刷新图谱" :disabled="loading || busy" @click="networkRefresh++;refreshKnowledge()">刷新</el-button>
         <el-button v-if="expanded && mode === 'list'" @click="expanded = false">退出全屏</el-button>
       </div>
       <div v-loading="loading" class="graph-body" :class="{ 'overlay-nav': overlayNav }">
@@ -356,6 +363,9 @@ onBeforeUnmount(() => {
           <main class="view">
             <NodeTable v-if="mode === 'list'" v-model:page="page" :rows="rows" :selected="currentId" :busy="busy"
               @select="select" @edit="editor = { node: $event }" @disable="disable" />
+            <KnowledgeNetwork v-else-if="mode==='network' && rows.length" v-model:diagnosis="diagnosis"
+              :refresh="networkRefresh" :detail-open="detailOpen" @details="detailOpen=true" :course-nodes="filtered" @chapter="changeChapter" :nodes="rows" :edges="sphereEdges" :relations="relations" :selected="currentId" :expanded="expanded"
+              @select="select" @toggle="toggleRelation" @expand="expanded=!expanded"/>
             <KnowledgeWorld v-else-if="mode==='globe' && rows.length" :nodes="rows" :edges="sphereEdges"
               :selected="currentId" :wide="expanded" @choose="search='';select(byId.get($event))"
               @enter="switchMode('graph')" @expand="expanded=!expanded" @flat="switchMode('graph')" />
@@ -365,11 +375,11 @@ onBeforeUnmount(() => {
               @expand="expanded = !expanded" @reset="reset" @toggle="toggleRelation" />
             <div v-else-if="!loading" class="empty">
               <strong>{{ nodes.length ? '没有匹配的知识点' : '暂无知识点' }}</strong>
-              <el-button v-if="nodes.length" @click="reset(); status = ''">查看全部状态</el-button>
+              <el-button data-intent="view" v-if="nodes.length" @click="reset(); status = ''">查看全部状态</el-button>
               <span v-else>{{ course.canEdit ? '可从上方新增知识点或生成草稿。' : '请联系课程维护教师创建知识点。' }}</span>
               <el-button v-if="expanded" @click="expanded = false">退出全屏</el-button>
             </div>
-            <el-button v-if="mode === 'graph' && selected && !detailOpen" class="show-detail" @click="detailOpen = true">展开详情</el-button>
+            <el-button data-intent="view" v-if="mode === 'graph' && selected && !detailOpen" class="show-detail" @click="detailOpen = true">展开详情</el-button>
           </main>
           <NodeDetail v-if="selected && detailOpen" :node="selected" :busy="busy" @close="detailOpen = false"
             @select="select" @edit="editor = { node: selected }" @manage="manage = true"
@@ -389,11 +399,12 @@ onBeforeUnmount(() => {
 .knowledge-page { --kg-line: #dfe8e8; --nav-width: clamp(232px, 16vw, 272px); height: 100%; min-height: 595px;
   grid-template-rows: auto minmax(0, 1fr); align-content: stretch; gap: 16px }
 .knowledge-page { container-type:inline-size }
-.graph-heading { justify-content:flex-start; padding:12px 18px }
+.graph-heading { justify-content:flex-start; padding:12px 15px; gap:10px 14px }
 .graph-heading > :last-child { margin-left:auto }
-.graph-heading .view-switch :deep(.segment-btn) { padding-inline:12px }
-@container(max-width:1080px) {
-  .graph-heading > :last-child { width:100%; margin:0; min-height:32px }
+.graph-heading .view-switch { max-width:100%; flex-wrap:wrap }
+.graph-heading .view-switch :deep(.segment-btn) { padding:7px 10px }
+@container(max-width:880px) {
+  .graph-heading > :last-child { width:100%; margin:0; min-height:32px; justify-content:flex-start }
 }
 @container(max-width:540px) {
   .graph-heading { padding:12px; gap:8px }
@@ -408,13 +419,14 @@ onBeforeUnmount(() => {
 .report-scope label { display:flex; align-items:center; gap:10px; font-size:14px; color:#455a60; }
 .report-scope .el-select { width:160px; }
 .report-scope label:last-child .el-select { width:222px; }
-.workspace { background: white; border: 1px solid var(--kg-line); border-radius: 10px; overflow: hidden;
+.workspace { overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0, 1fr); container-type: inline-size }
-.filters { border-bottom: 1px solid var(--kg-line); padding: 12px 14px; gap: 10px }
-.filters .fold { min-width: 112px }
-.graph-search { width: min(32%, 380px); min-width: 220px }
+.filters { border-bottom: 1px solid var(--kg-line); padding: 10px 14px; gap: 10px }
+.filters .fold { min-width: 0 }
+.current-chapter{max-width:clamp(110px,18vw,240px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.graph-search { width: clamp(220px,31%,390px); min-width: 220px }
 .graph-search :deep(.el-autocomplete) { width: 100% }
-.filters .el-select { width: 120px }
+.filters .el-select { width: 112px }
 .filters .refresh { margin-left: auto }
 .search-result { display: flex; align-items: center; gap: 14px; justify-content: space-between }
 .search-result small { color: #577278 }
@@ -443,17 +455,54 @@ onBeforeUnmount(() => {
   box-shadow: 4px 0 10px #1937340d }
 @container (max-width: 1040px) {
   .filters { padding: 10px; gap: 6px }
-  .filters .fold { min-width: auto }
   .filters .el-select { width: 110px }
+  .graph-body:not(:has(.network)) .node-detail { position: absolute; inset: 0 0 0 auto; width: min(330px, 100%); z-index: 8; box-shadow: -5px 0 15px #19373410 }
+}
+@container (max-width:840px) {
   .node-detail { position: absolute; inset: 0 0 0 auto; width: min(330px, 100%); z-index: 8; box-shadow: -5px 0 15px #19373410 }
 }
 @media(max-width: 1400px) {
   .knowledge-page { gap: 12px }
   .chapter-nav button { min-height: 37px }
 }
+@media(max-width:1040px),(max-height:620px){
+  .knowledge-page.expanded.network-wide{min-height:0;grid-template-rows:minmax(0,1fr);padding:4px!important}
+  .network-wide .graph-heading,.network-wide .filters,.network-wide .chapter-nav{display:none}
+  .network-wide .workspace{grid-template-rows:minmax(0,1fr)}
+}
 @media(max-width:640px){
   .knowledge-page{min-height:740px}
+  .knowledge-page:has(.network){min-height:1060px}
   .filters .graph-search{flex:1;min-width:140px}
   .filters .el-select{width:calc(50% - 4px)}
+}
+
+.graph-heading .sc-tools{gap:8px}
+.graph-heading :deep(h1){font-size:20px}
+@container(max-width:1020px){
+  .graph-heading{padding-inline:12px;gap:8px}
+  .graph-heading .view-switch :deep(.segment-btn){padding-inline:8px;font-size:13px}
+  .graph-heading .sc-tools{gap:6px}
+  .graph-heading :deep(.el-button){padding-inline:10px}
+  .filters{gap:6px;padding:9px 10px}
+  .graph-search{flex:1}
+}
+@container(max-width:880px){
+  .filters .el-select{width:103px}
+  .filters .graph-search{min-width:148px}
+  .filters :deep(.el-button){padding-inline:9px}
+}
+@container(max-width:610px){
+  .graph-heading .sc-tools{width:100%}
+  .graph-heading .view-switch :deep(.segment-btn){flex:auto;padding-inline:5px}
+  .filters .graph-search{min-width:130px}
+  .filters .el-select{width:calc(50% - 4px)}
+}
+@container(max-width:470px){
+  .graph-heading .view-switch{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  .graph-heading .view-switch :deep(.segment-btn){padding-inline:3px}
+  .current-chapter{max-width:25vw}
+  .graph-heading .sc-tools{display:grid;grid-template-columns:1fr 1fr}
+  .graph-heading .sc-tools>:first-child{grid-column:1/-1}
 }
 </style>

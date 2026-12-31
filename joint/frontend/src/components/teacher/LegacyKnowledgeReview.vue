@@ -49,7 +49,7 @@ function download() {
       <p>已读取 {{ parse(archive.associations).length }} 条旧关联。请在对应页面核对业务内容，再按正式编码选择知识点。原始缓存保持不变。</p>
       <template #footer>
         <el-button @click="visible = false">关闭</el-button>
-        <el-button type="primary" @click="download">导出原始记录与核对清单</el-button>
+        <el-button data-intent="export" type="primary" @click="download">导出原始记录与核对清单</el-button>
       </template>
     </el-dialog>
   </template>

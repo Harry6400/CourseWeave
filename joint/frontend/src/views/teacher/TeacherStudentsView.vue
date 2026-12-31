@@ -360,8 +360,8 @@ onMounted(fetchStudents)
     <section class="sc-panel list-stack list-records">
       <div class="table-toolbar">
         <el-button type="primary" :icon="Plus" @click="openAddDialog">新增学生</el-button>
-        <el-button :icon="Upload" @click="openStudentImportDialog">批量导入</el-button>
-        <el-button :icon="Download" @click="exportStudents">导出</el-button>
+        <el-button data-intent="view" :icon="Upload" @click="openStudentImportDialog">批量导入</el-button>
+        <el-button data-intent="export" :icon="Download" @click="exportStudents">导出</el-button>
         <el-button
           plain
           type="danger"
@@ -390,13 +390,13 @@ onMounted(fetchStudents)
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="44" align="center" />
-        <el-table-column :label="tableWidth < 830 ? '姓名 / 学号' : '姓名'" min-width="118" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.name }}<span v-if="tableWidth < 830" class="sc-secondary">{{ row.studentNo }}</span>
-            <span v-if="tableWidth < 640" class="sc-secondary">{{ classLabel(row.classId) }}</span>
+        <el-table-column label="姓名 / 学号" min-width="136" show-overflow-tooltip>
+          <template #default="{ row }">
+            <strong>{{row.name}}</strong><span class="sc-secondary">{{row.studentNo}}</span>
+            <span v-if="tableWidth < 640" class="sc-secondary">{{teaching.classId ? row.major : classLabel(row.classId)}}</span>
           </template>
         </el-table-column>
-        <el-table-column v-if="tableWidth >= 830" prop="studentNo" label="学号" min-width="115" show-overflow-tooltip />
-        <el-table-column v-if="tableWidth >= 640" label="教学班 · 学期" min-width="162">
+        <el-table-column v-if="tableWidth >= 640 && !teaching.classId" label="教学班 · 学期" min-width="162">
           <template #default="{ row }">{{ classLabel(row.classId) }}</template>
         </el-table-column>
         <el-table-column v-if="tableWidth >= 640" prop="major" label="专业" min-width="106" show-overflow-tooltip />
@@ -406,8 +406,8 @@ onMounted(fetchStudents)
         <el-table-column label="操作" :width="tableWidth < 460 ? 80 : 146" align="center" fixed="right">
           <template #default="{ row }">
             <div :class="tableWidth < 460 ? 'mobile-actions' : 'table-actions'">
-              <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button data-intent="view" link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+              <el-button data-intent="edit" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
               <el-button link type="danger" size="small" @click="confirmDanger(
                 `确认将学生“${row.name}”移出“${classLabel(row.classId)}”吗？`,
                 () => handleDelete(row),
@@ -446,7 +446,7 @@ onMounted(fetchStudents)
       <div class="editor-stack">
         <div class="editor-heading">
           <p class="editor-hint">请按 CSV 模板填写，保留表头。</p>
-          <el-button :icon="Download" link type="primary" @click="downloadStudentImportTemplate">下载导入模板</el-button>
+          <el-button data-intent="export" :icon="Download" link type="primary" @click="downloadStudentImportTemplate">下载导入模板</el-button>
         </div>
         <el-select v-model="importClassId" filterable clearable placeholder="选择教学班，留空则按 CSV 班名匹配">
           <el-option v-for="item in addClassOptions" :key="item.id" :value="item.id" :label="classLabel(item.id)" />
@@ -494,8 +494,8 @@ onMounted(fetchStudents)
       <template #footer>
         <div class="dialog-actions">
           <el-button @click="detailDialogVisible = false">关闭</el-button>
-          <el-button @click="goStudentGradeRoute('record')">学习记录</el-button>
-          <el-button type="primary" @click="goStudentGradeRoute('analysis')">成绩分析</el-button>
+          <el-button data-intent="view" @click="goStudentGradeRoute('record')">学习记录</el-button>
+          <el-button data-intent="view" type="primary" @click="goStudentGradeRoute('analysis')">成绩分析</el-button>
         </div>
       </template>
     </el-dialog>

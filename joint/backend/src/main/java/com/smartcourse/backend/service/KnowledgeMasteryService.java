@@ -195,9 +195,9 @@ public class KnowledgeMasteryService {
         return result;
     }
 
-    private void catalog(Index index) {
+    private void catalog(Index index, boolean student) {
         Long course = index.group.getCourseId();
-        boolean student = !access.isTeacher();
+
         var catalog = chapters.findByCourseIdAndDeletedFalseOrderBySortOrderAscIdAsc(course).stream()
                 .filter(c -> !student || Boolean.TRUE.equals(c.getPublished())).toList();
         Map<Long,Long> sections = new HashMap<>();
@@ -281,8 +281,24 @@ public class KnowledgeMasteryService {
         Long classId = scope.classId();
         TeachingClass group = access.read(classId);
         Long studentId = access.isTeacher() ? scope.studentId() : access.self(scope.studentId());
+        return build(scope,drill,group,studentId,!access.isTeacher());
+    }
+
+    // Called only after grant ownership and current class membership have been checked.
+    record TeachingFacts(List<Metric> metrics,List<Tested> questions,List<Answer> answers,int omitted,int enrolled) {}
+    TeachingFacts facts(TeachingClass room,Long student,Long node,Long task) {
+        var idx=build(new Scope(room.getId(),student,task),node,room,student,false);
+        var tested=idx.perQuestion.entrySet().stream().map(e -> new Tested(e.getKey().taskId(),
+            idx.exams.get(e.getKey().taskId()).getTaskTitle(),e.getKey().questionId(),
+            idx.stems.get(e.getKey()),e.getValue().summary(idx.roster.size(),idx.individual))).toList();
+        return new TeachingFacts(idx.metrics(false).stream().filter(m->m.stats().valid()>0 && (node==null || node==m.id())).toList(),
+                tested,idx.answers,idx.omitted,idx.roster.size());
+    }
+    List<Student> learners(Long room){return roster(room,null);}
+    private Index build(Scope scope, Long drill,TeachingClass group,Long studentId,boolean student) {
+        Long classId=group.getId();
         Index idx = new Index(group,studentId != null,roster(classId,studentId),drill);
-        catalog(idx);
+        catalog(idx,student);
         List<LearningTask> allTasks = tasks.findByClassIdAndDeletedFalse(classId);
         for (LearningTask t : allTasks) {
             if (!GradeSource.published(t) || !"EXAM".equals(t.getTaskType())

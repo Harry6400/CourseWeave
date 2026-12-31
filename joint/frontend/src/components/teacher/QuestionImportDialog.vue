@@ -45,7 +45,7 @@ async function template() {
   <el-dialog append-to-body class="editor-dialog" :model-value="true" title="导入题目" width="860px" :close-on-click-modal="false" align-center
     style="margin-block:auto" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
     <div class="sc-tools">
-      <el-button @click="template">下载导入模板</el-button>
+      <el-button data-intent="export" @click="template">下载导入模板</el-button>
       <el-button type="primary" plain :loading="busy" @click="($refs.workbook as HTMLInputElement).click()">选择文件</el-button>
       <input ref="workbook" type="file" accept=".xlsx" hidden @change="upload" />
       <span>{{ file?.name || '仅支持 .xlsx 工作簿' }}</span>
@@ -70,7 +70,7 @@ async function template() {
     </template>
     <template #footer>
       <el-button :disabled="busy" @click="emit('close')">{{ finished ? '关闭' : '取消' }}</el-button>
-      <el-button v-if="!finished" :disabled="!report?.valid || !!error" type="primary" :loading="busy" @click="run(true)">确认导入</el-button>
+      <el-button data-intent="view" v-if="!finished" :disabled="!report?.valid || !!error" type="primary" :loading="busy" @click="run(true)">确认导入</el-button>
     </template>
   </el-dialog>
 </template>

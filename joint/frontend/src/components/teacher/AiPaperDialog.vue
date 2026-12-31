@@ -131,7 +131,7 @@ const submitAiPaper = async () => {
       </el-form>
       <template #footer>
         <el-button :disabled="aiPaperGenerating" @click="emit('close')">取消</el-button>
-        <el-button type="primary" :loading="aiPaperGenerating" :disabled="unavailable || aiPaperQuestionTotal <= 0 || aiPaperDifficultyTotal !== 100" @click="submitAiPaper">生成试卷</el-button>
+        <el-button data-intent="ai" type="primary" :loading="aiPaperGenerating" :disabled="unavailable || aiPaperQuestionTotal <= 0 || aiPaperDifficultyTotal !== 100" @click="submitAiPaper">生成试卷</el-button>
       </template>
     </el-dialog>
 </template>

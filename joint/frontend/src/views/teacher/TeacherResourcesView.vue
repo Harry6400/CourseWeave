@@ -354,6 +354,7 @@ const pagedResources = computed(() => {
   return filteredResources.value.slice(start, start + pageSize.value)
 })
 const tableWidth = useTableWidth(useListTable(pagedResources))
+const showClass = computed(() => !teaching.classId || pagedResources.value.some(row => row.classId !== teaching.classId))
 watch(pagedResources, () => { selectedRows.value = [] })
 watch([keyword, selectedCatalogId, selectedKnowledge, selectedType, pageSize], () => { currentPage.value = 1 })
 watch(totalCount, total => { currentPage.value = Math.min(currentPage.value, Math.max(1, Math.ceil(total / pageSize.value))) })
@@ -1025,9 +1026,9 @@ const resetFilters = () => {
 
     <section class="sc-panel list-stack list-records">
       <RecordToolbar label="筛选资源" :active="selectedKnowledge.length + (selectedCatalogId === '全部目录' ? 0 : 1)">
-        <el-button type="primary" :icon="Plus" @click="openUploadDialog" :disabled="loading">上传资源</el-button>
-        <el-button :icon="Upload" @click="openBatchDialog" :disabled="loading">批量上传</el-button>
-        <el-button :icon="Download" @click="exportResources">导出</el-button>
+        <el-button data-intent="view" type="primary" :icon="Plus" @click="openUploadDialog" :disabled="loading">上传资源</el-button>
+        <el-button data-intent="view" :icon="Upload" @click="openBatchDialog" :disabled="loading">批量上传</el-button>
+        <el-button data-intent="export" :icon="Download" @click="exportResources">导出</el-button>
         <el-button
           plain
           type="danger"
@@ -1069,15 +1070,21 @@ const resetFilters = () => {
         @selection-change="selectedRows = $event"
       >
         <el-table-column type="selection" :selectable="isResource" width="44" align="center" />
-        <el-table-column label="资源名称" min-width="142">
+        <el-table-column label="资源名称" :min-width="tableWidth<540 ? 130 : 162">
           <template #default="{ row }">
             <div class="resource-title-cell" :title="row.fileName">
               <strong>{{ row.title }}</strong>
+              <template v-if="tableWidth < 540">
+                <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
+                <span class="sc-secondary">{{row.catalogName}}</span>
+                <span class="compact-topics">{{knowledgeNames(row.knowledgeNodeIds).join('、') || '未关联知识点'}}</span>
+              </template>
+              <span v-if="showClass && tableWidth < 760" class="sc-secondary">{{row.className}} · {{row.semester}}</span>
               <span v-if="tableWidth < 1160" class="sc-secondary">{{ row.uploadTime }}</span>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="76">
+        <el-table-column v-if="tableWidth>=540" label="类型" width="76">
           <template #default="{ row }">
             <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
           </template>
@@ -1087,11 +1094,11 @@ const resetFilters = () => {
             <span :class="{ muted: row.catalogName === '未关联目录' }">{{ row.catalogName }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="className" :label="tableWidth < 1160 ? '教学班 / 学期' : '教学班'" min-width="129" show-overflow-tooltip>
+        <el-table-column v-if="showClass && tableWidth>=760" prop="className" :label="tableWidth < 1160 ? '教学班 / 学期' : '教学班'" min-width="129" show-overflow-tooltip>
           <template #default="{ row }">{{ row.className }}<span v-if="tableWidth < 1160" class="sc-secondary">{{ row.semester }}</span></template>
         </el-table-column>
-        <el-table-column v-if="tableWidth >= 1160" prop="semester" label="学期" width="110" show-overflow-tooltip />
-        <el-table-column :label="tableWidth < 870 ? '目录 / 知识点' : '知识点'" min-width="136">
+        <el-table-column v-if="showClass && tableWidth >= 1160" prop="semester" label="学期" width="110" show-overflow-tooltip />
+        <el-table-column v-if="tableWidth>=540" :label="tableWidth < 870 ? '目录 / 知识点' : '知识点'" min-width="136">
           <template #default="{ row }">
             <span v-if="tableWidth < 870" class="sc-secondary">{{ row.catalogName }}</span>
             <div class="knowledge-mini-list">
@@ -1102,13 +1109,13 @@ const resetFilters = () => {
           </template>
         </el-table-column>
         <el-table-column v-if="tableWidth >= 1160" prop="uploadTime" label="上传时间" width="146" />
-        <el-table-column label="操作" width="188" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth<680?102:188" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.standaloneVideo" link type="primary" size="small" @click="editVideoTags(row)">管理视频知识点</el-button>
-            <div v-else class="table-actions">
-              <el-button link type="primary" size="small" @click="openPreview(row)">预览</el-button>
-              <el-button link type="primary" size="small" @click="openDetailDialog(row)">详情</el-button>
-              <el-button link type="primary" size="small" @click="downloadResource(row)">下载</el-button>
+            <el-button v-if="row.standaloneVideo" data-intent="edit" class="tag-action" link type="primary" size="small" @click="editVideoTags(row)">管理视频知识点</el-button>
+            <div v-else class="table-actions" :class="{paired:tableWidth<680}">
+              <el-button data-intent="view" link type="primary" size="small" @click="openPreview(row)">预览</el-button>
+              <el-button data-intent="view" link type="primary" size="small" @click="openDetailDialog(row)">详情</el-button>
+              <el-button data-intent="export" link type="primary" size="small" @click="downloadResource(row)">下载</el-button>
               <el-button link type="danger" size="small" @click="confirmDanger(
                 `确认删除资源“${row.title}”吗？删除后无法恢复。`,
                 () => deleteResource(row),
@@ -1126,7 +1133,7 @@ const resetFilters = () => {
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
             :pager-count="5"
-            :layout="totalCount > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
+            :layout="tableWidth<480 ? 'sizes, prev, next' : totalCount > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'"
             :total="totalCount"
             :page-sizes="[5, 10, 20, 50]"
           />
@@ -1206,7 +1213,7 @@ const resetFilters = () => {
       </el-form>
       <template #footer>
         <el-button @click="batchDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveBatchResources">导入</el-button>
+        <el-button data-intent="view" type="primary" :loading="saving" @click="saveBatchResources">导入</el-button>
       </template>
     </el-dialog>
 
@@ -1250,7 +1257,7 @@ const resetFilters = () => {
             <span>{{ activeResource.fileName }} · {{ getTypeMeta(activeResource.type).label }} · {{ activeResource.fileSize }}</span>
           </template>
           <span v-else class="muted">暂未上传文件</span>
-          <el-button v-if="!detailEditing" :icon="Download" :disabled="!canAccessActiveResource || !activeResource.downloadEnabled" @click="downloadActiveResource">下载文件</el-button>
+          <el-button data-intent="export" v-if="!detailEditing" :icon="Download" :disabled="!canAccessActiveResource || !activeResource.downloadEnabled" @click="downloadActiveResource">下载文件</el-button>
         </div>
         <el-upload
           v-if="detailEditing"
@@ -1275,7 +1282,7 @@ const resetFilters = () => {
         </template>
         <template v-else>
           <el-button @click="closeDetailDialog">关闭</el-button>
-          <el-button type="primary" :icon="Edit" @click="detailEditing = true">编辑</el-button>
+          <el-button data-intent="edit" type="primary" :icon="Edit" @click="detailEditing = true">编辑</el-button>
         </template>
       </template>
     </el-dialog>
@@ -1396,11 +1403,11 @@ const resetFilters = () => {
         </section>
       </div>
       <template #footer>
-        <el-button v-if="activeResource?.type === 'VIDEO'" @click="toggleVideoTracking">
+        <el-button data-intent="view" v-if="activeResource?.type === 'VIDEO'" @click="toggleVideoTracking">
           查看视频分析
         </el-button>
         <el-button @click="previewDrawerVisible = false">关闭</el-button>
-        <el-button type="primary" :icon="Download" :disabled="!canAccessActiveResource || !activeResource?.downloadEnabled" @click="downloadActiveResource">
+        <el-button data-intent="export" type="primary" :icon="Download" :disabled="!canAccessActiveResource || !activeResource?.downloadEnabled" @click="downloadActiveResource">
           {{ activeResource?.type === 'LINK' ? '打开资源' : '下载资源' }}
         </el-button>
       </template>
@@ -1427,6 +1434,9 @@ const resetFilters = () => {
   height: 56px;
 }
 
+.compact-topics { color:#067568; font-size:12px; overflow-wrap:anywhere }
+.resource-title-cell .type-chip { margin-block:4px }
+.tag-action { white-space:normal; line-height:1.5 }
 .resource-title-cell strong {
   display: block;
   color: #20363e;

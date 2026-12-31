@@ -40,7 +40,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/foundation/options", "/api/kb/login", "/api/kb/register",
                                 "/api/kb/me", "/api/kb/users/me", "/api/kb/logout").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/knowledge/v1/assistant/agent/context","/api/knowledge/v1/assistant/agent/drafts/*").permitAll()
-                        .requestMatchers(HttpMethod.POST,"/api/knowledge/v1/assistant/agent/previews").permitAll()
+                        .requestMatchers(HttpMethod.POST,"/api/knowledge/v1/assistant/agent/previews","/api/knowledge/v1/assistant/agent/evidence").permitAll()
                         .requestMatchers("/api/knowledge/v1/assistant/**").hasRole("TEACHER")
                         .requestMatchers("/api/teacher/**", "/api/foundation/**", "/api/questions/**",
                                 "/api/papers/**", "/api/exam-papers/generate", "/api/exam-attempts/**",

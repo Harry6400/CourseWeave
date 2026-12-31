@@ -10,7 +10,7 @@ import { computed, onMounted, provide, ref, watch } from 'vue'
 import { teaching, semesters, semesterClasses, refreshTeaching, selectScope } from '../../stores/teaching'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../../stores/user'
-import { getConversations } from '../../api/messages'
+import { inboxUpdate, useTeacherInbox } from './teacherInbox'
 
 const menuItems = [
   { label: '工作台', icon: HomeFilled, path: '/teacher/workbench' },
@@ -49,18 +49,9 @@ const profileInfo = computed(() => {
     ...(profile?.title ? [{ label: '职称', value: String(profile.title) }] : []),
   ]
 })
-const unreadMessageCount = ref(0)
-
-const loadMessageBadge = async () => {
-  try {
-    const response = await getConversations()
-    unreadMessageCount.value = (response.data || []).reduce((total, item) => total + Number(item.unreadCount || 0), 0)
-  } catch {
-    unreadMessageCount.value = 0
-  }
-}
-
-provide('refreshUnreadCount', loadMessageBadge)
+const { unread: unreadMessageCount, update, refresh } = useTeacherInbox(() => route.path)
+provide(inboxUpdate, update)
+provide('refreshUnreadCount', refresh)
 
 const scopeGuard = ref<(() => Promise<boolean>) | null>(null)
 provide('teacherScopeGuard', scopeGuard)
@@ -108,12 +99,10 @@ async function switchScope(semester: string, id: number | null) {
 }
 onMounted(() => {
   void setupScope()
-  void loadMessageBadge()
 })
 
 watch([() => route.path, () => route.query.classId], () => {
   applyLinkedScope()
-  void loadMessageBadge()
 })
 const toastMessage = ref('')
 let toastTimer: number | undefined
@@ -199,6 +188,33 @@ const flush = computed(() => route.name === 'teacher-qa-meeting')
 </template>
 
 <style scoped>
+/* 只统一教师工作区的外层白卡。滚动、密度和内部控件由各组件负责。 */
+.teacher-admin-layout {
+  --workspace-card-radius:20px;
+  --workspace-card-border:1px solid #edf0f5;
+  --workspace-card-shadow:0 4px 18px rgb(25 40 74 / 4%);
+}
+.teacher-admin-layout :deep(.app-main :is(
+  .workspace-card, .surface-card, .sc-panel,
+  .lesson-header, .list-overview, .qa-dashboard, .settings-hero,
+  .modern-card, .messages-page, .task-detail-page > .detail-header, .detail-card,
+  .vs-panel, .vs-numbers
+)) {
+  background-color:white;
+  border:var(--workspace-card-border);
+  border-radius:var(--workspace-card-radius);
+  box-shadow:var(--workspace-card-shadow);
+}
+.teacher-admin-layout :deep(.app-main .lesson-header > h1) {
+  color:#20363e;
+  font-weight:650;
+}
+.teacher-admin-layout :deep(.app-main .segmented-control:not(.inline)) { border-radius:14px }
+.teacher-admin-layout :deep(.app-main .segmented-control:not(.inline) > .segment-btn) { border-radius:10px }
+@media (max-width:760px) {
+  .teacher-admin-layout :deep(.app-main .lesson-header > h1) { font-size:19px }
+}
+
 .inbox-link { display:grid; place-items:center; width:34px; height:34px; color:#526273; border-radius:8px }
 .inbox-link:hover,.inbox-link.router-link-active { background:#eaf7f4; color:#077466 }
 .inbox-link .el-badge { display:flex }

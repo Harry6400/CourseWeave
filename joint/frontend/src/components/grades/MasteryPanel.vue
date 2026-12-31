@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { attention } from './attention'
 import SegmentedControl from '../shared/SegmentedControl.vue'
-import { useListTable } from '../../composables/useListTable'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
@@ -159,7 +159,7 @@ function inside(id:number) {
   status.value=props.personal?'low':'measured'
   tab.value='overview'
 }
-useListTable(page, sorted)
+const tableWidth = useTableWidth(useListTable(page, sorted))
 </script>
 
 <template>
@@ -188,7 +188,7 @@ useListTable(page, sorted)
         </el-select>
         <el-button v-if="!graphOnly" link @click="clear">重置</el-button>
         <el-dropdown v-if="!personal" :disabled="exporting||!board||awaitingStudent" @command="download">
-          <el-button :icon="Download" :disabled="!board||awaitingStudent" :loading="exporting">导出</el-button>
+          <el-button data-intent="export" :icon="Download" :disabled="!board||awaitingStudent" :loading="exporting">导出</el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="nodes">知识点得分率</el-dropdown-item>
@@ -260,8 +260,24 @@ useListTable(page, sorted)
                 <button class="topic-name" @click="show(row.id)">{{ row.name }}</button>
                 <span v-if="tab==='weak'" class="sub">{{row.stats.weak?'跨次薄弱':attention(row,individual)}}</span>
                 <span class="sub">{{ row.chapter }}{{row.sharedQuestions?' · 多标签题':''}}{{row.distinctQuestions<row.stats.questionCount?' · 重复题号':''}}</span>
+                <template v-if="tableWidth<805">
+                  <strong class="compact-score">{{individual?'个人得分率':'平均得分率'}} {{percentage(row.stats.average)}}</strong>
+                  <span class="sub">{{row.stats.questionCount}} 题 · {{row.stats.taskCount}} 次考核
+                    <template v-if="row.stats.small"> · {{row.singleTaskAlert?'单次失分':'样本较少'}}</template>
+                  </span>
+                  <span v-if="individual" class="sub">{{row.stats.valid ? row.stats.score+' / '+row.stats.full+' 分' : '暂无数据'}} · {{levels[row.stats.level as keyof typeof levels].title}}</span>
+                  <template v-else>
+                    <span class="sub">整体得分率 {{percentage(row.stats.rate)}} · 覆盖 {{percentage(row.stats.coverage)}}（{{row.stats.valid}} / {{row.stats.total}} 人）</span>
+                    <div v-if="tab!=='weak'" class="bands" :title="breakdown(row.stats)">
+                      <span v-for="(part,i) in bands(row.stats)" :key="i" :style="{background:part.color,flexGrow:part.n}" />
+                    </div>
+                    <span class="sub">{{row.stats.weakCount}} 人有待加强 · {{row.stats.noData}} 人暂无数据</span>
+                  </template>
+                  <span v-if="tab==='weak'" class="sub">{{row.stats.weak ? row.advice : attention(row,individual)+'，建议换题核对'}}</span>
+                </template>
               </template>
             </el-table-column>
+            <template v-if="tableWidth>=805">
             <el-table-column label="题数 / 考核" width="94" align="right">
               <template #default="{row}">{{ row.stats.questionCount }} / {{ row.stats.taskCount }} 次</template>
             </el-table-column>
@@ -290,8 +306,9 @@ useListTable(page, sorted)
                 <span class="sub">{{ row.stats.weakCount }} 人有待加强 · {{ row.stats.noData }} 人暂无数据</span>
               </template>
             </el-table-column>
+            </template>
             <el-table-column width="66" fixed="right" align="right" label="操作">
-              <template #default="{row}"><el-button type="primary" link @click="show(row.id)">详情</el-button></template>
+              <template #default="{row}"><el-button data-intent="view" type="primary" link @click="show(row.id)">详情</el-button></template>
             </el-table-column>
           </el-table>
           <div class="footer" style="justify-content:flex-end">
@@ -310,6 +327,7 @@ useListTable(page, sorted)
 </template>
 
 <style scoped>
+.compact-score { display:block; margin-block:5px; color:#20363e }
 .mastery { color:#304c57; line-height:1.5; font-size:14px; min-width:0; background:white;
   font-variant-numeric:tabular-nums; container-type:inline-size; }
 .actions,.filter,.legend,nav,.footer { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }

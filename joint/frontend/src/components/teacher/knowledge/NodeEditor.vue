@@ -76,7 +76,7 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog :model-value="true" :title="original ? '编辑知识点' : '新增知识点'" width="680px" class="editor-dialog"
+  <el-dialog :model-value="true" :title="original ? '编辑知识点' : '新增知识点'" width="min(740px,96vw)" class="editor-dialog"
     :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')" align-center>
     <el-form class="editor-grid" label-position="top" :disabled="busy" @submit.prevent="save">
       <el-form-item label="知识点名称" required>
@@ -104,8 +104,9 @@ async function save() {
         </el-form-item>
       </div>
       <el-form-item label="知识点描述" class="editor-wide">
-        <el-input v-model="form.description" type="textarea" :rows="3" maxlength="4000" placeholder="说明学习内容或目标" />
+        <el-input v-model="form.description" type="textarea" :rows="3" maxlength="4000" show-word-limit placeholder="说明学习内容或目标" />
       </el-form-item>
+      <div class="subheading editor-wide"><strong>知识关系</strong><span>可选，稍后也能在关系管理中调整</span></div>
       <el-form-item label="父知识点" class="editor-wide">
         <el-select-v2 v-model="form.parentId" :options="options" clearable filterable :disabled="form.status === 'DISABLED'" placeholder="留空设为独立知识点" />
       </el-form-item>
@@ -128,4 +129,8 @@ async function save() {
 
 <style scoped>
 [role="alert"] { color: #b63e38; font-size: 13px }
+.subheading{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;border-top:1px solid #e6ecee;padding-top:16px}
+.subheading strong{color:#223c49;font-size:15px}.subheading span{font-size:13px;color:#596d79}
+.editor-grid{row-gap:14px}
+@media(max-height:670px){.editor-grid{row-gap:9px}.subheading{padding-top:9px}}
 </style>

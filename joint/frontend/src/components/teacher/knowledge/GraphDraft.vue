@@ -45,7 +45,7 @@ async function save() {
 
 <template>
   <el-tooltip content="仅空图谱可生成课程草稿" :disabled="!nodes.length">
-    <span><el-button :icon="MagicStick" :disabled="!!nodes.length || loading || !!error" @click="visible = true">生成图谱草稿</el-button></span>
+    <span><el-button data-intent="ai" :icon="MagicStick" :disabled="!!nodes.length || loading || !!error" @click="visible = true">生成图谱草稿</el-button></span>
   </el-tooltip>
   <el-dialog class="editor-dialog" v-model="visible" title="AI 图谱草稿" width="590px" style="margin-block: auto" :show-close="!busy" :close-on-click-modal="false"
     :close-on-press-escape="!busy" align-center>
@@ -64,7 +64,7 @@ async function save() {
     <p v-if="failure" role="alert">{{ failure }}</p>
     <template #footer>
       <el-button :disabled="busy" @click="visible = false">取消</el-button>
-      <el-button v-if="!draft" type="primary" :loading="busy" @click="generate">生成草稿</el-button>
+      <el-button data-intent="ai" v-if="!draft" type="primary" :loading="busy" @click="generate">生成草稿</el-button>
       <el-button v-else type="primary" :loading="busy" :disabled="!chapterId || !!nodes.length || !!error" @click="save">保存草稿</el-button>
     </template>
   </el-dialog>

@@ -2,7 +2,7 @@
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
-import { useListTable, useTableWidth } from '../../composables/useListTable'
+import ListEmpty from '../../components/shared/ListEmpty.vue'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CopyDocument, Download, Plus, Search, Upload, OfficeBuilding, CircleCheck } from '@element-plus/icons-vue'
@@ -269,7 +269,11 @@ async function importClasses() {
     busy.value = false
   }
 }
-const tableWidth = useTableWidth(useListTable(rows))
+// Never carry a bulk selection into a different search or page.
+watch(rows, () => { selected.value = [] })
+function toggleClass(row:TeachingClass, checked:boolean) {
+  selected.value = checked ? [...selected.value,row] : selected.value.filter(item=>item.id!==row.id)
+}
 </script>
 
 <template>
@@ -283,57 +287,43 @@ const tableWidth = useTableWidth(useListTable(rows))
     </ListToolbar>
     <section class="sc-panel list-stack list-records">
       <div class="table-toolbar">
-        <el-button :icon="Upload" @click="files = []; importing = true">批量导入</el-button>
-        <el-button :icon="Download" :disabled="!filtered.length" @click="exportClasses">导出班级</el-button>
+        <el-button data-intent="view" :icon="Upload" @click="files = []; importing = true">批量导入</el-button>
+        <el-button data-intent="export" :icon="Download" :disabled="!filtered.length" @click="exportClasses">导出班级</el-button>
         <el-button type="primary" :icon="Plus" @click="openForm()">新建教学班</el-button>
         <el-button @click="resetFilters">重置</el-button>
         <el-button @click="refresh">刷新</el-button>
         <el-button v-if="selected.length" type="danger" plain :disabled="busy" @click="remove([...selected])">删除所选（{{ selected.length }}）</el-button>
         <span v-else class="class-count">共 {{ filtered.length }} 个教学班</span>
       </div>
-      <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on v-loading="busy" :data="rows" row-key="id" empty-text="当前范围暂无教学班" @selection-change="selected = $event">
-        <el-table-column type="selection" width="42" />
-        <el-table-column :label="tableWidth < 900 ? '教学班 / 学期' : '教学班'" prop="className" min-width="162">
-          <template #default="{ row }">{{ row.className }}<span v-if="tableWidth < 900" class="sc-secondary">{{ row.semester }}</span>
-            <span v-if="tableWidth < 735" class="sc-secondary">{{statuses[row.status] ?? row.status}} · {{row.studentCount}} 人</span>
-            <span v-if="tableWidth < 735 && row.inviteCode" class="sc-secondary">邀请码 {{row.inviteCode}}
-              <el-button link :icon="CopyDocument" aria-label="复制邀请码" @click="copyInvite(row)" /></span></template>
-        </el-table-column>
-        <el-table-column v-if="tableWidth >= 900" label="学期" prop="semester" min-width="140" show-overflow-tooltip />
-        <el-table-column v-if="tableWidth >= 735" label="人数" prop="studentCount" width="68" align="center" />
-        <el-table-column v-if="tableWidth >= 735" label="邀请码" width="122">
-          <template #default="{row}">
-            <span>{{ row.inviteCode || '—' }}</span>
-            <el-button v-if="row.inviteCode" link :icon="CopyDocument" aria-label="复制邀请码" title="复制邀请码" @click="copyInvite(row)" />
-          </template>
-        </el-table-column>
-        <el-table-column v-if="tableWidth >= 735" label="状态" width="80">
-          <template #default="{row}"><el-tag :type="row.status === 'OPEN' ? 'success' : 'info'">{{ statuses[row.status] ?? row.status }}</el-tag></template>
-        </el-table-column>
-        <el-table-column label="操作" :width="tableWidth < 735 ? 106 : 251" align="center" fixed="right">
-          <template #default="{row}">
-            <div v-if="tableWidth < 735" class="class-actions">
-              <el-button link type="primary" @click="openDetails(row)">详情</el-button>
-              <el-dropdown trigger="click">
-                <el-button link aria-label="更多班级操作">更多</el-button>
-                <template #dropdown><el-dropdown-menu>
-                  <el-dropdown-item @click="openForm(row)">编辑</el-dropdown-item>
-                  <el-dropdown-item :disabled="row.status !== 'OPEN'" @click="addingTo=row">添加学生</el-dropdown-item>
-                  <el-dropdown-item :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-dropdown-item>
-                  <el-dropdown-item @click="remove([row])">删除</el-dropdown-item>
-                </el-dropdown-menu></template>
-              </el-dropdown>
+      <div class="class-list" v-loading="busy">
+        <ListEmpty v-if="!rows.length" title="当前范围暂无教学班"/>
+        <template v-else>
+          <el-checkbox class="select-page" :model-value="selected.length===rows.length"
+            :indeterminate="!!selected.length && selected.length<rows.length"
+            @change="selected=$event ? [...rows] : []">全选本页</el-checkbox>
+          <article v-for="row in rows" :key="row.id" :class="{chosen:selected.includes(row)}">
+            <div class="class-heading">
+              <el-checkbox :aria-label="'选择'+classLabel(row)" :model-value="selected.includes(row)" @change="toggleClass(row,!!$event)" />
+              <button type="button" @click="openDetails(row)">{{row.className}}</button>
+              <el-tag :type="row.status==='OPEN'?'success':'info'" size="small">{{statuses[row.status] ?? row.status}}</el-tag>
             </div>
-            <div v-else class="table-actions">
-              <el-button link type="primary" @click="openDetails(row)">详情</el-button>
-              <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+            <div class="class-info">
+              <span>{{row.semester}}</span>
+              <span><b>{{row.studentCount ?? '—'}}</b> 人</span>
+              <span v-if="row.inviteCode">邀请码 <b>{{row.inviteCode}}</b>
+                <el-button data-intent="copy" link :icon="CopyDocument" aria-label="复制邀请码" title="复制邀请码" @click="copyInvite(row)" />
+              </span>
+            </div>
+            <div class="class-actions">
+              <el-button data-intent="view" link type="primary" @click="openDetails(row)">详情</el-button>
+              <el-button data-intent="edit" link type="primary" @click="openForm(row)">编辑</el-button>
               <el-button link type="primary" :disabled="row.status !== 'OPEN'" @click="addingTo = row">添加学生</el-button>
-              <el-button link type="primary" :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-button>
+              <el-button data-intent="edit" link type="primary" :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-button>
               <el-button link type="danger" @click="remove([row])">删除</el-button>
             </div>
-          </template>
-        </el-table-column>
-      </el-table>
+          </article>
+        </template>
+      </div>
       <el-config-provider :locale="zhCn">
         <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="filtered.length"
           :layout="filtered.length > pageSize * 5 ? 'sizes, prev, pager, next, jumper' : 'sizes, prev, pager, next'" :pager-count="5" :page-sizes="[10,20,50]" />
@@ -365,7 +355,7 @@ const tableWidth = useTableWidth(useListTable(rows))
       <div class="editor-stack">
         <div class="editor-heading">
           <p class="editor-hint">每行填写班名和学期。</p>
-          <el-button :icon="Download" link type="primary" @click="downloadTextFile(buildExcelXml(columns, []), '教学班模板.xls', excelType)">下载导入模板</el-button>
+          <el-button data-intent="export" :icon="Download" link type="primary" @click="downloadTextFile(buildExcelXml(columns, []), '教学班模板.xls', excelType)">下载导入模板</el-button>
         </div>
         <el-upload v-model:file-list="files" drag :limit="1" accept=".csv,.xls,.xml" :auto-upload="false" :disabled="busy">
           <div>拖放或点击选择文件</div>
@@ -374,7 +364,7 @@ const tableWidth = useTableWidth(useListTable(rows))
       </div>
       <template #footer>
         <el-button :disabled="busy" @click="importing = false">取消</el-button>
-        <el-button type="primary" :loading="busy" :disabled="!files.length" @click="importClasses">确认导入</el-button>
+        <el-button data-intent="view" type="primary" :loading="busy" :disabled="!files.length" @click="importClasses">确认导入</el-button>
       </template>
     </el-dialog>
 
@@ -383,7 +373,7 @@ const tableWidth = useTableWidth(useListTable(rows))
         <div class="class-overview">
           <div><strong>{{detail.className}}</strong><el-tag>{{statuses[detail.status] ?? detail.status}}</el-tag></div>
           <p>{{detail.semester}}　·　{{ detail.startDate || '开课时间未设置' }} 至 {{ detail.endDate || '结课时间未设置' }}</p>
-          <div>邀请码 <b>{{detail.inviteCode||'暂无'}}</b><el-button v-if="detail.inviteCode" link type="primary" :icon="CopyDocument" @click="copyInvite(detail)">复制邀请码</el-button></div>
+          <div>邀请码 <b>{{detail.inviteCode||'暂无'}}</b><el-button data-intent="copy" v-if="detail.inviteCode" link type="primary" :icon="CopyDocument" @click="copyInvite(detail)">复制邀请码</el-button></div>
         </div>
         <div class="sc-head member-head">
           <strong>学生名单（{{ detail.studentCount }}）</strong>
@@ -393,15 +383,14 @@ const tableWidth = useTableWidth(useListTable(rows))
           </div>
         </div>
         <el-button v-if="memberError" @click="loadMembers">名单加载失败，点击重试</el-button>
-        <el-table v-else v-loading="memberLoading" :data="memberRows.slice((memberPage - 1) * 8, memberPage * 8)" max-height="320" empty-text="暂无符合条件的学生">
-          <el-table-column prop="name" label="姓名" min-width="100"/>
-          <el-table-column prop="studentNo" label="学号" min-width="130"/>
-          <el-table-column prop="major" label="专业" min-width="125" show-overflow-tooltip/>
-          <el-table-column prop="email" label="邮箱" min-width="165" show-overflow-tooltip><template #default="{ row }">{{ row.email || '—' }}</template></el-table-column>
-          <el-table-column v-if="detail.status === 'OPEN'" label="操作" width="72">
-            <template #default="{row}"><el-button type="danger" link @click="removeStudent(row)">移出</el-button></template>
-          </el-table-column>
-        </el-table>
+        <div v-else v-loading="memberLoading" class="members" :key="memberPage+'-'+memberKeyword">
+          <div v-for="row in memberRows.slice((memberPage-1)*8,memberPage*8)" :key="row.id" class="member">
+            <div><strong>{{row.name}}</strong><span class="sc-secondary">{{row.studentNo}}</span></div>
+            <div>{{row.major || '专业未填写'}}<span v-if="row.email" class="sc-secondary">{{row.email}}</span></div>
+            <el-button v-if="detail.status === 'OPEN'" type="danger" link @click="removeStudent(row)">移出</el-button>
+          </div>
+          <el-empty v-if="!memberRows.length" description="暂无符合条件的学生" :image-size="50"/>
+        </div>
         <el-pagination v-model:current-page="memberPage" :total="memberRows.length" :page-size="8" hide-on-single-page layout="prev, pager, next" />
       </template>
     </el-dialog>
@@ -411,9 +400,35 @@ const tableWidth = useTableWidth(useListTable(rows))
 </template>
 
 <style scoped>
-.class-actions { display:grid; justify-items:center; gap:8px }
+.classes-page .list-records { flex:0 0 auto }
+.class-list { container-type:inline-size; padding:0 18px }
+.select-page { margin-block:5px }
+article { border-top:1px solid #e6edf2; padding:16px 0; display:grid; gap:6px 20px; grid-template-columns:minmax(0,1fr) auto }
+article.chosen { background:#f3faf8 }
+.class-heading,.class-actions,.class-info { display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap }
+.class-heading { flex-wrap:nowrap }
+.class-heading button { font:inherit; font-weight:650; color:#20363e; padding:0; background:none; border:none; text-align:left; overflow-wrap:anywhere }
+.class-heading button:hover { color:var(--ws-blue) }
+.class-info { font-size:13px; color:#617085; margin-left:28px }
+.class-info b { color:#34475c; font-size:14px }
+.class-actions { grid-area:1/2/3/3 }
+.class-actions .el-button { margin:0; min-height:32px }
+@container (max-width:720px) {
+  article { grid-template-columns:1fr }
+  .class-actions { grid-area:auto; gap:4px 12px }
+  .class-heading { flex-wrap:wrap; gap:6px 10px }
+  .class-info { margin-left:0 }
+}
 .classes-page { min-width: 0; }
 .class-count { margin-left: auto; color: #64748b; font-size: 14px; }
+.members { container-type:inline-size; max-height:320px; overflow:auto }
+.member { display:grid; grid-template-columns:minmax(130px,1fr) 2fr auto; gap:4px 16px; align-items:center; border-bottom:1px solid #edf0f5; padding:12px 6px; font-size:14px; overflow-wrap:anywhere; line-height:1.55 }
+.member>div:nth-child(2) { color:#526478 }
+@container(max-width:470px) {
+  .member { grid-template-columns:1fr auto }
+  .member>div:nth-child(2) { grid-area:2/1; font-size:12px }
+  .member .el-button { grid-area:1/2/3/3 }
+}
 .member-head { margin: 22px 0 12px; }
 .el-pagination { margin-top: 18px; justify-content: flex-end; }
 .el-upload { margin-top: 16px; }

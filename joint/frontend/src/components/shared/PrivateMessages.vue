@@ -162,6 +162,41 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
+// The host owns scheduling. Only an opted-in host calls this method.
+async function syncInbox(
+  items: Conversation[],
+  fetchThread: (id: number) => Promise<Message[]>,
+  readMessage: (id: number) => Promise<unknown>,
+) {
+  if (loading.value || sending.value) return
+  conversations.value = items
+  const id = selectedUserId.value
+  const summary = items.find(item => item.userId === id)
+  if (!id || !summary) return
+  const last = messages.value.at(-1)
+  if (!summary.unreadCount && last && last.createdAt === summary.lastTime && last.content === summary.lastMessage) return
+
+  const request = threadRequest
+  const current = () => request === threadRequest && selectedUserId.value === id &&
+    !sending.value && !document.hidden && messagesContainer.value?.isConnected
+  const history = await fetchThread(id)
+  if (!current()) return
+  const box = messagesContainer.value!
+  const follow = box.scrollHeight - box.clientHeight - box.scrollTop < 48
+  messages.value = history
+  await nextTick()
+  if (!current()) return
+  if (follow) scrollToBottom()
+  // A newer reply may have arrived during the fetch. Only acknowledge rendered messages.
+  const received = history.filter(message => message.senderId === id && !message.isRead)
+  if (received.length) {
+    await Promise.all(received.map(message => readMessage(message.id)))
+    refreshUnreadCount()
+  }
+}
+
+defineExpose({ syncInbox })
+
 onMounted(() => {
   loadConversations()
   loadContacts()

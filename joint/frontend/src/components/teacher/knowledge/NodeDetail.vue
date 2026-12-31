@@ -92,14 +92,16 @@ watch(() => props.node, (node, previous) => {
     <div class="detail-body">
       <p class="meta">{{ node.nodeCode }} · {{ node.difficulty }} · {{ statusNames[node.status] }}</p>
       <p class="chapter">{{ node.catalogNodeId ? chapterTitle(node.catalogNodeId) : '待补充章节' }}</p>
-      <el-button v-if="node.status==='CONFIRMED' && node.catalogNodeId" link type="primary" :disabled="!teaching.classId" @click="plan">{{teaching.classId?'用此知识点备课':'请先选班再备课'}}</el-button>
+      <div class="detail-actions">
+        <el-button v-if="node.status==='CONFIRMED' && node.catalogNodeId" link type="primary" :disabled="!teaching.classId" @click="plan">{{teaching.classId?'用此知识点备课':'请先选班再备课'}}</el-button>
+        <el-button v-if="!listing" link @click="loadShares" title="管理本课程我共享的出处">管理共享出处</el-button>
+      </div>
       <p v-if="node.description" class="description">{{ node.description }}</p>
       <div v-for="(item,i) in references" :key="i" class="source-item">
-        <SourceExcerpt :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" />
+        <SourceExcerpt :label="[item.filename,item.source.location].filter(Boolean).join(' · ')" :text="item.source.text" :term="node.nodeName" />
         <el-button v-if="item.mine && item.shared && item.ticket" link type="primary" size="small" @click="revokeShare(item.ticket)">撤回共享</el-button>
       </div>
-      <el-button v-if="!listing" link type="primary" @click="loadShares">管理本课程我共享的出处</el-button>
-      <section v-else aria-label="本课程我共享的出处">
+      <section v-if="listing" aria-label="本课程我共享的出处">
         <b>我共享的课件出处</b>
         <el-button link :disabled="sharesLoading" @click="listing=false;cursor=undefined;shared=[]">关闭</el-button>
         <div v-for="batch in shared" :key="batch.id" class="source-item">
@@ -152,7 +154,7 @@ watch(() => props.node, (node, previous) => {
       </el-tabs>
     </div>
     <footer v-if="teaching.course?.canEdit" class="sc-tools">
-      <el-button type="primary" plain @click="emit('edit')">编辑知识点</el-button>
+      <el-button data-intent="edit" type="primary" plain @click="emit('edit')">编辑知识点</el-button>
       <el-button @click="emit('manage')">管理关系</el-button>
       <el-button v-if="node.status !== 'DISABLED'" text :disabled="busy" @click="emit('disable')">停用</el-button>
       <el-button text type="danger" :disabled="busy" @click="emit('remove')">删除</el-button>
@@ -168,7 +170,15 @@ h2 { margin: 3px 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; 
 p { margin: 0; line-height: 1.65; overflow-wrap: anywhere }
 .meta, .chapter { font-size: 13px; color: #526e74 }
 .meta { margin: 2px 0 }
-.description { margin: 12px 0 16px }
+.description { margin: 12px 0 16px; color:#3b515e }
+.detail-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.detail-actions .el-button{font-size:13px;margin:0}
+.detail-body :deep(.signals){background:white;border:0;border-radius:0;gap:0}
+.detail-body :deep(.signals>div){display:grid;grid-template-columns:6.3em 1fr;gap:8px;border-top:1px solid #e7eeee;background:white;padding:9px 0}
+.detail-body :deep(.signals p){margin:0}
+.detail-body :deep(.signals b){color:#374e59;font-weight:500}
+.detail-body :deep(.sources .note){font-size:12px;color:#5e6e7b}
+.detail-body :deep(.signals .gap-note){grid-column:1/-1}
 .source-item { display: grid; gap: 4px; margin-bottom: 6px; justify-items: start }
 button:not(.el-button) { color: #086d62; padding: 0; border: 0; background: transparent; font-size: 13px; overflow-wrap: anywhere }
 button:not(.el-button):hover { text-decoration: underline; text-underline-offset: 3px }

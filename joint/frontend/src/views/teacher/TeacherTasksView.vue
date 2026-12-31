@@ -53,7 +53,7 @@ const classes = computed(() => teaching.classes)
 const chapterNodes = computed(() => teaching.course?.catalogNodes ?? [])
 
 type TaskType = 'reading' | 'video' | 'checkin' | 'exam' | 'homework'
-import { taskStatus, type TaskStatus } from '../../components/teacher/taskProgress'
+import { hasSubmission, taskStatus, type TaskStatus } from '../../components/teacher/taskProgress'
 type ResourceMode = 'center' | 'upload'
 type PaperMode = 'existing' | 'new'
 type SubmissionMode = 'file' | 'text'
@@ -136,6 +136,7 @@ const statusMeta: Record<TaskStatus, { label: string; className: string }> = {
   ending: { label: '进行中', className: 'status-published' },
   grading: { label: '待批改', className: 'status-grading' },
   reviewed: { label: '待发布', className: 'status-reviewed' },
+  closed: { label: '已截止', className: 'status-ended' },
   ended: { label: '已完成', className: 'status-ended' },
 }
 
@@ -145,6 +146,7 @@ const statusOptions: Array<{ label: string; value: TaskStatus | '全部' }> = [
   { label: '进行中', value: 'published' },
   { label: '待批改', value: 'grading' },
   { label: '待发布', value: 'reviewed' },
+  { label: '已截止', value: 'closed' },
   { label: '已完成', value: 'ended' },
 ]
 const manualReviewTypes: TaskType[] = ['exam', 'homework']
@@ -317,7 +319,7 @@ const loadTaskProgressStats = async (task: TaskItem) => {
     }
     const response = await apiListTaskSubmissions(task.id)
     const submissions = (response.data || []) as TaskSubmission[]
-    const submittedSubmissions = submissions.filter((submission) => submission.submitAt && submission.status !== 'MISSING' && submission.status !== 'NOT_SUBMITTED')
+    const submittedSubmissions = submissions.filter(hasSubmission)
     const completed = submittedSubmissions.length
     const pendingReview = manualReviewTypes.includes(task.type)
       ? submittedSubmissions.filter((submission) => submission.status !== 'GRADED').length
@@ -662,7 +664,7 @@ watch(selectedPaperTotalScore, (score) => {
 
 const getCompletionRate = (task: TaskItem) => task.total > 0 ? Math.round((task.completed / task.total) * 100) : 0
 const canPublish = (row: TaskItem) => !row.statsUnavailable && !row.gradePublished && !row.pendingReview &&
-  (row.status === 'reviewed' || row.status === 'grading')
+  (row.status === 'reviewed' || row.status === 'grading' || row.status === 'closed')
 function confirmRemove(row:TaskItem) {
   confirmDanger(`确认删除任务“${row.title}”吗？删除后无法恢复。`, () => deleteTask(row), '删除任务')
 }
@@ -684,7 +686,7 @@ const groupedTasks = computed(() => {
   return groups
 })
 const allTasks = computed(() => taskTypes.flatMap(type => groupedTasks.value[type]))
-const priority:Record<TaskStatus,number>={grading:0,reviewed:1,ending:2,published:3,draft:4,ended:5}
+const priority:Record<TaskStatus,number>={grading:0,reviewed:1,ending:2,published:3,draft:4,closed:5,ended:6}
 const filteredTasks = computed(() => {
   const rows=selectedType.value==='全部'?allTasks.value:groupedTasks.value[selectedType.value??'homework']
   return [...rows].sort((a,b)=>priority[a.status]-priority[b.status] ||
@@ -1255,40 +1257,29 @@ const batchDeleteTasks = async () => {
             <div class="score-note">{{ row.scoreEnabled ? '计入总评' : '不计入总评' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="完成率" min-width="88">
+        <el-table-column label="完成率" min-width="100">
           <template #default="{ row }">
             <span v-if="row.statsUnavailable">统计暂不可用</span>
             <div v-else class="progress-cell">
               <el-progress :percentage="getCompletionRate(row)" :stroke-width="8" :show-text="false" />
-              <span>{{ row.completed }}/{{ row.total }}</span>
+              <span>{{ row.completed }} / {{ row.total }}</span><b v-if="row.total">{{getCompletionRate(row)}}%</b>
             </div>
           </template>
         </el-table-column>
         </template>
-        <el-table-column label="操作" :width="tableWidth < 720 ? 88 : 226" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth < 720 ? 102 : 246" align="center" fixed="right">
           <template #default="{ row }">
-            <div v-if="tableWidth < 720" class="mobile-actions">
-              <el-button link type="primary" @click="viewTask(row)">查看提交</el-button>
-              <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-              <el-dropdown trigger="click" v-if="canPublish(row) || row.type !== 'exam'">
-                <el-button link aria-label="更多任务操作">更多</el-button>
-                <template #dropdown><el-dropdown-menu>
-                  <el-dropdown-item v-if="canPublish(row)" @click="gradeTargets=[row.id]">发布成绩</el-dropdown-item>
-                  <el-dropdown-item v-if="row.type !== 'exam'" @click="confirmRemove(row)">删除任务</el-dropdown-item>
-                </el-dropdown-menu></template>
-              </el-dropdown>
-            </div>
-            <div v-else class="table-actions">
-              <el-button link type="primary" size="small" @click="viewTask(row)">查看</el-button>
-              <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+            <div :class="tableWidth < 720 ? 'mobile-actions' : 'table-actions'">
+              <el-button data-intent="view" link type="primary" size="small" @click="viewTask(row)">查看提交</el-button>
+              <el-button data-intent="view" link type="primary" size="small" @click="openDetail(row)">详情</el-button>
               <el-button
                 v-if="canPublish(row)"
                 link type="primary" size="small" :icon="Promotion" @click="gradeTargets = [row.id]"
               >
                 发布成绩
               </el-button>
-              <el-button v-else-if="row.gradePublished" link type="primary" size="small" :icon="Promotion" disabled>已发布</el-button>
-              <el-button v-else link type="primary" size="small" :icon="Promotion" disabled :title="row.statsUnavailable ? '统计暂不可用，请刷新' : '任务结束并完成批改后可发布'">发布成绩</el-button>
+              <span v-else-if="row.gradePublished" class="score-note">已发布</span>
+              <el-button v-else-if="tableWidth>=720" link type="primary" size="small" :icon="Promotion" disabled :title="row.statsUnavailable ? '统计暂不可用，请刷新' : '任务结束并完成批改后可发布'">发布成绩</el-button>
               <el-button v-if="row.type !== 'exam'" link type="danger" size="small" @click="confirmRemove(row)">删除</el-button>
             </div>
           </template>
@@ -1486,7 +1477,7 @@ const batchDeleteTasks = async () => {
       </el-form>
       <template #footer>
         <div v-if="composeMode === 'create'" class="dialog-actions"><el-button :disabled="savingTask" @click="publishDialogVisible = false">取消</el-button><el-button type="primary" :loading="savingTask" @click="publishTask">发布</el-button></div>
-        <div v-else-if="composeMode === 'detail'" class="dialog-actions"><el-button @click="publishDialogVisible = false">关闭</el-button><el-button v-if="activeTask && activeTask.statusCode!=='DRAFT'" type="primary" plain @click="viewTask(activeTask)">查看提交</el-button><el-button v-if="activeTask?.type !== 'exam'" type="primary" :icon="Edit" @click="startTaskEdit">修改</el-button></div>
+        <div v-else-if="composeMode === 'detail'" class="dialog-actions"><el-button @click="publishDialogVisible = false">关闭</el-button><el-button data-intent="view" v-if="activeTask && activeTask.statusCode!=='DRAFT'" type="primary" plain @click="viewTask(activeTask)">查看提交</el-button><el-button data-intent="edit" v-if="activeTask?.type !== 'exam'" type="primary" :icon="Edit" @click="startTaskEdit">修改</el-button></div>
         <div v-else class="dialog-actions"><el-button :disabled="savingTask" @click="cancelTaskEdit">取消修改</el-button><el-button type="primary" :loading="savingTask" @click="saveTaskEdit">保存</el-button></div>
       </template>
     </el-dialog>
@@ -1536,25 +1527,17 @@ const batchDeleteTasks = async () => {
 }
 
 .status-draft { background: #f1f5f9; color: #64748b; }
-.status-published { background: #eaf7f5; color: #147c73; }
+.status-published { background: var(--ws-blue-soft); color: var(--ws-blue); }
 .status-ending { background: #fff7ed; color: #c2410c; }
-.status-grading { background: #eff6ff; color: #1d4ed8; }
-.status-reviewed { background: #fff5e7; color: #b76a08; }
+.status-grading { background: var(--ws-amber-soft); color: var(--ws-amber); }
+.status-reviewed { background: #f4efff; color: var(--ws-purple); }
 .status-ended { background: #f1f5f9; color: #475569; }
 
 .score-note { font-size: 12px; color: #637083 }
 
-.progress-cell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-}
-
-.progress-cell span {
-  color: #64748b;
-  font-size: 12px;
-}
+.progress-cell { display:grid; grid-template-columns:auto auto; gap:5px 3px; color:#57687b; font-size:12px; white-space:nowrap }
+.progress-cell .el-progress { grid-column:1/-1; grid-row:2 }
+.progress-cell b { text-align:right; color:#176c62 }
 
 .review-count {
   color: #c2410c;
