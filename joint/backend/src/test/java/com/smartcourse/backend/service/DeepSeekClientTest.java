@@ -35,6 +35,21 @@ class DeepSeekClientTest {
         }finally{release.countDown();server.stop(0);}
     }
 
+    @Test void shortReportChoicesAreVerbatimAndRequestScoped(){
+        String input=ReviewLedger.encode(java.util.Map.of("submitText",java.util.List.of(
+            new AiDocuments.Block("正文","我分别用空列表和多项列表验证了处理过程，并比较了两次输出结果。"))));
+        var request=DeepSeekClient.requestBody(AiScene.HOMEWORK,"仅输出符合以下结构的 JSON ",input,2000);
+        ReportAssessment.prepare((com.fasterxml.jackson.databind.node.ObjectNode)request,input,false);
+        var schema=request.at("/text/format/schema/properties");
+        var options=schema.at("/dimensions/items/properties/evidence/enum");
+        assertThat(options.size()).isGreaterThanOrEqualTo(3);
+        var blocks=java.util.List.of(new AiDocuments.Block("正文",AiOutput.object(input).at("/submitText/0/text").asText()));
+        for(var quote:options)assertThat(GradingRules.locate(blocks,quote.asText())).isEqualTo("正文");
+        assertThat(schema.at("/knowledgePoints/items/properties/evidence/enum").get(options.size()).asText()).isEmpty();
+        assertThatThrownBy(()->GradingRules.locate(blocks,"我用列表验证了处理过程")).isInstanceOf(BusinessException.class);
+        assertThat(AiScene.HOMEWORK.schema.at("/properties/dimensions/items/properties/evidence/enum").isMissingNode()).isTrue();
+    }
+
     @Test void allowOneInlineImageOnlyForHomework(){
         var image=new AiDocuments.FileInput(null,"demo.png","image/png",new byte[]{1,2,3},"",true,java.util.List.of(),true);
         var req=DeepSeekClient.requestBody(AiScene.HOMEWORK,"system","作业",9000);

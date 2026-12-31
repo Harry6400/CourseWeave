@@ -149,6 +149,9 @@ function publicationHint(t: BookTask) {
   if (t.submitted < t.expected && (!t.deadlineAt || Date.parse(t.deadlineAt.replace(' ','T')) > Date.now())) return '仍有学生未提交，请等待截止'
   return ''
 }
+function releaseStatus(row: BookTask) {
+  return row.published ? '已发布' : publicationHint(row) ? '未发布' : '待发布'
+}
 const hasFinal=computed(()=>book.value?.students.some(s=>s.finalScore!=null))
 const scoreText=(n?:number|null)=>n==null?'—':n.toFixed(2)
 function switchTab(name:Tab){
@@ -261,7 +264,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
         </nav>
       <div class="sc-tools">
         <el-popover v-if="book" placement="bottom-end" :width="315" trigger="click" title="成绩统计口径">
-          <template #reference><el-button class="method-button" link>统计说明</el-button></template>
+          <template #reference><el-button class="method-button" link>成绩说明</el-button></template>
           <div class="grade-method">
             <p v-if="task">概览统计当前任务「{{task.taskTitle}}」。</p>
             <p>阶段成绩按已发布分数和有效权重计算。完成全部考核后才显示最终成绩。</p>
@@ -321,7 +324,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
           <template v-else-if="tab==='tasks' && !task">
             <div class="scope">
               <span>共 {{taskRows.length}} 项任务</span>
-              <el-button plain type="primary" :disabled="!selected.length" @click="targets=selected.map(t=>t.taskId)">批量发布成绩{{selected.length?'（'+selected.length+'）':''}}</el-button>
+              <el-button v-if="selected.length" plain type="primary" @click="targets=selected.map(t=>t.taskId)">批量发布成绩（{{selected.length}}）</el-button>
             </div>
             <el-table ref="listTable" class="list-table task-results" height="100%" scrollbar-always-on :data="taskRows.slice((taskPage-1)*10,taskPage*10)" row-key="taskId" empty-text="暂无符合条件的教学任务" @selection-change="selected=$event">
               <el-table-column type="selection" width="42" :selectable="(r:BookTask)=>!publicationHint(r)" />
@@ -332,12 +335,12 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                   <span class="sc-secondary">截止 {{dateTime(row.deadlineAt)}}</span>
                   <div class="mobile-counts">
                     <span>已交 {{row.submitted}} / {{row.expected}}</span><span>待批 {{row.pending}} · 已批 {{row.graded}}</span>
-                    <span>均分 {{scoreText(row.average)}}</span><span>高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
+                    <span>均分 {{scoreText(row.average)}}</span><span v-if="row.highest!=null || row.lowest!=null">高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
                   </div>
-                  <span class="sc-secondary">{{row.published?'已发布':'未发布'}} · {{row.released}} 人</span>
+                  <span class="sc-secondary" :title="publicationHint(row)">{{releaseStatus(row)}}<template v-if="row.released"> · {{row.released}} 人</template></span>
                   <el-button data-intent="view" link type="primary" @click="showTask(row.taskId)">详情</el-button>
                   <el-button :data-intent="row.published?'view':'edit'" link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
-                  <el-button v-if="!row.published" link type="primary" :title="publicationHint(row)" :disabled="!!publicationHint(row)" @click="targets=[row.taskId]">发布成绩</el-button>
+                  <el-button v-if="!publicationHint(row)" link type="primary" @click="targets=[row.taskId]">发布成绩</el-button>
                 </template>
               </el-table-column>
               <template v-else>
@@ -355,11 +358,12 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                     <span class="sc-secondary"><span :class="{pending:row.pending}">待批 {{row.pending}}</span> · 已批 {{row.graded}}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="均分" width="126" align="right"><template #default="{row}">
-                  {{scoreText(row.average)}}<span class="sc-secondary extremes">高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
+                <el-table-column label="均分" width="146" align="right"><template #default="{row}">
+                  {{scoreText(row.average)}}<span v-if="row.highest!=null || row.lowest!=null" class="sc-secondary extremes">高 {{scoreText(row.highest)}} · 低 {{scoreText(row.lowest)}}</span>
                 </template></el-table-column>
                 <el-table-column label="成绩发布" width="84" align="right"><template #default="{row}">
-                  {{row.released}} 人<span class="sc-secondary">{{row.published?'已发布':'未发布'}}</span>
+                  <span :title="publicationHint(row)">{{releaseStatus(row)}}</span>
+                  <span v-if="row.released" class="sc-secondary">{{row.released}} 人</span>
                 </template></el-table-column>
               </template>
               <template v-else>
@@ -370,7 +374,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
               <el-table-column label="已发布" prop="released" align="right" width="78"/>
               <el-table-column label="平均分" width="80" align="right"><template #default="{row}">{{scoreText(row.average)}}</template></el-table-column>
               <el-table-column label="最高 / 最低" width="134" align="right"><template #default="{row}">{{scoreText(row.highest)}} / {{scoreText(row.lowest)}}</template></el-table-column>
-              <el-table-column label="发布状态" width="98"><template #default="{row}">{{row.published?'已发布':'未发布'}}</template></el-table-column>
+              <el-table-column label="发布状态" width="98"><template #default="{row}"><span :title="publicationHint(row)">{{releaseStatus(row)}}</span></template></el-table-column>
               <el-table-column label="截止时间" width="152"><template #default="{row}">{{dateTime(row.deadlineAt)}}</template></el-table-column>
               </template>
               <el-table-column label="操作" align="center" fixed="right" width="184">
@@ -378,7 +382,7 @@ useListTable(tab, page, pageSize, taskPage, book, taskRows)
                   <div class="table-actions">
                     <el-button data-intent="view" link type="primary" @click="showTask(row.taskId)">详情</el-button>
                     <el-button :data-intent="row.published?'view':'edit'" link type="primary" @click="submissions(row.taskId)">{{row.published?'查看提交':'批改'}}</el-button>
-                    <el-button v-if="!row.published" link type="primary" :title="publicationHint(row)" :disabled="!!publicationHint(row)" @click="targets=[row.taskId]">发布成绩</el-button>
+                    <el-button v-if="!publicationHint(row)" link type="primary" @click="targets=[row.taskId]">发布成绩</el-button>
                   </div>
                 </template>
               </el-table-column>

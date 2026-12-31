@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import ElementPlus, { ElSelect } from 'element-plus'
+import ElementPlus, { ElDropdown, ElSelect } from 'element-plus'
 import { nextTick } from 'vue'
 import TeacherKnowledgeGraphView from '../src/views/teacher/TeacherKnowledgeGraphView.vue'
 import NodeEditor from '../src/components/teacher/knowledge/NodeEditor.vue'
@@ -125,13 +125,37 @@ describe('teacher graph interactions', () => {
     await input.trigger('keyup.enter')
     await flushPromises()
     expect(wrapper.get('.node-detail h2').text()).toBe('列表推导式')
-    expect(wrapper.find('.node-detail footer').exists()).toBe(false)
+    expect(wrapper.find('.node-detail .el-dropdown').exists()).toBe(false)
+    expect(wrapper.get('.node-detail').text()).not.toContain('编辑知识点')
+    expect(wrapper.get('.node-detail').text()).not.toContain('管理关系')
     await wrapper.get('[data-jump="papers"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ knowledgeNodeId: '84', tab: 'papers' })
     router.back()
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ knowledgeNodeId: '84', chapter: '8', q: 'py-04-05' })
+  })
+
+  it('combines roles by node and separates associations and evidence from the overview', async () => {
+    vi.mocked(getKnowledgeGraph).mockResolvedValueOnce({code:200, data:{
+      ...graph, edges:[...graph.edges, {id:2, sourceNodeId:81, targetNodeId:84, relationType:'CONTAINS'}],
+    }})
+    await render()
+    await wrapper.get('[data-chapter-id="8"]').trigger('click')
+    await wrapper.get('[data-node-id="84"]').trigger('click')
+    await flushPromises()
+    const panel=wrapper.get('.node-detail')
+    expect(panel.findAll('.relation')).toHaveLength(1)
+    expect(panel.get('.relation').text()).toContain('for循环')
+    expect(panel.get('.roles').text()).toBe('父级前置')
+    expect(panel.find('.sources').exists()).toBe(false)
+    await panel.get('[data-value="usage"]').trigger('click')
+    expect(panel.get('.item').text()).toBe('遍历序列')
+    await panel.get('[data-value="overview"]').trigger('click')
+    await panel.get('.relation').trigger('click')
+    await flushPromises()
+    expect(panel.get('h2').text()).toBe('for循环')
+    expect(panel.get('.roles').text()).toBe('子级后续')
   })
 
   it('zooms, pans and expands the canvas, and returns to the original view', async () => {
@@ -159,14 +183,12 @@ describe('teacher graph interactions', () => {
     await wrapper.get('[data-node-id="81"]').trigger('click')
     await flushPromises()
     vi.mocked(getKnowledgeAssociations).mockRejectedValueOnce(new Error('offline'))
-    function action(name: string) {
-      return wrapper.findAll('.node-detail footer button').find(b => b.text() === name)!.trigger('click')
-    }
-    await action('删除')
+    const menu = wrapper.get('.node-detail').getComponent(ElDropdown)
+    menu.vm.$emit('command','remove')
     await flushPromises()
     expect(deleteKnowledgeNode).not.toHaveBeenCalled()
     vi.mocked(getKnowledgeGraph).mockResolvedValueOnce({ code: 200, data: { ...graph, nodes: [graph.nodes[1]!] } })
-    await action('停用')
+    menu.vm.$emit('command','disable')
     await flushPromises()
     expect(updateKnowledgeNode).toHaveBeenCalledWith(81, { status: 'DISABLED' })
     expect(getKnowledgeGraph).toHaveBeenCalledTimes(2)
@@ -205,7 +227,7 @@ describe('teacher graph interactions', () => {
     await flushPromises()
     vi.mocked(getKnowledgeAssociations).mockResolvedValueOnce({ code: 200, data: { questions: [], resources: [], papers: [], tasks: [] } })
     vi.mocked(getKnowledgeGraph).mockResolvedValueOnce({ code: 200, data: { ...graph, nodes: [graph.nodes[0]!], edges: [] } })
-    await wrapper.findAll('.node-detail footer button').find(b => b.text() === '删除')!.trigger('click')
+    wrapper.get('.node-detail').getComponent(ElDropdown).vm.$emit('command','remove')
     await flushPromises()
     expect(getKnowledgeAssociations).toHaveBeenCalledTimes(2)
     expect(deleteKnowledgeNode).toHaveBeenCalledWith(84)

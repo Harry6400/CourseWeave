@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "智慧课程平台 · Python 教学与评估",
-    "description": "校验 HTTP 与业务 code。普通登录使用会话令牌，四个 /agent/ 操作使用单课助手密钥。课程图谱写入须有维护权。",
-    "version": "1.8-local"
+    "description": "校验 HTTP 与业务 code。普通登录使用会话令牌，五个 /agent/ 操作使用单课助手密钥。课程图谱写入须有维护权。",
+    "version": "1.9-local"
   },
   "servers": [
     {
@@ -11269,7 +11269,7 @@
             }
           }
         },
-        "description": "aiConfigured 表示有本地处理分支或模型配置。可手动批改。"
+        "description": "aiConfigured 表示有本地处理分支或模型配置。可手动批改。作业状态为 STALE 且能核实上次提交时，submissionUnchanged 为 true 表示提交未变，false 表示提交已变，缺省时不可判断。两种情况都不沿用旧建议或暂存分。"
       }
     },
     "/api/grading/tasks/{tid}/items/{id}/history/{event}": {
@@ -13331,7 +13331,7 @@
         ],
         "parameters": [],
         "summary": "预览调课或资源换版",
-        "description": "教师。同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。 成功响应 data 为stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition。 warnings 逐项提示原版已确认引用在新版中的位置与失效风险。"
+        "description": "教师。同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。调课可传 keepOrder=true，单选课次跨过一节同班、等长且直接关联的未来课次时，可以按先修顺序重新分配两个时段。无法安全重排时返回冲突。默认 false 只提示。 成功响应 data 为stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition、orderFix。 warnings 逐项提示原版已确认引用在新版中的位置与失效风险。"
       }
     },
     "/api/teacher/teaching/changes/confirm": {
@@ -13389,7 +13389,7 @@
         ],
         "parameters": [],
         "summary": "确认调课或换版",
-        "description": "教师。原样传 change 和预览 stamp。冲突时刷新重试。只改所选日程，不改原件或任务截止时间。 成功响应 data 为request、time、plan，相同确认返回原回执。"
+        "description": "教师。原样传 change 和预览 stamp。冲突时刷新重试。确认时以预览 steps 为准，联动重排会同时更改两节课的时间，不改原件、任务或截止时间。 成功响应 data 为request、time、plan，相同确认返回原回执。"
       }
     },
     "/api/student/checks/{id}/answers": {
@@ -14845,6 +14845,410 @@
         },
         "summary": "教师查询待审核的外部预览",
         "description": "仅返回本人当前开放班内最近 30 个有效未送审批次，停用、撤销、过期即隐藏。打开时复核图谱版本。"
+      }
+    },
+    "/api/knowledge/v1/assistant/operations": {
+      "get": {
+        "tags": [
+          "agent-operation-controller"
+        ],
+        "operationId": "catalog",
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "教师查询可授权的教学操作",
+        "parameters": []
+      }
+    },
+    "/api/knowledge/v1/assistant/agent/operations": {
+      "post": {
+        "tags": [
+          "agent-operation-controller"
+        ],
+        "operationId": "call",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/com.smartcourse.backend.service.AgentOperationController.Call"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "assistantGrant": []
+          }
+        ],
+        "summary": "按教师授权查询、写入或申请重要操作",
+        "description": "action 取 catalog、receipt 或已授权的操作名。args 按 catalog 输入结构填写，写入须有 requestId。PENDING 仅表示等待本人确认。"
+      }
+    },
+    "/api/knowledge/v1/assistant/grants/{id}/operations": {
+      "post": {
+        "tags": [
+          "agent-operation-controller"
+        ],
+        "operationId": "policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/com.smartcourse.backend.service.AgentOperationController.Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "教师按密钥修改操作权限"
+      }
+    },
+    "/api/knowledge/v1/assistant/operations/pending": {
+      "get": {
+        "tags": [
+          "agent-operation-controller"
+        ],
+        "operationId": "pending_1",
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "教师查看待决定的操作",
+        "parameters": []
+      }
+    },
+    "/api/knowledge/v1/assistant/operations/{id}/decision": {
+      "post": {
+        "tags": [
+          "agent-operation-controller"
+        ],
+        "operationId": "decide",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/com.smartcourse.backend.service.AgentOperationController.Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "教师核对指纹并执行或拒绝"
+      }
+    },
+    "/api/knowledge/v1/assistant/operations/{id}/attachment": {
+      "get": {
+        "tags": [
+          "agent-operation-controller"
+        ],
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "教师下载待确认原件"
       }
     }
   },
@@ -21535,6 +21939,9 @@
           "replacementId": {
             "type": "integer",
             "format": "int64"
+          },
+          "keepOrder": {
+            "type": "boolean"
           }
         }
       },
@@ -21647,6 +22054,9 @@
           },
           "usesFile": {
             "type": "boolean"
+          },
+          "status": {
+            "type": "string"
           }
         }
       },
@@ -21683,6 +22093,9 @@
           },
           "edition": {
             "$ref": "#/components/schemas/com.smartcourse.backend.service.EditionComparison.Result"
+          },
+          "orderFix": {
+            "$ref": "#/components/schemas/com.smartcourse.backend.service.LessonChanges.OrderFix"
           }
         }
       },
@@ -22460,6 +22873,80 @@
           "page": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.LessonChanges.OrderFix": {
+        "type": "object",
+        "properties": {
+          "requestedStart": {
+            "type": "string"
+          },
+          "prerequisite": {
+            "type": "string"
+          },
+          "dependent": {
+            "type": "string"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.AgentOperationController.Decision": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.AgentOperationController.Policy": {
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "wholeCourse": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.AgentOperationController.Call": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "args": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "attachment": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "mime": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "string",
+                "format": "byte"
+              }
+            },
+            "description": "文件 bytes 为 Base64，原件上限 8 MiB"
           }
         }
       }

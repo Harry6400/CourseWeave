@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMore from './RowMore.vue'
 import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, ref, watch } from 'vue'
 import { Filter, Search } from '@element-plus/icons-vue'
@@ -185,14 +186,17 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
       </el-table-column>
       <el-table-column prop="score" :label="compose ? '分值' : '建议分'" align="center" :width="compose ? 54 : 74" />
       </template>
-      <el-table-column fixed="right" label="操作" :width="compose ? 82 : tableWidth < 600 ? 104 : 190" align="center">
+      <el-table-column fixed="right" label="操作" :width="compose ? 82 : tableWidth < 600 ? 116 : 164" align="center">
         <template #default="{row}">
           <el-button v-if="compose && row.id" size="small" plain type="primary" :disabled="isPicked(row)" @click="emit('picked', row)">{{ isPicked(row) ? '已加入' : '加入' }}</el-button>
           <div v-else-if="!compose && row.id" class="bank-actions" :class="{ stacked: tableWidth < 600 }">
             <el-button link data-intent="view" @click="active = row">预览</el-button>
             <el-button v-if="!row.bankCode" link data-intent="edit" @click="emit('edit', row)">编辑</el-button>
-            <el-button link data-intent="copy" @click="emit('copy', row)">复制</el-button>
-            <el-button v-if="!row.bankCode" link type="danger" @click="emit('delete',row)">删除</el-button>
+            <el-button v-if="row.bankCode" link data-intent="copy" @click="emit('copy', row)">复制</el-button>
+            <RowMore v-else :record="'题目 #' + row.id">
+              <el-dropdown-item @click="emit('copy', row)">复制</el-dropdown-item>
+              <el-dropdown-item divided class="danger" @click="emit('delete', row)">删除</el-dropdown-item>
+            </RowMore>
           </div>
         </template>
       </el-table-column>
@@ -241,6 +245,7 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 .meta-line { color:#587178; padding-bottom:12px; border-bottom:1px solid #deebea; margin-bottom:18px; }
 .bank-table :deep(.cell) { padding: 0 9px; }
 .bank-actions { display:flex; align-items:center; justify-content:center; gap:6px }
+.bank-actions.stacked .el-dropdown { grid-column:1/-1; justify-self:center }
 .bank-actions.stacked { display:grid; grid-template-columns:repeat(2,1fr); gap:2px }
 .bank-actions .el-button { padding:4px; margin:0; min-height:28px; font-size:13px }
 .bank-table :deep(.el-table-fixed-column--right .cell) { padding-inline:4px 10px }

@@ -47,7 +47,7 @@ public enum AiScene {
         }
     }
     String prefix(){return "ai.scenes."+name().toLowerCase(Locale.ROOT)+".";}
-    private static JsonNode object(String fields){
+    static JsonNode object(String fields){
         var root=new ObjectMapper().createObjectNode().put("type","object");
         var props=root.putObject("properties");
         var required=root.putArray("required");

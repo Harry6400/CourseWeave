@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMore from '../../components/teacher/RowMore.vue'
 import ListEmpty from '../../components/shared/ListEmpty.vue'
 import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
 import ListOverview from '../../components/shared/ListOverview.vue'
@@ -139,9 +140,12 @@ function mapCourseResource(item: CourseResource | CourseVideo): TeachingResource
   }
 }
 
+const isTextFile = (name: string) => /\.(md|txt)$/i.test(name)
+
 function normalizeResourceType(backendType: string, fileName = '', mimeType = ''): ResourceType {
   const lowerName = fileName.toLowerCase()
   const lowerMime = mimeType.toLowerCase()
+  if (isTextFile(fileName)) return 'CODE'
   if (lowerMime === 'application/pdf' || lowerName.endsWith('.pdf')) return 'PDF'
   if (lowerName.endsWith('.ppt') || lowerName.endsWith('.pptx')) return 'PPT'
   if (lowerName.endsWith('.doc') || lowerName.endsWith('.docx')) return 'WORD'
@@ -204,14 +208,14 @@ const typeOptions: Array<{ label: string; value: ResourceType | '全部类型' }
   { label: '课程视频', value: 'VIDEO' },
   { label: '图片素材', value: 'IMAGE' },
   { label: '链接资源', value: 'LINK' },
-  { label: '代码附件', value: 'CODE' },
+  { label: '代码与文本', value: 'CODE' },
 ]
 
 const resourceFilters = [
   { id: '全部类型', label: '全部资料' }, { id: 'PPT', label: 'PPT' },
   { id: 'PDF', label: 'PDF' }, { id: 'WORD', label: 'Word' },
   { id: 'VIDEO', label: '视频' }, { id: 'IMAGE', label: '图片' },
-  { id: 'LINK', label: '链接' }, { id: 'CODE', label: '代码' },
+  { id: 'LINK', label: '链接' }, { id: 'CODE', label: '代码与文本' },
 ] as const
 const slides = computed(() => resources.value.filter(item => item.type === 'PPT').length)
 
@@ -235,6 +239,7 @@ const officePreviewError = ref('')
 const rawVideoTracking = ref<ResourceTracking | null>(null)
 const activeResource = ref<TeachingResource | null>(null)
 const uploadFileList = ref<UploadUserFile[]>([])
+const uploadFile = computed(() => uploadFileList.value[0]?.raw)
 const aiRecognizing = ref(false)
 const editUploadFileList = ref<UploadUserFile[]>([])
 const batchFileList = ref<UploadUserFile[]>([])
@@ -370,7 +375,8 @@ const typeMeta: Record<ResourceType, { label: string; className: string }> = {
 }
 
 
-const getTypeMeta = (type: ResourceType) => typeMeta[type]
+const getTypeMeta = (type: ResourceType, name = '') =>
+  type === 'CODE' && isTextFile(name) ? { ...typeMeta.CODE, label: '文本' } : typeMeta[type]
 const resetForm = (target: ResourceForm) => {
   Object.assign(target, createEmptyForm())
 }
@@ -588,7 +594,7 @@ const inferTypeByFile = (fileName: string): ResourceType => {
   if (lower.endsWith('.ppt') || lower.endsWith('.pptx')) return 'PPT'
   if (lower.endsWith('.doc') || lower.endsWith('.docx')) return 'WORD'
   if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.gif')) return 'IMAGE'
-  if (lower.endsWith('.zip') || lower.endsWith('.py') || lower.endsWith('.java')) return 'CODE'
+  if (isTextFile(fileName) || lower.endsWith('.zip') || lower.endsWith('.py') || lower.endsWith('.java')) return 'CODE'
   return 'PDF'
 }
 
@@ -635,6 +641,7 @@ const handleUploadFileChange = (file: UploadFile) => {
 }
 
 const handleUploadFileRemove = () => {
+  if (resourceForm.title === uploadFile.value?.name.replace(/\.[^.]+$/, '')) resourceForm.title = ''
   uploadFileList.value = []
 }
 
@@ -985,7 +992,7 @@ const exportResources = () => {
   const rows = filteredResources.value.map((item) => [
     item.title,
     item.fileName,
-    typeMeta[item.type].label,
+    getTypeMeta(item.type, item.fileName).label,
     item.courseName,
     item.catalogName,
     item.className,
@@ -1025,8 +1032,8 @@ const resetFilters = () => {
     </ListToolbar>
 
     <section class="sc-panel list-stack list-records">
-      <RecordToolbar label="筛选资源" :active="selectedKnowledge.length + (selectedCatalogId === '全部目录' ? 0 : 1)">
-        <el-button data-intent="view" type="primary" :icon="Plus" @click="openUploadDialog" :disabled="loading">上传资源</el-button>
+      <RecordToolbar label="筛选资源" :inline="tableWidth >= 920 && !selectedRows.length" :active="selectedKnowledge.length + (selectedCatalogId === '全部目录' ? 0 : 1)">
+        <el-button type="primary" :icon="Plus" @click="openUploadDialog" :disabled="loading">上传资源</el-button>
         <el-button data-intent="view" :icon="Upload" @click="openBatchDialog" :disabled="loading">批量上传</el-button>
         <el-button data-intent="export" :icon="Download" @click="exportResources">导出</el-button>
         <el-button
@@ -1075,7 +1082,7 @@ const resetFilters = () => {
             <div class="resource-title-cell" :title="row.fileName">
               <strong>{{ row.title }}</strong>
               <template v-if="tableWidth < 540">
-                <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
+                <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type, row.fileName).label }}</span>
                 <span class="sc-secondary">{{row.catalogName}}</span>
                 <span class="compact-topics">{{knowledgeNames(row.knowledgeNodeIds).join('、') || '未关联知识点'}}</span>
               </template>
@@ -1086,7 +1093,7 @@ const resetFilters = () => {
         </el-table-column>
         <el-table-column v-if="tableWidth>=540" label="类型" width="76">
           <template #default="{ row }">
-            <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type).label }}</span>
+            <span class="type-chip" :class="getTypeMeta(row.type).className">{{ getTypeMeta(row.type, row.fileName).label }}</span>
           </template>
         </el-table-column>
         <el-table-column v-if="tableWidth >= 870" label="关联目录" min-width="138">
@@ -1109,18 +1116,20 @@ const resetFilters = () => {
           </template>
         </el-table-column>
         <el-table-column v-if="tableWidth >= 1160" prop="uploadTime" label="上传时间" width="146" />
-        <el-table-column label="操作" :width="tableWidth<680?102:188" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth<680?108:164" align="center" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.standaloneVideo" data-intent="edit" class="tag-action" link type="primary" size="small" @click="editVideoTags(row)">管理视频知识点</el-button>
             <div v-else class="table-actions" :class="{paired:tableWidth<680}">
               <el-button data-intent="view" link type="primary" size="small" @click="openPreview(row)">预览</el-button>
               <el-button data-intent="view" link type="primary" size="small" @click="openDetailDialog(row)">详情</el-button>
-              <el-button data-intent="export" link type="primary" size="small" @click="downloadResource(row)">下载</el-button>
-              <el-button link type="danger" size="small" @click="confirmDanger(
-                `确认删除资源“${row.title}”吗？删除后无法恢复。`,
-                () => deleteResource(row),
-                '删除资源',
-              )">删除</el-button>
+              <RowMore :record="row.title">
+                <el-dropdown-item @click="downloadResource(row)">下载</el-dropdown-item>
+                <el-dropdown-item divided class="danger" @click="confirmDanger(
+                  `确认删除资源“${row.title}”吗？删除后无法恢复。`,
+                  () => deleteResource(row),
+                  '删除资源',
+                )">删除</el-dropdown-item>
+              </RowMore>
             </div>
           </template>
         </el-table-column>
@@ -1151,45 +1160,43 @@ const resetFilters = () => {
         <el-button type="primary" :loading="saving" @click="saveVideoTags">保存</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="uploadDialogVisible" title="上传资源" width="720px" class="editor-dialog resource-dialog">
-      <el-form class="editor-grid" label-position="top">
-        <el-form-item label="资源标题" required><el-input v-model="resourceForm.title" placeholder="请输入资源标题" /></el-form-item>
-        <el-form-item label="资源类型">
-          <el-select v-model="resourceForm.type">
-            <el-option v-for="item in typeOptions.slice(1).filter(t => t.value !== 'LINK')" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="关联章节">
-          <el-select v-model="resourceForm.catalogId" placeholder="可选关联章节" clearable>
-            <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="目标教学班" required>
-          <el-select v-model="resourceForm.visibleScope" multiple filterable collapse-tags collapse-tags-tooltip placeholder="选择一个或多个教学班">
-            <el-option v-for="cls in uploadClasses" :key="cls.id" :label="classLabel(cls.id)" :value="cls.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="关联知识点" class="editor-wide"><KnowledgeTagInput v-model="resourceForm.knowledgeNodeIds" :chapter-id="resourceForm.catalogId" /></el-form-item>
-      </el-form>
-      <div class="editor-section editor-stack file-section">
-        <div class="editor-heading">
-          <strong>资源文件</strong>
-          <el-switch v-model="resourceForm.downloadEnabled" active-text="允许下载" inactive-text="仅预览" aria-label="允许下载" />
-        </div>
-        <el-upload
-          v-model:file-list="uploadFileList"
-          class="resource-uploader compact"
-          drag
-          :auto-upload="false"
-          :limit="1"
-          :on-change="handleUploadFileChange"
-          :on-remove="handleUploadFileRemove"
-        >
-          <el-icon class="upload-icon"><Upload /></el-icon>
-          <div>拖放或点击选择文件</div>
-          <template #tip><p class="upload-tip">所选教学班将各收到一份文件。支持 PDF、PPT、Word、视频、图片和代码。</p></template>
+    <el-dialog v-model="uploadDialogVisible" title="上传资源" :width="uploadFile ? 'min(1020px, 96vw)' : '720px'" class="editor-dialog resource-dialog">
+      <div class="resource-upload" :class="{ inspecting: uploadFile }">
+        <el-upload v-if="!uploadFile" v-model:file-list="uploadFileList" class="resource-uploader" drag
+          :auto-upload="false" :limit="1" :on-change="handleUploadFileChange">
+          <strong class="upload-prompt"><el-icon><Upload /></el-icon>拖放或点击选择文件</strong>
+          <p class="upload-tip">支持 PDF、PPT、Word、视频、图片和代码</p>
         </el-upload>
-        <ResourceTags ref="tagger" v-if="uploadFileList[0]?.raw" :file="uploadFileList[0].raw" v-model="resourceForm.knowledgeNodeIds" />
+        <div v-else class="upload-file">
+          <el-icon><Document /></el-icon>
+          <strong>{{ uploadFile.name }}</strong>
+          <span>{{ formatSizeFromBytes(uploadFile.size) }}</span>
+          <el-button link @click="handleUploadFileRemove" :disabled="saving">移除</el-button>
+        </div>
+        <ResourceTags v-if="uploadFile" ref="tagger" :file="uploadFile" v-model="resourceForm.knowledgeNodeIds" />
+        <el-form class="editor-grid" label-position="top">
+          <el-form-item label="资源标题" required><el-input v-model="resourceForm.title" placeholder="请输入资源标题" /></el-form-item>
+          <el-form-item label="资源类型">
+            <el-select v-model="resourceForm.type">
+              <el-option v-for="item in typeOptions.slice(1).filter(t => t.value !== 'LINK')" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item class="upload-scope" label="关联章节">
+            <el-select v-model="resourceForm.catalogId" placeholder="可选关联章节" clearable>
+              <el-option v-for="node in catalogOptions" :key="node.id" :label="node.label" :value="node.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item class="upload-scope" label="目标教学班" required>
+            <el-select v-model="resourceForm.visibleScope" multiple filterable collapse-tags collapse-tags-tooltip placeholder="选择一个或多个教学班">
+              <el-option v-for="cls in uploadClasses" :key="cls.id" :label="classLabel(cls.id)" :value="cls.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="关联知识点" class="editor-wide"><KnowledgeTagInput v-model="resourceForm.knowledgeNodeIds" :chapter-id="resourceForm.catalogId" /></el-form-item>
+          <div class="editor-wide editor-heading editor-section">
+            <strong>下载权限</strong>
+            <el-switch v-model="resourceForm.downloadEnabled" active-text="允许下载" inactive-text="仅预览" aria-label="允许下载" />
+          </div>
+        </el-form>
       </div>
       <template #footer>
         <el-button @click="uploadDialogVisible = false">取消</el-button>
@@ -1254,7 +1261,7 @@ const resetFilters = () => {
         </div>
         <div class="current-file-line">
           <template v-if="hasResourceFile(activeResource)">
-            <span>{{ activeResource.fileName }} · {{ getTypeMeta(activeResource.type).label }} · {{ activeResource.fileSize }}</span>
+            <span>{{ activeResource.fileName }} · {{ getTypeMeta(activeResource.type, activeResource.fileName).label }} · {{ activeResource.fileSize }}</span>
           </template>
           <span v-else class="muted">暂未上传文件</span>
           <el-button data-intent="export" v-if="!detailEditing" :icon="Download" :disabled="!canAccessActiveResource || !activeResource.downloadEnabled" @click="downloadActiveResource">下载文件</el-button>
@@ -1436,6 +1443,7 @@ const resetFilters = () => {
 
 .compact-topics { color:#067568; font-size:12px; overflow-wrap:anywhere }
 .resource-title-cell .type-chip { margin-block:4px }
+.paired .el-dropdown { grid-column:1/-1; justify-self:center }
 .tag-action { white-space:normal; line-height:1.5 }
 .resource-title-cell strong {
   display: block;
@@ -1485,6 +1493,24 @@ const resetFilters = () => {
   color: #94a3b8 !important;
 }
 
+.resource-upload { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--editor-gap); align-items:start }
+.upload-prompt, .upload-file { display:flex; align-items:center; gap:10px; color:#20363e }
+.upload-prompt { justify-content:center; font-size:16px }
+.upload-prompt .el-icon, .upload-file .el-icon { color:var(--el-color-primary); font-size:22px }
+.upload-file { background:#f4f8f8; border-radius:8px; padding:12px }
+.upload-file strong { min-width:0; flex:1; font-size:14px; line-height:1.5 }
+.upload-file span { font-size:13px; color:#536973; white-space:nowrap }
+.resource-upload .editor-heading { font-size:14px }
+@container editor (min-width:780px) {
+  .resource-upload.inspecting {
+    grid-template-columns:minmax(340px, 2fr) minmax(0, 3fr);
+    grid-template-rows:auto 1fr;
+    column-gap:22px;
+  }
+  .inspecting .tag-results { grid-area:1 / 2 / 3 / 3; align-self:stretch; border-left:var(--editor-rule); padding-left:22px }
+  .inspecting .editor-grid { grid-template-columns:minmax(0,1fr) 108px }
+  .inspecting .upload-scope { grid-column:1 / -1 }
+}
 .file-section { margin-top: var(--editor-gap) }
 .upload-tip { margin: 8px 0 0; color: #637083; font-size: 13px; line-height: 1.6 }
 

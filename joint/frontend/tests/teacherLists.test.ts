@@ -21,6 +21,11 @@ enableAutoUnmount(afterEach)
 
 it('limits class selection to the displayed page and clears it after searching', async () => {
   const page = mount(TeacherClassesView, { global: { plugins: [ElementPlus] } })
+  const actions = page.get('.class-actions')
+  expect(actions.text()).toContain('添加学生')
+  expect(actions.get('.row-more').attributes('aria-label')).toContain('教学班1')
+  expect(actions.text()).not.toContain('删除')
+  expect(actions.text()).not.toContain('归档')
   const selectPage = page.getComponent(ElCheckbox)
   await selectPage.get('input').setValue(true)
   expect(page.findAll('article.chosen')).toHaveLength(10)

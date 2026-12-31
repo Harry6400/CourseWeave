@@ -1,9 +1,10 @@
 # 智慧课程平台 API 接口文档
-Python 编程与数据分析基础  |  课程大脑、教学评价与学情分析  |  V1.8 本地联合版
+Python 编程与数据分析基础  |  课程大脑、教学评价与学情分析  |  V1.9 本地联合版
 
 ## 修订记录
 | 版本 | 日期 | 范围 | 核对依据 |
 |---|---|---|---|
+| 1.9 本地 | 2026-12-31 | 逐项授权、直接写入、教师确认和回执，新增 6 个接口 | [命令手册](../cli/README.md) |
 | 1.8 本地 | 2026-12-30 | 校对联合版 200 条路径、241 个操作，新增共享出处分页查询与撤回，补充教学证据板人工已确认口径、构图疑似代码符号提示及过程题首偏步诊断 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.8 本地 | 2026-12-29 | 校对联合版 198 条路径、239 个操作，补齐构图、资源、课次、课堂反馈、助手与教学 AI 状态 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
 | 1.4 本地 | 2026-12-28 | 课件引擎、作业提交方式、批改能力与助手送审 | [课程大脑联调](课程大脑联调.md) · [OpenAPI](../delivery/openapi.json) |
@@ -15,9 +16,9 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 ## 第一章  项目与接口概述
 本系统对一门 Python 课程提供多教学班的考核和学习分析。教学班承载成员、任务、考试、成绩与视频记录，知识点按课程维护。子项目二可读取教师负责班级的聚合结果和单人在班成绩。跨系统开发先读第二至四章和第十七章。
 
-与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 35 条路径、38 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
+与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 41 条路径、44 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
 
-主应用运行时共有 202 条路径、243 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
+主应用运行时共有 208 条路径、249 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
 
 边界包括 3 个未启用的旧路由，详见附录 C。可选 Kingbase 兼容模块不属于本版主应用契约。AI 章节以真实文件解析、受控模拟返回和教师确认后的数据说明格式，不承诺在线供应商一定响应。
 
@@ -26,7 +27,7 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 |---|---|
 | 地址 | 本地 http://127.0.0.1:8080，路径均包含 /api。部署后替换为实际域名 |
 | 内容类型 | 默认 application/json 与 UTF-8。文件上传 multipart/form-data，字段 file。导出为文件流 |
-| 鉴权 | 除公开操作外携带 Authorization 请求头，值为 `Bearer <ACCESS_TOKEN>`。仅 /api/knowledge/v1/assistant/agent/ 下的四个操作使用教师签发的文枢 API 密钥 |
+| 鉴权 | 除公开操作外携带 Authorization 请求头，值为 `Bearer <ACCESS_TOKEN>`。仅 /api/knowledge/v1/assistant/agent/ 下的五个操作使用教师签发的文枢 API 密钥 |
 | 参数 | {id} 是路径变量，不发送花括号。查询条件直接放 Query。同名数组可用重复键。中文搜索词需 URL 编码 |
 | 主键 | 课程、班级、任务和节点 ID 使用正整数 int64。课次 key、练习 id 和预览 ticket 按不透明字符串处理。不得假定课程、章节、节点、班级或试卷 ID 可以互换 |
 | 时间 | 业务日期时间以 Asia/Shanghai 的本地 ISO 格式传输。视频事件时钟为 Unix 毫秒，统计区间为秒 |
@@ -301,9 +302,9 @@ POST /api/teacher/teaching/changes/preview
 | 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
 | --- | --- |
 | 权限 | 教师 |
-| 请求体 | JSON · classId 整数、rows 对象（key 字符串、revision 整数）[]、days 整数、replacementId 整数 |
-| 调用条件 | 同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。 |
-| 成功响应 | stamp 和 plan，含 classId、steps、conflicts、warnings、tasks、edition |
+| 请求体 | JSON · classId 整数、rows 对象（key 字符串、revision 整数）[]、days 整数、replacementId 整数、keepOrder 可选布尔值 |
+| 调用条件 | 同班选择 1 至 100 个未开始课次，rows 每项传 key、revision。调课 days 为非零整天，绝对值至多 366。换版 days=0，传本班 replacementId。调课可传 keepOrder=true，单选课次跨过一节同班、等长且直接关联的未来课次时，可以按先修顺序重新分配两个时段。无法安全重排时返回冲突。默认 false 只提示。 |
+| 成功响应 | stamp 和 plan，含 classId、steps、conflicts、warnings、tasks（含 status）、edition、orderFix（含 requestedStart、prerequisite、dependent） |
 
 ### 确认调课或换版
 POST /api/teacher/teaching/changes/confirm
@@ -311,8 +312,8 @@ POST /api/teacher/teaching/changes/confirm
 | 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
 | --- | --- |
 | 权限 | 教师 |
-| 请求体 | JSON · change 对象（classId 整数、rows Selection[]、days 整数、replacementId 整数）、stamp 字符串 |
-| 调用条件 | 原样传 change 和预览 stamp。冲突时刷新重试。只改所选日程，不改原件或任务截止时间。 |
+| 请求体 | JSON · change 对象（classId 整数、rows Selection[]、days 整数、replacementId 整数、keepOrder 可选布尔值）、stamp 字符串 |
+| 调用条件 | 原样传 change 和预览 stamp。冲突时刷新重试。确认时以预览 steps 为准，联动重排会同时更改两节课的时间，不改原件、任务或截止时间。 |
 | 成功响应 | request、time、plan，相同确认返回原回执 |
 
 ### 回查调整结果
@@ -430,6 +431,14 @@ GET /api/knowledge/v1/assistant/agent/context
 | 权限 | 文枢 API 密钥 |
 | 调用条件 | 使用有效的文枢 API 密钥。仅在 canPreview 为真时允许暂存。 |
 | 成功响应 | schema、courseId、courseName、graphVersion、classes、nodes、edges、schedule、materials、preferences、topicInput、canDraft、canPreview、level、expiresAt |
+
+### 教师终端授权与直接写入
+
+接口前缀为 `/api/knowledge/v1/assistant`。教师在终端运行 `authorize`，用临时教师会话读取 `GET /operations`，将完整权限表、wholeCourse 和当前 version 送到 `POST /grants/{id}/operations`。每项可关闭，查询使用 read，普通写入可选 write 或 confirm，重要操作只接受 confirm。扩展授权覆盖整门课程，须覆盖全部开放班，个人操作另需四级。旧密钥默认没有扩展权限。原课次和学情查询仍按各自班级范围执行。
+
+`POST /agent/operations` 使用单课密钥。action 为 catalog 时列出获准操作；执行时传 action、args 和写入请求编号 requestId。终端上传附件限 8 MiB。DONE 表示已写入，刷新对应教师页面即可查看。PENDING 尚未执行，有效期最长 24 小时，且不超过密钥有效期。使用相同请求编号重试不会重复创建，action 为 receipt 时回查状态。更改授权、停用或撤销密钥会使旧待办失效。
+
+教师在终端用 `pending` 查询 `GET /operations/pending`，可用教师会话下载 `GET /operations/{id}/attachment` 核对原件。执行 `decide 编号` 核对内容后，将 approve 和 fingerprint 提交至 `POST /operations/{id}/decision`。批准和拒绝分别返回 APPROVED、REJECTED 回执。CLI 和 MCP 的操作示例见 [命令手册](../cli/README.md)。原有 agent/previews 的送审协议保持不变。
 
 ### 分级查询教学证据
 POST /api/knowledge/v1/assistant/agent/evidence
@@ -995,7 +1004,7 @@ GET /api/grading/tasks/{tid}/items/{id}
 | --- | --- |
 | 权限 | 教师 · 仅本人或授权范围 |
 | 路径必填 | tid 整数、id 整数 |
-| 成功响应 | revision、state、blocks、rubric、suggestion、draft、confirmed、history、rounds。blocks 含 location 和 text |
+| 成功响应 | revision、state、blocks、rubric、suggestion、draft、confirmed、history、rounds。blocks 含 location 和 text。作业状态为 STALE 且能核实上次提交时，submissionUnchanged 为 true 表示提交未变，false 表示提交已变，缺省时不可判断。两种情况都不沿用旧建议或暂存分。 |
 | 教师对话 | rounds 为同一提交版本的历次建议，按时间升序排列。每项含 suggestionId、teacherNote、teacherReply、score、overallComment。考试的 score 仅为主观题建议分合计。 |
 
 ### 单份生成建议
@@ -1562,6 +1571,12 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 |---|---|---|---|
 | GET | /api/knowledge/v1/assistant/agent/context | 单课 API 密钥 | — |
 | GET | /api/knowledge/v1/assistant/agent/drafts/{id} | 单课 API 密钥 | — |
+| GET | /api/knowledge/v1/assistant/operations | 教师 | 教师查询可授权的教学操作 |
+| POST | /api/knowledge/v1/assistant/agent/operations | 单课 API 密钥 | 按教师授权查询、写入或申请重要操作 |
+| POST | /api/knowledge/v1/assistant/grants/{id}/operations | 教师 | 教师按密钥修改操作权限 |
+| GET | /api/knowledge/v1/assistant/operations/pending | 教师 | 教师查看待决定的操作 |
+| POST | /api/knowledge/v1/assistant/operations/{id}/decision | 教师 | 教师核对指纹并执行或拒绝 |
+| GET | /api/knowledge/v1/assistant/operations/{id}/attachment | 教师 | 教师下载待确认原件 |
 | POST | /api/knowledge/v1/assistant/agent/evidence | 单课 API 密钥 | B AgentEvidence.Query |
 | POST | /api/knowledge/v1/assistant/agent/previews | 单课 API 密钥 | B CreateDraft[] |
 | GET | /api/knowledge/v1/assistant/grants | 教师 | — |

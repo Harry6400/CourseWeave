@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMore from '../../components/teacher/RowMore.vue'
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
 import { useListTable, useTableWidth } from '../../composables/useListTable'
@@ -403,16 +404,18 @@ onMounted(fetchStudents)
         <el-table-column v-if="tableWidth >= 720 && studentList.some(student => student.email)" prop="email" label="邮箱" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ row.email || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="tableWidth < 460 ? 80 : 146" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth < 460 ? 80 : 124" align="center" fixed="right">
           <template #default="{ row }">
             <div :class="tableWidth < 460 ? 'mobile-actions' : 'table-actions'">
               <el-button data-intent="view" link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-              <el-button data-intent="edit" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" size="small" @click="confirmDanger(
-                `确认将学生“${row.name}”移出“${classLabel(row.classId)}”吗？`,
-                () => handleDelete(row),
-                '移除学生',
-              )">移出</el-button>
+              <RowMore :record="row.name">
+                <el-dropdown-item @click="openEdit(row)">编辑</el-dropdown-item>
+                <el-dropdown-item divided class="danger" @click="confirmDanger(
+                  `确认将学生“${row.name}”移出“${classLabel(row.classId)}”吗？`,
+                  () => handleDelete(row),
+                  '移除学生',
+                )">移出</el-dropdown-item>
+              </RowMore>
             </div>
           </template>
         </el-table-column>

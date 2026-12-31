@@ -132,6 +132,48 @@ class KnowledgeBindingIntegrationTest {
         assertThatThrownBy(()->checks.preview(negative)).hasMessageContaining("为负");
     }
 
+    @Autowired KnowledgeEdgeRepository prerequisites;
+
+    @Test void pairRepairRoundTripsAndProtectsTheOtherLesson(){
+        var room=section();
+        var a=node(0,"按读者分组");
+        var b=node(0,"按组统计");
+        var edge=new KnowledgeEdge();
+        edge.setSourceNodeId(a);edge.setTargetNodeId(b);edge.setRelationType("PREREQUISITE");
+        edge.setSourceType("MANUAL");edge.setWeight(BigDecimal.ONE);
+        prerequisites.saveAndFlush(edge);
+        var t=java.time.LocalDateTime.now().plusDays(14).withSecond(0).withNano(0);
+        var u=t.plusDays(2).plusHours(1);
+        String first=(String)teaching.saveLesson(new TeachingController.Lesson(room,"分组",t,t.plusHours(1),a,null,"笔记甲",null),null).getData();
+        String second=(String)teaching.saveLesson(new TeachingController.Lesson(room,"统计",u,u.plusHours(1),b,null,"笔记乙",null),null).getData();
+        refresh();
+        var picks=List.of(new LessonChanges.Selection(first,1));
+        var manual=new LessonChanges.Change(room,picks,3,null);
+        assertThat(changes.preview(manual).getData().toString()).contains("早于先修课次","orderFix=null");
+        var auto=new LessonChanges.Change(room,picks,3,null,true);
+        var proposal=changes.preview(auto).getData();
+        assertThat(proposal.toString()).contains("prerequisite=按读者分组","dependent=按组统计","warnings=[]");
+        assertThat(teaching.lessons(room).getData().toString()).contains(t.toString()).doesNotContain(t.plusDays(3).toString());
+        changes.confirm(new LessonChanges.Confirmation(auto,proposal.stamp()));
+        refresh();
+        var state=teaching.lessons(room).getData().toString();
+        assertThat(state).contains(u.toString(),t.plusDays(3).toString(),"笔记甲","笔记乙").doesNotContain(t.toString());
+        var reverse=new LessonChanges.Change(room,List.of(new LessonChanges.Selection(second,2)),-3,null,true);
+        changes.confirm(new LessonChanges.Confirmation(reverse,changes.preview(reverse).getData().stamp()));
+        refresh();
+        assertThat(teaching.lessons(room).getData().toString()).contains(t.toString(),u.toString()).doesNotContain(t.plusDays(3).toString());
+        var again=new LessonChanges.Change(room,List.of(new LessonChanges.Selection(first,3)),3,null,true);
+        var stale=changes.preview(again).getData().stamp();
+        teaching.saveLesson(new TeachingController.Lesson(room,"新标题",u,u.plusHours(1),b,null,"修改",3L),second);
+        refresh();
+        assertThatThrownBy(()->changes.confirm(new LessonChanges.Confirmation(again,stale))).hasMessageContaining("刷新");
+        teaching.saveLesson(new TeachingController.Lesson(room,"插入课次",t.plusDays(1),t.plusDays(1).plusHours(1),null,null,"",null),null);
+        refresh();
+        var blocked=changes.preview(again).getData();
+        assertThat(blocked.toString()).contains("无法安全调整","orderFix=null");
+        assertThatThrownBy(()->changes.confirm(new LessonChanges.Confirmation(again,blocked.stamp()))).hasMessageContaining("冲突");
+    }
+
     @Test
     void validateAllLessonsTogetherAndKeepReceipts(){
         var id=section();

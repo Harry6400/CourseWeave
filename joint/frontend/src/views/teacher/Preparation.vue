@@ -17,7 +17,7 @@ import { ArrowRight,Calendar,ChatDotRound,Document,Plus,Reading,EditPen,Delete,L
 import { ElMessage,ElMessageBox } from 'element-plus'
 import { teaching,semesterClasses } from '../../stores/teaching'
 import { useCourseKnowledge } from '../../stores/knowledgeHub'
-import { getMastery,getMasteryDetail,type MasteryDashboard,type MasteryDetail,type MasteryMetric } from '../../api/mastery'
+import { getMastery,getMasteryDetail,type MasteryDashboard,type MasteryDetail,type MasteryMetric,type MasteryQuestion } from '../../api/mastery'
 import { getResources,type CourseResource } from '../../api/resources'
 import request from '../../api/request'
 import PracticeNext from '../../components/teacher/PracticeNext.vue'
@@ -142,7 +142,15 @@ const metrics=computed(()=>reports.value?.nodes.filter(n=>{
   return n.stats.valid||latest.value.has(n.id)||hw.total||hw.manual||hw.classManual
 }).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
 
-const weak=computed(()=>metrics.value.filter(n=>attention(n)))
+const reviewGroups=computed(()=>{
+  const groups=new Map<string, MasteryMetric[]>()
+  for(const n of metrics.value.filter(n=>attention(n)).slice(0,6)){
+    const label=judgment(n)
+    if(!groups.has(label))groups.set(label,[])
+    groups.get(label)!.push(n)
+  }
+  return groups
+})
 const byTime=computed(()=>[...lessons.value].sort((a,b)=>a.lesson.start.localeCompare(b.lesson.start)))
 const upcoming=computed(()=>byTime.value.filter(x=>x.lesson.end>=stamp(new Date())))
 const history=computed(()=>byTime.value.filter(x=>!upcoming.value.includes(x)).reverse())
@@ -150,6 +158,26 @@ const pivot=ref(false)
 const fmt=(n:number|null)=>n==null?'暂无数据':Number(n.toFixed(1))+'%'
 const loadedRoom=ref<number>()
 const practice=ref(false)
+const proofTab=ref('overview')
+const showStudents=ref(false)
+const currentCheck=computed(()=>detail.value && latest.value.get(detail.value.node.id))
+const priors=computed(()=>detail.value?priorFor(detail.value.node.id):[])
+const questionGroups=computed(()=>{
+  // 同题号可能有不同版本的题面。只合并完全相同的题号与题干，保留每次考核的原始得分率。
+  const groups=new Map<string,{key:string;stem:string;exams:MasteryQuestion[]}>()
+  for(const q of detail.value?.questions??[]){
+    const key=JSON.stringify([q.questionId,q.stem])
+    const group=groups.get(key)??{key,stem:q.stem,exams:[]}
+    group.exams.push(q)
+    groups.set(key,group)
+  }
+  return [...groups.values()]
+})
+const proofTabs=computed(()=>[
+  {id:'overview',label:'学情概览'},
+  {id:'questions',label:'考核题目',count:questionGroups.value.length},
+  {id:'materials',label:'关联资料',count:detail.value?.resources.length}
+])
 const weakStudents=computed(()=>detail.value?.students.flatMap(row=>{
   const cell=row.cells[detail.value!.node.id]
   return cell?.level==='WEAK'?[{...row.student,rate:cell.mastery}]:[]
@@ -209,6 +237,8 @@ watch([loadedRoom,reports,()=>route.query.reteach],([id,data,node])=>{
 let inspection=0
 async function inspect(n:Pick<MasteryMetric,'id'>,schedule=false,source?:CheckSummary){
   practice.value=false
+  showStudents.value=false
+  proofTab.value='overview'
   if(!room.value)return
   const ticket=seq, requestId=++inspection, page=tab.value
   selected.value=n.id;detail.value=undefined
@@ -265,7 +295,7 @@ async function remove(r:Row){
             <el-button type="primary" :icon="Plus" @click="edit()">安排课次</el-button>
           </div></div>
         <div class="pane-items" :key="String(pivot)" tabindex="0" aria-label="课次列表">
-        <el-empty v-if="!(pivot?history:upcoming).length" :image-size="86" :description="pivot?'还没有已结束的课次':'暂无课次，可从建议补讲中选择知识点'"/>
+        <el-empty v-if="!(pivot?history:upcoming).length" :image-size="86" :description="pivot?'还没有已结束的课次':'暂无课次，可从补讲与复核中选择知识点'"/>
         <article v-for="r in (pivot?history:upcoming)" :key="r.key" class="lesson">
           <time><b>{{when(r.lesson.start)}}</b><span>{{r.lesson.start.slice(11,16)}} – {{r.lesson.end.slice(11,16)}}</span></time>
           <div class="main"><h3>{{r.lesson.title}}</h3>
@@ -286,20 +316,21 @@ async function remove(r:Row){
         </article>
         </div>
       </section>
-      <aside class="card surface-card"><div class="line"><h2>建议补讲</h2><el-button data-intent="view" link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
-        <small>课堂练习单列 · 考试按已公布计分题统计</small>
-        <div class="pane-items" tabindex="0" aria-label="建议补讲知识点">
+      <aside class="card surface-card"><div class="line"><h2>补讲与复核</h2><el-button data-intent="view" link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
+        <div class="pane-items" tabindex="0" aria-label="补讲与复核知识点">
         <button v-for="r in suggested.slice(0,3)" :key="r.preview.stamp" class="metric" @click="showReport(r)">
-          <strong>{{r.preview.node}} · 课堂复测依据</strong>
-          <small>{{r.opened.slice(0,10)}} · 复测答对 {{r.retest.correct}} / {{r.retest.submitted}} 人 · 在班 {{r.enrolled}} 人 · 不计分</small>
+          <span class="line"><strong>{{r.preview.node}}</strong><b>课堂复测</b></span>
+          <small class="line"><span>{{r.opened.slice(0,10)}}</span><span>答对 {{r.retest.correct}} / {{r.retest.submitted}} 人</span></small>
         </button>
         <el-skeleton v-if="!reports&&!problem" :rows="4" animated />
-        <el-empty v-else-if="!weak.length" :image-size="68" :description="metrics.some(n=>n.stats.valid)?'考试暂无补讲提醒':'还没有逐题成绩'"/>
-        <button v-for="n in weak.slice(0,6)" :key="n.id" class="metric" @click="inspect(n)">
-          <span class="line"><strong>{{n.name}}</strong><b>{{fmt(n.stats.rate)}}</b></span>
-          <el-progress :percentage="n.stats.rate||0" :show-text="false" color="#16887a" :stroke-width="6"/>
-          <small>{{judgment(n)}}{{n.sharedQuestions?' · 多标签题':''}} · {{n.stats.valid}} 人有成绩 · {{n.stats.noData}} 人无数据</small>
-        </button>
+        <el-empty v-else-if="!reviewGroups.size && !suggested.length" :image-size="68" :description="metrics.some(n=>n.stats.valid)?'考试暂无补讲提醒':'还没有逐题成绩'"/>
+        <section v-for="[label, topics] in reviewGroups" :key="label" class="review-group">
+          <div class="line"><strong>{{label}}</strong><small>考试得分率</small></div>
+          <button v-for="n in topics" :key="n.id" class="metric" @click="inspect(n)">
+            <span class="line"><strong>{{n.name}}</strong><b class="warn">{{fmt(n.stats.rate)}}</b></span>
+            <small>有效 {{n.stats.valid}} / {{n.stats.total}} 人<span v-if="n.sharedQuestions"> · 多标签题</span></small>
+          </button>
+        </section>
         </div>
       </aside>
     </div>
@@ -310,12 +341,11 @@ async function remove(r:Row){
       <div v-else :key="task" class="evidence-list" aria-label="知识点得分与补讲依据" tabindex="0">
         <button v-for="row in metrics" :key="row.id" type="button" class="evidence-row" @click="inspect(row)">
           <span><b>{{row.name}}</b><small>{{row.chapter}}</small></span>
-          <MetricProgress v-if="row.stats.rate!=null" label="得分率" :value="fmt(row.stats.rate)" :percent="row.stats.rate" :tone="row.stats.weak?'warning':'primary'"/>
+          <MetricProgress v-if="row.stats.rate!=null" label="得分率" :value="fmt(row.stats.rate)" :percent="row.stats.rate" :tone="attention(row)?'warning':'primary'"/>
           <span v-else>暂无得分率</span>
           <span>
             <strong v-if="judgment(row)!=='—'" :class="{warn:attention(row)}">{{judgment(row)}}</strong>
-            <span v-if="row.sharedQuestions"> 多标签题</span>
-            <small>有效 {{row.stats.valid}} 人 · 无数据 {{row.stats.noData}} 人</small>
+            <small v-if="row.stats.valid">有效 {{row.stats.valid}} / {{row.stats.total}} 人<span v-if="row.sharedQuestions"> · 多标签题</span></small>
             <small v-if="latest.has(row.id)">课堂复测 {{latest.get(row.id)?.retest.correct}} / {{latest.get(row.id)?.retest.submitted}} 人答对</small>
           </span>
           <b class="inspect">查看依据</b>
@@ -323,39 +353,104 @@ async function remove(r:Row){
       </div>
     </section>
     </div>
-    <el-drawer v-model="popup" :title="detail?.node.name" size="min(500px,95vw)" append-to-body>
+    <el-drawer v-model="popup" class="review-drawer" :title="detail?.node.name" size="min(520px,96vw)" append-to-body destroy-on-close>
       <div v-if="detail" class="proof">
-        <b>得分率 {{fmt(detail.node.stats.rate)}} · {{detail.node.stats.valid}} 人有效 · {{detail.node.stats.noData}} 人无数据</b>
-        <el-alert v-if="detail.node.stats.valid" type="info" :closable="false" :title="detail.node.advice||'样本较少，请结合后续作答判断'"/>
-        <EvidenceBoard v-if="room" :room="room" :node="detail.node.id" :exam="detail.node" :checks="classroom" :history="historyData" :filtered="!!task"/>
-        <PrerequisiteBrief :rows="priorFor(detail.node.id)" :filtered="!!task" />
-        <div class="next-actions">
-          <el-button type="primary" @click="popup=false;edit(undefined,detail.node)">安排 10 分钟补讲</el-button>
-          <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
-        </div>
-        <PracticeNext v-if="practice && room" :room="room" :ids="[detail.node.id]" :weak="{}" :history="historyData" :checks="classroom" />
-        <InfoPanel v-if="weakStudents.length">
-          <template #title>得分率低于 60% · {{weakStudents.length}} 人</template>
-          <div v-for="student in weakStudents" :key="student.number" class="line">
-            <span>{{student.name}} · {{student.number}}</span><b>{{fmt(student.rate)}}</b>
-          </div>
-        </InfoPanel>
-        <article v-for="r in [...latest.values()].filter(c=>c.preview.nodeId===detail?.node.id)" :key="r.preview.stamp">
+        <section class="summary">
           <div class="line">
-            <span>最近课堂复测 · 复测正确 {{r.retest.correct}} / {{r.retest.submitted}} 人</span>
-            <el-button data-intent="view" link type="primary" @click="popup=false;showReport(r)">查看分组与讲评</el-button>
+            <h3>{{task ? choices.find(t=>t.id===task)?.title || '所选考试' : '全部计分考试'}}</h3>
+            <span v-if="judgment(detail.node)!=='—'" class="judgment" :class="{warn:attention(detail.node)}">{{judgment(detail.node)}}</span>
           </div>
-          <p v-if="classroom.some(c=>c.preview.nodeId===r.preview.nodeId && c.opened>r.opened)">较新的练习尚无复测提交，保留上次依据。</p>
-        </article>
-        <p>{{detail.description}}</p><h3>考核依据</h3>
-        <article v-for="q in detail.questions" :key="q.taskId+'-'+q.questionId"><small>{{q.task}} · {{fmt(q.stats.rate)}}</small><QuestionPreview :stem="q.stem" /></article>
-        <p v-if="!detail.questions.length">暂无可展示的题目证据</p>
-        <h3>关联资料</h3>
-        <article v-for="r in detail.resources" :key="r.id">
-          <el-button link type="primary" @click="jump(r.id,detail.node.id)">{{r.title}}　{{positions[r.id]?.location}}</el-button>
-          <p>{{positions[r.id]?.text}}</p>
-        </article><p v-if="!detail.resources.length">还没有关联资料</p>
-        <el-button data-intent="view" @click="router.push('/teacher/resources?knowledgeNodeId='+detail.node.id)">查看资源</el-button>
+          <div class="scores">
+            <div>
+              <span>得分率</span>
+              <strong :class="{warn:attention(detail.node)}">{{detail.node.stats.rate==null?'—':fmt(detail.node.stats.rate)}}</strong>
+            </div>
+            <div>
+              <span>有效人数</span>
+              <strong>{{detail.node.stats.valid}}<small> / {{detail.node.stats.total}}</small></strong>
+            </div>
+            <div>
+              <span>得分率低于 60%</span>
+              <strong :class="{warn:detail.node.stats.weakCount}">{{detail.node.stats.valid?detail.node.stats.weakCount:'—'}}<small v-if="detail.node.stats.valid"> 人</small></strong>
+            </div>
+          </div>
+          <div class="line">
+            <div class="next-actions">
+              <el-button type="primary" @click="popup=false;edit(undefined,detail.node)">安排 10 分钟补讲</el-button>
+              <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
+            </div>
+            <el-button v-if="weakStudents.length" link data-intent="view" :aria-label="showStudents?'收起名单':'查看名单（得分率低于 60%）'" :aria-expanded="showStudents" @click="showStudents=!showStudents">
+              {{showStudents?'收起名单':'查看名单'}}
+            </el-button>
+          </div>
+          <div v-if="showStudents" class="students" tabindex="0" aria-label="得分率低于 60% 的学生">
+            <b>得分率低于 60% · {{weakStudents.length}} 人</b>
+            <div v-for="student in weakStudents" :key="student.id" class="line">
+              <span>{{student.name}} · {{student.number}}</span><b class="warn">{{fmt(student.rate)}}</b>
+            </div>
+          </div>
+          <PracticeNext v-if="practice && room" :room="room" :ids="[detail.node.id]" :weak="{}" :history="historyData" :checks="classroom" />
+        </section>
+        <SegmentedControl v-model="proofTab" variant="panel" label="知识点详情" :options="proofTabs"/>
+        <div v-show="proofTab==='overview'" class="overview">
+          <section v-if="detail.description || detail.node.sharedQuestions || detail.node.singleTaskAlert">
+            <h3>教学重点</h3>
+            <p v-if="detail.description">{{detail.description}}</p>
+            <p v-if="detail.node.singleTaskAlert" class="caution">仅一次考试，建议换题核对。</p>
+            <p v-if="detail.node.sharedQuestions" class="caution">
+              <template v-if="detail.node.sameEvidence?.length">与「{{detail.node.sameEvidence.join('、')}}」考题完全相同。</template>
+              <template v-else>{{detail.node.sharedQuestions}} 题次涉及多个知识点。</template>建议用单一知识点的题目核对错因。
+            </p>
+          </section>
+          <section v-if="currentCheck">
+            <div class="line">
+              <h3>课堂复测</h3>
+              <el-button data-intent="view" link @click="popup=false;showReport(currentCheck)">查看分组与讲评</el-button>
+            </div>
+            <p v-if="currentCheck.retest.submitted">复测正确 <b>{{currentCheck.retest.correct}} / {{currentCheck.retest.submitted}}</b> 人 · {{currentCheck.enrolled-currentCheck.retest.submitted}} 人未复测</p>
+            <p v-else>还没有人完成复测</p>
+            <p v-if="classroom.some(c=>c.preview.nodeId===currentCheck?.preview.nodeId && c.opened>currentCheck.opened)" class="caution">较新的练习尚无复测提交，保留上次依据。</p>
+          </section>
+          <section v-if="priors.length">
+            <h3>直接先修</h3>
+            <div v-for="row in priors" :key="row.id" class="prior-row">
+              <b>{{row.name}}</b>
+              <p>{{row.exam}}</p>
+              <p v-if="row.practice">{{row.practice}}</p>
+            </div>
+          </section>
+          <EvidenceBoard v-if="room" supplemental :room="room" :node="detail.node.id" :exam="detail.node" :checks="classroom" :history="historyData" :filtered="!!task"/>
+          <InfoPanel>
+            <template #title>统计说明</template>
+            <p>{{detail.node.advice}}</p>
+            <p>人数按当前班级名单统计。考试筛选只影响考试数据。先修关系不能确定错因，跨次作答变化不能证明补讲效果。</p>
+          </InfoPanel>
+        </div>
+        <section v-if="proofTab==='questions'">
+          <div v-if="detail.questions.length" class="line question-summary">
+            <h3>各次考试得分率</h3>
+            <span>{{detail.node.stats.taskCount}} 次考试 · {{detail.questions.length}} 题次</span>
+          </div>
+          <article v-for="(group,i) in questionGroups" :key="group.key" class="exam-question">
+            <QuestionPreview :number="i+1" :stem="group.stem" />
+            <div v-for="q in group.exams" :key="q.taskId" class="exam-rate">
+              <span>{{q.task}}</span>
+              <b :class="{warn:q.stats.rate!=null && q.stats.rate<60}">{{fmt(q.stats.rate)}}</b>
+            </div>
+          </article>
+          <p v-if="!detail.questions.length">暂无可展示的题目证据</p>
+        </section>
+        <section v-if="proofTab==='materials'">
+          <div class="line">
+            <h3>本知识点资料</h3>
+            <el-button data-intent="view" link @click="router.push('/teacher/resources?knowledgeNodeId='+detail.node.id)">查看资源</el-button>
+          </div>
+          <article v-for="r in detail.resources" :key="r.id" class="material">
+            <el-button data-intent="view" link @click="jump(r.id,detail.node.id)">{{r.title}} {{positions[r.id]?.location}}</el-button>
+            <p v-if="positions[r.id]?.text">{{positions[r.id]?.text}}</p>
+          </article>
+          <p v-if="!detail.resources.length">还没有关联资料</p>
+        </section>
       </div>
     </el-drawer>
     <el-dialog v-model="dialog" class="editor-dialog" :title="editKey?'调整课次':'安排课次'" width="min(560px,94vw)" append-to-body :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
@@ -375,10 +470,7 @@ async function remove(r:Row){
 </template>
 <style scoped src="./teaching-surface.css"></style>
 <style scoped>
-.next-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-.next-actions :deep(.el-button){margin:0}
-
-.proof .info-panel .line{padding:6px 0;font-size:13px}
+.next-actions{display:flex;gap:8px;flex-wrap:wrap}
 .prep {
   display:flex; flex-direction:column; min-height:0; flex:1;
 }
@@ -457,16 +549,49 @@ time span,small,.tags { font-size:12px; color:var(--muted) }
 }
 .node-link:hover { background:#cfebe4 }
 aside.card > .line { margin-bottom:6px }
+.review-group > .line { margin-top:14px; font-size:13px; color:var(--ws-amber) }
+.metric .warn { color:var(--ws-amber) }
 .metric {
-  display:grid; gap:9px; width:100%; padding:16px 0; text-align:left;
+  display:grid; gap:6px; width:100%; padding:13px 0; text-align:left;
   border:0; background:none; border-bottom:1px solid var(--rule); font-size:14px; color:var(--ink);
 }
 .metric:hover strong { color:var(--action) }
 .metric:last-child { border-bottom:0; padding-bottom:0 }
 .metric strong { overflow-wrap:anywhere }
 .metric b { font-variant-numeric:tabular-nums; color:var(--action) }
-.proof { display:grid; gap:16px }
-.proof article { padding:14px; background:#f7f8fa; border-radius:10px }
+.proof { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; container-type:inline-size }
+.proof h3 { color:#20363e; line-height:1.5 }
+.summary { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+.summary h3 { flex:1; font-size:14px }
+.judgment { padding:3px 9px; background:#f0f2f6; color:#4e5969; font-size:13px; font-weight:600; border-radius:6px }
+.judgment.warn { background:var(--ws-amber-soft) }
+.proof .warn { color:var(--ws-amber) }
+.scores { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:#f6f8fa; padding:15px 0; border-radius:12px }
+.scores div { display:grid; text-align:center; gap:6px; font-size:13px; color:#52616d }
+.scores div+div { border-left:1px solid #dfe6ea }
+.scores strong { color:#193c40; font-size:24px; line-height:1.2 }
+.scores small { font-size:14px; font-weight:500; color:#52616d }
+.students { max-height:clamp(150px,32vh,320px); overflow:auto; padding:10px 14px; border-radius:10px; background:#f7f8fa; font-size:13px }
+.students .line { border-top:1px solid #e5ebef; padding-block:8px }
+.students>b { display:block; margin-bottom:8px }
+.overview>section+section,.overview>.info-panel { border-top:1px solid #e8edf0; padding-top:14px; margin:14px 0 0 }
+.overview p,.material p { margin-top:6px }
+.proof .caution { color:var(--ws-amber); font-size:13px }
+.prior-row { margin-top:8px; padding:11px 14px; border-radius:8px; background:#f5f8fc }
+.prior-row p { font-size:13px; margin-top:3px }
+.question-summary,.exam-rate { color:#52616d; font-size:13px }
+.exam-question,.material { padding:14px 0 }
+.exam-question+.exam-question,.material+.material { border-top:1px solid #e8edf0 }
+.exam-rate { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; padding:7px 10px; margin-top:8px; background:#f6f8fa; border-radius:6px; line-height:1.5 }
+.exam-rate b { font-size:14px; color:#193c40 }
+.material .el-button { white-space:normal; height:auto; max-width:100%; line-height:1.5; text-align:left }
+@container(max-width:380px){
+  .scores div { font-size:12px }
+  .scores strong { font-size:20px }
+  .scores small { font-size:13px }
+  .summary .el-button { font-size:13px; padding-inline:8px }
+  .summary .el-button.is-link { padding-inline:0 }
+}
 .proof .el-button { margin:0 }
 .prep :focus-visible { outline:2px solid var(--action); outline-offset:2px }
 @media(max-width:1260px) {

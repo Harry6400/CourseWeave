@@ -170,6 +170,9 @@ public class GradingDesk {
         String state="GRADED".equals(w.task.getStatus())?"PUBLISHED":w.confirmed?"CONFIRMED":expired?"STALE":
             latest!=null&&kind(latest,"REJECTED")?"REJECTED":!suggestion.isEmpty()?"SUGGESTED":
             !rows.isEmpty()&&kind(rows.get(0),"FAILED")?"FAILED":"PENDING";
+        // A rubric/context change alone must not be presented as a student resubmission.
+        if(expired && !w.exam() && data(latest).path("submission").isTextual())
+            view.put("submissionUnchanged",w.submission.equals(data(latest).path("submission").asText()));
         view.put("state",running.getOrDefault(key(tid,item),state));view.put("revision",w.revision);
         view.put("rubric",w.input.rubric());view.put("blocks",w.input.blocks());view.put("scope",w.input.scope());
         view.put("aiConfigured",w.input.local() || engine.router.configured(w.input.scene()));

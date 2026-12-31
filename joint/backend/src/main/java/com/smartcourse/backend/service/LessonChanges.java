@@ -6,6 +6,8 @@ import com.smartcourse.backend.entity.*;
 import com.smartcourse.backend.repository.*;
 import com.smartcourse.backend.service.TeachingController.LessonData;
 import java.time.LocalDateTime;
+import java.time.Duration;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.*;
 import org.springframework.transaction.annotation.*;
 import org.springframework.web.bind.annotation.*;
@@ -32,12 +34,18 @@ public class LessonChanges {
     }
 
     public record Selection(String key, long revision) {}
-    public record Change(Long classId, List<Selection> rows, int days, Long replacementId) {}
+    public record Change(Long classId, List<Selection> rows, int days, Long replacementId,
+                         @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean keepOrder) {
+        public Change(Long classId,List<Selection> rows,int days,Long replacementId){
+            this(classId,rows,days,replacementId,false);
+        }
+    }
     public record Confirmation(Change change, String stamp) {}
     record Step(String key, LessonData before, LessonData after, String resource) {}
-    record Impact(Long id, String title, String deadline, boolean early, boolean usesFile) {}
+    record Impact(Long id, String title, String deadline, boolean early, boolean usesFile, String status) {}
+    record OrderFix(String requestedStart,String prerequisite,String dependent) {}
     record Plan(Long classId, List<Step> steps, List<String> conflicts, List<String> warnings,
-                List<Impact> tasks, EditionComparison.Result edition) {}
+                List<Impact> tasks, EditionComparison.Result edition, OrderFix orderFix) {}
     public record Preview(Plan plan, String stamp) {}
     record Entry(String key, LessonData saved, LessonData proposed) {}
 
@@ -64,7 +72,7 @@ public class LessonChanges {
         var preview=prepare(change);
         if(!preview.stamp().equals(request.stamp()))throw stale();
         var plan=preview.plan();
-        if(!plan.conflicts().isEmpty())throw new BusinessException(409,"仍有时间冲突，请调整课次");
+        if(!plan.conflicts().isEmpty())throw new BusinessException(409,"仍有冲突，请调整课次");
         for(var step:plan.steps()){
             var row=ws.find(teacher,"LESSON",step.key());
             ws.save(teacher,"LESSON_HISTORY",step.key()+"-"+step.before().revision(),step.before(),null);
@@ -101,7 +109,7 @@ public class LessonChanges {
         var room=input.classId();
         check("OPEN".equals(ws.access.manage(room).getStatus()),"只能调整开放教学班");
         boolean replacing=input.replacementId()!=null;
-        check(replacing ? input.days()==0 : input.days()!=0 && input.days()>=-366 && input.days()<=366,
+        check(replacing ? input.days()==0 && !input.keepOrder() : input.days()!=0 && input.days()>=-366 && input.days()<=366,
             "调课和换版请分开操作，调课幅度为 1 至 366 天");
         Map<String,Long> selected=new HashMap<>();
         for(var row:input.rows()){
@@ -136,8 +144,19 @@ public class LessonChanges {
             all.add(new Entry(row.recordKey,before,after));
         }
         if(steps.size()!=selected.size())throw stale();
-        steps.sort(Comparator.comparing(s->s.before().start()));
         var snap=ws.snapshot();
+        OrderFix orderFix=null;
+        if(!replacing){
+            orderWarnings(room,selected.keySet(),all,snap,warnings);
+            if(input.keepOrder() && !warnings.isEmpty()){
+                if(selected.size()==1)
+                    orderFix=repairPair(room,all,steps,files,snap,now);
+                if(orderFix==null)
+                    conflicts.add("无法安全调整先修顺序，请修改日期，或关闭自动调整后手动安排。");
+                else warnings.clear();
+            }
+        }
+        steps.sort(Comparator.comparing(s->s.after().start()));
         for(var s:steps)for(var other:all){
             if(other.key().equals(s.key()))continue;
             var a=s.after();
@@ -146,7 +165,7 @@ public class LessonChanges {
                 conflicts.add("「"+a.title()+"」与"+(room.equals(b.classId())?"「"+b.title()+"」":"其他班级课次")+"时间冲突");
             }
         }
-        if(!replacing)orderWarnings(room,selected.keySet(),all,snap,warnings);
+
         var related=new ArrayList<Impact>();
         for(var task:tasks.findByClassIdAndDeletedFalse(room)){
             if(!scope.visible(task))continue;
@@ -164,7 +183,7 @@ public class LessonChanges {
                 }
             }
             if(matched&&(usesFile || deadline==null || deadline.isAfter(now)))
-                related.add(new Impact(task.getId(),task.getTaskTitle(),deadline==null?"":deadline.toString(),early,usesFile));
+                related.add(new Impact(task.getId(),task.getTaskTitle(),deadline==null?"":deadline.toString(),early,usesFile,task.getStatus()));
         }
         related.sort(Comparator.comparing(Impact::id));
         EditionComparison.Result edition=null;
@@ -178,11 +197,56 @@ public class LessonChanges {
                 .orElse(List.of());
             edition=comparison.compare(old,nextFile,references,warnings);
         }
-        var plan=new Plan(room,steps,List.copyOf(conflicts),List.copyOf(warnings),related,edition);
+        var plan=new Plan(room,steps,List.copyOf(conflicts),List.copyOf(warnings),related,edition,orderFix);
         var versions=new ArrayList<String>();
         if(replacing)files.put(nextFile.getId(),nextFile);
         for(var item:files.values())versions.add(item.getId()+":"+item.getUpdatedAt()+":"+item.getFileUrl());
         return new Preview(plan,digest(encode(List.of(teacher,input,plan,versions,snap.version()))));
+    }
+
+    // Keep lesson identity, files and evidence intact. Only the two time slots change hands.
+    private OrderFix repairPair(Long room,List<Entry> all,List<Step> steps,Map<Long,CourseResource> files,
+                                Snapshot snap,LocalDateTime now){
+        Step move=steps.get(0);
+        var original=LocalDateTime.parse(move.before().start());
+        var requested=LocalDateTime.parse(move.after().start());
+        boolean later=requested.isAfter(original);
+        var crossed=all.stream().filter(e->room.equals(e.saved().classId()) && !e.key().equals(move.key()))
+            .filter(e->{
+                var at=LocalDateTime.parse(e.saved().start());
+                return later ? at.isAfter(original) && at.isBefore(requested)
+                             : at.isAfter(requested) && at.isBefore(original);
+            }).toList();
+        if(crossed.size()!=1)return null;
+        var peer=crossed.get(0);
+        var other=peer.saved();
+        var at=LocalDateTime.parse(other.start());
+        if(!at.isAfter(now) || !Duration.between(original,LocalDateTime.parse(move.before().end()))
+                .equals(Duration.between(at,LocalDateTime.parse(other.end()))))return null;
+        Long first=later?move.before().nodeId():other.nodeId();
+        Long second=later?other.nodeId():move.before().nodeId();
+        if(first==null || second==null || snap.edges().stream().noneMatch(e->
+            "PREREQUISITE".equals(e.getRelationType()) && first.equals(e.getSourceNodeId()) && second.equals(e.getTargetNodeId())))return null;
+        var a=new Entry(move.key(),move.before(),inSlot(move.before(),other));
+        var b=new Entry(peer.key(),other,inSlot(other,move.after()));
+        var candidate=new ArrayList<>(all);
+        candidate.replaceAll(e->e.key().equals(a.key())?a:e.key().equals(b.key())?b:e);
+        var remaining=new LinkedHashSet<String>();
+        orderWarnings(room,Set.of(a.key(),b.key()),candidate,snap,remaining);
+        if(!remaining.isEmpty())return null;
+        String resource=other.resourceId()==null?"":files.computeIfAbsent(other.resourceId(),id->file(id,room)).getResourceTitle();
+        all.clear();
+        all.addAll(candidate);
+        steps.set(0,new Step(a.key(),a.saved(),a.proposed(),move.resource()));
+        steps.add(new Step(b.key(),b.saved(),b.proposed(),resource));
+        return new OrderFix(move.after().start(),nodeName(snap,first),nodeName(snap,second));
+    }
+    private static String nodeName(Snapshot snap,Long id){
+        return snap.nodes().stream().filter(n->id.equals(n.getId())).findFirst().orElseThrow().getNodeName();
+    }
+    private static LessonData inSlot(LessonData topic,LessonData slot){
+        return new LessonData(topic.classId(),topic.title(),slot.start(),slot.end(),topic.nodeId(),
+                topic.resourceId(),topic.note(),topic.revision()+1,topic.sourceCheck());
     }
 
     private void orderWarnings(Long room,Set<String> selected,List<Entry> all,Snapshot snap,Set<String> warnings){

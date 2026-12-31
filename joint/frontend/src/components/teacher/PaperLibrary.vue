@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMore from './RowMore.vue'
 import { useListTable, useTableWidth } from '../../composables/useListTable'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -20,6 +21,8 @@ const kw = ref('')
 const nodes = ref<number[]>([])
 const status = ref<PaperStatus | 'REVIEW'>()
 const method = ref<string>()
+const showFilters = ref(false)
+const activeFilters = computed(() => nodes.value.length + Number(!!method.value) + Number(!!status.value))
 const page = ref(1)
 const size = ref(10)
 const preview = ref<PaperItem>()
@@ -38,13 +41,14 @@ function eligible(row: PaperItem) {
 function state(row: PaperItem) {
   return row.status === 'READY' && !eligible(row) ? 'REVIEW' : row.status
 }
-function chapters(row: PaperItem) {
-  return [...new Set((row.questions ?? []).map(q => q.catalogNodeId).filter(Boolean))].map(chapterTitle).join('、')
-}
 const filtered = computed(() => items.value.filter(r =>
   (!status.value || state(r) === status.value) && (!method.value || r.generateType === method.value)
   && r.paperTitle.toLowerCase().includes(kw.value.trim().toLowerCase()) && matchesKnowledge(r.knowledgeNodeIds ?? [], nodes.value)))
 const slice = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
+const chapters = computed(() => new Map(slice.value.map(row => {
+  const ids = new Set((row.questions ?? []).map(q => q.catalogNodeId).filter(Boolean))
+  return [row.id, [...ids].map(chapterTitle)]
+})))
 watch(() => route.query.knowledgeNodeId, id => { nodes.value = queryKnowledgeIds(id) }, { immediate:true })
 watch([kw, status, method, nodes], () => { page.value = 1 })
 async function load() {
@@ -102,8 +106,11 @@ const tableWidth = useTableWidth(useListTable(slice))
 
 <template>
   <section v-loading="loading" class="sc-panel list-stack paper-library">
-    <div class="paper-filter">
+    <div class="paper-filter" :class="{expanded:showFilters}">
       <label>试卷名称<el-input v-model="kw" clearable placeholder="搜索试卷名称" /></label>
+      <el-button class="filter-toggle" :aria-expanded="showFilters" @click="showFilters=!showFilters">
+        {{ showFilters ? '收起筛选' : '筛选' }}{{ activeFilters ? '（'+activeFilters+'）' : '' }}
+      </el-button>
       <label>知识点<KnowledgeTagInput v-model="nodes" compact /></label>
       <label>组卷方式<el-select v-model="method" clearable placeholder="全部方式">
         <el-option v-for="(text,key) in methods" :key="key" :label="text" :value="key" />
@@ -126,12 +133,15 @@ const tableWidth = useTableWidth(useListTable(slice))
       <el-table-column label="试卷名称" :min-width="tableWidth < 640 ? 140 : 185">
         <template #default="{row}">
           <button class="title" @click="preview = row">{{ row.paperTitle }}</button>
-          <span class="sc-secondary">#{{ row.id }} · {{ methods[row.generateType] || row.generateType }} · {{ row.durationMinutes }} 分钟</span>
+          <span class="sc-secondary">#{{ row.id }} · {{ methods[row.generateType] || row.generateType }} · <span class="minutes">{{ row.durationMinutes }} 分钟</span></span>
           <span v-if="tableWidth >= 640 && tableWidth < 915" class="sc-secondary">{{ row.questions?.length }} 题 · {{ row.totalScore }} 分</span>
           <span v-if="tableWidth >= 640 && tableWidth < 1030" class="sc-secondary">{{formatClock(row.updatedAt)}}</span>
           <template v-if="tableWidth < 640">
             <span class="sc-secondary">{{ states[state(row)] || '旧版试卷' }} · {{ row.questions?.length }} 题 · {{ row.totalScore }} 分</span>
-            <span class="sc-secondary" :title="chapters(row)">{{ row.knowledgeNodeIds?.length || 0 }} 个知识点 · 发布 {{ row.publicationCount || 0 }} 次</span>
+            <span class="sc-secondary">{{ row.knowledgeNodeIds?.length || 0 }} 个知识点 · 发布 {{ row.publicationCount || 0 }} 次</span>
+            <el-popover v-if="chapters.get(row.id)?.length" trigger="click" width="260" :content="chapters.get(row.id)?.join('、')">
+              <template #reference><el-button link type="primary">{{ chapters.get(row.id)?.length }} 个章节</el-button></template>
+            </el-popover>
             <span class="sc-secondary">{{ formatClock(row.updatedAt) }}</span>
           </template>
         </template>
@@ -142,8 +152,13 @@ const tableWidth = useTableWidth(useListTable(slice))
       </el-table-column>
       <el-table-column label="知识点覆盖" min-width="130">
         <template #default="{row}">
-          {{ row.knowledgeNodeIds?.length || 0 }} 个
-          <span class="sc-secondary chapters" :title="chapters(row)">{{ chapters(row) || '未记录章节' }}</span>
+          <span>{{ row.knowledgeNodeIds?.length || 0 }} 个知识点</span>
+          <div v-if="chapters.get(row.id)?.length">
+            <el-popover trigger="click" width="260" :content="chapters.get(row.id)?.join('、')">
+              <template #reference><el-button link type="primary">{{ chapters.get(row.id)?.length }} 个章节</el-button></template>
+            </el-popover>
+          </div>
+          <span v-else class="sc-secondary">未记录章节</span>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="88">
@@ -157,15 +172,17 @@ const tableWidth = useTableWidth(useListTable(slice))
         <template #default="{row}"><span :title="'创建于 ' + formatClock(row.createdAt)">{{ formatClock(row.updatedAt) }}</span></template>
       </el-table-column>
       </template>
-      <el-table-column label="操作" fixed="right" :width="tableWidth < 800 ? 100 : 232" align="center">
+      <el-table-column label="操作" fixed="right" :width="tableWidth < 800 ? 100 : 194" align="center">
         <template #default="{row}">
           <div :class="tableWidth < 800 ? 'compact-actions' : 'table-actions'">
             <el-button data-intent="view" link type="primary" @click="preview = row">预览</el-button>
-            <el-button v-if="tableWidth < 640" data-intent="view" link @click="publication(row,true)">发布记录</el-button>
             <el-button data-intent="edit" v-if="row.status === 'DRAFT'" link type="primary" @click="edit(row)">编辑草稿</el-button>
             <el-button v-else link type="primary" :disabled="!eligible(row)" @click="publication(row)">发布考试</el-button>
-            <el-button data-intent="copy" link type="primary" @click="copy(row)">复制</el-button>
-            <el-button link type="danger" :disabled="!!row.publicationCount" @click="remove([row])">删除</el-button>
+            <RowMore :record="row.paperTitle">
+              <el-dropdown-item v-if="tableWidth < 640" @click="publication(row,true)">发布记录</el-dropdown-item>
+              <el-dropdown-item @click="copy(row)">复制</el-dropdown-item>
+              <el-dropdown-item divided class="danger" :disabled="!!row.publicationCount" @click="remove([row])">删除</el-dropdown-item>
+            </RowMore>
           </div>
         </template>
       </el-table-column>
@@ -187,10 +204,13 @@ const tableWidth = useTableWidth(useListTable(slice))
 .title { padding:0; border:none; text-align:left; cursor:pointer; font:inherit; font-weight:600; color:#1c3438; background:none; }
 .title:hover,.status { color:#06766b; }
 small { color:#60737d; font-size:13px; margin-left:8px; font-weight:400; }
-.chapters { white-space:normal; overflow-wrap:anywhere; line-height:1.55 }
+.filter-toggle { display:none }
+.minutes { white-space:nowrap }
 @container (max-width:700px) {
   .paper-filter{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
   .paper-filter .el-button{justify-self:start}
+  .paper-filter .filter-toggle{display:inline-flex;justify-self:end}
+  .paper-filter:not(.expanded) > :is(label:not(:first-child),.el-button:not(.filter-toggle)){display:none}
 }
 @media(max-height:600px) {
   .paper-filter{gap:8px;margin-bottom:6px}

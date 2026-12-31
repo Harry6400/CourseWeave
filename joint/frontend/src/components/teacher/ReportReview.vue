@@ -19,6 +19,8 @@ const form=ref<Review>({share:false})
 const dims=ref<Partial<Scale>>({})
 const locked=ref(false)
 const error=ref('')
+const quoteFailure=computed(()=>/未在本次提交中找到对应原文|缺少可核实的原文引用/.test(error.value))
+const unchangedSubmission=computed(()=>desk.value?.state==='STALE' && desk.value.submissionUnchanged===true)
 const pane=ref('智能批改')
 const panel=ref<HTMLElement>()
 const teacherNote=ref('')
@@ -180,11 +182,17 @@ function split(text:string){
       <img v-else-if="image" :src="source" :alt="filename"/>
     </div>
     <div class="review">
-      <header class="review-head"><el-icon><EditPen /></el-icon><b>{{desk?(desk.state==='PENDING'?'作业评分':states[desk.state]):'正在读取'}}</b>
+      <header class="review-head"><el-icon><EditPen /></el-icon><b>{{desk?(desk.state==='PENDING'||desk.state==='STALE'?'作业评分':states[desk.state]):'正在读取'}}</b>
         <ReviewTools v-if="desk" :tid="tid" :id="id" :desk="desk" @refresh="load"/>
       </header>
       <small v-if="locked&&!generating" role="status">正在处理，请稍候…</small>
-      <p v-if="error" class="notice" role="alert">{{error}} <el-button link @click="load">重新读取</el-button></p>
+      <ContextNote v-if="error" class="notice" role="alert">
+        {{quoteFailure?'本轮引用与学生原文不符，未采用本轮建议。请对照原文人工评分。':error}}
+        <template #action>
+          <el-button v-if="quoteFailure" link @click="error=''">知道了</el-button>
+          <el-button v-else link :disabled="locked" @click="load">重新读取</el-button>
+        </template>
+      </ContextNote>
       <template v-if="desk">
         <SegmentedControl :model-value="pane" label="批改内容" variant="panel" :options="reviewTabs" @update:model-value="selectPane"/>
         <ReviewScores class="summary" :suggested="suggestion?.score" :final="form.score" :max="max"
@@ -194,9 +202,13 @@ function split(text:string){
           </template>
         </ReviewScores>
         <div ref="panel" class="review-body">
-        <p v-if="desk.state==='STALE'" class="notice" role="status">当前版本与上次批改不同，旧建议和暂存分未套用。请先核对批改历史。</p>
+        <ContextNote v-if="unchangedSubmission && !error" role="status">作答未变，旧评估仅供查阅。请按当前要求重新评估。</ContextNote>
+        <ContextNote v-else-if="desk.state==='STALE' && !unchangedSubmission" class="notice" role="status">{{desk.submissionUnchanged===false?'学生提交已更新':'批改版本已变化'}}，未沿用旧建议和暂存分。请核对批改历史。</ContextNote>
         <small v-if="suggestion?.reweighted">已按最新权重换算，沿用原有分析。</small>
-        <p v-for="flag in suggestion?.reviewFlags" :key="flag" class="notice">{{flag}}</p>
+        <ContextNote v-if="suggestion?.reviewFlags?.length" aria-label="建议复核">
+          <strong>建议复核</strong>
+          <div v-for="flag in suggestion.reviewFlags" :key="flag">{{flag}}</div>
+        </ContextNote>
         <el-button data-intent="view" v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">查看 AI 状态</el-button>
         <GradingDialogue v-if="pane==='智能批改'" v-model="teacherNote" :desk="desk" :max="max" :reason="reason"
           :editable="writable" :busy="locked" :generating="generating" @generate="generate" @adopt="adopt" @basis="selectPane('四维评分')"/>
@@ -267,6 +279,7 @@ function split(text:string){
 .review,.source,.review-body { min-width:0; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#a7c1bf transparent }
 .review { display:flex; flex-direction:column; gap:10px }
 .review > * { flex-shrink:0 }
+.review-body > .context-note{margin-bottom:12px}
 .review .review-body { flex:1 1 auto; min-height:140px; padding-right:4px }
 header,.buttons { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 header { min-height:26px; font-size:16px }
@@ -298,7 +311,10 @@ iframe{border:0;width:100%;height:clamp(325px,calc(100vh - 514px),835px)}img{max
 .dimension-score { color:var(--el-color-primary); font-weight:600; font-variant-numeric:tabular-nums }
 .line .el-input-number{width:72px}p{margin:6px 0;overflow-wrap:anywhere}.evidence{background:#edf6f6;border:none;border-radius:8px;text-align:left;padding:8px;width:100%}
 .buttons{margin-top:10px;justify-content:flex-end;gap:5px}.buttons :deep(.el-button){margin:0}
-footer{border-top:1px solid var(--border-light);padding-top:10px}footer .buttons:only-child{margin:0}.notice{color:#88470d;background:#fff5e5;padding:9px}.work ::selection{background:#bee9df}
+footer{border-top:1px solid var(--border-light);padding-top:10px}footer .buttons:only-child{margin:0}.notice{color:#814708;background:#fff5e5;border-radius:9px;padding:10px 12px;line-height:1.6;font-size:13px}
+.notice :deep(.el-icon),.notice :deep(.el-button){color:inherit}
+.notice :deep(.el-button){text-decoration:underline;text-underline-offset:3px}
+.work ::selection{background:#bee9df}
 @media(max-height:740px) {
   .review { gap:8px }
   .source > header,.source > .segmented-control { margin-bottom:8px }

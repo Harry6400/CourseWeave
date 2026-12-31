@@ -81,3 +81,19 @@ it('separates the class graph from student search and resets student scope on cl
   expect(view.find('.student-choice').exists()).toBe(false)
   expect(view.find('mastery-graph-stub').exists()).toBe(true)
 })
+
+it('separates repeated-question review from class weakness and keeps missing scores neutral', async () => {
+  const repeated = { ...node, distinctQuestions:1, stats:{ ...node.stats, taskCount:2, questionCount:2, valid:5, total:5 } }
+  const weak = { ...node, id:95, name:'字典合并', stats:{ ...repeated.stats, weak:true, small:false } }
+  api.get.mockResolvedValue({data:{...data, individual:false, nodes:[repeated,weak,missing]}})
+  const view=mount(MasteryPanel,{props:{classId:10},global:{plugins:[ElementPlus]}})
+  await flushPromises()
+  const rows = view.findAll('.el-table__body tr')
+  expect(rows).toHaveLength(2)
+  expect(rows[0]!.text()).toContain('同题失分待复核')
+  expect(rows[1]!.text()).toContain('建议补讲')
+  expect(rows[0]!.text()).not.toContain('建议补讲')
+  expect(view.text()).toContain('已考查 2 / 3 个')
+  expect(view.find('.el-table__header').text()).toContain('平均得分率')
+  expect(view.find('.el-table__header').text()).not.toContain('整体得分率')
+})

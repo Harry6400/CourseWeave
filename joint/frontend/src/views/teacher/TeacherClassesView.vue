@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMore from '../../components/teacher/RowMore.vue'
 import ListOverview from '../../components/shared/ListOverview.vue'
 import ListToolbar from '../../components/shared/ListToolbar.vue'
 import SegmentedControl from '../../components/shared/SegmentedControl.vue'
@@ -287,9 +288,9 @@ function toggleClass(row:TeachingClass, checked:boolean) {
     </ListToolbar>
     <section class="sc-panel list-stack list-records">
       <div class="table-toolbar">
+        <el-button type="primary" :icon="Plus" @click="openForm()">新建教学班</el-button>
         <el-button data-intent="view" :icon="Upload" @click="files = []; importing = true">批量导入</el-button>
         <el-button data-intent="export" :icon="Download" :disabled="!filtered.length" @click="exportClasses">导出班级</el-button>
-        <el-button type="primary" :icon="Plus" @click="openForm()">新建教学班</el-button>
         <el-button @click="resetFilters">重置</el-button>
         <el-button @click="refresh">刷新</el-button>
         <el-button v-if="selected.length" type="danger" plain :disabled="busy" @click="remove([...selected])">删除所选（{{ selected.length }}）</el-button>
@@ -316,10 +317,12 @@ function toggleClass(row:TeachingClass, checked:boolean) {
             </div>
             <div class="class-actions">
               <el-button data-intent="view" link type="primary" @click="openDetails(row)">详情</el-button>
-              <el-button data-intent="edit" link type="primary" @click="openForm(row)">编辑</el-button>
               <el-button link type="primary" :disabled="row.status !== 'OPEN'" @click="addingTo = row">添加学生</el-button>
-              <el-button data-intent="edit" link type="primary" :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-button>
-              <el-button link type="danger" @click="remove([row])">删除</el-button>
+              <RowMore :record="row.className">
+                <el-dropdown-item @click="openForm(row)">编辑</el-dropdown-item>
+                <el-dropdown-item :disabled="row.status === 'ARCHIVED'" @click="archive(row)">归档</el-dropdown-item>
+                <el-dropdown-item divided class="danger" @click="remove([row])">删除</el-dropdown-item>
+              </RowMore>
             </div>
           </article>
         </template>

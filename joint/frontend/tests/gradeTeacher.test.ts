@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mount, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import ElementPlus, { ElInputNumber, ElRadioGroup } from 'element-plus'
 import { computed, reactive } from 'vue'
+import GradeRecordDialog from '../src/components/grades/GradeRecordDialog.vue'
 import WeightForm from '../src/components/grades/WeightForm.vue'
 import PublishGrades from '../src/components/grades/PublishGrades.vue'
 import TeacherGradesView from '../src/views/teacher/TeacherGradesView.vue'
@@ -134,4 +135,42 @@ it('shows pending grading problems and keeps publication disabled',async()=>{
   expect(page.text()).toContain('仍有待批改的答卷')
   expect(page.findAll('button').find(b=>b.text()==='确认发布')!.attributes('disabled')).toBeDefined()
   expect(request.post).not.toHaveBeenCalled()
+})
+
+async function openGrade(fields: Record<string, unknown>) {
+  request.get.mockResolvedValueOnce({ data: {
+    taskTitle:'实验', status:'PENDING', score:null, totalScore:10, submittedAt:'2026-12-31T09:06:06', ...fields,
+  } })
+  const view = mount(GradeRecordDialog, { global, props:{
+    classId:21, revision:1, modelValue:{name:'学生02号',taskId:19,studentId:301},
+  } })
+  await flushPromises()
+  return view
+}
+
+it('签到回执只展示一次时间，待批改不显示空分数和空评语', async () => {
+  const view = await openGrade({taskType:'CHECKIN',text:'已签到，签到时间：2026-12-31 09:06:06'})
+  expect(view.get('.checkin').text()).toContain('已签到')
+  expect(view.text().match(/09:06/g)).toHaveLength(1)
+  expect(view.text()).toContain('满分 10 分')
+  expect(view.text()).not.toMatch(/—|暂无评语|学生提交内容/)
+  await view.get('button.el-button--primary').trigger('click')
+  expect(view.emitted('submissions')).toHaveLength(1)
+})
+
+it('保留学生补充内容、真实零分和教师评语，不从文字推断签到结果', async () => {
+  const view = await openGrade({taskType:'CHECKIN',submittedAt:null,status:'MISSING',published:true,
+    score:0,text:'已签到，但网络中断',comment:'请核对签到记录'})
+  expect(view.find('.checkin').exists()).toBe(false)
+  expect(view.get('.score').text()).toBe('0 / 10 分')
+  expect(view.get('.submission').text()).toContain('已签到，但网络中断')
+  expect(view.get('.feedback').text()).toContain('请核对签到记录')
+})
+
+it('阅读时长按分秒展示，保留手写阅读笔记', async () => {
+  const duration = await openGrade({taskType:'READING',text:'{"readDurationSeconds":138}'})
+  expect(duration.text()).toContain('2 分 18 秒')
+  expect(duration.text()).not.toContain('readDurationSeconds')
+  const note = await openGrade({taskType:'READING',text:'重读了第三章'})
+  expect(note.get('.submission').text()).toContain('重读了第三章')
 })

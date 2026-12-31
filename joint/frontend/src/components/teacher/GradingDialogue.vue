@@ -23,10 +23,11 @@ const hint=computed(()=>{
 </script>
 <template>
   <section class="dialogue" aria-label="智能批改">
-    <div v-if="advice.suggestionId" class="scoreline">
+    <div v-if="exam && advice.suggestionId" class="scoreline">
       <div><small>AI 建议分</small><strong>{{advice.score}} <small>/ {{max}}</small></strong></div>
       <div><b>{{delta || '请对照学生原文核分'}}</b><small>教师确认并发布后，学生才能看见成绩</small></div>
     </div>
+    <small v-if="!exam && delta" class="delta">{{delta}}</small>
     <p v-if="reason" class="reason">{{reason}}</p>
     <InfoPanel v-if="previous.length" class="earlier">
       <template #title>之前的评估（{{previous.length}} 轮）</template>
@@ -80,6 +81,7 @@ const hint=computed(()=>{
   </section>
 </template>
 <style scoped>
+.delta{color:#145c50;font-weight:600}
 .scoreline{padding:12px 14px;border-radius:10px;background:#edf8f5;color:#145c50;display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap}
 .scoreline small{display:block;color:#476863;font-size:12px;line-height:1.7}
 .scoreline strong{font-size:24px;font-variant-numeric:tabular-nums}
