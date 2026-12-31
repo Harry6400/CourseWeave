@@ -9,6 +9,8 @@ with ZipFile(sys.stdout.buffer, 'w', compression=ZIP_DEFLATED) as z:
         z.write(f, 'wenshu/'+f.relative_to(root).as_posix())
     z.write(root/'README.md','wenshu/README.md')
     z.write(root/'示例/课前两问.csv', 'wenshu/practice.csv')
+    skill = 'skills/wenshu-teacher/SKILL.md'
+    z.write(root/skill, 'wenshu/'+skill)
     if '--portable' in sys.argv:
         z.writestr('wenshu/portable.flag','')
     z.writestr('wenshu/README.txt','Python 3.10+\npython wenshu.py login\npython wenshu.py status\npython agent.py config\npython wenshu.py logout\n')

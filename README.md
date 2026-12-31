@@ -1,9 +1,36 @@
 # 文枢 CourseWeave · 智慧课程平台联合版
-版本 1.9 本地联合版  |  2026 年 12 月 31 日  |  Python 编程与数据分析基础
+**在熟悉的 AI 助手里备课，在文枢里核对、送审和发布。** 教师可以通过 [文枢 CLI](joint/cli/README.md) 和配套 [wenshu-teacher Skill](joint/cli/skills/wenshu-teacher/SKILL.md)，一次为多个教学班准备练习，逐班查看题目与答案。
+
+联合版 1.9 · Python 编程与数据分析基础
 
 基于 [smart-course（ffa6841）](https://github.com/ideology-s/smart-course/tree/ffa68416a02cf5af1738dd8abd7bea199339efc1) 整合的第 21 组「课程大脑」教师端与单课联合版。**当前开发、联调、构建与演示唯一有效目录为 [`joint/`](joint/README.md)**，开始协作前请先阅读 [仓库规则](AGENTS.md) 与 [联合版维护规则](joint/AGENTS.md)。
 
 [完整部署与运行手册](joint/README.md) · [API 接口文档](joint/docs/API接口文档.md) · [课程大脑联调](joint/docs/课程大脑联调.md) · [OpenAPI](joint/delivery/openapi.json) · [教学 AI 部署与验收](joint/delivery/教学AI.md) · [Windows 教师包](joint/delivery/windows/README.md) · [CLI 与 MCP](joint/cli/README.md)
+
+## 用 WorkBuddy 给两个班备课
+
+> 用文枢给演示 01 班和 02 班备课。从随包的 practice.csv 各选两题，每班 10 分、15 分钟，尽量不重题。把两班结果和教师预览入口并列给我。只预览，不送审、不发布。
+
+教师只需说清班级、题源和要求。**CLI** 负责查询课程、校验题源、组卷和返回预览。**Skill** 告诉助手怎样核对班级、比较结果、处理授权不足，以及何时停下来等教师决定。支持 **MCP** 的桌面助手也能通过 [本地连接器](joint/cli/agent.py) 使用文枢工具。
+
+### 一次实际运行
+
+在 macOS 上，WorkBuddy AI 5.13.4 收到上述任务和便携版目录后，自动选用了 `wenshu-teacher`。对话中没有指定技能名，也没有提供内部班级 ID 或命令。助手查到两个教学班，调用 `wenshu.py quiz`，返回一个包含两份练习的教师预览。
+
+| 合成教学班 | 选题 | 总分 | 限时 | 跨班重题 |
+|---|---|---:|---:|---:|
+| 演示 01 班 | 空列表、字符串切片 | 10 分 | 15 分钟 | 0 |
+| 演示 02 班 | 单元素元组、字典缺省值 | 10 分 | 15 分钟 | 0 |
+
+教师端读回了四道题及解析，送审记录为 0，没有向学生发布。助手还指出，两个班下次课都涉及多表连接，而[示例题源](joint/cli/示例/课前两问.csv)考查 Python 基础。若要用于下节课，请换用匹配教学目标的题源。这次验证的是指定题源的双班组卷，未根据个人答卷选题。
+
+### 如何试用
+
+1. 启动[联合版](joint/README.md)，在教师头像菜单打开「外部 Agent」，下载并解压 CLI 包。教师本人用「辅助备课」权限登录 CLI，密钥只在终端提示处输入。
+2. 将包内 `skills/wenshu-teacher` 文件夹导入助手，按 [WorkBuddy 接入说明](joint/cli/README.md#教师配套-skill) 新建任务。使用便携版时，告诉助手本机 CLI 目录，避免连到其他课程环境。
+3. 打开返回的教师预览，核对班级、选题、分值与解析。送审、保存试卷草稿、向学生发布分别操作。
+
+**权限由文枢服务端校验。** 安装技能不会增加权限。扩展操作默认关闭，教师可以逐项授权。发布、改分和删除需要教师逐次确认。遇到超时可按原请求编号查回执，`PENDING` 表示仍在等待决定。
 
 ## 1  仓库结构与边界
 
@@ -15,7 +42,7 @@
 | [`joint/delivery/database`](joint/delivery/database) | 建库脚本（`01`～`04`）、Python 题库与合成演示数据初始化工具 |
 | [`joint/delivery/windows`](joint/delivery/windows/README.md) | Windows 单机教师版构建器、启动器与离线自检 |
 | [`joint/delivery/openapi.json`](joint/delivery/openapi.json) | 可导入接口客户端的 OpenAPI 规范（主应用共 208 条路径、249 个操作） |
-| [`joint/cli`](joint/cli/README.md) | 可选外部 Agent CLI / MCP 桌面接入工具与测试 |
+| [`joint/cli`](joint/cli/README.md) | 命令行、MCP 连接器、[教师 Skill](joint/cli/skills/wenshu-teacher/SKILL.md) 与测试 |
 | [`joint/docs`](joint/docs/API接口文档.md) | 接口文档、联调说明、子项目二对接说明、实测回归记录与批改样例 |
 | [`joint/frontend_honmors_second`](joint/frontend_honmors_second) | 继承自基线的独立鸿蒙工程，不参与本次 Web 构建 |
 | `backend/`、`frontend/`、`scripts/`（仓库根级） | 早期分组开发历史归档，**已停用，仅供回查**，请勿在根目录运行或开发 |
@@ -76,9 +103,12 @@ Mac 与 Windows 统一复用服务端教学 AI 路由（`DeepSeek Flash`），�
 | `WENSHU_SCHOOL_DIFY_KEY` / `WENSHU_DIFY_URL` | 可选学校 Dify 应用配置（仅 `WENSHU_AI_PROVIDER=school` 时使用） |
 | `SMART_COURSE_MAIL_ENABLED` / `SMART_COURSE_DDL` | 默认分别为 `false` 与 `validate` |
 
-**离线零费用回归命令（均在 `joint/` 下执行，不消耗模型额度）：**
+**本地回归命令（从仓库根目录执行，不消耗模型额度）**
 
 ```sh
+# 教师 CLI 与 MCP 工具测试
+(cd joint/cli && python3 -B -m unittest discover -s tests)
+
 # 后端单测与打包（独立 H2）
 (cd joint/backend && ./mvnw test && ./mvnw package)
 

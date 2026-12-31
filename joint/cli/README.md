@@ -2,6 +2,22 @@
 
 Python 3.10 或以上。从本目录运行。已有旧工具、离线练习和连接器可继续用于原环境。联合版默认连接回环地址 18138，教师网页 15438。用 WENSHU_BASE_URL 和 WENSHU_WEB_PORT 切换到别的本机端口。切库后需要重新授权并重新生成预览。
 
+## 教师配套 Skill
+
+[文枢教师助手](skills/wenshu-teacher/SKILL.md) 随 CLI ZIP 提供。支持自定义技能的宿主可导入整个 `skills/wenshu-teacher` 文件夹，或直接指定其中的 SKILL.md。先按下节连接文枢。技能提供操作步骤，实际权限由文枢校验。安装 CLI 不会自动启用技能。
+
+**WorkBuddy 实测方式（macOS，5.13.4）**
+
+1. 启动文枢并在解压后的 `wenshu` 目录运行 `python3 -B wenshu.py login` 和 `python3 -B wenshu.py status`。使用 Python 3.10 或以上。只读权限可以查课，生成预览至少需要「辅助备课」。
+2. 把整个 `skills/wenshu-teacher` 目录复制到 `~/.workbuddy-ai/skills/`，确认文件路径为 `~/.workbuddy-ai/skills/wenshu-teacher/SKILL.md`。已有同名技能时先核对版本。CLI 保留在原安装位置。
+3. 在 WorkBuddy 新建任务，填写下面的请求，将占位文字换成本机目录。测试自动选择时，无需输入斜杠指令或技能名。
+
+> 帮我在文枢里给演示 01 班和 02 班备课。用随包的 practice.csv 各出两道练习，每班 10 分、15 分钟，尽量不重题，把两班结果和教师预览入口并列给我。只生成预览，不送审、不保存正式试卷、别发布。只用已登录的文枢目录「本机 CLI 目录」，不要读取凭据文件。
+
+展开任务的执行记录，检查是否出现 `wenshu-teacher` 和双班组卷命令。成功时应收到同批两份预览，`sent=false` 且 `published=false`。教师在网页逐班核对题目和解析。源码目录中的示例文件是 `示例/课前两问.csv`，打包后名为 `practice.csv`。
+
+本次实测走便携版 CLI。若使用已连接的 MCP，助手可改用 `prepared_plans` 和 `preview_quizzes`。需要按学情命题时，参见[自主备课](#自主备课)。
+
 ## Agent 桌面接入
 
 可选的 Agent 包括 WorkBuddy、豆包工作、Kimi Code、DSH 等。课程实测与演示仅使用 WorkBuddy，其他客户端需核对本地 MCP（stdio）支持情况。
