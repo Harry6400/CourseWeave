@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RowMore from '../../components/teacher/RowMore.vue'
 import { useListTable, useTableWidth } from '../../composables/useListTable'
 import StatsGrid from '../../components/shared/StatsGrid.vue'
 import RecordToolbar from '../../components/teacher/RecordToolbar.vue'
@@ -1192,7 +1193,7 @@ const batchDeleteTasks = async () => {
         :options="taskFilters" @update:model-value="selectedType = $event" />
     </ListToolbar>
     <section class="sc-panel list-stack list-records">
-      <RecordToolbar label="筛选任务" :active="selectedKnowledge.length + (selectedStatus === '全部' ? 0 : 1)">
+      <RecordToolbar label="筛选任务" :inline="tableWidth >= 740 && !selectedTasks.length" :active="selectedKnowledge.length + (selectedStatus === '全部' ? 0 : 1)">
         <el-button type="primary" :icon="Plus" @click="openPublishDialog">发布任务</el-button>
         <el-button v-if="selectedTasks.length" plain :icon="Promotion" :disabled="!selectedTasks.every(canPublish)" @click="gradeTargets=selectedTasks.map(row=>row.id)">批量发布成绩</el-button>
         <el-button v-if="selectedTasks.length" plain type="danger" :icon="Delete" @click="confirmDanger(
@@ -1267,20 +1268,18 @@ const batchDeleteTasks = async () => {
           </template>
         </el-table-column>
         </template>
-        <el-table-column label="操作" :width="tableWidth < 720 ? 102 : 246" align="center" fixed="right">
+        <el-table-column label="操作" :width="tableWidth < 720 ? 102 : 222" align="center" fixed="right">
           <template #default="{ row }">
-            <div :class="tableWidth < 720 ? 'mobile-actions' : 'table-actions'">
+            <div class="task-actions" :class="tableWidth < 720 ? 'mobile-actions' : 'table-actions'">
               <el-button data-intent="view" link type="primary" size="small" @click="viewTask(row)">查看提交</el-button>
-              <el-button data-intent="view" link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-              <el-button
-                v-if="canPublish(row)"
-                link type="primary" size="small" :icon="Promotion" @click="gradeTargets = [row.id]"
-              >
-                发布成绩
-              </el-button>
+              <el-button v-if="canPublish(row)" link type="primary" size="small" :icon="Promotion" @click="gradeTargets = [row.id]">发布成绩</el-button>
               <span v-else-if="row.gradePublished" class="score-note">已发布</span>
-              <el-button v-else-if="tableWidth>=720" link type="primary" size="small" :icon="Promotion" disabled :title="row.statsUnavailable ? '统计暂不可用，请刷新' : '任务结束并完成批改后可发布'">发布成绩</el-button>
-              <el-button v-if="row.type !== 'exam'" link type="danger" size="small" @click="confirmRemove(row)">删除</el-button>
+              <RowMore :record="row.title">
+                <el-dropdown-item @click="openDetail(row)">详情</el-dropdown-item>
+                <el-dropdown-item v-if="!canPublish(row) && !row.gradePublished" disabled
+                  :title="row.statsUnavailable ? '统计暂不可用，请刷新' : '任务结束并完成批改后可发布'">发布成绩</el-dropdown-item>
+                <el-dropdown-item v-if="row.type !== 'exam'" divided class="danger" @click="confirmRemove(row)">删除</el-dropdown-item>
+              </RowMore>
             </div>
           </template>
         </el-table-column>
@@ -1486,6 +1485,8 @@ const batchDeleteTasks = async () => {
 </template>
 
 <style scoped>
+.task-actions.table-actions { display:grid; grid-template-columns:auto 1fr auto; justify-items:center }
+.task-actions.table-actions .el-dropdown { grid-column:3 }
 .mobile-actions { display:grid; justify-items:center; gap:4px }
 .mobile-actions .el-button { margin:0; font-size:13px; padding:4px 0 }
 .task-links{display:flex;align-items:center;flex-wrap:wrap;gap:6px}

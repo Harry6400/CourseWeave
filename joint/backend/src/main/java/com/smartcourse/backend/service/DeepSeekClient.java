@@ -1,6 +1,7 @@
 package com.smartcourse.backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smartcourse.backend.common.BusinessException;
 import java.io.IOException;
 import java.net.URI;
@@ -69,7 +70,7 @@ final class DeepSeekClient {
         if(data==null||!MODEL.equals(data.path("id").asText()))throw AiErrors.unavailable();
     }
 
-    private static void closeObjects(JsonNode schema){
+    static void closeObjects(JsonNode schema){
         if(schema.has("properties")){
             ((com.fasterxml.jackson.databind.node.ObjectNode)schema).put("additionalProperties",false);
             schema.path("properties").forEach(DeepSeekClient::closeObjects);
@@ -132,7 +133,14 @@ final class DeepSeekClient {
 
     static DirectModelClient.Reply generate(String base,String key,AiScene scene,String prompt,String input,int seconds,int limit,AiDocuments.FileInput file){
         var body=withAttachment(requestBody(scene,prompt,input,limit),scene,file);
-        if(API.equals(base))reserve();
+        boolean assess=API.equals(base)&&scene==AiScene.HOMEWORK && file==null
+            && body.at("/text/format/name").asText().equals("course_grading");
+        boolean interactive=prompt.contains("必须在顶层 teacherReply");
+        if(API.equals(base)){
+            // School gateways use fixed templates and must keep their original schema.
+            if(assess)ReportAssessment.prepare((ObjectNode)body,input,interactive);
+            reserve();
+        }
         var data=send(key,HttpRequest.newBuilder(URI.create(endpoint(base)+"/responses"))
                 .timeout(Duration.ofSeconds(seconds)).header("Content-Type","application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(),StandardCharsets.UTF_8)));
@@ -148,7 +156,8 @@ final class DeepSeekClient {
             }
         }
         var usage=data.path("usage");
-        return new DirectModelClient.Reply(text.toString(), new DirectModelClient.Usage(
+        String answer=assess?ReportAssessment.settle(text.toString(),input,interactive):text.toString();
+        return new DirectModelClient.Reply(answer, new DirectModelClient.Usage(
             DirectModelClient.number(usage,"input_tokens"),DirectModelClient.number(usage,"output_tokens"),
             DirectModelClient.number(usage.path("output_tokens_details"),"reasoning_tokens"),
             DirectModelClient.number(usage,"total_tokens")),200);

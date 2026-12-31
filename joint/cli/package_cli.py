@@ -7,6 +7,7 @@ root = Path(__file__).resolve().parent
 with ZipFile(sys.stdout.buffer, 'w', compression=ZIP_DEFLATED) as z:
     for f in [root/'wenshu.py', root/'agent.py', *sorted((root/'wenshu_cli').glob('*.py'))]:
         z.write(f, 'wenshu/'+f.relative_to(root).as_posix())
+    z.write(root/'README.md','wenshu/README.md')
     z.write(root/'示例/课前两问.csv', 'wenshu/practice.csv')
     if '--portable' in sys.argv:
         z.writestr('wenshu/portable.flag','')

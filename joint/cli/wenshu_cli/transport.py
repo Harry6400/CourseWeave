@@ -110,30 +110,39 @@ class Client:
         require(re.fullmatch(r"cw_[a-zA-Z0-9_-]{43}", self.token), "请先运行 wenshu.py login，输入教师端创建的文枢 API 密钥")
 
     def _call(self, path, body=None):
-        require(re.fullmatch(r"/(?:context|evidence|previews|drafts(?:/[1-9][0-9]*)?)", path), "未允许的接口")
+        require(re.fullmatch(r"/(?:operations|context|evidence|previews|drafts(?:/[1-9][0-9]*)?)", path), "未允许的接口")
         data = encoded(body).encode("utf-8") if body is not None else None
-        connection = http.client.HTTPConnection(self.host, self.port, timeout=15)
+        connection = http.client.HTTPConnection(self.host, self.port, timeout=190 if path=="/operations" else 15)
         try:
             connection.request("POST" if data else "GET", "/api/knowledge/v1/assistant/agent" + path, data,
                                {"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
             response = connection.getresponse()
             require(response.status == 200, f"教学服务 HTTP {response.status}，已停止，未跟随跳转或重试")
-            raw = response.read(4_194_305)
-            require(len(raw) <= 4_194_304, "响应过大")
+            limit = 32 * 1024 * 1024 if path == "/operations" and body["action"].endswith((".export", ".template-file")) else 4 * 1024 * 1024
+            raw = response.read(limit + 1)
+            require(len(raw) <= limit, "响应过大，请缩小范围。写入请用原编号查询回执")
             reply = json.loads(raw)
         except Problem:
             raise
         except (OSError, http.client.HTTPException, ValueError):
+            if path == "/operations":
+                raise Problem("未能确认服务响应。写入结果未知，请用 receipt 查询原编号，勿换号重试") from None
             raise Problem("未能确认服务响应，检查连接。保留同一预览和授权，重试时使用原请求编号") from None
         finally:
             connection.close()
         require(isinstance(reply, dict), "教学服务响应格式错误")
         if reply.get("code") != 200:
+            if path=="/operations" and reply.get("code") in (400,403,404,409,422):
+                raise Problem(str(reply.get("message","操作未完成"))[:300])
             errors = {400: "草稿字段无效或含疑似敏感内容", 401: "文枢 API 密钥无效、停用或已撤销",
                       403: "没有当前操作权限", 404: "未找到本连接的记录", 409: "班级、图谱或请求内容已变化，先核对差异",
                       422: "引用不属于本课或已失效"}
             raise Problem(errors.get(reply.get("code"), "教学服务没有确认成功，请保留原请求并在教师端核对"))
         return reply.get("data")
+
+    def operation(self,action,args=None,request_id=None,attachment=None):
+        require(isinstance(action,str) and (args is None or isinstance(args,dict)),"请输入操作名和参数对象")
+        return self._call("/operations",dict(action=action,args=args or {},requestId=request_id,attachment=attachment))
 
     def context(self):
         return context(self._call("/context"))

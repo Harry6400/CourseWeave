@@ -17,6 +17,108 @@ Python 3.10 或以上。从本目录运行。已有旧工具、离线练习和�
 
 教师打开链接后可核对来源、题面与答案。保留 lesson_agenda、prepared_plans、preview_quizzes、draft_status、preview_practice，新增 course_map、learning_evidence、preview_paper。助手无需持有登录口令和 API 密钥。课次、班号和预选摘要会进入外部助手上下文，只用已获准材料。实际选题、分值和去重由文枢工具完成。运行 `python3 -B wenshu.py logout` 移除本机凭据。教师可在头像菜单里停用、恢复或撤销密钥。可选 1 小时、24 小时、7 天或长期。长期密钥的预览自最后提交起有效七天。旧的短期凭据仍按原到期时间处理。
 
+## 让 CLI 操作教师工作区
+
+用现有的文枢密钥完成 CLI 登录后，在本机交互终端运行 `authorize`。新旧密钥默认都没有扩展权限。扩展授权覆盖整门课，需密钥覆盖全部开放班并由教师明确同意；涉及个人记录还需要「深度分析」。只需要看某个班时，保留原来的分班授权，使用下文的 `evidence` 和预览工具。
+
+| 返回模式 | 实际效果 |
+| --- | --- |
+| `read` | 读取所选内容，导出表格需单独授权 |
+| `write` | 直接执行，教师也可将该项改为每次确认 |
+| `confirm` | 只提交请求，教师使用 `pending` 和 `decide` 查看具体内容后执行或拒绝。发布、改分、删除等操作只能走此流程 |
+
+### 教师授权与审批
+
+以下三条命令仅供教师本人在交互终端使用，桌面 MCP 无法调用。核对地址、端口和密钥编号后，依次输入教师账号和密码，两项均不回显。凭证不写入文件或参数，命令结束时注销临时教师会话。每次仅管理当前密钥。
+
+```sh
+python3 -B wenshu.py authorize
+python3 -B wenshu.py authorize --read 'task.*' --allow 'lesson.*' --confirm question.create --deny lesson.cancel
+python3 -B wenshu.py pending
+python3 -B wenshu.py decide 123
+```
+
+- `authorize` 不带参数时列出全量目录、当前授权和每项允许的模式。添加选项时仅调整匹配项，可用逗号、重复选项、模块通配符或单独的 `'*'`。终端会显示权限变化，确认后输入「授权 7」保存，7 换成提示的密钥编号。未按提示输入则取消。
+- `--read` 只开通匹配的读操作，含导出，不关闭原有写权限。`--allow` 按各操作允许的最低限制开通。`--confirm` 把匹配的写操作设为逐次确认。`--deny` 关闭匹配项。冲突按上述顺序处理，后者优先。批量录题沿用 `question.create` 权限。
+- 如确需开放当前等级允许的全部操作，可运行 `python3 -B wenshu.py authorize --allow '*'`。先核对涉及个人资料、成绩、题目答案、邀请码及导出的条目。等级不足的项会跳过，发布、改分、删除仍需教师逐次确认。`python3 -B wenshu.py authorize --deny '*'` 清空扩展权限，保留基础等级。保存变更会使这把密钥的待确认请求失效。
+- `pending` 列出这把密钥的待确认请求。用实际的数字记录编号替换 `decide 123` 中的 123，核对操作目标、参数与附件。若有附件，可用 `shasum -a 256 文件名` 和 `fileHash` 比对原件。输入「执行 123」或「拒绝 123」处理这一项，其他输入保持待确认。创建或导入学生账号时，请教师妥善保管终端返回的初始密码。
+- 请勿将教师密码、临时票据或确认输入交给 Agent。审批命令没有批量同意、免密或自动确认选项，不接受重定向与管道。
+
+### 查询已授权的操作
+
+先用下面的命令查看密钥当前能做什么。没有任何扩展授权时，`operations` 返回空列表。普通 `status` 中的 `canPreview` 只表示传统的备课预览权限。
+
+```sh
+python3 -B wenshu.py operations
+python3 -B wenshu.py operations task.
+python3 -B wenshu.py do task.list --json '{"classId":700,"page":1,"pageSize":10}'
+```
+
+`inputs` 列出参数名称与类型，可选字段按需填写。路径编号和查询条件放在外层，正文放进 `body`。长参数或含学生信息的内容用 `--input 本机参数.json` 代替 `--json`，避免进入终端历史。下面以 macOS 终端及合成班级为例，按实际查询结果替换编号、日期和版本。写入会影响所连接的课程。
+
+### 备课、图谱与任务
+
+```sh
+python3 -B wenshu.py do lesson.list --json '{"classId":700}'
+python3 -B wenshu.py do lesson.create --request-id lesson-700-01 --json '{"body":{"classId":700,"title":"函数的返回值","start":"2027-01-05T10:00:00","end":"2027-01-05T10:45:00"}}'
+python3 -B wenshu.py do graph.get
+python3 -B wenshu.py do graph.add --request-id graph-001 --json '{"body":{"nodeName":"退款函数的边界条件","difficulty":"基础","status":"DRAFT"}}'
+python3 -B wenshu.py do task.create --request-id draft-700-01 --json '{"body":{"classId":700,"taskType":"HOMEWORK","taskTitle":"解释退款金额的边界条件","submitMethod":"TEXT","totalScore":10,"scoreComponent":"作业"}}'
+python3 -B wenshu.py receipt draft-700-01
+```
+
+调整已有课次用 `lesson.edit`，外层传查询得到的 `key`，在 `body` 里带上原 `revision` 和修改后的完整课次。用 `lesson.cancel` 时在外层传 `key`、`revision`。`task.create` 固定存草稿。新建并发布用 `task.publish`，修改现有草稿用 `task.edit`，修改已发布任务或将草稿发布用 `task.update`。发布必须由教师确认。发布前检查正式知识点、时间、班级和学生可见范围。
+
+### 题目、组卷与资源
+
+```sh
+python3 -B wenshu.py do question.template-file --download 题库模板.xlsx
+python3 -B wenshu.py do question.import --file 题目.xlsx --json '{"confirm":false}' --request-id check-001
+python3 -B wenshu.py do question.import --file 题目.xlsx --json '{"confirm":true}' --request-id import-001
+python3 -B wenshu.py do question.list --json '{"classId":700,"page":1,"pageSize":10}'
+python3 -B wenshu.py do question.export --json '{"body":{"questionIds":[101,102]}}' --download 两道题.xlsx
+python3 -B wenshu.py do paper.create --request-id paper-001 --json '{"body":{"classId":700,"paperTitle":"函数随堂练习","durationMinutes":10,"questions":[{"id":101,"score":5},{"id":102,"score":5}]}}'
+python3 -B wenshu.py do resource.upload --file 讲义.pdf --request-id source-001 --json '{"classId":700,"resourceTitle":"第 5 章讲义","resourceType":"PDF","knowledgeNodeIds":[47]}'
+```
+
+填写下载的模板后另存为题目.xlsx。先校验再导入，查看返回的有效行、错误明细和实际导入数。`confirm:true` 表示请求导入通过校验的行，仍服从密钥的授权方式。题目表上限 5 MiB，CLI 的其他上传上限 8 MiB。导出必须用 `--download` 指定新文件，不能覆盖原件。试卷草稿用已有题目编号组装，`paper.publish` 另行确认。
+
+也可把下面的结构化内容保存为 题目.json，再运行 `python3 -B wenshu.py do question.bulk --input 题目.json --request-id quiz-001`。每个元素使用 `question.create` 的正文结构。将示例知识点编号替换为本课编号。
+
+```json
+{"questions":[
+  {"classId":700,"questionType":"SINGLE","stem":"len([5, 5]) 的返回值是多少？","options":["1","2","5","10"],"answer":"B","analysis":"重复元素也计入长度。","difficulty":"EASY","score":4,"knowledgeNodeIds":[47]},
+  {"classId":700,"questionType":"SHORT","stem":"如何求列表中不同整数的个数？","answer":"先用 set 去重，再用 len 计数。","analysis":"去重和计数各 2 分。","difficulty":"EASY","score":4,"knowledgeNodeIds":[47]}
+]}
+```
+
+`question.bulk` 每批 1 至 100 题，沿用 `question.create` 的权限。每题独立执行，分别查 `receipt quiz-001-001`、`receipt quiz-001-002`。失败会停止，已完成的题保留。网络中断后用同一批次号、原题序和原参数续传。要修改题目时先查回执，只为尚未写入的题目另建批次。
+
+### 批改与回执
+
+```sh
+python3 -B wenshu.py do grading.item --json '{"tid":71022,"id":901}'
+python3 -B wenshu.py do grading.draft --request-id review-001 --input 批改草稿.json
+python3 -B wenshu.py do grade.preview --json '{"taskIds":[71022]}'
+```
+
+作业批改草稿可写成 `{"tid":71022,"id":901,"body":{"revision":"换成刚查到的版本","score":8,"comment":"请补充空列表测试。","share":false}}`。正式批改前重新查阅最新版本，再用 `grading.review` 传入外层 `action` 为 `CONFIRMED` 的请求。发布成绩和更正已发布成绩分别使用 `grade.publish` 和 `grade.correct`，均需教师终端确认。
+
+写操作使用独立的 `--request-id`，长度 8 至 80 位，批量录题最多 76 位，允许英文字母、数字、横线、下划线。超时后用原密钥和原编号查询 `receipt`。重试同一操作须保留原编号和参数，修改内容时换新编号。回执中的 `id` 是操作记录编号，业务对象编号以首次执行返回的 `result` 或业务列表为准。
+
+| 回执 | 含义 |
+| --- | --- |
+| `DONE` | 直接操作已执行，具体结果看业务返回值 |
+| `PENDING` | 仅已排队，等待教师决定 |
+| `APPROVED` | 教师已确认并执行 |
+| `REJECTED` / `EXPIRED` | 已拒绝或已失效，未执行 |
+
+### 桌面 Agent
+
+`agent.py` 的 `teacher_operations` 按 `prefix` 查询可用操作，`teacher_action` 接收 `action`、`args` 及写入用的 `requestId`，`teacher_receipt` 按 `requestId` 查回执。传给 `args` 的内容与终端 `--json` 相同。上传和下载文件由教师在终端明确选择，MCP 不接受本机路径。旧的 `wenshu.py mcp` 继续提供原预览工具。
+
+> 先查 teacher_operations 中的 task. 权限。为演示 01 班创建一份满分 10 分的作业草稿，要求用例子解释默认参数。只创建草稿，不发布。给我请求编号、回执状态和草稿编号；若仍待确认就说明尚未写入。
+
 ## 自主备课
 
 > 只用文枢，帮我看演示 01 班最近三次课和下节课，结合考试、作业、课堂反馈和图谱，判断哪些问题值得补讲。核对历史题，给下节课出两道单选和一道手写代码题，10 分钟共 10 分。附答案、解析、依据和独立复测，放到教师预览，不发布。
@@ -41,7 +143,7 @@ python3 -B 生成连接器.py --allow-drafts --question-file 示例/联合版练
 python3 -B wenshu.py mcp --allow-drafts --question-file 示例/联合版练习.csv
 ```
 
-第二行是 stdio 服务，供 MCP 宿主调用。用生成器可把题源指纹固定在连接器中。调用顺序为 course_context、prepared_plans、preview_quizzes。示例参数为两个开放班的 classIds、count=2、total=10、minutes=15、title 和预选题源 requestId。学生名单、答案与成绩不通过授权读取。外部助手返回教师链接，由教师在网页核对题面、来源及答案，确认送审后才有回执。另选“存为试卷草稿”才写题库和试卷，发布始终在原任务流程操作。draft_status 仅回读本授权的回执。
+第二行是 stdio 服务，供 MCP 宿主调用。用生成器可把题源指纹固定在连接器中。调用顺序为 course_context、prepared_plans、preview_quizzes。示例参数为两个开放班的 classIds、count=2、total=10、minutes=15、title 和预选题源 requestId。这一组预览工具不读取学生名单、答案和成绩。外部助手返回教师链接，由教师在网页核对题面、来源及答案，确认送审后才有回执。另选“存为试卷草稿”才写题库和试卷，发布始终在原任务流程操作。draft_status 仅回读本授权的回执。
 
 ## 终端直接发起预览
 

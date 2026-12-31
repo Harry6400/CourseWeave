@@ -28,8 +28,10 @@ function showClass() {
 const roster=shallowRef<MasteryStudent[]>([])
 const tab=ref<Tab>(props.initial)
 const tabs:Record<Tab,string>={overview:'知识点',heatmap:'热力图',chapters:'章节',graph:'知识图谱',weak:'薄弱知识点'}
+const showRange=ref(false)
 const chapter=ref<number>()
 const assessment=ref<number>()
+const rangeCount=computed(()=>Number(!props.taskId && !!assessment.value)+Number(tab.value!=='chapters' && !!chapter.value))
 const name=ref('')
 const status=ref<'low'|'high'|'missing'|'small'|'all'|'below'|'measured'>(props.personal?'low':'measured')
 const page=ref(1)
@@ -47,6 +49,9 @@ const drill=ref<{id:number;learner?:number}>()
 const scope=computed(()=>({classId:props.classId,taskId:props.taskId || assessment.value,
   studentId:props.personal?undefined:props.studentId || selected.value}))
 const individual=computed(()=>props.personal || !!scope.value.studentId)
+function focusLabel(row:MasteryMetric) {
+  return attention(row) || (row.stats.valid && row.stats.small ? '样本较少' : '')
+}
 const metrics=computed(()=>board.value?.nodes??[])
 const topics=computed(()=>metrics.value.filter(n=>!chapter.value||n.chapterId===chapter.value))
 const columns=computed(()=>[...topics.value].sort((a,b)=>Number(!a.stats.valid)-Number(!b.stats.valid)))
@@ -160,13 +165,15 @@ function inside(id:number) {
   tab.value='overview'
 }
 const tableWidth = useTableWidth(useListTable(page, sorted))
+const stackRows = computed(()=>tableWidth.value < (individual.value ? 805 : 710))
+const mergeCoverage = computed(()=>!individual.value && tableWidth.value < 830)
 </script>
 
 <template>
   <section class="mastery" :class="{solo:graphOnly||embedded, 'list-stack':fitList && (tab==='overview' || tab==='weak')}">
     <div v-if="!props.classId" class="note">请选择教学班。</div>
     <template v-else>
-      <div class="actions">
+      <div class="actions" :class="{ 'class-actions':!personal && !graphOnly && !studentId, expanded:showRange }">
         <nav v-if="!graphOnly && (!embedded||initial==='overview')" aria-label="得分率视图">
           <template v-for="(label,key) in tabs" :key="key">
             <button v-if="(!embedded||key==='overview'||key==='chapters')&&(key!=='heatmap'||!(personal||studentId))"
@@ -180,6 +187,9 @@ const tableWidth = useTableWidth(useListTable(page, sorted))
             <el-option v-for="s in roster" :key="s.id" :value="s.id" :label="s.name+' · '+s.number" />
           </el-select>
         </div>
+        <el-button v-if="!personal && !graphOnly && !studentId" class="scope-toggle" :aria-expanded="showRange" @click="showRange=!showRange">
+          {{showRange?'收起筛选':'筛选范围'}}{{rangeCount?'（'+rangeCount+'）':''}}
+        </el-button>
         <el-select v-if="!taskId" v-model="assessment" clearable filterable aria-label="考核范围" placeholder="全部已发布考试" class="task-choice">
           <el-option v-for="t in board?.tasks" :key="t.id" :label="t.title" :value="t.id" />
         </el-select>
@@ -231,12 +241,12 @@ const tableWidth = useTableWidth(useListTable(page, sorted))
           </div>
         </template>
         <template v-else>
-          <div class="filter">
+          <div class="filter" :class="{'class-filter':!individual}">
             <strong v-if="tab==='weak'">薄弱 {{ weak.filter(n=>n.stats.weak).length }} 个 · 待复核 {{ weak.filter(n=>!n.stats.weak).length }} 个</strong>
             <strong v-else>已考查 {{ measured.length }} / {{ topics.length }} 个</strong>
             <span v-if="limited.length">样本较少 {{ limited.length }} 个</span>
             <el-popover placement="bottom-start" :width="300" trigger="click" title="得分率计算">
-              <template #reference><el-button link>统计说明</el-button></template>
+              <template #reference><el-button link>{{ individual?'统计说明':'得分口径' }}</el-button></template>
               <div>{{ individual?'个人得分率为实际得分占满分的百分比。':'平均得分率取有效学生的个人得分率均值。整体得分率为合计得分占总满分的百分比。' }}</div>
               <p v-if="tab==='weak'">
                 {{ individual?'至少两次考核、两个不同题号，且个人得分率低于 60%。':'至少两次考核、两个不同题号，有效人数至少 3 人且覆盖半数学生。班级平均低于 60% 或半数以上有效学生未达 60%。' }}
@@ -258,39 +268,46 @@ const tableWidth = useTableWidth(useListTable(page, sorted))
             <el-table-column label="知识点 / 章节" min-width="160">
               <template #default="{row}">
                 <button class="topic-name" @click="show(row.id)">{{ row.name }}</button>
-                <span v-if="tab==='weak'" class="sub">{{row.stats.weak?'跨次薄弱':attention(row,individual)}}</span>
-                <span class="sub">{{ row.chapter }}{{row.sharedQuestions?' · 多标签题':''}}{{row.distinctQuestions<row.stats.questionCount?' · 重复题号':''}}</span>
-                <template v-if="tableWidth<805">
+                <span v-if="individual && tab==='weak'" class="sub">{{row.stats.weak?'跨次薄弱':attention(row,individual)}}</span>
+                <span class="sub">{{ row.chapter }}<template v-if="individual">{{row.sharedQuestions?' · 多标签题':''}}{{row.distinctQuestions<row.stats.questionCount?' · 重复题号':''}}</template></span>
+                <template v-if="stackRows">
                   <strong class="compact-score">{{individual?'个人得分率':'平均得分率'}} {{percentage(row.stats.average)}}</strong>
-                  <span class="sub">{{row.stats.questionCount}} 题 · {{row.stats.taskCount}} 次考核
-                    <template v-if="row.stats.small"> · {{row.singleTaskAlert?'单次失分':'样本较少'}}</template>
+                  <span class="sub">{{row.stats.questionCount}} {{individual?'题':'题次'}} · {{row.stats.taskCount}} 次考核
+                    <template v-if="individual && row.stats.small"> · {{row.singleTaskAlert?'单次失分':'样本较少'}}</template>
+                    <span v-else-if="!individual && focusLabel(row)" :class="{attention:attention(row)}"> · {{focusLabel(row)}}</span>
                   </span>
                   <span v-if="individual" class="sub">{{row.stats.valid ? row.stats.score+' / '+row.stats.full+' 分' : '暂无数据'}} · {{levels[row.stats.level as keyof typeof levels].title}}</span>
                   <template v-else>
-                    <span class="sub">整体得分率 {{percentage(row.stats.rate)}} · 覆盖 {{percentage(row.stats.coverage)}}（{{row.stats.valid}} / {{row.stats.total}} 人）</span>
+                    <span class="sub">有效 {{row.stats.valid}} / {{row.stats.total}} 人 · 覆盖 {{percentage(row.stats.coverage)}}</span>
                     <div v-if="tab!=='weak'" class="bands" :title="breakdown(row.stats)">
                       <span v-for="(part,i) in bands(row.stats)" :key="i" :style="{background:part.color,flexGrow:part.n}" />
                     </div>
-                    <span class="sub">{{row.stats.weakCount}} 人有待加强 · {{row.stats.noData}} 人暂无数据</span>
+                    <span class="sub">{{ row.stats.valid ? row.stats.weakCount+' 人低于 60%' : '暂无数据' }}</span>
                   </template>
-                  <span v-if="tab==='weak'" class="sub">{{row.stats.weak ? row.advice : attention(row,individual)+'，建议换题核对'}}</span>
+                  <span v-if="individual && tab==='weak'" class="sub">{{row.stats.weak ? row.advice : attention(row,individual)+'，建议换题核对'}}</span>
                 </template>
               </template>
             </el-table-column>
-            <template v-if="tableWidth>=805">
-            <el-table-column label="题数 / 考核" width="94" align="right">
-              <template #default="{row}">{{ row.stats.questionCount }} / {{ row.stats.taskCount }} 次</template>
+            <template v-if="!stackRows">
+            <el-table-column :label="individual?'题数 / 考核':'题次 / 考核'" width="94" align="right">
+              <template #default="{row}">
+                {{ row.stats.questionCount }} / {{ row.stats.taskCount }} 次
+                <span v-if="mergeCoverage" class="sub" :title="'覆盖率 '+percentage(row.stats.coverage)">{{row.stats.valid}} / {{row.stats.total}} 人</span>
+              </template>
             </el-table-column>
-            <el-table-column v-if="!individual" label="人数 / 覆盖率" width="111" align="right">
+            <el-table-column v-if="!individual && !mergeCoverage" label="人数 / 覆盖率" width="111" align="right">
               <template #default="{row}">{{ row.stats.valid }} / {{ row.stats.total }} <span class="sub">{{ percentage(row.stats.coverage) }}</span></template>
             </el-table-column>
             <el-table-column :label="individual?'个人得分率':'平均得分率'" width="98" align="right">
-              <template #default="{row}"><b>{{ percentage(row.stats.average) }}</b><span class="sub" v-if="row.stats.small">{{row.singleTaskAlert?'单次失分':'样本较少'}}</span></template>
+              <template #default="{row}"><b :class="{attention:!individual && attention(row)}">{{ percentage(row.stats.average) }}</b><span class="sub" v-if="individual && row.stats.small">{{row.singleTaskAlert?'单次失分':'样本较少'}}</span></template>
             </el-table-column>
-            <el-table-column :label="individual?'得分 / 满分':'整体得分率'" width="98" align="right">
-              <template #default="{row}">{{ individual?(row.stats.valid?row.stats.score+' / '+row.stats.full:'—'):percentage(row.stats.rate) }}</template>
+            <el-table-column v-if="individual" label="得分 / 满分" width="98" align="right">
+              <template #default="{row}">{{ row.stats.valid?row.stats.score+' / '+row.stats.full:'—' }}</template>
             </el-table-column>
-            <el-table-column v-if="tab==='weak'" label="判断依据" min-width="166">
+            <el-table-column v-else label="提醒" width="126">
+              <template #default="{row}"><span :class="{attention:attention(row)}">{{focusLabel(row) || '—'}}</span></template>
+            </el-table-column>
+            <el-table-column v-if="individual && tab==='weak'" label="判断依据" min-width="166">
               <template #default="{row}">{{ row.stats.weak ? row.advice : attention(row,individual) + '，建议换题核对' }}</template>
             </el-table-column>
             <el-table-column v-else-if="individual" label="得分区间" width="130" align="center">
@@ -303,7 +320,7 @@ const tableWidth = useTableWidth(useListTable(page, sorted))
                 <div class="bands" :title="breakdown(row.stats)">
                   <span v-for="(part,i) in bands(row.stats)" :key="i" :style="{background:part.color,flexGrow:part.n}" />
                 </div>
-                <span class="sub">{{ row.stats.weakCount }} 人有待加强 · {{ row.stats.noData }} 人暂无数据</span>
+                <span class="sub">{{ row.stats.valid ? row.stats.weakCount+' 人低于 60%' : '暂无数据' }}</span>
               </template>
             </el-table-column>
             </template>
@@ -348,6 +365,7 @@ nav button[aria-pressed=true],nav button:hover { background:#e4f3ef; color:#096e
 .filter .el-input { margin-left:auto; width:210px; }
 .sub { display:block; margin-top:2px; font-size:12px; }
 .topic-name { padding:0; color:#08776b; font-weight:600; text-align:left; }
+.attention { color:var(--ws-amber); font-weight:600 }
 .topic-name:hover { text-decoration:underline; }
 .legend { gap:18px; margin:12px 0; }
 .legend i,.grade i { display:inline-block; border-radius:2px; width:11px; height:11px; margin-right:6px; }
@@ -365,6 +383,26 @@ nav button[aria-pressed=true],nav button:hover { background:#e4f3ef; color:#096e
 .chapter-list span:nth-child(4) { color:#607681; font-size:13px; text-align:right; }
 .solo { padding:16px 20px; border:1px solid #dce8e8; border-radius:10px; }
 .solo .actions { justify-content:flex-end; }
+.scope-toggle { display:none }
+@container (max-width:850px) {
+  .class-actions { gap:8px; padding-bottom:8px }
+  .class-actions nav { gap:2px; font-size:13px }
+  .class-actions nav button { padding:6px 4px }
+  .class-actions .scope-toggle { display:inline-flex }
+  .class-actions:not(.expanded) :is(.task-choice,.chapter-choice) { display:none }
+  .class-actions .task-choice,.class-actions .chapter-choice { order:1; flex:1 1 125px; min-width:0 }
+  .class-filter { margin:8px 0 }
+}
+@container (max-width:560px) {
+  .class-actions nav { width:100%; justify-content:space-between }
+  .class-actions nav button { padding-inline:2px }
+  .class-actions .el-dropdown { margin-left:auto }
+  .class-filter { gap:6px }
+  .class-filter strong { font-size:13px }
+  .class-filter .el-button { margin-left:auto; font-size:13px }
+  .class-filter .el-input { flex:1 1 54%; width:auto; min-width:0; margin:0 }
+  .class-filter .el-select { flex:1 1 41%; min-width:0 }
+}
 @container (max-width:780px) {
   .chapter-list button { grid-template-columns: minmax(130px,33%) 1fr 72px 75px; gap:10px; }
   .chapter-list span:nth-child(4) { display:none; }

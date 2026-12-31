@@ -1,5 +1,5 @@
 # 文枢 CourseWeave · 智慧课程平台联合版
-版本 1.8 本地联合版  |  2026 年 12 月 30 日  |  Python 编程与数据分析基础
+版本 1.9 本地联合版  |  2026 年 12 月 31 日  |  Python 编程与数据分析基础
 
 基于 [smart-course（ffa6841）](https://github.com/ideology-s/smart-course/tree/ffa68416a02cf5af1738dd8abd7bea199339efc1) 整合的第 21 组「课程大脑」教师端与单课联合版。**当前开发、联调、构建与演示唯一有效目录为 [`joint/`](joint/README.md)**，开始协作前请先阅读 [仓库规则](AGENTS.md) 与 [联合版维护规则](joint/AGENTS.md)。
 
@@ -14,7 +14,7 @@
 | [`joint/backend`](joint/backend) · [`joint/frontend`](joint/frontend) | 联合版 Spring Boot 后端与 Vue 3 Web 端（唯一维护目录） |
 | [`joint/delivery/database`](joint/delivery/database) | 建库脚本（`01`～`04`）、Python 题库与合成演示数据初始化工具 |
 | [`joint/delivery/windows`](joint/delivery/windows/README.md) | Windows 单机教师版构建器、启动器与离线自检 |
-| [`joint/delivery/openapi.json`](joint/delivery/openapi.json) | 可导入接口客户端的 OpenAPI 规范（主应用共 200 条路径、241 个操作） |
+| [`joint/delivery/openapi.json`](joint/delivery/openapi.json) | 可导入接口客户端的 OpenAPI 规范（主应用共 208 条路径、249 个操作） |
 | [`joint/cli`](joint/cli/README.md) | 可选外部 Agent CLI / MCP 桌面接入工具与测试 |
 | [`joint/docs`](joint/docs/API接口文档.md) | 接口文档、联调说明、子项目二对接说明、实测回归记录与批改样例 |
 | [`joint/frontend_honmors_second`](joint/frontend_honmors_second) | 继承自基线的独立鸿蒙工程，不参与本次 Web 构建 |
@@ -63,7 +63,7 @@ python3 delivery/database/init.py --port 3307 --database smart_course_demo --use
 - **课程大脑与备课工作台**：单课多班教学日程、调课与资料换版影响预览、教学便签与备课审阅交接。
 - **人机协同课件构图**：支持 PPTX / PDF / DOCX / Markdown 本地提取与 DeepSeek Flash 增量构图，逐条核对原文出处，对疑似代码变量名自动初筛提示并默认取消勾选，支持课程出处共享与分页撤回。
 - **统一教学证据板与过程诊断题**：汇总本班已确认作业与考试掌握度证据（明确提示人工已确认但未关联知识点的作业份数），支持反例验题、课堂过程诊断与补讲前后对照。
-- **学生端契约冻结**：相对接收基线 `ffa6841` 完整保留原有 **167 条路径、205 个操作**（含全部 14 条 `/api/student/*` 接口与既有 DTO，无删除、无破坏性改动），教师端与课堂练习共新增 33 条路径、36 个操作，运行时主应用共计 **200 条路径、241 个操作**。
+- **学生端契约冻结**：相对接收基线 `ffa6841` 完整保留原有 **167 条路径、205 个操作**（含全部 14 条 `/api/student/*` 接口与既有 DTO，无删除、无破坏性改动），教师端与课堂练习共新增 41 条路径、44 个操作，运行时主应用共计 **208 条路径、249 个操作**。
 
 ## 5  教学 AI、隐私边界与验证
 
@@ -95,7 +95,7 @@ Mac 与 Windows 统一复用服务端教学 AI 路由（`DeepSeek Flash`），�
 | 文档 | 用途 |
 |---|---|
 | [联合版部署与运行手册](joint/README.md) | PowerShell / Docker / MySQL 完整安装步骤、演示账号与常见问题排查 |
-| [API 接口文档](joint/docs/API接口文档.md) | 200 条路径、241 个操作的完整接口说明与附录 D 索引 |
+| [API 接口文档](joint/docs/API接口文档.md) | 208 条路径、249 个操作的完整接口说明与附录 D 索引 |
 | [课程大脑联调说明](joint/docs/课程大脑联调.md) | 身份边界、错误码约定、新增教师/课堂练习接口与跨组核对方法 |
 | [OpenAPI 规范](joint/delivery/openapi.json) | 可直接导入 Postman / Apifox / Swagger 的接口定义 |
 | [子项目二数据对接说明](joint/docs/子项目二数据对接说明.md) | 评估与学情侧只读聚合接口契约 |

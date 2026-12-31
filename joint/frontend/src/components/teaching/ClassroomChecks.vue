@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import SegmentedControl from '../shared/SegmentedControl.vue'
+import TaskDetailHeader from '../shared/TaskDetailHeader.vue'
+import ListEmpty from '../shared/ListEmpty.vue'
 import ContextNote from '../shared/ContextNote.vue'
 import InfoPanel from '../shared/InfoPanel.vue'
-import {computed,onMounted,ref,watch} from 'vue'
+import {computed,nextTick,onMounted,ref,watch} from 'vue'
 import {ElMessage,ElMessageBox} from 'element-plus'
 import {Refresh,Plus} from '@element-plus/icons-vue'
 import {get,post,studio,type Row} from '../../api/teaching'
@@ -34,21 +36,55 @@ const editing=ref(false),key=ref(''),taskId=ref<number>(),type=ref<Type>()
 const first=ref(''),retest=ref(''),preview=ref<Preview>()
 const lessons=computed(()=>props.rows.filter(r=>r.lesson.nodeId))
 const selectedReport=ref(props.initialReport)
-watch(()=>props.initialReport,v=>{selectedReport.value=v})
 const filterNode=ref<number>(),state=ref('全部'),page=ref(1)
-const expanded=ref<string[]>([])
-function sourceOf(r:Report){return r.sourceCheck?reports.value.find(x=>x.preview.stamp===r.sourceCheck):undefined}
+const stateOptions=['全部','作答中','已结束'].map(id=>({id,label:id}))
+const current=computed(()=>reports.value.find(r=>r.preview.stamp===selectedReport.value))
+const insights=computed(()=>{
+  const r=current.value
+  if(!r?.first.submitted)return
+  const lines=contrast(r.learners,r.preview.draft.type)
+  const diag=stepDiagnostics(r)
+  const groups=confidenceGroups(r.learners)
+  if(r.retest.submitted||lines.length||diag.lines.length||groups.length)return {lines,diag,groups}
+})
+const source=computed(()=>{
+  const stamp=current.value?.sourceCheck
+  return stamp?reports.value.find(r=>r.preview.stamp===stamp):undefined
+})
+const comparison=computed(()=>current.value && followUp(current.value,reports.value))
+function reportTitle(r:Report){
+  const typeTitle=templates[r.preview.draft.type].title
+  return r.preview.title.endsWith(typeTitle)?r.preview.title:r.preview.title+' · '+typeTitle
+}
 const topics=computed(()=>[...new Map(reports.value.map(r=>[r.preview.nodeId,r.preview.node])).entries()])
-const filtered=computed(()=>reports.value.filter(r=>selectedReport.value?r.preview.stamp===selectedReport.value:
+const filtered=computed(()=>reports.value.filter(r=>
   (!filterNode.value||r.preview.nodeId===filterNode.value)&&(state.value==='全部'||!!r.closed===(state.value==='已结束'))))
-watch([filterNode,state,selectedReport],()=>page.value=1)
+watch([filterNode,state],()=>page.value=1)
 watch(()=>filtered.value.length,n=>page.value=Math.max(1,Math.min(page.value,Math.ceil(n/5))))
 const visibleReports=computed(()=>filtered.value.slice((page.value-1)*5,page.value*5))
-function toggle(stamp:string){
-  expanded.value=expanded.value.includes(stamp)?expanded.value.filter(s=>s!==stamp):[...expanded.value,stamp]
+const panel=ref<HTMLElement>()
+let returnStamp:string|undefined
+let listScroll=0
+watch(()=>props.initialReport,v=>{returnStamp=undefined;selectedReport.value=v})
+function scrollArea(){return panel.value?.closest<HTMLElement>('.prep-body')}
+watch(page,()=>scrollArea()?.scrollTo({top:0}),{flush:'post'})
+function openReport(r:Report){
+  returnStamp=r.preview.stamp
+  listScroll=scrollArea()?.scrollTop??0
+  selectedReport.value=r.preview.stamp
 }
+watch(selectedReport,async stamp=>{
+  await nextTick()
+  const root=panel.value
+  if(!root)return
+  const row=Array.from(root.querySelectorAll<HTMLElement>('.report-row')).find(el=>el.dataset.stamp===returnStamp)
+  const target=stamp?root.querySelector<HTMLElement>('.back-link'):row
+  scrollArea()?.scrollTo({top:row?listScroll:0})
+  const focusTarget=target??root
+  focusTarget.focus({preventScroll:true})
+  row?.scrollIntoView({block:'nearest'})
+})
 const ongoing=computed(()=>reports.value.filter(r=>!r.closed&&r.preview.nodeId===lesson.value?.nodeId&&r.preview.draft.type===type.value))
-const comparisons=computed(()=>new Map(visibleReports.value.map(r=>[r.preview.stamp,followUp(r,reports.value)])))
 const lesson=computed(()=>lessons.value.find(r=>r.key===key.value)?.lesson)
 const sources=computed(()=>tasks.value.filter(t=>{
   try{return t.classId===props.room && t.status!=='DRAFT' && JSON.parse(t.knowledgeNodeIdsJson).includes(lesson.value?.nodeId)}
@@ -140,7 +176,9 @@ async function publish(){
     const saved=reports.value.find(r=>r.preview.stamp===id)
     if(failed.value||!saved)return ElMessage.warning('已收到回执，请刷新核对练习状态')
     if(saved.closed)return ElMessage.warning('这组练习已结束，请更换数据后重新验题')
-    selectedReport.value=undefined;state.value="全部";filterNode.value=undefined;page.value=1
+    state.value='全部';filterNode.value=undefined;page.value=1
+    openReport(saved)
+    listScroll=0
     editing.value=false
     ElMessage.success('课堂练习已开放，学生可从本班任务中心进入')
   }finally{busy.value=false}
@@ -165,116 +203,154 @@ async function close(r:Report){
 }
 </script>
 <template>
-  <section class="checks workspace-card">
-    <header>
-      <div><h2>课堂反馈</h2><p>先独立作答，答错、没把握或请求示例时可获提示，再换数据复测。结果不计入成绩。</p></div>
-      <div class="tools"><el-button :icon="Refresh" :disabled="busy" @click="load">刷新</el-button>
-        <el-button type="primary" :icon="Plus" @click="start" :disabled="!lessons.length || busy || failed">发起练习</el-button></div>
-    </header>
+  <section ref="panel" class="checks" tabindex="-1" aria-label="课堂反馈">
     <el-alert v-if="failed" title="未能获取最新反馈，请刷新" type="warning" :closable="false"/>
-    <el-empty v-if="!reports.length && !busy && !failed" :image-size="84" :description="lessons.length?'暂无练习。发起前可先用反例检查题目。':'请先在教学日程安排带有知识点的课次'"/>
-    <ContextNote v-if="selectedReport && ready">
-      {{visibleReports.length?'当前仅显示所选练习':'未找到所选练习'}} <el-button data-intent="view" link type="primary" @click="selectedReport=undefined">查看全部练习</el-button>
-    </ContextNote>
-    <div class="tools" v-if="reports.length&&!selectedReport">
-      <el-select clearable v-model="filterNode" aria-label="按知识点筛选练习" placeholder="全部知识点" style="width:min(220px,100%)">
-        <el-option v-for="[id,label] in topics" :key="id" :label="label" :value="id"/>
-      </el-select>
-      <el-radio-group v-model="state" aria-label="练习状态"><el-radio-button v-for="v in ['全部','作答中','已结束']" :key="v" :value="v">{{v}}</el-radio-button></el-radio-group>
-      <small>{{filtered.length}} 次练习</small>
-      <el-pagination v-if="filtered.length>5" small layout="prev,pager,next" :pager-count="5" :page-size="5" :total="filtered.length" v-model:current-page="page"/>
-    </div>
-    <article v-for="r in visibleReports" :key="r.preview.stamp">
-      <header>
-        <div><small>{{r.opened.slice(0,16).replace('T',' ')}} · {{r.closed?'已结束':'作答中'}} · {{r.preview.node}}</small>
-          <h3>{{r.preview.title}} · {{templates[r.preview.draft.type].title}}</h3>
-          <p v-if="r.preview.sourceTask">关联任务　{{r.preview.sourceTask}} · #{{r.preview.draft.taskId}}</p>
+    <div v-if="!selectedReport" class="workspace-card report-list">
+      <header class="toolbar">
+        <div v-if="reports.length" class="tools filters">
+          <SegmentedControl v-model="state" label="练习状态" variant="inline" :options="stateOptions"/>
+          <el-select class="topic" clearable filterable v-model="filterNode" aria-label="按知识点筛选练习" placeholder="全部知识点">
+            <el-option v-for="[id,label] in topics" :key="id" :label="label" :value="id"/>
+          </el-select>
         </div>
-        <div class="tools">
-          <el-button v-if="r.closed&&!selectedReport" @click="toggle(r.preview.stamp)" :aria-expanded="expanded.includes(r.preview.stamp)">{{expanded.includes(r.preview.stamp)?'收起记录':'查看记录'}}</el-button>
-          <el-button v-if="r.retest.submitted" :disabled="busy||failed" @click="emit('reteach',r)">按本次复测补讲</el-button>
-          <el-button type="primary" plain :disabled="busy" @click="reply(r)">{{r.feedback?'修改讲评':'发布讲评'}}</el-button>
-          <el-button v-if="!r.closed" :disabled="busy" @click="close(r)">结束练习</el-button>
+        <div class="tools list-actions">
+          <el-button :icon="Refresh" :loading="busy" @click="load">刷新</el-button>
+          <el-button type="primary" :icon="Plus" @click="start" :disabled="!lessons.length || busy || failed">发起练习</el-button>
         </div>
       </header>
-      <template v-if="!r.closed||selectedReport||expanded.includes(r.preview.stamp)">
-      <p v-if="timing(r)">{{timing(r)}}</p>
-      <div class="stages">
-        <section v-for="(label,k) in stages" :key="k">
-          <div class="row"><b>{{label}}</b><small>{{r[k].submitted}} 人作答</small></div>
-          <div class="metric"><strong>{{r[k].submitted?r[k].correct:'—'}}</strong> 人答对　{{r[k].unsure}} 人没把握</div>
-          <el-progress :percentage="r[k].submitted?100*r[k].correct/r[k].submitted:0" :show-text="false" :color="r[k].submitted?'#117c70':'#e7eeec'"/>
-        </section>
+      <el-skeleton v-if="!ready && busy" :rows="3"/>
+      <ListEmpty v-else-if="!filtered.length && !failed" :title="reports.length?'没有符合条件的练习':lessons.length?'暂无课堂练习':'请先在教学日程安排带有知识点的课次'"/>
+      <template v-if="visibleReports.length">
+        <div class="report-grid columns" aria-hidden="true">
+          <span>练习</span><span>已作答 / 全班</span><span>复测答对 / 复测人数</span>
+        </div>
+        <button v-for="r in visibleReports" :key="r.preview.stamp" type="button" class="report-grid report-row"
+          :data-stamp="r.preview.stamp" @click="openReport(r)">
+          <span class="identity">
+            <el-tag :type="r.closed?'info':'primary'" effect="light" size="small">{{r.closed?'已结束':'作答中'}}</el-tag>
+            <strong>{{reportTitle(r)}}</strong>
+            <small>{{r.preview.node}} · {{r.opened.slice(0,16).replace('T',' ')}}</small>
+          </span>
+          <span class="count"><span class="count-label">已作答</span><b>{{r.first.submitted}}</b> / {{r.enrolled}}</span>
+          <span class="count"><span class="count-label">复测答对</span><template v-if="r.retest.submitted"><b>{{r.retest.correct}}</b> / {{r.retest.submitted}}</template><template v-else>—</template></span>
+          <span class="view">查看详情</span>
+        </button>
+        <footer v-if="filtered.length>5">
+          <small>共 {{filtered.length}} 次练习</small>
+          <el-pagination small layout="prev,pager,next" :pager-count="5" :page-size="5" :total="filtered.length" v-model:current-page="page"/>
+        </footer>
+      </template>
+    </div>
+    <div v-else-if="!current" class="workspace-card report-list">
+      <div class="toolbar">
+        <el-button @click="selectedReport=undefined">查看全部练习</el-button>
+        <el-button :icon="Refresh" :loading="busy" @click="load">刷新</el-button>
       </div>
-      <small v-if="r.learners.some(l=>[l.first,l.support,l.retest].some(m=>m&&!m.steps&&!m.outputRows))">含旧版仅数值记录，答对人数包含这些作答，不能据此验证过程。</small>
-      <div class="attendance">
-        <span>在班 <b>{{r.enrolled}}</b> 人</span>
-        <span>未回应 <b>{{r.unanswered}}</b> 人</span>
-        <span>想再看例子 <b>{{r.examples}}</b> 人</span>
-      </div>
-      <template v-for="c in [comparisons.get(r.preview.stamp)]" :key="r.preview.stamp">
-        <InfoPanel v-if="c" :default-open="!!selectedReport || !!r.sourceCheck">
-          <template #title>上次复测 → 本次首答 · 同一批 {{c.count}} 人</template>
-          <p>{{c.baseline}}。上次复测错误 {{c.missed}} 人，其中本次首答正确 {{c.improved}} 人。</p>
-          <p v-if="c.improvedNames">上次错、本次首答对 · {{c.improvedNames}}</p>
-          <p v-if="c.still">两次均错 · {{c.still}}</p>
-          <p v-if="c.slipped">由对转错 · {{c.slipped}}</p>
-          <p v-for="line in repeatedTrace(sourceOf(r) ?? undefined,r)" :key="line">{{line}}</p>
-          <p v-if="c.late">有 {{c.late}} 人在本次开放后才完成旧复测，该次记录未纳入对照。</p>
-          <p v-if="sourceOf(r)">关联补讲前练习：{{sourceOf(r)!.preview.title}}（上次复测 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人答对） <el-button data-intent="view" link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
+      <el-skeleton v-if="busy" :rows="3"/>
+      <ListEmpty v-else-if="!failed" title="未找到所选练习"/>
+    </div>
+    <article v-else :key="current.preview.stamp">
+      <TaskDetailHeader compact class="workspace-card" :back-label="returnStamp?'返回列表':'查看全部练习'"
+        @back="selectedReport=undefined" :title="reportTitle(current)" :status="current.closed?'已结束':'作答中'" :tone="current.closed?'closed':'primary'">
+        <template #context>
+          <span>{{current.preview.node}}</span>
+          <span>{{current.opened.slice(0,16).replace('T',' ')}} 开放</span>
+          <span v-if="current.preview.sourceTask">关联任务 · {{current.preview.sourceTask}} #{{current.preview.draft.taskId}}</span>
+        </template>
+        <template #actions>
+          <div class="tools">
+            <el-button :icon="Refresh" :loading="busy" @click="load">刷新</el-button>
+            <el-button v-if="!current.closed" :disabled="busy" @click="close(current)">结束练习</el-button>
+          </div>
+        </template>
+      </TaskDetailHeader>
+      <div class="workspace-card report-body">
+        <div class="toolbar">
+          <div class="attendance">
+            <span>已作答 <b>{{current.first.submitted}}</b> / {{current.enrolled}} 人</span>
+            <span v-if="current.first.submitted && current.unanswered">未作答 <b>{{current.unanswered}}</b> 人</span>
+            <span v-if="current.examples">想看例子 <b>{{current.examples}}</b> 人</span>
+          </div>
+          <div class="tools">
+            <el-button v-if="current.retest.submitted" :disabled="busy||failed" @click="emit('reteach',current)">按本次复测补讲</el-button>
+            <el-button type="primary" :plain="!!current.feedback" :disabled="busy" @click="reply(current)">{{current.feedback?'修改讲评':'发布讲评'}}</el-button>
+          </div>
+        </div>
+        <div v-if="current.feedback" class="reply"><h4>课堂讲评</h4><p>{{current.feedback}}</p></div>
+        <InfoPanel v-if="!current.first.submitted && current.learners.length">
+          <template #title>未首答名单（{{current.unanswered}} 人）</template>
+          {{current.learners.map(l=>l.name+' #'+l.studentId).join('、')}}
+        </InfoPanel>
+        <div v-if="current.first.submitted" class="stages">
+          <section v-for="(label,k) in stages" :key="k">
+            <h4>{{label}}</h4>
+            <template v-if="current[k].submitted">
+              <p><strong>{{current[k].correct}}</strong> / {{current[k].submitted}} 人答对</p>
+              <small v-if="current[k].unsure">{{current[k].unsure}} 人没把握</small>
+            </template>
+            <p v-else>暂无作答</p>
+          </section>
+        </div>
+        <small v-if="current.first.submitted && current.plannedStart && current.opened<current.plannedStart" class="note" :title="timing(current)">课前开放，首答不作为课后验证。</small>
+        <small v-else-if="current.first.submitted && current.sourceCheck" class="note">{{timing(current)}}</small>
+        <small v-if="current.learners.some(l=>[l.first,l.support,l.retest].some(m=>m&&!m.steps&&!m.outputRows))">含旧版仅数值记录，答对人数包含这些作答，不能据此验证过程。</small>
+        <InfoPanel v-if="comparison">
+          <template #title>上次复测 → 本次首答 · 同一批 {{comparison.count}} 人</template>
+          <p>{{comparison.baseline}}。上次复测错误 {{comparison.missed}} 人，其中本次首答正确 {{comparison.improved}} 人。</p>
+          <p v-if="comparison.improvedNames">上次错、本次首答对 · {{comparison.improvedNames}}</p>
+          <p v-if="comparison.still">两次均错 · {{comparison.still}}</p>
+          <p v-if="comparison.slipped">由对转错 · {{comparison.slipped}}</p>
+          <p v-for="line in repeatedTrace(source,current)" :key="line">{{line}}</p>
+          <p v-if="comparison.late">有 {{comparison.late}} 人在本次开放后才完成旧复测，该次记录未纳入对照。</p>
+          <p v-if="source">关联补讲前练习：{{source.preview.title}}（上次复测 {{source.retest.correct}} / {{source.retest.submitted}} 人答对） <el-button data-intent="view" link type="primary" @click="selectedReport=source.preview.stamp">查看补讲前练习</el-button></p>
           <small>仅比较本次开放前完成上次复测、且本次已首答的学生。题目难度可能不同，不能据此认定补讲效果。</small>
         </InfoPanel>
-        <InfoPanel v-else-if="sourceOf(r)" :default-open="!!selectedReport || !!r.sourceCheck">
-          <template #title>补讲前练习关联 · {{sourceOf(r)!.preview.title}}</template>
-          <p>补讲前复测答对 {{sourceOf(r)!.retest.correct}} / {{sourceOf(r)!.retest.submitted}} 人。待学生完成本次首答后自动生成同人换题对照。 <el-button data-intent="view" link type="primary" @click="selectedReport=sourceOf(r)!.preview.stamp">查看补讲前练习</el-button></p>
+        <InfoPanel v-else-if="source">
+          <template #title>补讲前练习关联 · {{source.preview.title}}</template>
+          <p>补讲前复测答对 {{source.retest.correct}} / {{source.retest.submitted}} 人。待学生完成本次首答后自动生成同人换题对照。 <el-button data-intent="view" link type="primary" @click="selectedReport=source.preview.stamp">查看补讲前练习</el-button></p>
         </InfoPanel>
-      </template>
-      <div class="analysis" :class="{'paths-only':!r.first.submitted && !r.feedback}">
-        <section class="paths">
-          <div class="row"><h4>作答路径</h4><small>仅反映本次表现</small></div>
-          <div class="path-grid path-head" aria-hidden="true">
-            <span>首答</span><span>提示后</span><span>复测</span><span>人数</span>
-          </div>
-          <InfoPanel v-for="{path,people,results} in pathRows(r.learners)" :key="path" class="path-item">
-            <template #title>
-              <span class="path-grid">
-                <span v-for="(label,i) in ['首答','提示后','复测']" :key="label">
-                  <span class="sr-stage">{{label}}</span>
-                  <span class="result" :data-result="results[i]">{{results[i] ?? '—'}}</span>
+        <div v-if="current.first.submitted" class="analysis" :class="{'paths-only':!insights}">
+          <section class="paths">
+            <h4>作答路径</h4>
+            <div class="path-grid path-head" aria-hidden="true">
+              <span>首答</span><span>提示后</span><span>复测</span><span>人数</span>
+            </div>
+            <InfoPanel v-for="{path,people,results} in pathRows(current.learners)" :key="path" class="path-item">
+              <template #title>
+                <span class="path-grid">
+                  <span v-for="(label,i) in ['首答','提示后','复测']" :key="label">
+                    <span class="sr-stage">{{label}}</span>
+                    <span class="result" :data-result="results[i]">{{results[i] ?? '—'}}</span>
+                  </span>
+                  <strong>{{people.length}}<span class="sr-stage">人</span></strong>
                 </span>
-                <strong>{{people.length}}<span class="sr-stage">人</span></strong>
-              </span>
-            </template>
-            <section v-for="l in people" :key="l.studentId" class="learner">
-              <b>{{l.name}} #{{l.studentId}}</b>
-              <div v-for="(label,k) in stages" :key="k"><span>{{label}}</span>{{describe(l[k])}}</div>
-            </section>
-          </InfoPanel>
-          <p v-if="!r.learners.length">暂无学生记录</p>
-        </section>
-        <section v-if="r.first.submitted || r.feedback" class="insights">
-          <div v-if="r.first.submitted" class="review-ref">
-            <h4>讲评参考</h4>
-            <p v-for="line in contrast(r.learners,r.preview.draft.type)" :key="line"><b>{{line}}</b></p>
-            <p>{{focus(r)}}</p>
-            <template v-for="diag in [stepDiagnostics(r)]" :key="r.preview.stamp+'-diag'">
-              <ul v-if="diag.lines.length" class="diag-list" :aria-label="diag.stage+'首偏步诊断'">
-                <li v-for="line in diag.lines" :key="line">{{diag.stage}}首偏步 · {{line}}</li>
+              </template>
+              <section v-for="l in people" :key="l.studentId" class="learner">
+                <b>{{l.name}} #{{l.studentId}}</b>
+                <div v-for="(label,k) in stages" :key="k"><span>{{label}}</span>{{describe(l[k])}}</div>
+              </section>
+            </InfoPanel>
+            <p v-if="!current.learners.length">暂无学生记录</p>
+          </section>
+          <section v-if="insights" class="insights">
+            <div class="review-ref">
+              <h4>讲评参考</h4>
+              <p v-for="line in insights.lines" :key="line"><b>{{line}}</b></p>
+              <p v-if="current.retest.submitted">{{focus(current)}}</p>
+              <ul v-if="insights.diag.lines.length" class="diag-list" :aria-label="insights.diag.stage+'首偏步诊断'">
+                <li v-for="line in insights.diag.lines" :key="line">{{insights.diag.stage}}首偏步 · {{line}}</li>
               </ul>
-            </template>
-          </div>
-          <InfoPanel v-for="group in confidenceGroups(r.learners)" :key="group.label" class="confidence">
-            <template #title>{{group.label}} <b>{{group.people.length}} 人</b></template>
-            {{group.people.map(l=>l.name+' #'+l.studentId).join('、')}}
-          </InfoPanel>
-          <div v-if="r.feedback" class="reply"><h4>课堂讲评</h4><p>{{r.feedback}}</p></div>
-        </section>
+            </div>
+            <InfoPanel v-for="group in insights.groups" :key="group.label" class="confidence">
+              <template #title>{{group.label}} <b>{{group.people.length}} 人</b></template>
+              {{group.people.map(l=>l.name+' #'+l.studentId).join('、')}}
+            </InfoPanel>
+          </section>
+        </div>
+        <InfoPanel><template #title>题目与反例</template>
+          <p v-for="(q,i) in [current.preview.first,current.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}<span v-if="current.preview.draft.type==='JOIN'">忽略重复匹配得 {{(i?current.preview.draft.retest:current.preview.draft.first).length}} 行。</span></p>
+        </InfoPanel>
       </div>
-      <p v-if="r.retest.submitted<5" class="note">独立复测样本不足 5 人，仅展示实际作答人数。</p>
-      <InfoPanel><template #title>题目与反例</template>
-        <p v-for="(q,i) in [r.preview.first,r.preview.retest]" :key="q.question">{{q.question}}<br>{{q.reasoning}} 常见误答 {{q.alternative}}，{{q.mistake}}<span v-if="r.preview.draft.type==='JOIN'">忽略重复匹配得 {{(i?r.preview.draft.retest:r.preview.draft.first).length}} 行。</span></p>
-      </InfoPanel>
-    </template>
     </article>
     <el-dialog v-model="editing" append-to-body title="发起课堂练习" class="editor-dialog" width="min(800px,95vw)" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
       <div class="builder">
@@ -325,6 +401,7 @@ async function close(r:Report){
         </template>
       </div>
       <template #footer>
+        <small class="unscored" v-if="preview">课堂练习不计入成绩</small>
         <el-button :disabled="busy" @click="editing=false">取消</el-button>
         <el-button v-if="!preview" type="primary" :disabled="!type||repeated" :loading="busy" @click="verify">反例验题</el-button>
         <el-button v-else type="primary" :loading="busy" :disabled="repeated || !preview.distinguishable || reports.some(r=>r.preview.stamp===preview?.stamp)" @click="publish">
@@ -335,12 +412,91 @@ async function close(r:Report){
   </section>
 </template>
 <style scoped>
-article{container-type:inline-size;font-variant-numeric:tabular-nums}
+.checks{container-type:inline-size;font-variant-numeric:tabular-nums}
+.report-list,.report-body{padding:18px 22px}
+.toolbar,.tools,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.toolbar{justify-content:space-between;margin-bottom:16px}
+.tools .el-button{margin:0}
+.list-actions{margin-left:auto}
+.filters{display:grid;grid-template-columns:auto 208px}
+.identity .el-tag--info{--el-tag-text-color:#566474}
+.identity strong{text-wrap:pretty}
+@media(min-width:761px) and (max-height:780px){
+  .checks .report-list{padding-block:12px}
+  .report-list .toolbar{margin-bottom:10px}
+  .report-list .report-row{padding-block:9px}
+  .report-list footer{padding-top:8px}
+}
+.report-grid{display:grid;grid-template-columns:minmax(0,1fr) 116px 162px 80px;align-items:center;gap:12px;padding:0 14px;text-align:center}
+.columns{background:#f3f7f7;color:#40565f;font-size:13px;font-weight:600;border-radius:8px;min-height:38px}
+.columns span:first-child{text-align:left}
+.report-row{width:100%;border:0;background:transparent;color:#34474f;font:inherit;font-size:14px;cursor:pointer;padding-block:14px}
+.report-row+.report-row{border-top:1px solid var(--rule)}
+.report-row:hover,.report-row:focus-visible{background:#f3faf8}
+.report-row:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:-2px}
+.identity{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 10px;text-align:left;overflow-wrap:anywhere}
+.identity strong{color:#20363e;font-size:15px;line-height:1.5}
+.identity small{grid-column:2;color:var(--muted)}
+.count{color:#637083;font-variant-numeric:tabular-nums}
+.count b{color:#20363e;font-size:16px}
+.count-label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.view{color:var(--ws-blue);font-weight:500;text-align:right}
+footer{justify-content:flex-end;gap:18px;border-top:1px solid var(--rule);padding-top:14px}
+article{display:grid;gap:14px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+article :deep(.title-row h1){text-wrap:balance}
+article :deep(.status-chip.closed){color:#52616f;background:#f0f2f6}
+.report-body > .info-panel{border-top:1px solid var(--rule);padding-top:6px;margin-bottom:0}
+.stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#f4f8f8;border-radius:10px;padding:14px 0;margin-bottom:10px}
+.stages section{padding:0 18px}
+.stages section+section{border-left:1px solid #dce6e5}
+.stages strong{font-size:20px;color:#123b36}
+.stages p{margin:2px 0 0;line-height:32px}
+@container(max-width:780px){
+  .report-list,.report-body{padding:14px}
+  .report-grid{grid-template-columns:minmax(0,1fr) 90px 130px 66px;gap:8px;padding-inline:8px}
+  .filters{grid-template-columns:auto 164px}
+}
+@container(max-width:660px){
+  .columns{display:none}
+  .report-row{grid-template-columns:auto 1fr auto;text-align:left;padding-inline:0;font-size:13px;border-top:1px solid var(--rule)}
+  .identity{grid-column:1/-1}
+  .identity small{grid-column:1/-1}
+  .count-label{position:static;clip-path:none;width:auto;height:auto;margin-right:4px}
+  .count b{font-size:14px}
+  .stages{grid-template-columns:1fr;padding:4px 12px}
+  .stages section{display:flex;align-items:center;flex-wrap:wrap;gap:0 8px;padding:6px 0}
+  .stages section+section{border-left:0;border-top:1px solid #dce6e5}
+  .stages p{margin:0 0 0 auto}
+  .stages strong{font-size:16px}
+}
+@container(max-width:620px){
+  .filters{display:flex;flex:1 1 190px}
+  .topic{width:100%}
+}
+@container(max-width:474px){
+  .toolbar>.tools{width:100%}
+  .list-actions{justify-content:space-between}
+  .report-body .tools .el-button{padding-inline:10px;font-size:13px}
+  footer{justify-content:space-between;gap:6px}
+}
+@container(min-width:312px) and (max-width:474px){
+  .report-list header:has(.filters){display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+  .report-list header:has(.filters) .tools{display:contents}
+  .filters .segmented-control{grid-column:1/-1;justify-self:start}
+  .filters .topic{grid-area:2/1/3/2}
+  .list-actions .el-button{justify-self:end;padding-inline:7px;font-size:13px}
+}
+@container(max-width:340px){
+  .report-row{grid-template-columns:1fr auto;gap:5px}
+  .view{grid-area:2/2/4/3}
+  .count{grid-column:1}
+}
+
 .attendance{display:flex;flex-wrap:wrap;gap:4px 20px;color:#516970;font-size:13px}
 .attendance b,.path-grid strong{color:#20363e;font-size:15px}
 .analysis{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:24px;margin:18px 0;align-items:start}
 .analysis.paths-only{grid-template-columns:1fr}
-.analysis h4{font-size:15px;color:#20363e;margin:0;line-height:24px}
+.report-body h4{font-size:15px;color:#20363e;margin:0;line-height:24px}
 .paths{--action:64px;min-width:0}
 .path-grid{display:grid;grid-template-columns:1fr 1.35fr 1fr .85fr;text-align:center;align-items:center}
 .path-head{margin-top:10px;padding:7px var(--action) 7px 0;background:#f3f7f7;color:#40565f;font-size:13px;font-weight:600;border-radius:6px}
@@ -370,33 +526,18 @@ article{container-type:inline-size;font-variant-numeric:tabular-nums}
 .guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
 .guidance dt { color:#637388 }
 .guidance dd { margin:0; overflow-wrap:anywhere }
-.checks{padding:20px 22px}
-header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.tools .el-button{margin:0}
-h2,h3,p{margin:0}h2{font-size:18px}h3{font-size:16px;line-height:1.6;margin:4px 0 8px;color:#193c40}
-small,p,.metric{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
+h3,p{margin:0}h3{font-size:16px;line-height:1.6;margin:4px 0 8px;color:#193c40}
+small,p{color:#516970;font-size:14px;line-height:1.7}small{font-size:13px}p{margin:4px 0}
 .reply{white-space:pre-line;overflow-wrap:anywhere;margin-top:12px}
 .note{font-size:13px;color:#81592a}
 .review-ref{margin-bottom:12px}
 .review-ref p,.reply p{margin:8px 0;line-height:1.8}
-.analysis .reply h4{color:#096d62}
+.report-body .reply h4{color:#096d62}
 .diag-list{margin:6px 0 0;padding-left:18px;color:#2c4d52;font-size:13px;line-height:1.65}
-article{border-top:1px solid #dce6e5;margin-top:16px;padding:18px 0 0}
-.stages,.examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0}
-.stages section,.examples>div{padding:15px;background:#f4f8f8;border-radius:8px}
-.metric{margin:10px 0}.metric strong{font-size:22px;color:#123b36}
-.examples b{color:#007569;cursor:pointer}.examples span{color:#985620}
+.examples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:14px 0}
+.examples>div{padding:15px;background:#f4f8f8;border-radius:8px}
+.examples b{color:#007569}.examples span{color:#985620}
+.unscored{margin-right:12px}
 .builder .editor-grid{margin-bottom:var(--editor-gap)}
-.examples{grid-template-columns:repeat(2,minmax(0,1fr))}
-@container(max-width:600px){
-  .stages{grid-template-columns:1fr;gap:8px}
-  .stages section{padding:10px 12px}
-  .metric{margin:4px 0}
-  .metric strong{font-size:18px}
-}
-@media(max-width:900px){.guidance { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0; line-height:1.6; font-size:13px }
-.guidance dt { color:#637388 }
-.guidance dd { margin:0; overflow-wrap:anywhere }
-.checks{padding:14px}}
 @media(max-width:620px){.examples{grid-template-columns:1fr}}
 </style>

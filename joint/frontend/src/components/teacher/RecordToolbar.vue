@@ -2,13 +2,13 @@
 import { ref, useId } from 'vue'
 import { Filter } from '@element-plus/icons-vue'
 
-defineProps<{ label: string; active: number; compact?: boolean }>()
+defineProps<{ label: string; active: number; compact?: boolean; inline?: boolean }>()
 const expanded = ref(false)
 const filterId = useId()
 </script>
 
 <template>
-  <div class="record-toolbar" :class="{ compact }">
+  <div class="record-toolbar" :class="{ compact, inline }">
     <div class="table-toolbar">
       <slot />
       <el-button class="show-filters" :icon="Filter" :aria-expanded="expanded" :aria-controls="filterId"
@@ -26,6 +26,11 @@ const filterId = useId()
 <style scoped>
 .record-toolbar { display:flex; flex-direction:column-reverse; flex:none }
 .table-toolbar .show-filters { display:none }
+@media (min-height:601px) and (min-width:761px) {
+  .record-toolbar.inline { flex-direction:row; align-items:center; border-bottom:1px solid #edf0f5 }
+  .inline .table-toolbar { border:0; padding-right:0 }
+  .inline .record-filters { flex:1; min-width:0; padding-block:0; border:0 }
+}
 @media (max-height:600px), (max-width:760px) {
   .record-toolbar { flex-direction:column }
   .table-toolbar .show-filters { display:inline-flex; margin-left:auto }

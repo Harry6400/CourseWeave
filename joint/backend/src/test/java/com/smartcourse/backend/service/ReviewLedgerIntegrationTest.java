@@ -273,6 +273,17 @@ class ReviewLedgerIntegrationTest {
         assertNull(desk.details(tid,id).get("draft"));
         assertNotNull(desk.history(tid,id,event.getId()).get("value"));
     }
+    @Test void staleAdviceDistinguishesAChangedTaskFromAChangedSubmission(){
+        var w=desk.read(tid,id);
+        ledger.add(task,id,sid,"SUGGESTED",Map.of("version","old","submission",w.submission()));
+        var view=desk.details(tid,id);
+        assertEquals("STALE",view.get("state"));
+        assertEquals(true,view.get("submissionUnchanged"));
+        assertEquals(Map.of(),view.get("suggestion"));
+        submission.setSubmitText("改交后");desk.submissions.saveAndFlush(submission);
+        assertEquals(false,desk.details(tid,id).get("submissionUnchanged"));
+    }
+
     @Test void reuseDraftRejectAndResubmit(){
         long first=suggestion();
         assertEquals(first,desk.advice(tid,id,false,false).get("suggestionId"));

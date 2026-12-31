@@ -31,7 +31,7 @@ public class PreparationController {
         var bytes=new byte[32];random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
-    private TeachingRecord grant(String auth,String operation){
+    TeachingRecord grant(String auth,String operation){
         if(auth==null||!auth.matches("Bearer cw_[A-Za-z0-9_-]{43}")) throw new BusinessException(401,"请使用文枢 API 密钥");
         var row=active(digest(auth.substring(7)));
         var meta=(com.fasterxml.jackson.databind.node.ObjectNode)data(row);
@@ -42,7 +42,7 @@ public class PreparationController {
         row.payload=encode(meta);
         return row;
     }
-    private TeachingRecord active(String key){
+    TeachingRecord active(String key){
         var g=ws.records.findLockedByKindAndRecordKey("GRANT",key)
             .filter(v->!v.getDeleted() && (v.expires==null || v.expires.isAfter(LocalDateTime.now())) && !data(v).path("disabled").asBoolean() && ws.course.courseId().equals(v.course))
             .orElseThrow(()->new BusinessException(401,"API 密钥已停用、撤销或过期"));
@@ -80,7 +80,7 @@ public class PreparationController {
                 return item;
             }).toList());
     }
-    private TeachingRecord owned(Long id){
+    TeachingRecord owned(Long id){
         return ws.records.findLockedByIdAndTeacherAndCourseAndKindAndDeletedFalse(id,ws.access.teacherId(),ws.course.courseId(),"GRANT")
             .orElseThrow(ClassAccess::denied);
     }
@@ -91,6 +91,7 @@ public class PreparationController {
         var row=owned(id);
         var meta=(com.fasterxml.jackson.databind.node.ObjectNode)data(row);
         meta.put("disabled",!state.enabled());
+        meta.put("policyVersion",meta.path("policyVersion").asLong()+1);
         row.payload=encode(meta);
         return ApiResponse.success();
     }
@@ -125,7 +126,7 @@ public class PreparationController {
         result.put("courseName",PythonCourseService.NAME);result.put("graphVersion",snap.version());
         result.put("topicInput","names");result.put("canDraft",false);result.put("canPreview",data(g).path("preview").asBoolean());
         result.put("expiresAt",g.expires==null?null:g.expires.atZone(ZoneId.systemDefault()).toInstant().toString());
-        result.put("level",level(g));
+        result.put("level",level(g));result.put("grantId",g.getId());
         var rooms=ws.rooms(g.teacher).stream().filter(r->"OPEN".equals(r.getStatus()) && allows(g,r.getId()) && !"IMPORTED".equals(r.getClassType())).toList();
         result.put("classes",rooms.stream().map(r->Map.of("id",r.getId(),"name",r.getClassName())).toList());
         result.put("nodes",snap.nodes().stream().map(n->Map.of("id",n.getId(),"name",n.getNodeName())).toList());

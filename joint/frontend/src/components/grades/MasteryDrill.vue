@@ -8,6 +8,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { getMasteryDetail, type MasteryDashboard, type MasteryDetail, type MasteryScope } from '../../api/mastery'
 import QuestionPreview from '../shared/QuestionPreview.vue'
 import { neighbors } from '../teacher/knowledge/graph'
+import { useListTable, useTableWidth } from '../../composables/useListTable'
+import { attention } from './attention'
 import { examDate, levels, percentage } from './mastery'
 
 const props = defineProps<{ data:MasteryDashboard; scope:MasteryScope; personal:boolean; nodeId:number; learner?:number }>()
@@ -17,6 +19,8 @@ const learner=ref(props.learner)
 const detail=shallowRef<MasteryDetail>()
 const stats=computed(()=>detail.value?.node.stats)
 const individual=computed(()=>props.data.individual || learner.value!=null)
+const classroom=computed(()=>!props.personal && !individual.value)
+const flag=computed(()=>detail.value && classroom.value ? attention(detail.value.node) : '')
 const canPlan=computed(()=>!props.personal && !individual.value && teaching.classes.some(c=>c.id===props.scope.classId && c.status==='OPEN'))
 const practice=ref(false)
 const tab=ref('')
@@ -24,6 +28,8 @@ const wrong=ref(false)
 const error=ref('')
 const loading=ref(false)
 const search=ref('')
+const tableWidth=useTableWidth(useListTable(search))
+const compact=computed(()=>tableWidth.value < 560)
 const node=computed(()=>props.data.nodes.find(n=>n.id===nodeId.value))
 const rows=computed(()=>{
   const query=search.value.toLowerCase().trim()
@@ -46,7 +52,6 @@ async function load() {
   loading.value=true
   error.value=''
   practice.value=false
-  search.value=''
   wrong.value=false
   tab.value=individual.value?'answers':'students'
   try {
@@ -56,6 +61,7 @@ async function load() {
     if(stamp===token) error.value=err instanceof Error?err.message:'查询失败'
   } finally { if(stamp===token) loading.value=false }
 }
+watch(nodeId,()=>{ search.value='' })
 watch([nodeId,learner],load,{immediate:true})
 function options(raw?:string) {
   if(!raw) return []
@@ -83,51 +89,66 @@ function url(raw?:string) {
 </script>
 
 <template>
-  <el-drawer :model-value="true" :title="node?.name" size="min(800px,94vw)" append-to-body class="mastery-drill"
+  <el-drawer :model-value="true" :title="node?.name" size="min(800px,94vw)" append-to-body class="mastery-drill" :class="{'review-drawer':!personal}"
     @update:model-value="!$event && emit('close')">
-    <div class="drill">
+    <div class="drill" :class="{classroom}">
       <el-button v-if="learner && !data.individual" link type="primary" @click="learner=undefined">返回班级表现</el-button>
       <p v-if="error" role="alert">{{ error }} <el-button @click="load">重试</el-button></p>
       <el-skeleton v-else-if="loading" :rows="5" animated />
       <template v-else-if="detail && stats">
-        <div class="crumb">{{ individual?detail.students[0]?.student.name:data.className }} · {{ node?.chapter }} · {{ node?.code }}</div>
-        <p v-if="detail.description">{{ detail.description }}</p>
+        <div class="crumb">
+          <span>{{ individual?detail.students[0]?.student.name:data.className }} · {{ node?.chapter }} <span v-if="node?.code" class="code">· {{ node.code }}</span></span>
+          <span v-if="flag" class="flag">{{flag}}</span>
+          <span v-else-if="classroom && stats.small && stats.valid">样本较少</span>
+        </div>
+        <p v-if="!classroom && detail.description">{{ detail.description }}</p>
         <section class="readings">
-          <div><span>{{ individual?'个人得分率':'班级平均得分率' }}</span><b>{{ percentage(stats.average) }}</b></div>
-          <div><span>{{ individual?'得分 / 满分':'整体得分率' }}</span><b>{{ individual?(stats.valid?stats.score+' / '+stats.full:'—'):percentage(stats.rate) }}</b></div>
-          <div><span>考题 / 考核</span><b>{{ stats.questionCount }} / {{ stats.taskCount }}</b></div>
+          <div><span>{{ individual?'个人得分率':'班级平均得分率' }}</span><b :class="{warn:flag}">{{ percentage(stats.average) }}</b></div>
+          <div v-if="individual"><span>得分 / 满分</span><b>{{ stats.valid?stats.score+' / '+stats.full:'—' }}</b></div>
+          <div v-else><span>低于 60% 的人数</span><b :class="{warn:stats.weakCount}">{{ stats.valid ? stats.weakCount : '—' }}</b></div>
+          <div><span>{{classroom?'题次 / 考核':'考题 / 考核'}}</span><b>{{ stats.questionCount }} / {{ stats.taskCount }}</b></div>
           <div v-if="!individual"><span>有效 / 全班</span><b>{{ stats.valid }} / {{ stats.total }}</b></div>
         </section>
-        <div class="advice">{{ detail.node.advice }}</div>
-        <EvidenceBoard v-if="!personal&&!individual" :room="scope.classId" :node="nodeId" :exam="detail.node" :filtered="!!scope.taskId"/>
+        <div v-if="!classroom" class="advice">{{ detail.node.advice }}</div>
         <div v-if="canPlan" class="next-actions">
           <el-button type="primary" @click="$router.push({path:'/teacher/assistant',query:{tab:'evidence',classId:scope.classId,taskId:scope.taskId,reteach:nodeId}})">安排 10 分钟补讲</el-button>
           <el-button :aria-expanded="practice" @click="practice=!practice">{{practice?'收起补练':'课后补练'}}</el-button>
         </div>
         <PracticeNext v-if="canPlan && practice" :room="scope.classId" :ids="[nodeId]" :weak="{}" />
-        <div class="distribution" v-if="!individual">
-          <span v-for="(v,k) in levels" :key="k"><i :style="{background:v.color}"/>{{ v.title }}
-            {{ ({ FLUENT:stats.fluent, GOOD:stats.good, BASIC:stats.basic, WEAK:stats.weakCount, NONE:stats.noData })[k] }} 人</span>
-        </div>
         <el-tabs v-model="tab">
           <el-tab-pane v-if="!individual" label="学生表现" name="students">
-            <el-input v-model="search" clearable placeholder="搜索姓名或学号" style="width:230px;margin-bottom:10px" />
-            <el-table :data="rows" max-height="450" empty-text="暂无匹配的学生">
-              <el-table-column label="姓名 / 学号" min-width="142" show-overflow-tooltip>
+            <div class="student-filter">
+              <el-input v-model="search" clearable placeholder="搜索姓名或学号" />
+              <span v-if="search.trim()">找到 {{rows.length}} 人</span>
+              <span v-else>共 {{rows.length}} 人</span>
+            </div>
+            <el-table ref="listTable" :data="rows" max-height="450" empty-text="暂无匹配的学生">
+              <el-table-column label="姓名 / 学号" :min-width="compact?110:142" show-overflow-tooltip>
                 <template #default="{row}"><strong>{{row.name}}</strong><span class="sc-secondary">{{row.number}}</span></template>
               </el-table-column>
-              <el-table-column label="得分 / 满分" width="110" align="right">
-                <template #default="{row}">{{ row.cell?row.cell.score+' / '+row.cell.full:'—' }}</template>
-              </el-table-column>
-              <el-table-column label="得分率" width="96" align="right">
-                <template #default="{row}">{{ percentage(row.cell?.mastery) }}</template>
-              </el-table-column>
-              <el-table-column label="得分区间" width="110">
+              <el-table-column v-if="compact" label="得分率" width="98" align="right">
                 <template #default="{row}">
-                  <span v-if="!row.cell">暂无数据</span>
-                  <span v-else :class="{weak:row.cell.level==='WEAK'}">{{ levels[row.cell.level as keyof typeof levels].title }}</span>
+                  <template v-if="row.cell">
+                    <strong :class="{weak:row.cell.level==='WEAK'}">{{ percentage(row.cell.mastery) }}</strong>
+                    <span class="sc-secondary">{{ row.cell.score }} / {{ row.cell.full }} 分</span>
+                  </template>
+                  <span v-else>暂无数据</span>
                 </template>
               </el-table-column>
+              <template v-else>
+                <el-table-column label="得分 / 满分" width="110" align="right">
+                  <template #default="{row}">{{ row.cell?row.cell.score+' / '+row.cell.full:'—' }}</template>
+                </el-table-column>
+                <el-table-column label="得分率" width="96" align="right">
+                  <template #default="{row}">{{ percentage(row.cell?.mastery) }}</template>
+                </el-table-column>
+                <el-table-column label="得分区间" width="110">
+                  <template #default="{row}">
+                    <span v-if="!row.cell">暂无数据</span>
+                    <span v-else :class="{weak:row.cell.level==='WEAK'}">{{ levels[row.cell.level as keyof typeof levels].title }}</span>
+                  </template>
+                </el-table-column>
+              </template>
               <el-table-column label="操作" fixed="right" width="88" align="right">
                 <template #default="{row}"><el-button data-intent="view" v-if="row.cell" link type="primary" @click="learner=row.id">查看答题</el-button></template>
               </el-table-column>
@@ -155,7 +176,22 @@ function url(raw?:string) {
               </InfoPanel>
             </div>
           </el-tab-pane>
+          <el-tab-pane v-if="classroom" label="统计依据" name="evidence" lazy>
+            <h4>得分分布</h4>
+            <div class="distribution">
+              <span v-for="(v,k) in levels" :key="k"><i :style="{background:v.color}"/>{{ v.title }}
+                {{ ({ FLUENT:stats.fluent, GOOD:stats.good, BASIC:stats.basic, WEAK:stats.weakCount, NONE:stats.noData })[k] }} 人</span>
+            </div>
+            <EvidenceBoard :room="scope.classId" :node="nodeId" :exam="detail.node" :filtered="!!scope.taskId"/>
+            <InfoPanel>
+              <template #title>统计说明与建议</template>
+              <p>{{ detail.node.advice }}</p>
+              <p>班级平均得分率取个人得分率的平均值。整体得分率按合计得分与合计满分计算。</p>
+              <p>按当前班级名单统计。筛选考试只影响考试数据。跨轮变化不能证明补讲效果。</p>
+            </InfoPanel>
+          </el-tab-pane>
           <el-tab-pane label="关联知识与资源" name="links">
+            <p v-if="classroom && detail.description">{{ detail.description }}</p>
             <p v-if="!relations.length">暂无相关知识点</p>
             <p v-for="group in relations" :key="group.name">{{ group.name }}　
               <el-button v-for="n in group.nodes" :key="n.id" link type="primary" @click="nodeId=n.id">{{ n.name }}</el-button>
@@ -179,13 +215,26 @@ function url(raw?:string) {
 </template>
 
 <style scoped>
-:global(.mastery-drill .el-drawer__header) { margin-bottom:0; color:#203c47; padding:20px 22px 4px; }
+:global(.mastery-drill:not(.review-drawer) .el-drawer__header) { margin-bottom:0; color:#203c47; padding:20px 22px 4px; }
 .drill { color:#294452; font-size:14px; line-height:1.6; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .crumb,small { color:#607581; }
 .readings { display:flex; gap:22px; margin:16px 0 12px; padding:16px 0; border-block:1px solid #e2ebed; }
 .readings>div { flex:1; display:grid; gap:4px; color:#5e7481; font-size:13px; }
 .readings b { color:#193846; font-size:21px; }
 .readings>div:first-child b,a { color:#087b6b; }
+.classroom .crumb,.student-filter { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:13px }
+.classroom .code { white-space:nowrap }
+.classroom .flag { padding:2px 9px; border-radius:6px; color:var(--ws-amber); background:var(--ws-amber-soft); font-weight:600 }
+.classroom .readings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; padding:14px 16px; border:0; background:#f6f8fa; border-radius:10px }
+.classroom .readings b.warn,.classroom .weak { color:var(--ws-amber) }
+.student-filter { margin-bottom:12px; color:#607581 }
+.student-filter .el-input { width:min(230px,100%) }
+.classroom h4 { margin:4px 0 8px; font-size:15px; color:#20363e }
+.classroom .distribution { margin-top:4px }
+@media(max-width:600px){
+  .classroom .readings { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .classroom .readings b { font-size:18px }
+}
 .next-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .next-actions :deep(.el-button){margin:0}
 .advice { padding:10px 14px; background:#f1f7f6; border-radius:6px; }

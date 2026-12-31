@@ -13,7 +13,7 @@ from .transport import Client, DEFAULT_POLICY, DEFAULT_PROBE, TYPES, context, pr
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="wenshu", description="文枢 · 本地整理和教师审阅。只写教学草稿，不发布、不改分。")
+    p = argparse.ArgumentParser(prog="wenshu", description="文枢 · 本地整理和教师审阅。按教师授权执行，重要变更等待教师确认。")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="command", required=True, title="操作")
     def command(name, help_text, output=True):
@@ -21,6 +21,10 @@ def parser():
         if output:
             group.add_argument("-o", "--out", metavar="JSON", help="写新文件，默认输出到屏幕")
         return group
+    from .operations import configure
+    configure(command)
+    from . import teacher
+    teacher.configure(command)
     def source(group):
         group.add_argument("root", help="已许可的目录，禁止链接")
         group.add_argument("--manifest", required=True, help="本机清单 JSON")
@@ -120,6 +124,12 @@ def parser():
 
 def execute(args):
     op = args.command
+    if op in ("authorize","pending","decide"):
+        from . import teacher
+        return teacher.execute(Client(),args)
+    if op in ("operations","do","receipt"):
+        from .operations import execute as operate
+        return operate(Client(),args)
     if op in ("login", "logout") or (op == "status" and args.id is None):
         import getpass
         import os

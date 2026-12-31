@@ -461,6 +461,10 @@ onBeforeUnmount(() => {
 @container (max-width:840px) {
   .node-detail { position: absolute; inset: 0 0 0 auto; width: min(330px, 100%); z-index: 8; box-shadow: -5px 0 15px #19373410 }
 }
+/* 邻接图能随画布缩放，给右栏留出位置，避免挡住选中的节点。 */
+@container (min-width:760px) and (max-width:1040px) {
+  .graph-body:has(.graph-stage) .node-detail { position:static; box-shadow:none }
+}
 @media(max-width: 1400px) {
   .knowledge-page { gap: 12px }
   .chapter-nav button { min-height: 37px }

@@ -25,6 +25,7 @@ export interface ReviewRound {
 export interface Event {id:number;time:string;teacherId:number;current:boolean;state:string}
 export interface PendingReview {revision:string; form:Review; dims:Partial<Scale>}
 export interface Desk {
+  submissionUnchanged?:boolean
   aiConfigured?:boolean
   revision:string;scope:string;state:string;rubric:Rubric;blocks:{text:string;location:string}[];warning:string
   suggestion:Partial<Advice>;draft?:Review;confirmed?:Review;history:Event[];rounds?:ReviewRound[]
