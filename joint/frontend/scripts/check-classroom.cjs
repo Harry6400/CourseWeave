@@ -4,6 +4,8 @@ const assert=require('node:assert/strict')
 const password=require('node:fs').readFileSync(0,'utf8').trim()
 const port=Number(process.argv[2])
 assert(Number.isInteger(port)&&port>1024&&port<65536&&password)
+const pathButton=(scope,first,hint,retest,count)=>scope.locator('.path-item .info-toggle')
+  .filter({hasText:new RegExp(`首答\\s*${first}\\s*提示后\\s*${hint}\\s*复测\\s*${retest}\\s*${count}\\s*人`)}).first()
 const origin='http://127.0.0.1:'+port
 const click=(p,text)=>p.getByText(text,{exact:true}).first().click()
 const see=(p,text)=>p.getByText(text).filter({visible:true}).first().waitFor()
@@ -62,11 +64,13 @@ async function run(browser){
     console.log('completed',i+1)
   }
   await click(teacher.locator('.checks'),'刷新')
-  for(const label of ['对 → 跳过 → 错 1 人','对 → 对 → 错 1 人','错 → 对 → 对 1 人','错 → 错 → 对 1 人','错 → 对 → 错 1 人','未首答 27 人'])await see(teacher,label)
+  for(const results of [['对','跳过','错'],['对','对','错'],['错','对','对'],['错','错','对'],['错','对','错']])
+    await pathButton(teacher,...results,1).waitFor()
+  await pathButton(teacher,'未首答','—','—',27).waitFor()
   await see(teacher,'首答同填 3 行')
   await see(teacher,'漏留未匹配行 2 人')
   await see(teacher,'漏展开重复匹配 1 人')
-  await click(teacher,'错 → 错 → 对 1 人')
+  await pathButton(teacher,'错','错','对',1).click()
   await see(teacher.locator('.learner:visible'),'漏展开重复匹配')
   await click(teacher,'发布讲评')
   const note='先展开多次匹配，再检查零匹配的占位行。'
@@ -80,7 +84,7 @@ async function run(browser){
   console.log('paths and feedback OK')
   await teacher.goto(origin+'/teacher/assistant?tab=evidence&classId=701')
   await see(teacher,'2 / 5')
-  const row=teacher.locator('.el-table__row').filter({hasText:'左连接'}).first()
+  const row=teacher.locator('.evidence-row').filter({hasText:'左连接'}).first()
   await click(row,'查看依据')
   await see(teacher,'复测正确 2 / 5')
   await click(teacher,'安排 10 分钟补讲')
@@ -126,14 +130,16 @@ async function run(browser){
   await see(returning,'本轮不提供提示')
   await returning.close()
   await click(teacher.locator('.checks'),'刷新')
-  await click(teacher,'上次复测 → 本次首答 · 同一批 1 人')
+  const comparison=teacher.getByRole('button',{name:/上次复测 → 本次首答 · 同一批 1 人/}).first()
+  await comparison.waitFor()
+  if(await comparison.getAttribute('aria-expanded')==='false')await comparison.click()
   await see(teacher,'上次复测错误 1 人，其中本次首答正确 1 人')
   console.log('fresh inputs, prior evidence, matched learner OK')
   await teacher.goto(origin+'/teacher/assistant?tab=evidence&classId=700')
   await teacher.locator('.evidence .el-select__wrapper').click()
   await teacher.locator('.el-select-dropdown__item:visible').filter({hasText:'期中'}).first().click()
   await see(teacher,'单次失分')
-  await click(teacher.locator('.el-table__row').filter({hasText:'形式参数与实际参数'}),'查看依据')
+  await click(teacher.locator('.evidence-row').filter({hasText:'形式参数与实际参数'}),'查看依据')
   await see(teacher,'与「关键字参数」考题完全相同')
   console.log('single assessment OK')
   await teacher.keyboard.press('Escape')
@@ -177,7 +183,7 @@ async function checkSteps(teacher,student){
     [7,'集合去重',[1,2,3],[1,2,2],[1,2,2,3],'重复值也计数'],
     [133,'复合键匹配',[0,1,2,3],[0,0,1,2],[0,0,1,2,2,3],'忽略门店'],
     [7,'列表操作',[4,7,7],[4,7,4],[6,3,8,3],'头部删除'],
-    [27,'字典计数',[1,1,1,2],[1,1,2,3],[1,1,1,2],'只计连续重复'],
+    [27,'字典计数',[1,1,1,2,3],[1,1,2,3,4],[1,1,1,2],'只计连续重复'],
     [27,'正数计数',[1,2,2,3],[1,1,1,2],[0,0,1,2,3],'零也计为正数']
   ]
   const {data}=await (await teacher.request.post(origin+'/api/auth/login',{data:{username:'demoTeacher',password}})).json()
@@ -208,7 +214,7 @@ async function checkSteps(teacher,student){
     await see(student,reason)
     await click(student.locator('.el-dialog:visible'),'关闭')
     await click(teacher.locator('.checks'),'刷新')
-    await click(report,'错 → 对 → 对 1 人')
+    await pathButton(report,'错','对','对',1).click()
     await see(report,reason)
     console.log(title,'OK')
   }

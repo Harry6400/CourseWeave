@@ -106,7 +106,7 @@ async function run(){
 </script>
 
 <template>
-  <el-button @click="open">调课与换版</el-button>
+  <el-button data-intent="edit" @click="open">调课与换版</el-button>
   <el-dialog v-model="visible" append-to-body title="调课与换版" class="editor-dialog lesson-editor" width="min(824px,95vw)"
     :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" destroy-on-close>
     <div class="planner">
@@ -193,7 +193,7 @@ async function run(){
     </div>
     <template #footer>
       <el-button v-if="!plan" :disabled="busy" @click="visible=false">关闭</el-button>
-      <el-button v-if="plan" :disabled="busy" @click="preview=undefined">返回修改</el-button>
+      <el-button data-intent="edit" v-if="plan" :disabled="busy" @click="preview=undefined">返回修改</el-button>
       <el-button v-if="mode!=='调整记录'" type="primary" :loading="busy" :disabled="!valid || !!plan?.conflicts.length" @click="run">
         {{plan?'确认'+(edition?'换版':'调课'):'预览影响'}}
       </el-button>

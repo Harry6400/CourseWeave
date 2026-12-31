@@ -114,12 +114,12 @@ function view(taskId: number) {
         <el-table-column label="起止时间" width="156"><template #default="{ row }">{{ dateText(row.startAt) }}<br>{{ dateText(row.deadlineAt) }}</template></el-table-column>
         <el-table-column label="状态" prop="state" width="104" />
         <el-table-column label="已交 / 待批" width="100"><template #default="{row}">{{ row.submitted }} / {{ row.pending }}</template></el-table-column>
-        <el-table-column label="操作" width="98"><template #default="{row}"><el-button link type="primary" @click="view(row.taskId)">查看答卷</el-button></template></el-table-column>
+        <el-table-column label="操作" width="98"><template #default="{row}"><el-button data-intent="view" link type="primary" @click="view(row.taskId)">查看答卷</el-button></template></el-table-column>
       </el-table>
     </section>
     <section v-else-if="mode === 'success'" class="success">
       <p>{{ form.taskTitle }} 已发布至 {{ ids.length }} 个教学班。</p>
-      <p v-for="(id, index) in ids" :key="id">{{ className(form.classIds[index]!) }} <el-button type="primary" link @click="view(id)">查看考试任务</el-button></p>
+      <p v-for="(id, index) in ids" :key="id">{{ className(form.classIds[index]!) }} <el-button data-intent="view" type="primary" link @click="view(id)">查看考试任务</el-button></p>
     </section>
     <template v-else-if="paper">
       <div class="paper-summary"><strong>{{ paper.paperTitle }}</strong><span>第 {{ paper.revision }} 版 · {{ paper.questions.length }} 题 · {{ paper.totalScore }} 分 · {{ chapters }} 个章节 · {{ tags }} 个知识点</span></div>

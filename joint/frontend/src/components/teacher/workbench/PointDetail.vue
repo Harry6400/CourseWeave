@@ -37,7 +37,7 @@ const destinations = computed(() => {
 </script>
 
 <template>
-  <section class="detail" aria-label="知识点详情">
+  <section class="detail workspace-card" aria-label="知识点详情">
     <header>
       <div aria-live="polite">
         <span class="meta">{{point.chapter}}</span>
@@ -72,7 +72,7 @@ const destinations = computed(() => {
       </div>
       <div v-for="task in tasksForPoint" :key="task.id" class="row">
         <span>{{task.title}}<small>{{task.status}} · 已交 {{task.submitted}} / {{task.total}} 人</small></span>
-        <el-button link type="primary" @click="$emit('submissions',task.id)">查看提交</el-button>
+        <el-button data-intent="view" link type="primary" @click="$emit('submissions',task.id)">查看提交</el-button>
       </div>
     </div>
   </section>
@@ -80,8 +80,8 @@ const destinations = computed(() => {
 
 <style scoped>
 .detail {
-  display:flex; flex-direction:column; gap:clamp(12px,1.6vh,16px); background:white; border:1px solid var(--paper-edge);
-  border-radius:16px; padding:16px var(--gutter); min-width:0; font-size:14px; overflow-wrap:anywhere; container-type:inline-size;
+  display:flex; flex-direction:column; gap:clamp(12px,1.6vh,16px);
+  padding:16px var(--gutter); min-width:0; font-size:14px; overflow-wrap:anywhere; container-type:inline-size;
 }
 header, .row, .metrics { display:flex; align-items:center; gap:12px; justify-content:space-between }
 .meta, .metrics span, small { color:var(--muted); font-size:13px }

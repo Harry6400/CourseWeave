@@ -25,7 +25,7 @@ import { getTeachingRoster, type TeacherStudent } from '../../api/teacherStudent
 import { getTaskDetail, gradeMissingSubmission, gradeSubmission, listTaskSubmissions, type LearningTask, type TaskSubmission } from '../../api/tasks'
 import { gradeExamAttempt, getExamAttemptsByTask, getExamPaperByTask, type ExamAttempt, type ExamPaperDetail, type ExamQuestion as ApiExamQuestion } from '../../api/exams'
 
-import { taskStatus } from '../../components/teacher/taskProgress'
+import { hasSubmission, taskStatus } from '../../components/teacher/taskProgress'
 import PublishGrades from '../../components/grades/PublishGrades.vue'
 
 type TaskType = 'reading' | 'video' | 'checkin' | 'exam' | 'homework'
@@ -204,10 +204,10 @@ const taskPhase = computed(() => {
   const state = taskStatus(t.statusCode, t.startAt, t.deadlineAt, {
     type:t.type, total:t.total, completed:t.completed, pendingReview:pendingCount.value,
   })
-  return ({ draft:'pending', published:'active', ending:'active', grading:'grading', reviewed:'ready', ended:'published' } as const)[state]
+  return ({ draft:'pending', published:'active', ending:'active', grading:'grading', reviewed:'ready', closed:'closed', ended:'published' } as const)[state]
 })
-const phaseLabels = { pending:'待进行', active:'进行中', grading:'待批改', ready:'待发布', published:'已完成' }
-const canGrade = computed(() => (['exam','homework'].includes(taskContext.value?.type??'') && taskPhase.value === 'active') || taskPhase.value === 'grading' || taskPhase.value === 'ready')
+const phaseLabels = { pending:'待进行', active:'进行中', grading:'待批改', ready:'待发布', closed:'已截止', published:'已完成' }
+const canGrade = computed(() => (['exam','homework'].includes(taskContext.value?.type??'') && taskPhase.value === 'active') || taskPhase.value === 'grading' || taskPhase.value === 'ready' || taskPhase.value === 'closed')
 const isCompletionTask = computed(() => taskContext.value?.gradingMode === 'completion')
 const canEditSelectedScore = computed(() => {
   const submission = selectedSubmission.value
@@ -235,7 +235,11 @@ const visibleStatusOptions = computed(() => {
   ]
 })
 const getDirectoryStatus = (student: StudentSubmission) => {
-  if (isCompletionTask.value && student.reviewStatus === 'graded') return { label: '已完成', className: 'is-submitted', value: 'graded' }
+  if (isCompletionTask.value) {
+    return student.status === 'missing'
+      ? { label: '未提交', className: 'is-missing', value: 'missing' }
+      : { label: '已完成', className: 'is-submitted', value: 'graded' }
+  }
   if (taskPhase.value === 'pending' || (taskPhase.value === 'active' && taskContext.value?.type !== 'exam')) {
     return student.status === 'missing'
       ? { label: '未提交', className: 'is-missing', value: 'missing' }
@@ -383,12 +387,8 @@ const buildExamQuestionsFromPaper = (attempt: ExamAttempt): ExamQuestion[] => {
   })
 }
 
-const mapSubmissionStatus = (status: string, submitAt?: string | null): SubmissionStatus => {
-  if (!submitAt && status === 'GRADED') return 'missing'
-  return status === 'LATE' ? 'late' : status === 'MISSING' || status === 'NOT_SUBMITTED' ? 'missing' : 'submitted'
-}
 const mapTaskSubmission = (item: TaskSubmission, currentTask: TaskContext): StudentSubmission => {
-  const status = mapSubmissionStatus(item.status, item.submitAt)
+  const status: SubmissionStatus = !hasSubmission(item) ? 'missing' : item.status === 'LATE' ? 'late' : 'submitted'
   const submitted = status !== 'missing'
   return {
     id: item.studentId,
@@ -553,7 +553,7 @@ const loadTaskPage = async () => {
     taskPaper.value = paper
     const submittedStudentIds = new Set([
       ...attempts.map((attempt) => attempt.studentId),
-      ...taskSubmissions.filter((item) => item.status !== 'MISSING' && item.status !== 'NOT_SUBMITTED').map((item) => item.studentId),
+      ...taskSubmissions.filter(hasSubmission).map((item) => item.studentId),
     ])
     const nextTask = buildTaskContext(apiTask, cls, paper, submittedStudentIds.size)
     if (classStudents.length) nextTask.total = classStudents.length
@@ -816,7 +816,7 @@ const saveSubmissionScore = async () => {
       </template>
       <template #actions>
         <ReviewBatch v-if="['homework','exam'].includes(task.type)" :key="task.id" :tid="task.id" :room="task.classId" :topics="task.knowledgeIds" :editable="canGrade" @pick="pickWork"/>
-        <el-button v-if="taskPhase === 'ready' || taskPhase === 'grading'" type="primary" size="small"
+        <el-button v-if="taskPhase === 'ready' || taskPhase === 'grading' || taskPhase === 'closed'" type="primary" size="small"
           :disabled="!!pendingCount || !!pendingReviews.size || savingSubmission || loading"
           :title="pendingCount ? '还有 ' + pendingCount + ' 份待批改' : pendingReviews.size ? '请先保存评分和评语' : '核对成绩后发布'"
           @click="gradeTargets=[task.id]">发布成绩</el-button>
@@ -888,7 +888,7 @@ const saveSubmissionScore = async () => {
           <section class="completion-record-panel">
             <h3>视频学习记录</h3>
             <p>提交时间 {{ selectedSubmission.submittedAt }}</p>
-            <el-button plain @click="router.push({path:'/teacher/video-study',query:{taskId:route.params.taskId}})">查看本任务视频学习情况</el-button>
+            <el-button data-intent="view" plain @click="router.push({path:'/teacher/video-study',query:{taskId:route.params.taskId}})">查看本任务视频学习情况</el-button>
           </section>
         </template>
 

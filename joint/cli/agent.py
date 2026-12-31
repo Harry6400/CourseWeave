@@ -10,6 +10,7 @@ from contextlib import contextmanager
 import stat
 import sys
 
+from wenshu_cli import teaching
 from wenshu_cli.common import Problem, encoded, require
 from wenshu_cli.mcp import Bridge, MAX_MESSAGE, tool, NUMBER, string
 from wenshu_cli.questions import question_file
@@ -17,7 +18,7 @@ from wenshu_cli.transport import Client, preview
 
 # A persistent MCP host can restart at any time. Never put a token in its JSON,
 # argv or logs. This private local channel carries only bounded tool requests.
-NAMES = ('lesson_agenda', 'prepared_plans', 'preview_quizzes', 'draft_status', 'preview_practice')
+NAMES = ('lesson_agenda', 'prepared_plans', 'preview_quizzes', 'draft_status', 'preview_practice') + teaching.NAMES
 
 def address():
     require(hasattr(os,'getuid') and hasattr(socket,'AF_UNIX'), '会话模式适用于 macOS / Linux')
@@ -81,6 +82,8 @@ def listening():
 
 def dispatch(bridge, name, args):
     require(name in NAMES and isinstance(args,dict), '未开放该操作')
+    if name in teaching.NAMES:
+        return teaching.invoke(bridge.client,name,args)
     if name == 'preview_practice':
         required={'classId','nodeId','title','exercise','probe'}
         require(set(args)==required and all(type(args[k]) is int and args[k]>0 for k in ('classId','nodeId'))
@@ -105,6 +108,7 @@ class Desktop(Bridge):
             if entry['name'] == 'preview_quizzes':
                 entry['inputSchema']['properties']['requestId'] = {'type':'string','maxLength':100}
 
+        self.tools.extend(teaching.tools())
         fields=dict(classId=NUMBER,nodeId=NUMBER,title=string(100),exercise=string(1200),probe=string(300))
         self.tools.append(tool('preview_practice','按教师提供的班号和知识点编号生成一份课后补练预览。exercise 写题干，probe 写独立复测要求。禁止学生信息、成绩和答案，不发布。',fields,list(fields),True))
 

@@ -99,3 +99,29 @@ it('retains newly typed text while the previous answer is in flight', async () =
   expect(qa.updateQaQuestionStatus).toHaveBeenCalledWith(1,'ANSWERED')
   expect(page.get<HTMLTextAreaElement>('.reply-section textarea').element.value).toBe('补充说明')
 })
+
+it('filters locally, keeps both panes and restores the appointment draft after an empty result', async () => {
+  const page = await mountQa()
+  await page.get('.action-col .segment-btn:last-child').trigger('click')
+  await page.get('.meeting-section textarea').setValue('演示说明')
+  await page.get('[data-value="SCHEDULED"]').trigger('click')
+  expect(page.find('.detail-col').exists()).toBe(true)
+  expect(page.find('.question-item').exists()).toBe(false)
+  expect(page.find('.action-col').exists()).toBe(false)
+  await page.get('[data-value="OPEN"]').trigger('click')
+  await flushPromises()
+  expect(page.get<HTMLTextAreaElement>('.meeting-section textarea').element.value).toBe('演示说明')
+  expect(qa.getTeacherQaQuestions).toHaveBeenCalledTimes(1)
+})
+
+it('keeps ended meetings in history without counting them as upcoming or offering entry', async () => {
+  const page = await mountQa()
+  const meeting={id:1, classId:8, questionId:1, topic:'核验', status:'ENDED'}
+  qa.getTeacherQaMeetings.mockResolvedValue({data:[meeting]})
+  qa.getQaQuestionDetail.mockResolvedValue({data:{question:{id:1,status:'COMPLETED'},messages:[],meeting}})
+  page.getComponent(QaHeading).vm.$emit('refresh')
+  await flushPromises()
+  expect(page.getComponent(QaHeading).props('stats').scheduled).toBe(0)
+  expect(page.get('.thread').text()).toContain('已结束')
+  expect(page.get('.thread').text()).not.toContain('进入答疑室')
+})

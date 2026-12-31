@@ -47,7 +47,7 @@ watch([target,()=>props.revision,()=>props.classId],load,{immediate:true})
     <template #footer>
       <el-button @click="open=false">关闭</el-button>
       <el-button v-if="record" @click="emit('submissions')">{{record.published ? '查看原始提交' : '前往批改'}}</el-button>
-      <el-button v-if="record?.published && record.sourceId && record.score != null" type="primary" @click="emit('correct')">更正成绩</el-button>
+      <el-button data-intent="edit" v-if="record?.published && record.sourceId && record.score != null" type="primary" @click="emit('correct')">更正成绩</el-button>
     </template>
   </el-dialog>
 </template>

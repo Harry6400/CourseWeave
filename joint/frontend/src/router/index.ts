@@ -43,7 +43,7 @@ router.beforeEach((to) => {
       return {path:'/login',query:{next:'grading',taskId:to.params.taskId,studentId:to.query.studentId,classId:to.query.classId}}
     }
     if(to.path==='/teacher/knowledge-graph'){
-      return {path:'/login',query:{next:'knowledge',view:to.query.view,action:to.query.action,node:to.query.node,knowledgeNodeId:to.query.knowledgeNodeId,classId:to.query.classId}}
+      return {path:'/login',query:{next:'knowledge',chapter:to.query.chapter,view:to.query.view,action:to.query.action,node:to.query.node,knowledgeNodeId:to.query.knowledgeNodeId,classId:to.query.classId}}
     }
     if(to.path==='/student/ai-assistant')return {path:'/login',query:{next:'chat'}}
     if(to.path==='/teacher/exams' && to.query.action==='ai')return {path:'/login',query:{next:'paper',classId:to.query.classId}}

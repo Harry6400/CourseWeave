@@ -1,0 +1,159 @@
+{
+  "nodes": [
+    {
+      "code": "K1",
+      "name": "数据清洗",
+      "description": "对原始抄表数据进行清洗处理，包括缺失值识别与重复值处理等环节。",
+      "evidence": {
+        "location": "第17段",
+        "text": "复合键用于区分楼栋内编号相同的表，加入采样小时后才能唯一标识一次观测。数据清洗包括缺失值识别与重复值处理。缺失值识别要区分 None 和合法的零读数。重复值处理必须先确定复合键，按版本留最新，不能把下一批的更正提前算入第一批。"
+      },
+      "warning": null,
+      "matched": false,
+      "reuse": null
+    },
+    {
+      "code": "K2",
+      "name": "缺失值识别",
+      "description": "识别数据中的缺失值，并区分 None 与合法的零读数。",
+      "evidence": {
+        "location": "第17段",
+        "text": "分楼栋内编号相同的表，加入采样小时后才能唯一标识一次观测。数据清洗包括缺失值识别与重复值处理。缺失值识别要区分 None 和合法的零读数。重复值处理必须先确定复合键，按版本留最新，不能把下一批的更正提前算入第一批。"
+      },
+      "warning": null,
+      "matched": true,
+      "reuse": null
+    },
+    {
+      "code": "K3",
+      "name": "重复值处理",
+      "description": "按复合键对重复观测去重，依据版本保留最新记录。",
+      "evidence": {
+        "location": "第17段",
+        "text": "相同的表，加入采样小时后才能唯一标识一次观测。数据清洗包括缺失值识别与重复值处理。缺失值识别要区分 None 和合法的零读数。重复值处理必须先确定复合键，按版本留最新，不能把下一批的更正提前算入第一批。"
+      },
+      "warning": null,
+      "matched": true,
+      "reuse": null
+    },
+    {
+      "code": "K4",
+      "name": "复合键",
+      "description": "用于区分楼栋内编号相同的表，并加入采样小时后唯一标识一次观测。",
+      "evidence": {
+        "location": "第17段",
+        "text": "复合键用于区分楼栋内编号相同的表，加入采样小时后才能唯一标识一次观测。数据清洗包括缺失值识别与重复值处理。缺失值识别要区分 None 和合法的零读数。重复值处理必须先确定复合键，按版本"
+      },
+      "warning": null,
+      "matched": true,
+      "reuse": null
+    },
+    {
+      "code": "K5",
+      "name": "按设备进行数据分组",
+      "description": "按设备将读数分组，以便在组内进行后续排序与差分计算。",
+      "evidence": {
+        "location": "第24段",
+        "text": "值为 stop。先完成重复值处理，才能可靠计算相邻差分。相邻差分需要先按设备进行数据分组，在组内完成数据排序。不能对跨设备的两条读数直接相减。负差值不能取绝对值，必须核对工单。换表修正把旧表尾段用量与新表读数相加，旧表终值小于区间起始读数时应停止结算。"
+      },
+      "warning": null,
+      "matched": false,
+      "reuse": null
+    },
+    {
+      "code": "K6",
+      "name": "数据排序",
+      "description": "在设备分组内对读数按采样时刻排序，为相邻差分提供顺序基础。",
+      "evidence": {
+        "location": "第24段",
+        "text": "理，才能可靠计算相邻差分。相邻差分需要先按设备进行数据分组，在组内完成数据排序。不能对跨设备的两条读数直接相减。负差值不能取绝对值，必须核对工单。换表修正把旧表尾段用量与新表读数相加，旧表终值小于区间起始读数时应停止结算。"
+      },
+      "warning": null,
+      "matched": true,
+      "reuse": null
+    },
+    {
+      "code": "K7",
+      "name": "相邻差分",
+      "description": "对同一设备相邻时刻的累计读数求差，得到区间用量；负差值不能取绝对值，必须核对工单。",
+      "evidence": {
+        "location": "第24段",
+        "text": "，结束读数为 y，旧表终值为 stop。先完成重复值处理，才能可靠计算相邻差分。相邻差分需要先按设备进行数据分组，在组内完成数据排序。不能对跨设备的两条读数直接相减。负差值不能取绝对值，必须核对工单。换表修正把旧表尾段用量与新表读数相加，旧表终值小于区间"
+      },
+      "warning": null,
+      "matched": false,
+      "reuse": null
+    },
+    {
+      "code": "K8",
+      "name": "换表修正",
+      "description": "换表时把旧表尾段用量与新表读数相加；旧表终值小于区间起始读数时应停止结算。",
+      "evidence": {
+        "location": "第24段",
+        "text": "序。不能对跨设备的两条读数直接相减。负差值不能取绝对值，必须核对工单。换表修正把旧表尾段用量与新表读数相加，旧表终值小于区间起始读数时应停止结算。"
+      },
+      "warning": null,
+      "matched": false,
+      "reuse": null
+    },
+    {
+      "code": "K9",
+      "name": "结果核验",
+      "description": "核对全天电量、每栋楼两段电量及各段电价，依赖相邻差分与换表修正的结果。",
+      "evidence": {
+        "location": "第32段",
+        "text": "出报错位置。现场回查确认旧表最终读数应为 112，把修订只应用于复算。结果核验依赖相邻差分与换表修正，既要核对全天电量，也要核对每栋楼的两段电量和各段电价。"
+      },
+      "warning": null,
+      "matched": true,
+      "reuse": null
+    }
+  ],
+  "edges": [
+    {
+      "from": "K1",
+      "to": "K2",
+      "type": "CONTAINS"
+    },
+    {
+      "from": "K1",
+      "to": "K3",
+      "type": "CONTAINS"
+    },
+    {
+      "from": "K4",
+      "to": "K3",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K5",
+      "to": "K6",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K5",
+      "to": "K7",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K6",
+      "to": "K7",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K3",
+      "to": "K7",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K7",
+      "to": "K9",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K8",
+      "to": "K9",
+      "type": "PREREQUISITE"
+    }
+  ]
+}

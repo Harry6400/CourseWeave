@@ -170,6 +170,24 @@ async function checkStudyTabs(page) {
   }
 }
 
+// 保留视频页加载的样式，模拟实际导航。直接 goto 图谱会漏掉跨页样式冲突。
+async function checkNetworkAfterVideo(page) {
+  await page.setViewportSize({width:1200,height:780})
+  await page.locator('.sidebar-nav [data-section="knowledge-graph"]').click()
+  await page.getByRole('button',{name:'二维网络', exact:true}).click()
+  const tree = page.locator('.network .stage.grouped > .chapters')
+  await tree.locator('.branch button').first().waitFor()
+  for (const [width,height] of [[1200,780],[900,420],[390,844]]) {
+    await page.setViewportSize({width,height})
+    const view = await tree.evaluate(el => ({
+      height:el.clientHeight, available:el.parentElement.clientHeight,
+      overflow:el.scrollWidth - el.clientWidth,
+    }))
+    if (!view.height || Math.abs(view.height-view.available)>1 || view.overflow>1)
+      throw new Error('从视频切到二维网络后画布截断 ' + width + JSON.stringify(view))
+  }
+}
+
 async function collect(page, teacher) {
   const data = {}
   const visit = async (path, ready) => {
@@ -226,9 +244,9 @@ async function collect(page, teacher) {
   if (!teacher) await visit('/student/tasks', overview.card[0])
   await page.locator(overview.card[0]).first().waitFor()
   data['工作台概览'] = await sample(page, overview)
-  if (!teacher) await visit('/student/grades', table.cell[0])
+  await visit(teacher ? '/teacher/grades?tab=student' : '/student/grades', table.cell[0])
   await page.locator(table.cell[0]).first().waitFor()
-  data['工作台表格'] = await sample(page, table)
+  data['成绩表格'] = await sample(page, table)
   for (const name of ['resources', 'tasks', 'students', 'classes']) {
     const path = teacher ? '/teacher/' + name : '/student/' + (name === 'tasks' ? 'tasks' : 'resources')
     await visit(path, overview.card[0])
@@ -277,7 +295,31 @@ async function collect(page, teacher) {
       })
     }
   }
-  if (teacher) await checkStudyTabs(page)
+  if (teacher) {
+    await checkStudyTabs(page)
+    await checkNetworkAfterVideo(page)
+    // 两种页头及独立面板都应跟随任务中心，不受组件局部样式或窗口尺寸影响。
+    for (const [route, heading, panel] of [
+      ['tasks', '.list-overview', '.list-records'],
+      ['exams', '.lesson-header', '.sc-panel'],
+      ['assistant', '.lesson-header', '.surface-card'],
+      ['qa', '.qa-dashboard', '.question-col'],
+    ]) {
+      await visit('/teacher/' + route, panel)
+      for (const [width, height] of [[1206,780],[390,844],[900,420]]) {
+        await page.setViewportSize({width, height})
+        const fields = 'borderRadius borderTopColor boxShadow'
+        const style = await sample(page, {heading:[heading,fields], panel:[panel,fields]})
+        for (const key of ['heading','panel']) {
+          if (!style[key+'.visible'] || style[key+'.borderRadius'] !== '20px' ||
+              style[key+'.borderTopColor'] !== 'rgb(237, 240, 245)' ||
+              style[key+'.boxShadow'] !== data['工作台概览']['band.boxShadow'] ||
+              style[key+'.boxShadow'] === 'none')
+            throw new Error('教师白卡样式不一致 ' + [route, width, key].join(' '))
+        }
+      }
+    }
+  }
   return data
 }
 

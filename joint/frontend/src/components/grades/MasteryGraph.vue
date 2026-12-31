@@ -62,7 +62,7 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',escape))
           {{ n.name }} · {{ percentage(n.stats.average) }}
         </el-option>
       </el-select>
-      <el-button v-if="selected" @click="open(selected.id)">查看表现</el-button>
+      <el-button data-intent="view" v-if="selected" @click="open(selected.id)">查看表现</el-button>
     </div>
     <GraphCanvas :nodes="visible" :edges="data.edges" :groups="groups" :chapter="chapter?.name"
       :shading="topics" :chapter-shading="chapters" :selected="selected" :expanded="expanded" :relations="relations"
@@ -72,10 +72,10 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',escape))
 </template>
 
 <style scoped>
-.mastery-graph { --kg-line:#dbe6e6; display:grid; grid-template-rows:auto minmax(0,1fr); min-width:0;
+.mastery-graph { --kg-line:#dbe6e6; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); min-width:0;
   height:clamp(485px,60vh,720px); border:1px solid var(--kg-line); border-radius:8px; overflow:hidden; margin-top:12px; background:white; }
-.locate { display:flex; gap:12px; align-items:center; padding:9px 13px; border-bottom:1px solid var(--kg-line); font-size:14px; color:#344f5c; }
-.locate .el-select { width:220px; }
-.locate span { margin-right:auto; font-weight:600; }
+.locate { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:9px 13px; border-bottom:1px solid var(--kg-line); font-size:14px; color:#344f5c; }
+.locate .el-select { width:min(220px,100%); }
+.locate span { overflow-wrap:anywhere; margin-right:auto; font-weight:600; }
 .mastery-graph.expanded { position:fixed; inset:12px; height:auto; margin:0; z-index:1100; box-shadow:0 0 0 18px #edf2f3; }
 </style>

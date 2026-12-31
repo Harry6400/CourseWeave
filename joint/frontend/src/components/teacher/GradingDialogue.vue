@@ -64,10 +64,10 @@ const hint=computed(()=>{
         resize="vertical" :maxlength="1000" :disabled="busy" :placeholder="hint"
         @keydown.ctrl.enter.prevent="!busy && (!advice.suggestionId || note.trim()) && $emit('generate')"/>
       <div class="send">
-        <el-button v-if="!advice.suggestionId" :type="note.trim()?'default':'primary'" :loading="generating&&!note.trim()"
+        <el-button data-intent="ai" v-if="!advice.suggestionId" :type="note.trim()?'default':'primary'" :loading="generating&&!note.trim()"
           :disabled="busy || !!note.trim()" :title="note.trim()?'清空批改要求即可一键评估':'直接按评分标准评估'"
           @click="$emit('generate')">{{generating&&!note.trim()?'正在评估…':'一键评估'}}</el-button>
-        <el-button :type="note.trim()||advice.suggestionId?'primary':'default'" :loading="generating&&!!note.trim()"
+        <el-button data-intent="ai" :type="note.trim()||advice.suggestionId?'primary':'default'" :loading="generating&&!!note.trim()"
           :disabled="busy || !note.trim()" @click="$emit('generate')">{{generating && note.trim()?'正在评估…':advice.suggestionId?'发送并复评':'按要求评估'}}</el-button>
       </div>
     </div>

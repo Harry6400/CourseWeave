@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { attention } from '../../components/grades/attention'
-import {useListTable,useTableWidth} from '../../composables/useListTable'
+import MetricProgress from '../../components/shared/MetricProgress.vue'
+import ListEmpty from '../../components/shared/ListEmpty.vue'
+import LessonNote from '../../components/teaching/LessonNote.vue'
 import EvidenceBoard from '../../components/teaching/EvidenceBoard.vue'
 import {classEvidence,coverage,type ClassEvidence} from '../../components/teaching/classEvidence'
 import InfoPanel from '../../components/shared/InfoPanel.vue'
@@ -139,7 +141,7 @@ const metrics=computed(()=>reports.value?.nodes.filter(n=>{
   const hw=coverage(historyData.value,n.id)
   return n.stats.valid||latest.value.has(n.id)||hw.total||hw.manual||hw.classManual
 }).sort((a,b)=>Number(b.stats.weak)-Number(a.stats.weak)||(a.stats.rate??100)-(b.stats.rate??100))||[])
-const evidenceWidth=useTableWidth(useListTable(task,room))
+
 const weak=computed(()=>metrics.value.filter(n=>attention(n)))
 const byTime=computed(()=>[...lessons.value].sort((a,b)=>a.lesson.start.localeCompare(b.lesson.start)))
 const upcoming=computed(()=>byTime.value.filter(x=>x.lesson.end>=stamp(new Date())))
@@ -244,7 +246,7 @@ async function remove(r:Row){
 <template>
   <section class="prep teaching-surface">
     <WorkspaceHeading class="page-band" title="备课中心">
-      <el-button text type="primary" @click="chooseNote(1)">从课件构图<el-icon class="el-icon--right"><ArrowRight/></el-icon></el-button>
+      <el-button data-intent="view" text type="primary" @click="chooseNote(1)">从课件构图<el-icon class="el-icon--right"><ArrowRight/></el-icon></el-button>
     </WorkspaceHeading>
     <SegmentedControl class="segments" label="备课工具" :options="tools" :model-value="tab" @update:model-value="go" />
     <el-alert v-if="problem" type="warning" title="部分班级数据未能读取，请刷新重试"/>
@@ -272,19 +274,19 @@ async function remove(r:Row){
             </button>
             <span v-else-if="r.lesson.nodeId">待核对知识点</span>
             <el-button link type="primary" v-if="r.lesson.resourceId" :icon="Link" @click="router.push({path:'/teacher/resources',query:{resourceId:r.lesson.resourceId,classId:room}})">{{resources.find(m=>m.id===r.lesson.resourceId)?.resourceTitle||'资料待核对'}}</el-button></div>
-            <p v-if="r.lesson.note">{{r.lesson.note}}</p>
+            <LessonNote v-if="r.lesson.note" :note="r.lesson.note" />
           </div>
           <div class="lesson-actions">
             <template v-for="linked in [lessonChecks(r.key,r.lesson.sourceCheck,classroom)]" :key="r.key+'-checks'">
-              <el-button v-if="linked.after" link type="primary" @click="showReport(linked.after)">{{r.lesson.sourceCheck?'前后对照':'查看反馈'}}</el-button>
-              <el-button v-else-if="linked.before" link type="primary" @click="showReport(linked.before)">补讲前练习</el-button>
+              <el-button data-intent="view" v-if="linked.after" link type="primary" @click="showReport(linked.after)">{{r.lesson.sourceCheck?'前后对照':'查看反馈'}}</el-button>
+              <el-button data-intent="view" v-else-if="linked.before" link type="primary" @click="showReport(linked.before)">补讲前练习</el-button>
             </template>
-            <el-button v-if="r.lesson.nodeId && !pivot" link type="primary" @click="go('checks',r.key)">课堂练习</el-button>
-            <el-button text :icon="EditPen" aria-label="调整课次" title="调整课次" @click="edit(r)"/><el-button text :icon="Delete" aria-label="取消课次" title="取消课次" @click="remove(r)"/></div>
+            <el-button data-intent="view" v-if="r.lesson.nodeId && !pivot" link type="primary" @click="go('checks',r.key)">课堂练习</el-button>
+            <el-button data-intent="edit" text :icon="EditPen" aria-label="调整课次" title="调整课次" @click="edit(r)"/><el-button data-intent="remove" text :icon="Delete" aria-label="取消课次" title="取消课次" @click="remove(r)"/></div>
         </article>
         </div>
       </section>
-      <aside class="card surface-card"><div class="line"><h2>建议补讲</h2><el-button link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
+      <aside class="card surface-card"><div class="line"><h2>建议补讲</h2><el-button data-intent="view" link type="primary" @click="go('evidence')">全部学情 <el-icon><ArrowRight/></el-icon></el-button></div>
         <small>课堂练习单列 · 考试按已公布计分题统计</small>
         <div class="pane-items" tabindex="0" aria-label="建议补讲知识点">
         <button v-for="r in suggested.slice(0,3)" :key="r.preview.stamp" class="metric" @click="showReport(r)">
@@ -304,23 +306,21 @@ async function remove(r:Row){
     <section v-else class="card surface-card evidence">
       <div class="line"><h2>知识点得分率</h2><el-select v-model="task" clearable placeholder="全部计分考试" style="width:260px" aria-label="考试范围"><el-option v-for="c in choices" :key="c.id" :label="c.title" :value="c.id"/></el-select></div>
       <el-alert v-if="reports&&(reports.omitted||reports.unlinked)" :title="'有 '+reports.omitted+' 条证据未计入，'+reports.unlinked+' 条未关联'" type="warning"/>
-      <el-table ref="listTable" :key="task" height="100%" :data="metrics" empty-text="尚无已公布的逐题成绩" @row-click="(row:MasteryMetric)=>inspect(row)" style="cursor:pointer">
-        <el-table-column v-if="evidenceWidth<922" label="知识点与依据" min-width="110">
-          <template #default="{row}">
-            <strong>{{row.name}}</strong>
-            <div class="evidence-summary">{{fmt(row.stats.rate)}} · {{judgment(row)}}{{row.sharedQuestions?' · 多标签题':''}}</div>
-            <div v-if="latest.has(row.id)" class="evidence-summary">课堂复测 {{latest.get(row.id)?.retest.correct}} / {{latest.get(row.id)?.retest.submitted}} 人答对</div>
-          </template>
-        </el-table-column>
-        <template v-else>
-        <el-table-column prop="name" label="知识点" min-width="136"/><el-table-column prop="chapter" label="章节" min-width="150"/>
-        <el-table-column label="得分率" min-width="80"><template #default="{row}">{{fmt(row.stats.rate)}}</template></el-table-column>
-        <el-table-column prop="stats.valid" label="有效人数" width="88"/><el-table-column prop="stats.noData" label="无数据" width="76"/>
-        <el-table-column label="考试依据" min-width="130"><template #default="{row}">{{judgment(row)}}{{row.sharedQuestions?' · 多标签题':''}}</template></el-table-column>
-        <el-table-column label="课堂复测（对/答）" min-width="166"><template #default="{row}">{{latest.has(row.id)?latest.get(row.id)?.retest.correct+' / '+latest.get(row.id)?.retest.submitted:'—'}}</template></el-table-column>
-        </template>
-        <el-table-column fixed="right" width="96"><template #default="{row}"><el-button link type="primary" @click.stop="inspect(row)">查看依据</el-button></template></el-table-column>
-      </el-table>
+      <ListEmpty v-if="!metrics.length" title="尚无已公布的逐题成绩"/>
+      <div v-else :key="task" class="evidence-list" aria-label="知识点得分与补讲依据" tabindex="0">
+        <button v-for="row in metrics" :key="row.id" type="button" class="evidence-row" @click="inspect(row)">
+          <span><b>{{row.name}}</b><small>{{row.chapter}}</small></span>
+          <MetricProgress v-if="row.stats.rate!=null" label="得分率" :value="fmt(row.stats.rate)" :percent="row.stats.rate" :tone="row.stats.weak?'warning':'primary'"/>
+          <span v-else>暂无得分率</span>
+          <span>
+            <strong v-if="judgment(row)!=='—'" :class="{warn:attention(row)}">{{judgment(row)}}</strong>
+            <span v-if="row.sharedQuestions"> 多标签题</span>
+            <small>有效 {{row.stats.valid}} 人 · 无数据 {{row.stats.noData}} 人</small>
+            <small v-if="latest.has(row.id)">课堂复测 {{latest.get(row.id)?.retest.correct}} / {{latest.get(row.id)?.retest.submitted}} 人答对</small>
+          </span>
+          <b class="inspect">查看依据</b>
+        </button>
+      </div>
     </section>
     </div>
     <el-drawer v-model="popup" :title="detail?.node.name" size="min(500px,95vw)" append-to-body>
@@ -343,7 +343,7 @@ async function remove(r:Row){
         <article v-for="r in [...latest.values()].filter(c=>c.preview.nodeId===detail?.node.id)" :key="r.preview.stamp">
           <div class="line">
             <span>最近课堂复测 · 复测正确 {{r.retest.correct}} / {{r.retest.submitted}} 人</span>
-            <el-button link type="primary" @click="popup=false;showReport(r)">查看分组与讲评</el-button>
+            <el-button data-intent="view" link type="primary" @click="popup=false;showReport(r)">查看分组与讲评</el-button>
           </div>
           <p v-if="classroom.some(c=>c.preview.nodeId===r.preview.nodeId && c.opened>r.opened)">较新的练习尚无复测提交，保留上次依据。</p>
         </article>
@@ -355,7 +355,7 @@ async function remove(r:Row){
           <el-button link type="primary" @click="jump(r.id,detail.node.id)">{{r.title}}　{{positions[r.id]?.location}}</el-button>
           <p>{{positions[r.id]?.text}}</p>
         </article><p v-if="!detail.resources.length">还没有关联资料</p>
-        <el-button @click="router.push('/teacher/resources?knowledgeNodeId='+detail.node.id)">查看资源</el-button>
+        <el-button data-intent="view" @click="router.push('/teacher/resources?knowledgeNodeId='+detail.node.id)">查看资源</el-button>
       </div>
     </el-drawer>
     <el-dialog v-model="dialog" class="editor-dialog" :title="editKey?'调整课次':'安排课次'" width="min(560px,94vw)" append-to-body :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
@@ -378,7 +378,6 @@ async function remove(r:Row){
 .next-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .next-actions :deep(.el-button){margin:0}
 
-.evidence-summary{font-size:13px;color:#52676c;line-height:1.55}
 .proof .info-panel .line{padding:6px 0;font-size:13px}
 .prep {
   display:flex; flex-direction:column; min-height:0; flex:1;
@@ -388,8 +387,21 @@ async function remove(r:Row){
 .prep-body > .evidence {
   height:100%; min-height:280px; display:flex; flex-direction:column;
 }
-.evidence > :not(.el-table) { flex:none }
-.evidence > .el-table { min-height:0; flex:1 }
+.evidence > :not(.evidence-list) { flex:none }
+.evidence-list { min-height:0; flex:1; overflow:auto; container-type:inline-size }
+.evidence-row { display:grid; width:100%; grid-template-columns:minmax(0,1fr) 24% minmax(0,1fr) auto; align-items:center; gap:12px 4%; border:0; border-bottom:1px solid #edf0f5; padding:15px 8px; background:white; text-align:left; color:#364b56; font:inherit; font-size:14px; overflow-wrap:anywhere }
+.evidence-row:hover { background:#f6fafb }
+.evidence-row small { display:block; margin-top:4px; line-height:1.55 }
+.evidence-row .inspect { color:var(--ws-blue) }
+.evidence-row .warn { color:var(--ws-amber) }
+.evidence-row :deep(.el-progress) { margin:7px 0 0 }
+@container (max-width:680px) {
+  .evidence-row { grid-template-columns:1fr 38% }
+  .inspect { justify-self:end }
+}
+@container (max-width:380px) {
+  .evidence-row { grid-template-columns:1fr }
+}
 @media (min-width:1081px) {
   .schedule .grid { height:100%; align-items:stretch }
   .schedule .card { display:flex; flex-direction:column; min-height:0 }
@@ -422,14 +434,23 @@ h3 { font-size:15px }
 time { display:grid; gap:5px; color:var(--action); font-size:16px }
 time span,small,.tags { font-size:12px; color:var(--muted) }
 .main { display:grid; gap:7px; min-width:0; overflow-wrap:anywhere }
-.lesson p,.proof p { font-size:14px; line-height:1.65; color:#4e5969; white-space:pre-wrap }
+.lesson:has(.plan) { grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:14px; background:#fbfcfe; border:1px solid #e6edf4 }
+.lesson:has(.plan) time { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px }
+.lesson:has(.plan) .main { grid-column:1/-1; grid-row:2; grid-template-columns:auto 1fr; align-items:center; gap:8px }
+.lesson:has(.plan) .lesson-actions { grid-column:2; grid-row:1; justify-content:flex-end }
+.lesson .main :deep(.plan) { grid-column:1/-1 }
+@media(max-width:720px) {
+  .lesson:has(.plan),.lesson:has(.plan) .main { grid-template-columns:minmax(0,1fr) }
+  .lesson:has(.plan) .lesson-actions { grid-row:3; grid-column:1; justify-content:flex-start }
+}
+.proof p { font-size:14px; line-height:1.65; color:#4e5969; white-space:pre-wrap }
 .lesson .el-button+.el-button { margin:0 }
 .lesson-actions,.node-link { display:flex; align-items:center }
 .lesson-actions { gap:2px; flex-wrap:wrap; justify-content:flex-end }
 .lesson-actions :deep(.el-button) { padding:6px; min-height:32px; min-width:32px; border-radius:8px }
 .lesson-actions :deep(.el-button.is-link) { font-weight:600; padding-inline:0; margin-right:6px }
-.lesson-actions :deep(.el-button.is-text) { color:#637083; font-size:16px }
-.lesson-actions :deep(.el-button.is-text:hover) { color:var(--action); background:white }
+.lesson-actions :deep(.el-button.is-text) { font-size:16px }
+.lesson-actions :deep(.el-button.is-text:hover) { background:var(--el-button-hover-bg-color) }
 .node-link {
   gap:4px; color:#096459; background:#e1f3ee; border:0; border-radius:6px;
   font:inherit; padding:4px 7px; max-width:100%; text-align:left; overflow-wrap:anywhere;

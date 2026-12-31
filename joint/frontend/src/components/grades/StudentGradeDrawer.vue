@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MetricProgress from '../shared/MetricProgress.vue'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
@@ -49,7 +50,7 @@ async function download() {
       <header class="sc-head">
         <div><h2>{{student.name}}　{{student.studentNo}}</h2>
           <span class="sc-secondary">{{data.className}} · {{data.semester}}</span></div>
-        <el-button :icon="Download" :loading="downloading" @click="download">导出个人成绩</el-button>
+        <el-button data-intent="export" :icon="Download" :loading="downloading" @click="download">导出个人成绩</el-button>
       </header>
       <div class="student-metrics">
         <div>阶段成绩<strong>{{fmt(student.stageScore)}}</strong></div>
@@ -70,21 +71,21 @@ async function download() {
             <el-table-column label="教师评语" min-width="118" show-overflow-tooltip><template #default="{row}">{{row.comment || '—'}}</template></el-table-column>
             <el-table-column label="操作" width="112" fixed="right">
               <template #default="{row}">
-                <el-button link type="primary" @click="emit('answer',row,student!)">详情</el-button>
-                <el-button v-if="row.published && row.sourceId && row.score != null" link type="primary" @click="emit('correct',row,student!)">更正</el-button>
+                <el-button data-intent="view" link type="primary" @click="emit('answer',row,student!)">详情</el-button>
+                <el-button data-intent="edit" v-if="row.published && row.sourceId && row.score != null" link type="primary" @click="emit('correct',row,student!)">更正</el-button>
               </template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
         <el-tab-pane label="组成与趋势" name="trend">
-          <el-table :data="student.components" empty-text="暂无成绩组成">
-            <el-table-column prop="label" label="成绩组成" min-width="128" />
-            <el-table-column label="已考核 / 任务数" width="145" align="right"><template #default="{row}">{{row.completed}} / {{row.taskCount}}</template></el-table-column>
-            <el-table-column label="累计得分 / 满分" width="155" align="right"><template #default="{row}">{{fmt(row.score)}} / {{fmt(row.totalScore)}}</template></el-table-column>
-            <el-table-column label="百分制" width="95" align="right"><template #default="{row}">{{fmt(row.percent)}}</template></el-table-column>
-            <el-table-column label="权重" width="95" align="right"><template #default="{row}">{{pct(row.value)}}</template></el-table-column>
-            <el-table-column label="贡献分" width="118" align="right"><template #default="{row}">{{fmt(row.contribution)}}</template></el-table-column>
-          </el-table>
+          <div v-if="student.components.length" class="component-scores">
+            <MetricProgress v-for="row in student.components" :key="row.label" :label="row.label+' · '+pct(row.value)"
+              :value="fmt(row.percent)" :percent="row.percent">
+              已考核 {{row.completed}} / {{row.taskCount}} 项　贡献 {{fmt(row.contribution)}} 分<br>
+              累计得分 {{fmt(row.score)}} / {{fmt(row.totalScore)}}
+            </MetricProgress>
+          </div>
+          <el-empty v-else description="暂无成绩组成" :image-size="60"/>
           <h3>个人与班级成绩变化</h3>
           <GradeTrend v-if="active==='trend'" :rows="data.trend" individual/>
         </el-tab-pane>
@@ -99,6 +100,7 @@ async function download() {
   </el-drawer>
 </template>
 <style scoped>
+.component-scores { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr)); gap:20px; padding:12px 0 }
 .student-grades{font-variant-numeric:tabular-nums}
 .student-grades h3{margin:22px 0 0;font-size:16px}
 .student-grades .sc-secondary{margin-top:5px}

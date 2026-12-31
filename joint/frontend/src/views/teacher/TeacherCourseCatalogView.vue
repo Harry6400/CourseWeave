@@ -588,9 +588,9 @@ const goCourseHome = () => {
       </div>
     </WorkspaceHeading>
 
-    <el-card v-if="canEdit" class="catalog-toolbar-card" shadow="never">
+    <el-card v-if="canEdit" class="catalog-toolbar-card workspace-card" shadow="never">
       <div class="catalog-toolbar">
-        <el-button type="primary" :icon="Upload" @click="openOutlineImportDialog">从大纲导入</el-button>
+        <el-button data-intent="view" type="primary" :icon="Upload" @click="openOutlineImportDialog">从大纲导入</el-button>
         <el-button :icon="Plus" @click="openCreateNodeDialog">新增章节</el-button>
         <el-button :icon="Refresh" :disabled="!selectedNodeIds.length || catalogSaving" :loading="catalogSaving" @click="handleBatchPublish">
           批量发布{{ selectedNodeIds.length ? ` (${selectedNodeIds.length})` : '' }}
@@ -613,7 +613,7 @@ const goCourseHome = () => {
     </el-card>
 
     <div class="catalog-workspace" :class="{ reading:viewingNode && selectedDetail }">
-      <el-card class="catalog-tree-card" shadow="never">
+      <el-card class="catalog-tree-card workspace-card" shadow="never">
         <DirectoryHeading title="章节" :count="'共 ' + currentNodes.length + ' 个节点'" />
         <div ref="nodeList" class="catalog-tree">
           <section v-for="chapter in rootNodes" :key="chapter.id" class="chapter-group">
@@ -656,7 +656,7 @@ const goCourseHome = () => {
         </div>
       </el-card>
 
-      <el-card class="catalog-detail-card" shadow="never">
+      <el-card class="catalog-detail-card workspace-card" shadow="never">
         <template v-if="selectedDetail">
           <button ref="returnToNodes" type="button" class="back-to-nodes" @click="backToNodes">‹ 返回章节列表</button>
           <div class="detail-header">
@@ -672,7 +672,7 @@ const goCourseHome = () => {
               <template v-else>
                 <el-button v-if="canEdit" :loading="catalogSaving" @click="move(-1)">上移</el-button>
                 <el-button v-if="canEdit" :disabled="catalogSaving" @click="move(1)">下移</el-button>
-                <el-button v-if="canEdit" :icon="Edit" @click="startInlineEdit">编辑节点</el-button>
+                <el-button data-intent="edit" v-if="canEdit" :icon="Edit" @click="startInlineEdit">编辑节点</el-button>
                 <el-button v-if="canEdit" :type="selectedDetail.published ? 'warning' : 'primary'" :loading="catalogSaving" @click="toggleSelectedPublishStatus">
                   {{ selectedDetail.published ? '撤销发布' : '发布' }}
                 </el-button>
@@ -840,14 +840,6 @@ const goCourseHome = () => {
 .breadcrumb-title:hover,
 .breadcrumb-link:hover {
   color: var(--el-color-primary);
-}
-
-.catalog-toolbar-card,
-.catalog-tree-card,
-.catalog-detail-card {
-  border: 1px solid #e1ebe9;
-  border-radius: 10px;
-  box-shadow: none;
 }
 
 .catalog-toolbar-card {

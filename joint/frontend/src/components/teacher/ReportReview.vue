@@ -197,7 +197,7 @@ function split(text:string){
         <p v-if="desk.state==='STALE'" class="notice" role="status">当前版本与上次批改不同，旧建议和暂存分未套用。请先核对批改历史。</p>
         <small v-if="suggestion?.reweighted">已按最新权重换算，沿用原有分析。</small>
         <p v-for="flag in suggestion?.reviewFlags" :key="flag" class="notice">{{flag}}</p>
-        <el-button v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">查看 AI 状态</el-button>
+        <el-button data-intent="view" v-if="sceneStatus && !sceneStatus.HOMEWORK && pane==='智能批改' && writable && !confirmed" type="primary" @click="showConnection=true">查看 AI 状态</el-button>
         <GradingDialogue v-if="pane==='智能批改'" v-model="teacherNote" :desk="desk" :max="max" :reason="reason"
           :editable="writable" :busy="locked" :generating="generating" @generate="generate" @adopt="adopt" @basis="selectPane('四维评分')"/>
         <div v-else-if="pane==='四维评分' && !writable && !hasDimensions">

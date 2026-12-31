@@ -7,7 +7,7 @@ import { useClassSignals } from '../../components/teacher/workbench/useClassSign
 import { classLabel, priorityGrade, teachingSlots, type ClassContext } from '../../components/teacher/workbench/recommendations'
 import { useWorkbenchHistory } from '../../components/teacher/workbench/useWorkbenchHistory'
 import { useUserStore } from '../../stores/user'
-import { useListTable, useTableWidth } from '../../composables/useListTable'
+import ListEmpty from '../../components/shared/ListEmpty.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ArrowDown, Plus, Tickets, OfficeBuilding, User, EditPen, DataLine } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -187,7 +187,7 @@ const repeatedNames = computed(() => {
   }
   return duplicates
 })
-const tableWidth = useTableWidth(useListTable(page, filtered))
+
 </script>
 <template>
   <section class="sc-page list-page teaching-surface workbench">
@@ -225,51 +225,27 @@ const tableWidth = useTableWidth(useListTable(page, filtered))
           <SegmentedControl class="segments" :variant="view === 'nav' ? 'inline' : undefined" label="按任务状态筛选" :model-value="filter"
             :options="statusFilters" @update:model-value="filter = $event; page = 1" />
         </div>
-        <el-table ref="listTable" class="list-table" height="100%" scrollbar-always-on :data="filtered.slice((page-1)*8,page*8)"
-          :empty-text="emptyTasks" row-key="id">
-          <el-table-column label="任务名称" class-name="task-name" min-width="126">
-            <template #default="{row}">
-              <div class="work-title" :title="row.title">{{row.title}}</div>
-              <template v-if="tableWidth < 720">
-                <div class="task-meta sc-secondary">
-                  <span v-if="!teaching.classId" :title="row.className">{{row.className.replace(/^Python\s*数据分析\s*·\s*/, '') || row.className}}<template v-if="!teaching.semester && repeatedNames.has(row.className)"> · {{ row.semester }}</template></span>
-                  <span>{{row.deadline}}</span>
-                </div>
-                <div v-if="tableWidth < 425" class="task-meta sc-secondary">
-                  <span class="state" :data-status="row.status">{{row.status}}</span>
-                  <span>已交 {{row.submitted}} / {{row.total}} 人<template v-if="row.rate != null"> · {{row.rate}}%</template></span>
-                </div>
+        <div class="work-list" :key="page+'-'+filter" tabindex="0" aria-label="教学任务">
+          <ListEmpty v-if="!filtered.length" :title="emptyTasks"/>
+          <article v-for="row in filtered.slice((page-1)*8,page*8)" :key="row.id" class="work-item">
+            <div>
+              <strong>{{row.title}}</strong>
+              <div class="task-meta">
+                <span v-if="!teaching.classId" :title="row.className">{{row.className.replace(/^Python\s*数据分析\s*·\s*/, '') || row.className}}<template v-if="!teaching.semester && repeatedNames.has(row.className)"> · {{row.semester}}</template></span>
+                <span>截止 {{row.deadline}}</span>
+              </div>
+            </div>
+            <span class="state" :data-status="row.status">{{row.status}}</span>
+            <div class="submission-rate">
+              <template v-if="row.rate!=null">
+                <span>已交 {{row.submitted}} / {{row.total}} 人</span><b>{{row.rate}}%</b>
+                <el-progress :percentage="row.rate" :show-text="false" :stroke-width="5" aria-label="提交率"/>
               </template>
-            </template>
-          </el-table-column>
-          <template v-if="tableWidth >= 720">
-          <el-table-column v-if="!teaching.classId" label="教学班" min-width="125" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span :title="row.className">{{ row.className.replace(/^Python\s*数据分析\s*·\s*/, '') || row.className }}</span><span v-if="!teaching.semester && repeatedNames.has(row.className)"> · {{ row.semester }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="deadline" label="截止时间" width="124"/>
-          <el-table-column label="提交人数" :width="tableWidth < 790 ? 112 : 96">
-            <template #default="{row}">{{row.submitted}} / {{row.total}}<span v-if="tableWidth < 790 && row.rate != null" class="sc-secondary">{{row.rate}}%</span></template>
-          </el-table-column>
-          <el-table-column v-if="tableWidth >= 790" label="提交率" min-width="120"><template #default="{row}"><el-progress v-if="row.rate!==null" :percentage="row.rate" :stroke-width="6" color="#128577"/><span v-else>暂无成员</span></template></el-table-column>
-          <el-table-column prop="status" label="状态" width="84">
-            <template #default="{row}"><span class="state" :data-status="row.status">{{row.status}}</span></template>
-          </el-table-column>
-          </template>
-          <template v-else-if="tableWidth >= 425">
-            <el-table-column label="提交人数" width="98">
-              <template #default="{row}">
-                {{row.submitted}} / {{row.total}}
-                <el-progress v-if="row.rate != null" :percentage="row.rate" :show-text="false" :stroke-width="5" :title="row.rate+'%'" />
-              </template>
-            </el-table-column>
-            <el-table-column label="状态" width="76">
-              <template #default="{row}"><span class="state" :data-status="row.status">{{row.status}}</span></template>
-            </el-table-column>
-          </template>
-          <el-table-column width="96" label="操作" fixed="right"><template #default="{row}"><el-button link type="primary" @click="submissions(row.id)">查看提交</el-button></template></el-table-column>
-        </el-table>
+              <span v-else>暂无成员</span>
+            </div>
+            <el-button link data-intent="view" @click="submissions(row.id)">查看提交</el-button>
+          </article>
+        </div>
         <el-pagination v-if="filtered.length>8" v-model:current-page="page" :total="filtered.length" :page-size="8" layout="total, prev, pager, next" />
       </section>
       <el-result v-else-if="view !== 'growth' && failed" icon="warning" title="无法获取教学数据"><template #extra><el-button @click="load">重新加载</el-button></template></el-result>
@@ -282,7 +258,8 @@ const tableWidth = useTableWidth(useListTable(page, filtered))
 .priorities { display:flex; flex:1; min-width:0; gap:18px; align-items:center }
 .priorities a { font-size:14px; color:var(--el-color-primary); font-weight:600; text-decoration:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .priorities span { margin-right:8px; font-weight:500; color:#526273 }
-.priorities a:last-child { flex:none }
+.priorities a:last-child { flex:none; color:var(--ws-blue) }
+.priorities a:nth-child(2) { color:var(--ws-amber) }
 .priorities a:first-child { flex-shrink:.7 }
 .priorities a:hover { text-decoration:underline }
 @media(max-width:760px) {
@@ -299,8 +276,8 @@ const tableWidth = useTableWidth(useListTable(page, filtered))
 .split .list-stack { padding-inline:clamp(12px,1.5vw,20px) }
 .task-meta { display:flex; gap:2px 10px; flex-wrap:wrap; font-weight:400; font-size:13px; line-height:20px; margin-top:2px }
 .task-meta span { overflow-wrap:anywhere }
-@container (max-width:900px) {
-  .priorities { flex-basis:100%; order:1 }
+@container (max-width:1110px) {
+  .priorities { flex-basis:100%; order:1; justify-content:space-between }
 }
 @container (max-width:770px) {
   .desk.split { grid-template-columns:minmax(0,1fr) }
@@ -311,23 +288,25 @@ const tableWidth = useTableWidth(useListTable(page, filtered))
   .split .list-stack { padding-inline:8px }
   .split .sc-head h2 { display:none }
 }
-.list-stack { padding:0 var(--gutter) 14px; border-radius:16px }
+.list-stack { padding:0 var(--gutter) 14px }
 .page-band :deep(.el-button) { height:36px }
 .list-stack > .sc-head { padding:14px 0; margin:0 }
 .sc-head h2 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:700; color:#20363e }
-.workbench .el-table {
-  --el-table-header-text-color:#40565f;
-  --el-table-text-color:#34474f;
+.work-list { flex:1 0 160px; min-width:0; overflow:auto; contain:size; container-type:inline-size; padding-right:4px }
+.work-item { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:9px 18px; padding:15px 2px; border-top:1px solid #edf0f5 }
+.work-item strong { font-size:15px; line-height:1.5; overflow-wrap:anywhere }
+.task-meta,.submission-rate { color:#607084 }
+.submission-rate { display:grid; grid-template-columns:1fr auto; gap:6px; font-size:13px }
+.submission-rate b { color:#226b64 }
+.submission-rate .el-progress { grid-column:1/-1 }
+.work-item .el-button,.state { justify-self:end; font-weight:600 }
+.state { color:#526273; font-size:12px; border-radius:6px; padding:3px 7px; background:#f3f5f8 }
+@container (min-width:610px) {
+  .work-item { grid-template-columns:minmax(0,1fr) auto 27% auto; gap:26px; padding-block:18px }
 }
-.workbench :deep(.el-table .cell) { line-height:23px }
-.work-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere }
-:deep(.task-name .cell) { font-weight:600; color:var(--ink) }
-:deep(.el-progress__text) { font-size:13px !important; color:#4e5969; min-width:36px }
-:deep(.el-button.is-link) { font-weight:600 }
-.state { font-size:13px; font-weight:600 }
-.state[data-status="待批改"] { color:#ae5600 }
-.state[data-status="已完成"] { color:#078661 }
-.state[data-status="进行中"] { color:#315cbf }
+.state[data-status="待批改"] { color:var(--ws-amber); background:var(--ws-amber-soft) }
+.state[data-status="已完成"] { color:#067460; background:#e5f7ef }
+.state[data-status="进行中"] { color:var(--ws-blue); background:var(--ws-blue-soft) }
 @media (max-width:800px) {
   .sc-tools { gap:6px }
 }
@@ -342,7 +321,7 @@ const tableWidth = useTableWidth(useListTable(page, filtered))
 @media (max-height:600px) and (min-width:761px) {
   .list-stack > .sc-head { padding:4px 0 }
   .list-stack { padding-bottom:6px }
-  .list-stack > .el-table.list-table { flex-basis:128px }
+  .work-list { flex-basis:128px }
   .page-band :deep(.el-button) { height:30px }
 }
 </style>

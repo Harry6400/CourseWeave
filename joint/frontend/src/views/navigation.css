@@ -197,8 +197,13 @@
   transform: none;
 }
 
+.nav-item:is([data-section="resources"],[data-section="courses"],[data-section="video-study"]) { --nav-ink:#396fc3 }
+.nav-item:is([data-section="tasks"],[data-section="exams"]) { --nav-ink:#b56a24 }
+.nav-item:is([data-section="knowledge-graph"],[data-section="ai-assistant"],[data-section="reports"]) { --nav-ink:#8059be }
+.nav-item:is([data-section="assistant"],[data-section="grades"],[data-section="workbench"],[data-section="home"]) { --nav-ink:#27887c }
+.nav-item:is([data-section="qa"],[data-section="messages"]) { --nav-ink:#b65a7b }
 .nav-icon {
-  color: #95a0aa;
+  color: var(--nav-ink,#657995);
   transition: color 0.2s ease;
 }
 

@@ -134,7 +134,7 @@ watch([() => props.growth, page], () => { hover.value = -1 })
 </script>
 
 <template>
-  <section class="grove" :class="{ empty:growth && !current }" :aria-label="growth ? '知识点成长树' : '功能导航树'">
+  <section class="grove workspace-card" :class="{ empty:growth && !current }" :aria-label="growth ? '知识点成长树' : '功能导航树'">
     <header>
       <h2>{{growth ? roomLabel || '成长树' : '教学导航'}}</h2>
       <el-select v-if="growth && current" :model-value="current.id" filterable aria-label="查找知识点" placeholder="查找知识点"
@@ -211,8 +211,8 @@ watch([() => props.growth, page], () => { hover.value = -1 })
 
 <style scoped>
 .grove {
-  display:flex; flex-direction:column; min-width:0; border:1px solid var(--paper-edge);
-  background:white; border-radius:16px; padding:14px 18px; overflow:hidden; container-type:inline-size;
+  display:flex; flex-direction:column; min-width:0;
+  padding:14px 18px; overflow:hidden; container-type:inline-size;
 }
 header, footer { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:36px }
 h2 { margin:0; font-size:16px; color:#20363e; text-overflow:ellipsis; white-space:nowrap; overflow:hidden }

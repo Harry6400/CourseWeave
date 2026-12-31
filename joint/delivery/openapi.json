@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "智慧课程平台 · Python 教学与评估",
-    "description": "校验 HTTP 与业务 code。普通登录使用会话令牌，三个 /agent/ 操作使用单课助手密钥。课程图谱写入须有维护权。",
+    "description": "校验 HTTP 与业务 code。普通登录使用会话令牌，四个 /agent/ 操作使用单课助手密钥。课程图谱写入须有维护权。",
     "version": "1.8-local"
   },
   "servers": [
@@ -13736,7 +13736,7 @@
         ],
         "parameters": [],
         "summary": "创建助手授权",
-        "description": "教师。label 最长 60 字。hours 可取 0、1、24、168，0 表示长期有效。previewOnly=true 可提交预览，drafts 不赋予直写权限。 成功响应 data 为id、token、expiresAt，完整 token 仅显示一次。"
+        "description": "教师。label 最长 60 字。hours 可取 0、1、24、168，0 表示长期有效。level 取 1 至 4，依次为基础只读、辅助备课、智能教学、深度分析。三级及以上必填 classIds。缺省按 previewOnly 映射到一、二级，drafts 不赋予直写权限。 成功响应 data 为id、token、expiresAt，完整 token 仅显示一次。"
       }
     },
     "/api/knowledge/v1/assistant/agent/previews": {
@@ -14725,6 +14725,126 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/knowledge/v1/assistant/agent/evidence": {
+      "post": {
+        "tags": [
+          "preparation-controller"
+        ],
+        "operationId": "joint_agent_evidence",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/com.smartcourse.backend.service.AgentEvidence.Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "按授权班级查询教学证据",
+        "security": [
+          {
+            "assistantGrant": []
+          }
+        ],
+        "description": "resources 查资源目录。三级开放 class、history、bank。四级增加 roster、student，个人查询必须给 studentId，按 nodeId 查看已评分考试答卷。page 从 1 开始，每页 30 条。"
+      }
+    },
+    "/api/knowledge/v1/assistant/previews": {
+      "get": {
+        "tags": [
+          "preparation-controller"
+        ],
+        "operationId": "joint_pending",
+        "responses": {
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Void"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/com.smartcourse.backend.common.ApiResponseJava.lang.Object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "教师查询待审核的外部预览",
+        "description": "仅返回本人当前开放班内最近 30 个有效未送审批次，停用、撤销、过期即隐藏。打开时复核图谱版本。"
       }
     }
   },
@@ -21974,6 +22094,19 @@
           },
           "previewOnly": {
             "type": "boolean"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "classIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -22299,6 +22432,34 @@
           },
           "data": {
             "$ref": "#/components/schemas/com.smartcourse.backend.service.TeachingController.SharedPage"
+          }
+        }
+      },
+      "com.smartcourse.backend.service.AgentEvidence.Query": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "view": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "studentId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taskId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       }

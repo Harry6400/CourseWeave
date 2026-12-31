@@ -1,0 +1,159 @@
+{
+  "nodes": [
+    {
+      "code": "K1",
+      "name": "数据粒度",
+      "description": "描述一行数据代表什么；订单表一行是一张订单，退款表一行是一笔退款。",
+      "reuse": null,
+      "evidence": {
+        "location": "第15段",
+        "text": "数据粒度描述一行数据代表什么。订单表一行是一张订单，退款表一行是一笔退款。确定复合键之前，先判断数据粒度。单号只在门店内唯一，订单的复合键由门店和单号组成。仅凭单号匹配，东店的退款会落"
+      },
+      "warning": null,
+      "matched": false
+    },
+    {
+      "code": "K2",
+      "name": "复合键",
+      "description": "由门店和单号组成的订单唯一标识；单号只在门店内唯一。",
+      "reuse": null,
+      "evidence": {
+        "location": "第15段",
+        "text": "描述一行数据代表什么。订单表一行是一张订单，退款表一行是一笔退款。确定复合键之前，先判断数据粒度。单号只在门店内唯一，订单的复合键由门店和单号组成。仅凭单号匹配，东店的退款会落到西店的同号订单上。两笔退款的流水号不同，不能只按订单去重。"
+      },
+      "warning": null,
+      "matched": true
+    },
+    {
+      "code": "K3",
+      "name": "数据表连接",
+      "description": "本节包括左连接和外连接，用于合并订单表与退款表。",
+      "reuse": null,
+      "evidence": {
+        "location": "第17段",
+        "text": "本节的数据表连接包括左连接和外连接。左连接保留左表的全部订单，右表匹配多次就输出多行。外连接还会保留只在右表出现的记录，适合查找孤立退款。先确认复合键，才能分析一对多匹配。用东店 07 号订"
+      },
+      "warning": null,
+      "matched": true
+    },
+    {
+      "code": "K4",
+      "name": "左连接",
+      "description": "保留左表的全部订单，右表匹配多次时输出多行。",
+      "reuse": null,
+      "evidence": {
+        "location": "第2段",
+        "text": "找不到订单的退款。三张订单的销售额合计为 300 元。初版程序做了一次左连接，销售额却变成 420 元。请定位差额并设计测试。金额单位为元，退款已到账。"
+      },
+      "warning": null,
+      "matched": true
+    },
+    {
+      "code": "K5",
+      "name": "外连接",
+      "description": "还会保留只在右表出现的记录，适合查找孤立退款。",
+      "reuse": null,
+      "evidence": {
+        "location": "第17段",
+        "text": "本节的数据表连接包括左连接和外连接。左连接保留左表的全部订单，右表匹配多次就输出多行。外连接还会保留只在右表出现的记录，适合查找孤立退款。先确认复合键，才能分析一对多匹配。用东店 07 号订单做例子，两个合法退款"
+      },
+      "warning": null,
+      "matched": false
+    },
+    {
+      "code": "K6",
+      "name": "一对多匹配",
+      "description": "同一订单匹配到多笔退款时，连接输出多行，导致销售额重复。",
+      "reuse": null,
+      "evidence": {
+        "location": "第17段",
+        "text": "接还会保留只在右表出现的记录，适合查找孤立退款。先确认复合键，才能分析一对多匹配。用东店 07 号订单做例子，两个合法退款让同一笔 120 元的销售额出现两次。"
+      },
+      "warning": null,
+      "matched": true
+    },
+    {
+      "code": "K7",
+      "name": "数据分组",
+      "description": "按门店和单号划分流水，为聚合运算提供分组。",
+      "reuse": null,
+      "evidence": {
+        "location": "第27段",
+        "text": "要把退款恢复到订单粒度，需要同时掌握数据分组和聚合运算。数据分组按门店和单号划分流水，聚合运算把同组的金额求和。先确认流水号唯一，再用合计结果与订单做左连接。使用 validate 检查两侧连接键是否唯一。没有匹配流水时"
+      },
+      "warning": null,
+      "matched": true
+    },
+    {
+      "code": "K8",
+      "name": "聚合运算",
+      "description": "把同组的金额求和，将退款汇总到订单粒度。",
+      "reuse": null,
+      "evidence": {
+        "location": "第27段",
+        "text": "要把退款恢复到订单粒度，需要同时掌握数据分组和聚合运算。数据分组按门店和单号划分流水，聚合运算把同组的金额求和。先确认流水号唯一，再用合计结果与订单做左连接。使用 validate 检查两侧连接键是否唯一。没有匹配流水时退款额为零"
+      },
+      "warning": null,
+      "matched": true
+    },
+    {
+      "code": "K9",
+      "name": "结果核验",
+      "description": "同时检查订单是否遗漏、销售额是否重复、退款是否全部有归属。",
+      "reuse": null,
+      "evidence": {
+        "location": "第37段",
+        "text": "结果核验要同时检查订单是否遗漏、销售额是否重复、退款是否全部有归属。要解释差额，先理解左连接和一对多匹配。要查出孤立退款，则要理解外连接。东店实收 170 元，西店实收 85 元。能对"
+      },
+      "warning": null,
+      "matched": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "K1",
+      "to": "K2",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K2",
+      "to": "K6",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K3",
+      "to": "K4",
+      "type": "CONTAINS"
+    },
+    {
+      "from": "K3",
+      "to": "K5",
+      "type": "CONTAINS"
+    },
+    {
+      "from": "K7",
+      "to": "K8",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K8",
+      "to": "K4",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K4",
+      "to": "K9",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K6",
+      "to": "K9",
+      "type": "PREREQUISITE"
+    },
+    {
+      "from": "K5",
+      "to": "K9",
+      "type": "PREREQUISITE"
+    }
+  ]
+}

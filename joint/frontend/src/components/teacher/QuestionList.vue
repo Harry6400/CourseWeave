@@ -85,8 +85,8 @@ function choose(key: Kind | 'all') {
 const slice = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
 const table = useListTable(page, size, filtered)
 const tableWidth = useTableWidth(table)
-const condensed = computed(() => tableWidth.value < (props.compose ? 530 : 750))
-const mergeChapter = computed(() => !props.compose && tableWidth.value < 890)
+const condensed = computed(() => tableWidth.value < (props.compose ? 530 : 820))
+const mergeChapter = computed(() => !props.compose && tableWidth.value < 960)
 function reset() {
   chapter.value = undefined
   nodes.value = []
@@ -154,7 +154,7 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
       <template #empty>
         <template v-if="all.length">
           当前题型暂无匹配题目
-          <el-button link type="primary" @click="choose('all')">查看全部题型（{{ all.length }}）</el-button>
+          <el-button data-intent="view" link type="primary" @click="choose('all')">查看全部题型（{{ all.length }}）</el-button>
         </template>
         <template v-else>{{ questions.length ? '没有符合条件的题目' : '题库暂无题目' }}</template>
       </template>
@@ -171,8 +171,8 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
       <el-table-column v-if="reviewing || current === 'all'" label="题型" :width="compose ? 64 : 74">
         <template #default="{row}">{{ typeName(displayType(row)) }}</template>
       </el-table-column>
-      <el-table-column label="难度" :width="compose ? 54 : 62" align="center">
-        <template #default="{row}">{{ difficultyName(row.difficulty) }}</template>
+      <el-table-column label="难度" :width="compose ? 54 : 68" align="center">
+        <template #default="{row}"><span class="difficulty" :data-level="row.difficulty">{{ difficultyName(row.difficulty) }}</span></template>
       </el-table-column>
       <el-table-column v-if="!compose && !mergeChapter" label="章节" min-width="112" show-overflow-tooltip>
         <template #default="{row}">{{ chapterTitle(row.catalogNodeId) }}</template>
@@ -185,23 +185,15 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
       </el-table-column>
       <el-table-column prop="score" :label="compose ? '分值' : '建议分'" align="center" :width="compose ? 54 : 74" />
       </template>
-      <el-table-column fixed="right" label="操作" :width="compose ? 82 : condensed ? 92 : 146" align="center">
+      <el-table-column fixed="right" label="操作" :width="compose ? 82 : tableWidth < 600 ? 104 : 190" align="center">
         <template #default="{row}">
           <el-button v-if="compose && row.id" size="small" plain type="primary" :disabled="isPicked(row)" @click="emit('picked', row)">{{ isPicked(row) ? '已加入' : '加入' }}</el-button>
-          <template v-else-if="!compose && row.id">
-            <el-button v-if="!condensed" link type="primary" @click="active = row">预览</el-button>
-            <el-button v-if="!row.bankCode" link type="primary" @click="emit('edit', row)">编辑</el-button>
-            <el-button v-else link type="primary" @click="emit('copy', row)">复制</el-button>
-            <el-dropdown v-if="!row.bankCode" trigger="click">
-              <el-button aria-label="更多操作" link>···</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item @click="emit('copy',row)">复制题目</el-dropdown-item>
-                  <el-dropdown-item divided @click="emit('delete',row)">删除题目</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </template>
+          <div v-else-if="!compose && row.id" class="bank-actions" :class="{ stacked: tableWidth < 600 }">
+            <el-button link data-intent="view" @click="active = row">预览</el-button>
+            <el-button v-if="!row.bankCode" link data-intent="edit" @click="emit('edit', row)">编辑</el-button>
+            <el-button link data-intent="copy" @click="emit('copy', row)">复制</el-button>
+            <el-button v-if="!row.bankCode" link type="danger" @click="emit('delete',row)">删除</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -224,6 +216,10 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 </template>
 
 <style scoped>
+.difficulty { font-size:12px; font-weight:600; border-radius:6px; padding:3px 5px; white-space:nowrap }
+.difficulty[data-level="MEDIUM"] { color:var(--ws-amber); background:var(--ws-amber-soft) }
+.difficulty[data-level="HARD"] { color:var(--ws-red); background:#ffedf0 }
+.difficulty[data-level="EASY"] { color:var(--el-color-primary); background:var(--el-color-primary-light-9) }
 .chapter-short { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .question-list { container-type:inline-size; }
 .filters { display:grid; grid-template-columns:1.5fr 1fr 1fr auto; gap:12px; margin:16px 0; }
@@ -244,7 +240,11 @@ watch(filtered, rows => emit('filter', rows), { immediate:true })
 .muted { color:#9c550d; margin-right:6px; }
 .meta-line { color:#587178; padding-bottom:12px; border-bottom:1px solid #deebea; margin-bottom:18px; }
 .bank-table :deep(.cell) { padding: 0 9px; }
-.bank-table :deep(.el-dropdown) { vertical-align:middle; margin-left:10px; }
+.bank-actions { display:flex; align-items:center; justify-content:center; gap:6px }
+.bank-actions.stacked { display:grid; grid-template-columns:repeat(2,1fr); gap:2px }
+.bank-actions .el-button { padding:4px; margin:0; min-height:28px; font-size:13px }
+.bank-table :deep(.el-table-fixed-column--right .cell) { padding-inline:4px 10px }
+.bank-table :deep(td.el-table-fixed-column--right) { background:var(--el-bg-color) }
 @media (max-height:800px) {
   .compact .filters { margin:9px 0; }
   .compact .selection-tools, .compact .extra-filters { margin-bottom:8px; }

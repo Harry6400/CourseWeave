@@ -110,7 +110,7 @@ class Client:
         require(re.fullmatch(r"cw_[a-zA-Z0-9_-]{43}", self.token), "请先运行 wenshu.py login，输入教师端创建的文枢 API 密钥")
 
     def _call(self, path, body=None):
-        require(re.fullmatch(r"/(?:context|previews|drafts(?:/[1-9][0-9]*)?)", path), "未允许的接口")
+        require(re.fullmatch(r"/(?:context|evidence|previews|drafts(?:/[1-9][0-9]*)?)", path), "未允许的接口")
         data = encoded(body).encode("utf-8") if body is not None else None
         connection = http.client.HTTPConnection(self.host, self.port, timeout=15)
         try:
@@ -137,6 +137,9 @@ class Client:
 
     def context(self):
         return context(self._call("/context"))
+
+    def evidence(self, query):
+        return self._call("/evidence",query)
 
     def status(self, identifier):
         require(positive(identifier), "请提供有效的草稿编号")
@@ -173,5 +176,5 @@ class Client:
         require(isinstance(ticket, dict) and re.fullmatch("[a-f0-9]{64}", ticket.get("batchId", ""))
                 and ticket.get("size") == len(drafts), "未确认预览链接")
         return dict(sent=False, published=False, size=len(drafts), expiresAt=ticket["expiresAt"],
-                    reviewUrl=f"http://127.0.0.1:{port}/teacher/assistant?courseId={ctx['courseId']}&batch={ticket['batchId']}",
+                    reviewUrl=f"http://{'localhost' if self.port==18138 else '127.0.0.1'}:{port}/teacher/assistant?courseId={ctx['courseId']}&batch={ticket['batchId']}",
                     note="请教师打开链接核对并整批确认。未创建草稿。")

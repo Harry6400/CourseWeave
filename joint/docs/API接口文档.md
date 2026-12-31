@@ -15,9 +15,9 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 ## 第一章  项目与接口概述
 本系统对一门 Python 课程提供多教学班的考核和学习分析。教学班承载成员、任务、考试、成绩与视频记录，知识点按课程维护。子项目二可读取教师负责班级的聚合结果和单人在班成绩。跨系统开发先读第二至四章和第十七章。
 
-与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 33 条路径、36 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
+与接收版本 ffa6841 比较，保留原有 167 条路径、205 个操作，新增 35 条路径、38 个操作。第六章列出教师端新增操作，课堂练习的本人接口与跨组调用见第十七章。
 
-主应用运行时共有 200 条路径、241 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
+主应用运行时共有 202 条路径、243 个方法与路径组合。附录 D 为完整索引，openapi.json 可导入接口客户端。它基于运行服务导出，另补充动态对象、鉴权与二进制响应。接口中的编号是样例，来自隔离环境或合成示例。实际调用需使用本环境返回的编号。具体得分和统计按调用时的数据库快照决定。
 
 边界包括 3 个未启用的旧路由，详见附录 C。可选 Kingbase 兼容模块不属于本版主应用契约。AI 章节以真实文件解析、受控模拟返回和教师确认后的数据说明格式，不承诺在线供应商一定响应。
 
@@ -26,7 +26,7 @@ Python 编程与数据分析基础  |  课程大脑、教学评价与学情分�
 |---|---|
 | 地址 | 本地 http://127.0.0.1:8080，路径均包含 /api。部署后替换为实际域名 |
 | 内容类型 | 默认 application/json 与 UTF-8。文件上传 multipart/form-data，字段 file。导出为文件流 |
-| 鉴权 | 除公开操作外携带 Authorization 请求头，值为 `Bearer <ACCESS_TOKEN>`。仅 /api/knowledge/v1/assistant/agent/ 下的三个操作使用教师签发的文枢 API 密钥 |
+| 鉴权 | 除公开操作外携带 Authorization 请求头，值为 `Bearer <ACCESS_TOKEN>`。仅 /api/knowledge/v1/assistant/agent/ 下的四个操作使用教师签发的文枢 API 密钥 |
 | 参数 | {id} 是路径变量，不发送花括号。查询条件直接放 Query。同名数组可用重复键。中文搜索词需 URL 编码 |
 | 主键 | 课程、班级、任务和节点 ID 使用正整数 int64。课次 key、练习 id 和预览 ticket 按不透明字符串处理。不得假定课程、章节、节点、班级或试卷 ID 可以互换 |
 | 时间 | 业务日期时间以 Asia/Shanghai 的本地 ISO 格式传输。视频事件时钟为 Unix 毫秒，统计区间为秒 |
@@ -388,8 +388,8 @@ POST /api/knowledge/v1/assistant/grants
 | 项目 | 说明（查询参数 * 为必填，其余按业务条件传递） |
 | --- | --- |
 | 权限 | 教师 |
-| 请求体 | JSON · label 字符串、hours 整数、drafts 布尔、previewOnly 布尔 |
-| 调用条件 | label 最长 60 字。hours 可取 0、1、24、168，0 表示长期有效。previewOnly=true 可提交预览，drafts 不赋予直写权限。 |
+| 请求体 | JSON · label 字符串、hours 整数、drafts 布尔、previewOnly 布尔、level 整数、classIds 整数数组 |
+| 调用条件 | label 最长 60 字。hours 可取 0、1、24、168，0 表示长期有效。level 取 1 至 4，依次为基础只读、辅助备课、智能教学、深度分析。三级及以上必填 classIds。缺省按 previewOnly 映射到一、二级，drafts 不赋予直写权限。 |
 | 成功响应 | id、token、expiresAt，完整 token 仅显示一次 |
 
 ### 查看本人授权
@@ -429,7 +429,21 @@ GET /api/knowledge/v1/assistant/agent/context
 | --- | --- |
 | 权限 | 文枢 API 密钥 |
 | 调用条件 | 使用有效的文枢 API 密钥。仅在 canPreview 为真时允许暂存。 |
-| 成功响应 | schema、courseId、courseName、graphVersion、classes、nodes、edges、schedule、materials、preferences、topicInput、canDraft、canPreview、expiresAt |
+| 成功响应 | schema、courseId、courseName、graphVersion、classes、nodes、edges、schedule、materials、preferences、topicInput、canDraft、canPreview、level、expiresAt |
+
+### 分级查询教学证据
+POST /api/knowledge/v1/assistant/agent/evidence
+
+请求示例 `{"classId":700,"view":"class","nodeId":47,"page":1}`。每次重新核对密钥和当前班级归属。仅返回授权范围内的开放班。
+
+- resources 返回资源目录和知识点。三级增加 class 班级汇总、history 历史题干与缺失卷数、bank 可见题库题干。班级汇总含 examTopics、questions、tasks、classroom。taskId 仅筛选考试知识点与逐题证据。
+- 四级增加 roster 名单、student 个人学情。个人查询必须传 studentId，指定 nodeId 时附已评分答卷。班级课堂统计仍按整班计算。页码从 1 开始，各列表每页 30 条，按 more 翻页。
+- 无权访问返回 403，过期、停用或撤销返回 401。调用记录保留最近 20 次成功操作和时间，不记录原文。
+
+### 教师查询待审核批次
+GET /api/knowledge/v1/assistant/previews
+
+教师本人会话，返回最近 30 份有效未送审批次摘要。仅限本人仍管理的开放班级。停用、过期、撤销即隐藏。点开时重新校验图谱版本与班级。
 
 ### 批量暂存备课方案
 POST /api/knowledge/v1/assistant/agent/previews
@@ -1548,11 +1562,13 @@ GET /api/gradebook?classId=700&page=1&pageSize=20 返回 students 和 stats，GE
 |---|---|---|---|
 | GET | /api/knowledge/v1/assistant/agent/context | 单课 API 密钥 | — |
 | GET | /api/knowledge/v1/assistant/agent/drafts/{id} | 单课 API 密钥 | — |
+| POST | /api/knowledge/v1/assistant/agent/evidence | 单课 API 密钥 | B AgentEvidence.Query |
 | POST | /api/knowledge/v1/assistant/agent/previews | 单课 API 密钥 | B CreateDraft[] |
 | GET | /api/knowledge/v1/assistant/grants | 教师 | — |
 | POST | /api/knowledge/v1/assistant/grants | 教师 | B GrantRequest |
 | POST | /api/knowledge/v1/assistant/grants/{id}/state | 教师 | B KeyState，enabled 指示启用或停用 |
 | DELETE | /api/knowledge/v1/assistant/grants/{id} | 教师 | — |
+| GET | /api/knowledge/v1/assistant/previews | 教师 | — |
 | GET | /api/knowledge/v1/assistant/previews/{ticket} | 教师 | — |
 | POST | /api/knowledge/v1/assistant/previews/{ticket}/confirm | 教师 | — |
 | POST | /api/knowledge/v1/assistant/review | 教师 | B CreateDraft[] |

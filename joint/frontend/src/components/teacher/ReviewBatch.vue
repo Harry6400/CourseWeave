@@ -54,7 +54,7 @@ async function download(){
 }
 </script>
 <template>
-  <el-button link type="primary" @click="open=true;stats=undefined;plan=undefined;ids=[];refresh()">批改统计</el-button>
+  <el-button data-intent="view" link type="primary" @click="open=true;stats=undefined;plan=undefined;ids=[];refresh()">批改统计</el-button>
   <el-button v-if="room && topics?.length" link type="primary" @click="practice=true">课后补练</el-button>
   <el-drawer v-model="practice" class="review-drawer" title="课后补练" size="min(520px,96vw)" append-to-body>
     <PracticeNext v-if="room && topics?.length" :room="room" :ids="topics" :weak="stats?.weak ?? {}"/>
@@ -75,14 +75,14 @@ async function download(){
         <div v-for="k in codes" :key="k" class="avg"><span>{{axes[k]}}</span><el-progress :percentage="stats.averages[k]||0" color="#168079" :show-text="false"/>{{stats.averages[k]}}</div>
         <p v-for="(n,k) in stats.weak" :key="k">{{k}}　{{n}} 份报告覆盖不全或理解有误</p>
       </article>
-      <header><h3>学生提交</h3><el-button link type="primary" :icon="Download" :disabled="!stats.confirmed" @click="download">导出已确认结果</el-button></header>
+      <header><h3>学生提交</h3><el-button data-intent="export" link type="primary" :icon="Download" :disabled="!stats.confirmed" @click="download">导出已确认结果</el-button></header>
       <el-table :data="stats.items" max-height="360" @selection-change="(rows:Row[])=>{ids=rows.map(r=>r.id);plan=undefined}">
         <el-table-column v-if="editable && (!sceneStatus || sceneStatus.HOMEWORK)" type="selection" width="40" :selectable="(r:Row)=>!r.confirmed&&batch.state!=='RUNNING'"/>
         <el-table-column label="学生" min-width="104"><template #default="{row}"><strong>{{row.name}}</strong><br><small>{{row.number}}</small></template></el-table-column>
         <el-table-column label="状态" min-width="75"><template #default="{row}">{{states[row.status]}}</template></el-table-column>
         <el-table-column v-if="plan || batch.items?.length" label="本批次" min-width="95"><template #default="{row}">{{states[(plan?.items??batch.items)?.find(l=>l.id===row.id)?.state||'']||'—'}}</template></el-table-column>
         <el-table-column label="得分" width="68"><template #default="{row}"><strong>{{row.score ?? '—'}}</strong></template></el-table-column>
-        <el-table-column width="60" fixed="right"><template #default="{row}"><el-button link type="primary" @click="open=false;emit('pick',row.id)">查看</el-button></template></el-table-column>
+        <el-table-column width="60" fixed="right"><template #default="{row}"><el-button data-intent="view" link type="primary" @click="open=false;emit('pick',row.id)">查看</el-button></template></el-table-column>
       </el-table>
       <section v-if="batch.state || batch.items?.length" class="batch-progress">
         <header><h3>最近批次</h3><el-tag v-if="batch.state">{{states[batch.state]}}</el-tag>
@@ -99,7 +99,7 @@ async function download(){
       <template v-else-if="editable">
         <ContextNote v-if="plan">
           选中 {{plan.selected}} 份，可复用 {{plan.reused}} 份，解析异常 {{plan.errors}} 份。预计需要 AI 初评 {{plan.calls}} 次，结果需逐份确认。
-          <template #action><el-button type="primary" :loading="busy" @click="action('start')">确认生成建议</el-button></template>
+          <template #action><el-button data-intent="ai" type="primary" :loading="busy" @click="action('start')">确认生成建议</el-button></template>
         </ContextNote>
         <el-button v-else type="primary" :loading="busy" :disabled="!ids.length" @click="action('preview')">预估请求次数（{{ids.length}}）</el-button>
       </template>

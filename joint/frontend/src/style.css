@@ -269,9 +269,7 @@ button {
  .el-dialog:not(.is-fullscreen){max-width:calc(100vw - 24px);--el-dialog-padding-primary:16px}
  .el-dialog .el-dialog__footer{display:flex;justify-content:end;flex-wrap:wrap;gap:8px}
  .el-dialog__footer>.el-button+.el-button{margin-left:0}
- :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--right,
  :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--left{position:static!important}
- :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--right::before,
  :where(.teacher-admin-layout) .app-main .el-table .el-table-fixed-column--left::before{display:none}
  :where(.teacher-admin-layout) .app-main .el-table .el-scrollbar__bar.is-horizontal{height:6px;opacity:.85}
  :where(.teacher-admin-layout) .app-main .el-pagination{flex-wrap:wrap;gap:6px}
@@ -303,7 +301,7 @@ button {
 @media(max-width:760px){
  .el-overlay-dialog .el-dialog:not(.is-fullscreen){max-height:calc(100dvh - 24px)}
  .el-dialog .el-pagination,.el-drawer .el-pagination{flex-wrap:wrap;justify-content:center;row-gap:6px}
- .el-dialog .el-table .el-table-fixed-column--right,.el-dialog .el-table .el-table-fixed-column--left{position:static!important}
+ .el-dialog .el-table:not(.follow-table) .el-table-fixed-column--left{position:static!important}
  .el-dialog .el-button+.el-button{margin-left:0}
  .el-drawer .el-drawer__header{margin-bottom:14px}
  .el-dialog .el-form .el-date-editor.el-input{max-width:100%}
@@ -373,3 +371,45 @@ button {
   .el-pagination .el-pager li,.el-pagination :is(.btn-prev,.btn-next) { min-width:26px }
   .list-footer { justify-content:center; gap:4px 10px }
 }
+
+/* Shared workspace accents. Keep primary creation and confirmation in teal. */
+:root {
+  --ws-blue:#245ac0;
+  --ws-blue-soft:#edf4ff;
+  --ws-amber:#99500c;
+  --ws-amber-soft:#fff4df;
+  --ws-purple:#7040bc;
+  --ws-indigo:#4852ac;
+  --ws-red:#c03749;
+}
+[data-intent="view"] { --accent:var(--ws-blue) }
+[data-intent="edit"] { --accent:var(--ws-amber) }
+[data-intent="ai"] { --accent:var(--ws-purple) }
+[data-intent="copy"],[data-intent="export"] { --accent:var(--ws-indigo) }
+[data-intent="remove"] { --accent:var(--ws-red) }
+.el-button[data-intent]:not(.is-disabled) {
+  --el-button-text-color:var(--accent);
+  --el-button-bg-color:color-mix(in srgb,var(--accent) 5%,white);
+  --el-button-border-color:color-mix(in srgb,var(--accent) 26%,white);
+  --el-button-hover-text-color:color-mix(in srgb,var(--accent) 84%,black);
+  --el-button-hover-bg-color:color-mix(in srgb,var(--accent) 10%,white);
+  --el-button-hover-border-color:color-mix(in srgb,var(--accent) 55%,white);
+  --el-button-active-text-color:var(--el-button-hover-text-color);
+  --el-button-active-bg-color:var(--el-button-hover-bg-color);
+  --el-button-active-border-color:var(--accent);
+}
+.el-button.el-button--primary[data-intent]:not(.is-link,.is-text,.is-plain,.is-disabled) {
+  --el-button-bg-color:var(--accent);
+  --el-button-border-color:var(--accent);
+  --el-button-text-color:white;
+  --el-button-hover-text-color:white;
+  --el-button-hover-bg-color:color-mix(in srgb,var(--accent) 85%,black);
+}
+.el-button.is-link[data-intent]:not(.is-disabled),
+.el-button.is-text[data-intent]:not(.is-disabled) { color:var(--accent) }
+.el-button.is-link.el-button--danger:not(.is-disabled) { color:var(--ws-red) }
+.el-button.is-link[data-intent]:not(.is-disabled):hover,
+.el-button.is-link.el-button--danger:not(.is-disabled):hover { text-decoration:underline; text-underline-offset:3px }
+
+.teacher-admin-layout .el-table .table-actions.paired { display:grid; grid-template-columns:repeat(2,1fr); gap:4px 8px }
+.teacher-admin-layout .el-table .table-actions.paired .el-button { min-height:30px }

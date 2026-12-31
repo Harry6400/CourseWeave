@@ -48,7 +48,7 @@ function show() {
 <template>
   <div class="knowledge-link">
     <span>{{ title }} {{ nodes.length }} 个知识点</span>
-    <el-button text bg size="small" type="primary" @click="show">查看明细</el-button>
+    <el-button data-intent="view" text bg size="small" type="primary" @click="show">查看明细</el-button>
   </div>
   <el-dialog v-model="open" :title="title + '的知识点'" width="760px" append-to-body align-center destroy-on-close>
     <div class="filters">

@@ -60,13 +60,13 @@ async function save() {
   <section class="sc-page" v-if="teaching.course">
     <WorkspaceHeading title="课程建设">
       <div class="sc-tools">
-        <el-button @click="router.push('/teacher/knowledge-graph')">知识图谱</el-button>
+        <el-button data-intent="view" @click="router.push('/teacher/knowledge-graph')">知识图谱</el-button>
         <el-button type="primary" @click="router.push('/teacher/courses/'+course().id+'/catalog')">章节目录</el-button>
       </div>
     </WorkspaceHeading>
     <section class="sc-panel">
       <div class="sc-head"><h2>{{course().courseName}}</h2>
-        <el-button v-if="course().canEdit" @click="edit">编辑课程信息</el-button><span v-else>仅课程维护教师可编辑</span></div>
+        <el-button data-intent="edit" v-if="course().canEdit" @click="edit">编辑课程信息</el-button><span v-else>仅课程维护教师可编辑</span></div>
       <div class="details"><div>
         <dl>
           <dt>课程编码</dt><dd>{{course().courseCode}}</dd>
@@ -118,8 +118,10 @@ async function save() {
 .cover-pick small { display:block; margin-top:3px; font-size:12px; line-height:18px; color:#5c7080; overflow-wrap:anywhere }
 @container editor (max-width:440px){.cover-field{flex-wrap:wrap}.cover-pick{flex-basis:100%}}
 .details{display:flex;gap:22px;justify-content:space-between}.details>div{flex:1}
-dl{display:grid;grid-template-columns:100px 1fr 100px 1fr;gap:18px 12px;font-size:14px}dt{color:#5f7178}dd{margin:0;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:100px 1fr 100px 1fr;gap:18px 12px;font-size:14px}dt{color:#5f7178}dd{margin:0;overflow-wrap:anywhere;font-weight:550;color:#22394b}
 img{width:190px;height:120px;object-fit:cover;border-radius:6px}
+.details dl { padding:16px; background:#f7f9fc; border-radius:12px }
+.details dd:first-of-type { color:var(--ws-blue) }
 h3{border-top:1px solid #e2e9e9;padding-top:21px;font-size:16px;margin:22px 0 9px}
 p{white-space:pre-line;line-height:1.9;font-size:14px;color:#435659;overflow-wrap:anywhere}.field{margin:0 18px}
 

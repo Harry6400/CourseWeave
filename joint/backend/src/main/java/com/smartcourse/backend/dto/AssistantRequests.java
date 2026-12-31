@@ -6,7 +6,8 @@ import java.util.List;
 /** These objects describe teaching proposals only. They never create a task, a grade or an exam. */
 public final class AssistantRequests {
     private AssistantRequests() {}
-    public record GrantRequest(String label, Integer hours, Boolean drafts, Boolean previewOnly) {
+    public record GrantRequest(String label, Integer hours, Boolean drafts, Boolean previewOnly, Integer level, List<Long> classIds) {
+        public GrantRequest(String label,Integer hours,Boolean drafts,Boolean previewOnly) { this(label,hours,drafts,previewOnly,null,null); }
         public GrantRequest(String label,Integer hours,Boolean drafts) { this(label,hours,drafts,false); }
         public GrantRequest { drafts = Boolean.TRUE.equals(drafts); }
     }
